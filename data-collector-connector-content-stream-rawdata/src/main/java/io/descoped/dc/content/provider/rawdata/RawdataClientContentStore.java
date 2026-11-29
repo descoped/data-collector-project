@@ -48,7 +48,10 @@ public class RawdataClientContentStore implements ContentStore {
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
-     * Creates the store; content is encrypted when the key and the salt are given, and not encrypted when neither is.
+     * Creates the store for a client with the default limits ({@link RawdataLimits#DEFAULT}); content is encrypted
+     * when the key and the salt are given, and not encrypted when neither is. For a client configured with a lower
+     * {@code rawdata.limits.max-publish-bytes}, use the constructor that takes the limits: with this one, a publish
+     * over the client's limit is refused.
      *
      * @param client         the rawdata client
      * @param encryptionKey  the password the content key is derived from, or {@code null}

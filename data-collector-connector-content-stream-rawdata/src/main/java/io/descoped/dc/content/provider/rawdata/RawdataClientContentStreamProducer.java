@@ -33,7 +33,9 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private final RawdataLimits limits;
 
     /**
-     * Creates the producer.
+     * Creates the producer for a client with the default limits ({@link RawdataLimits#DEFAULT}). For a client
+     * configured with a lower {@code rawdata.limits.max-publish-bytes}, use the constructor that takes the limits:
+     * with this one, a publish over the client's limit is refused.
      *
      * @param producer               the rawdata producer
      * @param closeAndRemoveProducer called with the topic when the producer is closed

@@ -29,7 +29,8 @@ public class RawdataClientContentStream implements ContentStream {
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
-     * Creates a stream that writes content as given.
+     * Creates a stream that writes content as given, for a client with the default limits
+     * ({@link RawdataLimits#DEFAULT}).
      *
      * @param client the rawdata client
      */
@@ -38,7 +39,8 @@ public class RawdataClientContentStream implements ContentStream {
     }
 
     /**
-     * Creates a stream whose producers pass content and manifests through {@code tryEncryptContent}.
+     * Creates a stream whose producers pass content and manifests through {@code tryEncryptContent}, for a client with
+     * the default limits ({@link RawdataLimits#DEFAULT}).
      *
      * @param client            the rawdata client
      * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
