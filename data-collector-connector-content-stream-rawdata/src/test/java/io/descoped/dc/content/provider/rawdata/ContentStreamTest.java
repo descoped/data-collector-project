@@ -17,12 +17,15 @@ import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ContentStreamTest {
 
@@ -131,5 +134,37 @@ class ContentStreamTest {
         consumerThread.join();
 
         assertEquals("582AACB30", contentStream.lastPosition("my-rawdata-stream"));
+    }
+
+    // a publish that holds more than the client's publish limit goes in as many calls as it needs, in order: ten
+    // positions of about 300 bytes each against a limit of 1000 bytes. One message the limit cannot hold is refused.
+    @Test
+    void thatAPublishOverThePublishLimitIsSplit() throws Exception {
+        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of(
+                "rawdata.client.provider", "memory",
+                "rawdata.limits.max-position-bytes", "100",
+                "rawdata.limits.max-publish-bytes", "1000"));
+        try {
+            HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(ExecutionContext.empty()), null, -1, new Headers(), new Headers(), -1);
+            List<String> positions = new ArrayList<>();
+            for (int position = 1; position <= 10; position++) {
+                positions.add(String.valueOf(position));
+                contentStore.bufferDocument("topic", String.valueOf(position), "entry", new byte[200], httpRequestInfo);
+            }
+            contentStore.publish("topic", positions.toArray(new String[0]));
+
+            List<String> published = new ArrayList<>();
+            ContentStreamConsumer consumer = contentStore.contentStream().consumer("topic");
+            ContentStreamBuffer message;
+            while ((message = consumer.receive(300, TimeUnit.MILLISECONDS)) != null) {
+                published.add(message.position());
+            }
+            assertEquals(positions, published);
+
+            contentStore.bufferDocument("topic", "11", "entry", new byte[1000], httpRequestInfo);
+            assertThrows(IllegalArgumentException.class, () -> contentStore.publish("topic", "11"));
+        } finally {
+            contentStore.close();
+        }
     }
 }

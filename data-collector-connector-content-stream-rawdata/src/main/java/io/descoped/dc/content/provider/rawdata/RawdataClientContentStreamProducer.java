@@ -7,6 +7,7 @@ import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.RawdataProducer;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,8 @@ import java.util.function.Function;
 
 /**
  * A producer to a rawdata-client topic: it buffers messages by position and publishes them when their position is
- * published, with a manifest of the documents in each message.
+ * published, with a manifest of the documents in each message. What one publish holds goes to rawdata-client in as many
+ * calls as its publish limit needs, in order, so many large messages are never refused together.
  */
 public class RawdataClientContentStreamProducer implements ContentStreamProducer {
 
@@ -28,15 +30,32 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private final Function<byte[], byte[]> tryEncryptContent;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Map<String, List<RawdataMessage>> bufferMap;
+    private final RawdataLimits limits;
 
     /**
-     * Creates the producer.
+     * Creates the producer for a client with the default limits ({@link RawdataLimits#DEFAULT}). For a client
+     * configured with a lower {@code rawdata.limits.max-publish-bytes}, use the constructor that takes the limits:
+     * with this one, a publish over the client's limit is refused.
      *
      * @param producer               the rawdata producer
      * @param closeAndRemoveProducer called with the topic when the producer is closed
      * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
      */
     public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent) {
+        this(producer, closeAndRemoveProducer, tryEncryptContent, RawdataLimits.DEFAULT);
+    }
+
+    /**
+     * Creates the producer for a client with the given limits.
+     *
+     * @param producer               the rawdata producer
+     * @param closeAndRemoveProducer called with the topic when the producer is closed
+     * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
+     * @param limits                 the limits of the producer's client, as its provider is configured
+     */
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
+                                              RawdataLimits limits) {
+        this.limits = Objects.requireNonNull(limits, "limits");
         this.producer = producer;
         this.closeAndRemoveProducer = closeAndRemoveProducer;
         this.tryEncryptContent = tryEncryptContent;
@@ -90,8 +109,24 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             }
         }
 
-        if (!messages.isEmpty()) {
-            producer.publish(messages.toArray(new RawdataMessage[0]));
+        publishInCalls(messages);
+    }
+
+    // in order, in as many calls as the publish limit needs; a message the limit cannot hold is refused alone
+    private void publishInCalls(List<RawdataMessage> messages) {
+        int start = 0;
+        long size = 0;
+        for (int i = 0; i < messages.size(); i++) {
+            long next = RawdataLimits.size(messages.get(i));
+            if (i > start && size + next > limits.maxPublishBytes()) {
+                producer.publish(messages.subList(start, i).toArray(new RawdataMessage[0]));
+                start = i;
+                size = 0;
+            }
+            size += next;
+        }
+        if (start < messages.size()) {
+            producer.publish(messages.subList(start, messages.size()).toArray(new RawdataMessage[0]));
         }
     }
 
@@ -157,9 +192,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             allMessages.addAll(messages);
         }
 
-        if (!allMessages.isEmpty()) {
-            producer.publish(allMessages.toArray(new RawdataMessage[0]));
-        }
+        publishInCalls(allMessages);
 
         // Clear the buffer after publishing
         bufferMap.clear();

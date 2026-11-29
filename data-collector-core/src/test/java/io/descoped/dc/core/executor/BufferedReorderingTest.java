@@ -14,6 +14,8 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BufferedReorderingTest {
@@ -139,5 +141,24 @@ class BufferedReorderingTest {
         second.join(TimeUnit.SECONDS.toMillis(20));
 
         assertEquals(List.of("1", "2"), handedOn);
+    }
+
+    // once a hand-on fails, nothing after it is handed on: a later element would follow a gap, and a run resumed after
+    // the last element handed on would skip the failed ones
+    @Test
+    void thatNothingIsReleasedAfterAFailedHandOn() {
+        BufferedReordering<String> bufferedReordering = new BufferedReordering<>();
+        bufferedReordering.addExpected(List.of("1", "2", "3"));
+        List<String> handedOn = new ArrayList<>();
+        IllegalArgumentException refused = new IllegalArgumentException("refused");
+
+        bufferedReordering.addCompleted("1", handedOn::addAll);
+        assertSame(refused, assertThrows(IllegalArgumentException.class, () -> bufferedReordering.addCompleted("2", released -> {
+            throw refused;
+        })));
+        IllegalStateException later = assertThrows(IllegalStateException.class, () -> bufferedReordering.addCompleted("3", handedOn::addAll));
+
+        assertSame(refused, later.getCause());
+        assertEquals(List.of("1"), handedOn);
     }
 }
