@@ -84,6 +84,34 @@ open-gcs-adminer: ## Open a web based DB admin tool in your browser
 	@open http://localhost:8980/?pgsql=172.17.0.1:15432&username=rdc&db=rdc
 
 #
+# docker-compose s3
+#
+
+.PHONY: pull-s3
+pull-s3: ## Pull images
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml pull
+
+.PHONY: start-s3
+start-s3: ## Start s3
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml up -d
+
+.PHONY: tail-s3
+tail-s3: ## Tail s3
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml logs -f
+
+.PHONY: stop-s3
+stop-s3: ## Stop s3
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml down
+
+.PHONY: stop-s3-clean
+stop-s3-clean: ## Stop s3 and remove anonymous volumes
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml down -v
+
+.PHONY: remove-s3
+remove-s3: ## Remove s3
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-s3.yml rm
+
+#
 # docker-compose filesystem
 #
 
@@ -154,6 +182,30 @@ stop-postgres-dev-clean: ## Stop postgres-dev and remove anonymous volumes
 .PHONY: remove-postgres-dev
 remove-postgres-dev: ## Remove postgres-dev
 	@WORKDIR=$(PWD) PROFILE=postgres DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-postgres.yml rm
+
+#
+# docker-compose s3-dev
+#
+
+.PHONY: start-s3-dev
+start-s3-dev: ## Start s3-dev
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-s3.yml up -d
+
+.PHONY: tail-s3-dev
+tail-s3-dev: ## Tail s3-dev
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-s3.yml logs -f
+
+.PHONY: stop-s3-dev
+stop-s3-dev: ## Stop s3-dev
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-s3.yml down
+
+.PHONY: stop-s3-dev-clean
+stop-s3-dev-clean: ## Stop s3-dev and remove anonymous volumes
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-s3.yml down -v
+
+.PHONY: remove-s3-dev
+remove-s3-dev: ## Remove s3-dev
+	@WORKDIR=$(PWD) PROFILE=s3 DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-s3.yml rm
 
 #
 # docker-compose gcs-dev

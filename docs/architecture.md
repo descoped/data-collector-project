@@ -91,7 +91,7 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.content.discarding` | `io.descoped.service.provider.api` | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
 | `io.descoped.dc.application` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.secrets.api` | |
-| `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `postgres`; secrets `google-secret-manager` |
+| `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `google-secret-manager` |
 
 The providers are never `requires`d. They are found with `ServiceLoader`, through the `uses` their API modules declare.
 
@@ -335,7 +335,7 @@ everything published before, a crashed process's publishes included. So the work
 and of the page topic when a paginate adds page content, before it or the specification's `contentStream` expressions
 read what is committed.
 
-This rests on one assumption about deployment: with the `filesystem` and `gcs` providers, `local-temp-folder` is on
+This rests on one assumption about deployment: with the `filesystem`, `gcs` and `s3` providers, `local-temp-folder` is on
 durable, persistent storage, such as a persistent block device (AWS EBS, a GCE persistent disk) or a
 `PersistentVolume`. On ephemeral storage (EC2 instance store, the container's writable layer, `emptyDir`, `tmpfs`) the
 guarantees fall away: what was not uploaded is lost, and a resumed run does not know. A crash of the operating system
@@ -378,7 +378,7 @@ The `rawdata` connector:
 - Keeps a lock per topic, so concurrent publishes to a topic are serialized.
 
 The server's defaults select the `rawdata` connector with the rawdata-client `memory` provider. The rawdata providers
-on the server's module path are `filesystem`, `gcs` and `postgres` (run-time dependencies), plus `memory` and
+on the server's module path are `filesystem`, `gcs`, `s3` and `postgres` (run-time dependencies), plus `memory` and
 `discard`, which ship in rawdata-client-api.
 
 ## The server

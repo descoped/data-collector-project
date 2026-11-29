@@ -52,7 +52,7 @@ this repository. The plan and its order of work are in the owner's notes; the wo
 - **The Descoped libraries move together.** service-provider-api, dynamic-configuration, secrets-client,
   encryption-util and rawdata-client are on 3.x; a later major moves all of them in one pull request (rawdata-client 3
   needs service-provider-api 3 under the JPMS module name 2 used). Renovate groups their majors. Their providers
-  (rawdata `filesystem`, `gcs`, `postgres`; secrets `safe-configuration`, `dynamic-configuration`,
+  (rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `dynamic-configuration`,
   `google-secret-manager`) are `runtime` dependencies, never `requires`d: the API modules declare `uses`.
 - **Ids are UUIDv7** (`io.descoped.dc.api.ids.TimeOrderedIds`), as rawdata-client 3 gives messages. They are ordered
   with `TimeOrderedIds.ORDER` (unsigned), never `UUID.compareTo`.

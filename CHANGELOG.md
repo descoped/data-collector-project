@@ -90,6 +90,9 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 
 ### Added
 
+- **The `s3` rawdata provider** is in the server image, next to `filesystem`, `gcs` and `postgres`: topics in an
+  Amazon S3 bucket (or an S3-compatible store), with credentials from the AWS default chain. It uses no AWS SDK. The
+  examples have an `s3` setup (`docker-compose-s3.yml`, `profile/s3`, `make start-s3`).
 - **Engine observers** (`io.descoped.dc.api.observer.EngineObserver`): the engine reports workers, node executions,
   requests and their retries, failed GET steps, completed pages, fanned-out entries and content store writes to every
   provider `ServiceLoader` finds. A `RuntimeException` an observer throws is logged once and never fails the engine; the events carry
@@ -134,7 +137,10 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   (`rawdata.limits.max-position-bytes`, 2000 bytes in UTF-8 by default) and what one publish call carries
   (`rawdata.limits.max-publish-bytes`, 256 MiB by default, at most 512 MiB). dc publishes what one publish holds, the
   entries a page releases together or a recovery's batch of 1,000, in as many calls as the publish limit needs, so only
-  an entry that is larger than the limit on its own is refused, as in 2.x nothing was.
+  an entry that is larger than the limit on its own is refused, as in 2.x nothing was. rawdata-client 3.2 also checks
+  that one process writes a topic: a second dc server that publishes to it makes the first one's publishes fail, where
+  before their entries were silently merged. On `postgres`, each topic has tables of its own, and connections can
+  verify the server's certificate and host name (`postgres.driver.ssl-mode=verify-full`).
 
   Every other dependency is at its latest version. classgraph 6 (for JDK 25 and later) scans only the sources it is
   given and no longer loads classes: dc enables the class path and the module path, as 4.x scanned by default, and

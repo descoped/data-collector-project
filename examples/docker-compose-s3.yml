@@ -1,0 +1,17 @@
+services:
+
+  data-collector-s3:
+    image: $DC_IMAGE
+    ports:
+      - 9990:9990
+      - 9992:9992
+    environment:
+      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN to the bearer token the server requires; make sets it from .dc-token}
+      # the AWS credentials of the host's shell, passed on by name; none is written here
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_SESSION_TOKEN
+    volumes:
+    - $WORKDIR/profile/$PROFILE/conf:/conf
+    - $WORKDIR/certs:/certs
+    - $WORKDIR/target:/target
