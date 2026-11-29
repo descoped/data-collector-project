@@ -10,4 +10,5 @@
 **/*certs.zip
 
 /profile/gcs/conf/application.properties
+/profile/s3/conf/application.properties
 **/application-override.properties

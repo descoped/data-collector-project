@@ -390,7 +390,7 @@ The content store decides where published positions go:
 
 - `discarding`: nothing is written. Use it for tests and dry runs.
 - `rawdata` with `rawdata.client.provider` set to a rawdata-client provider (`memory`, `discard`, `filesystem`,
-  `postgres`, `gcs`, if on the path) and that provider's configuration. Add `rawdata.encryption.*` keys to encrypt
+  `postgres`, `gcs`, `s3`, if on the path) and that provider's configuration. Add `rawdata.encryption.*` keys to encrypt
   content; see [Administration](administration.md).
 
 Create the store once with `ProviderConfigurator.configure(ContentStoreInitializer.class, name, configuration)`, pass

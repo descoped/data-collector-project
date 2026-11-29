@@ -86,7 +86,7 @@ CORS](rest-api.md#authentication-and-cors).
 | Key | Defaults file | Code default | Meaning |
 |---|---|---|---|
 | `content.stream.connector` | `rawdata` | none in the server | The content store provider. The image contains the `rawdata` connector only. (A `Worker` used as a library defaults to `discarding`; see [Developer guide](developer-guide.md).) |
-| `rawdata.client.provider` | `memory` | none | The rawdata-client provider. The image contains `memory` and `discard` (part of rawdata-client-api), `filesystem`, `gcs` and `postgres`. |
+| `rawdata.client.provider` | `memory` | none | The rawdata-client provider. The image contains `memory` and `discard` (part of rawdata-client-api), `filesystem`, `gcs`, `s3` and `postgres`. |
 
 The rawdata connector passes the whole configuration to rawdata-client, which reads its provider's keys. Those keys
 belong to rawdata-client; see the [rawdata-client project](https://github.com/descoped/rawdata-client-project). The
@@ -96,6 +96,7 @@ example profiles use these:
 |---|---|
 | `filesystem`, `filesystem-secrets` | `filesystem.storage-folder=/target/avro/rawdata-store`, `local-temp-folder=/target/avro/temp`, `avro-file.max.seconds=60`, `avro-file.max.bytes=67108864`, `avro-file.sync.interval=200`, `listing.min-interval-seconds=0` |
 | `gcs` | `gcs.bucket-name`, `gcs.service-account.key-file=/certs/gcs-secret/gcs_sa_test.json`, `gcs.listing.min-interval-seconds=30`, `local-temp-folder=/target/_tmp_avro_`, `avro-file.max.seconds=86400`, `avro-file.max.bytes=67108864`, `avro-file.sync.interval=524288` |
+| `s3` | `s3.bucket-name`, `s3.region=eu-north-1`, `s3.prefix=rawdata/`, `s3.listing.min-interval-seconds=30`, `local-temp-folder=/target/_tmp_avro_`, `avro-file.max.seconds=86400`, `avro-file.max.bytes=67108864`, `avro-file.sync.interval=524288` |
 | `postgres` | `postgres.driver.host=dc-postgres-db`, `postgres.driver.port=5432`, `postgres.driver.user=rdc`, `postgres.driver.password=rdc`, `postgres.driver.database=rdc`, `rawdata.postgres.consumer.prefetch-size=100`, `rawdata.postgres.consumer.prefetch-poll-interval-when-empty=1000` |
 
 The class path defaults also hold the `postgres.driver.*` and `rawdata.postgres.consumer.*` keys above, with
@@ -103,7 +104,7 @@ The class path defaults also hold the `postgres.driver.*` and `rawdata.postgres.
 
 `local-temp-folder` is also read by the server: the recovery content store uses its value with the suffix `-recovery`.
 
-**`local-temp-folder` must be on durable, persistent storage** with the `filesystem` and `gcs` providers. dc's
+**`local-temp-folder` must be on durable, persistent storage** with the `filesystem`, `gcs` and `s3` providers. dc's
 durability rests on it:
 
 - rawdata-client writes each publish to its buffer file in `local-temp-folder` before it returns, and forces the
@@ -117,10 +118,10 @@ instance); what a crash of the machine itself can lose is below.
 **What a crash loses.** A returned publish survives a crash of the process or the container while the machine keeps
 running: what was written to the file is in the operating system's cache and reaches the disk. An operating system
 crash, a power loss, or a host that fails under its volume can lose what was not yet forced to disk: up to
-`avro-file.sync.interval` bytes per topic, which with the `gcs` profile (512 KiB) can be many publishes. dc then
+`avro-file.sync.interval` bytes per topic, which with the `gcs` and `s3` profiles (512 KiB) can be many publishes. dc then
 resumes behind those positions without knowing that they are missing. A smaller `avro-file.sync.interval` narrows that
 loss and costs more disk syncs (the `filesystem` profile uses 200 bytes, which syncs nearly every publish; the `gcs`
-profile 524288).
+and `s3` profiles 524288).
 
 | Storage for `local-temp-folder` | Durable? |
 |---|---|
@@ -146,6 +147,28 @@ keys and content. dc publishes in as many calls as the publish limit needs, so o
 limit on its own, with all its documents and its manifest, is refused. A refused publish fails the task, and nothing
 after it is published; a task started again writes the refused position again, so raise the limit (or change the
 specification) first. The recovery content store reads the same keys.
+
+**One dc server writes a topic.** rawdata-client checks it in every provider: when a second process publishes to a
+topic, the first one's next publish (or, with the Avro providers, a later publish, flush or close) fails with
+`RawdataWriterConflictException`, so two writers never merge into one stream. The task that fails stops, as after any
+refused publish. Run each specification's topic on one server, and do not recover into a topic that a task writes.
+Several servers may read a topic.
+
+**Object stores.** `gcs` and `s3` upload over HTTP/1.1 by default. `gcs.http.version` and `s3.http.version`
+(`http-1-1`, `http-2`; `s3` also `http-3`) and `gcs.http.connections` and `s3.http.connections` change that. In
+rawdata-client's measurements HTTP/2 was faster only from within the bucket's region (with GCS, HTTP/2 on one
+connection), and slower across regions; measure before you change it. With the Avro providers, uploads that fail three
+times in a row hold back further uploads for 30 seconds (`avro-file.upload.circuit-breaker.*`): the windows stay in
+`local-temp-folder` and are uploaded when the store answers again, and a publish over
+`avro-file.max.pending-uploads` waiting windows is refused meanwhile.
+
+**S3 credentials** come from the AWS default chain, as the AWS CLI finds them: the `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables, web identity (EKS), a profile (`AWS_PROFILE`), the ECS or
+EKS container endpoint, or the EC2 instance's role. `s3.credentials=static` with `s3.access-key-id` and
+`s3.secret-access-key` exists, but prefer a role: a key in a configuration file is a secret on disk. `s3.endpoint`
+points the provider at an S3-compatible store, which must honour `If-None-Match: *` on `PutObject` for the one-writer
+check to work. `s3.sse` and `s3.sse-kms-key-id` ask for server-side encryption on every upload. See the
+[s3 provider](https://github.com/descoped/rawdata-client-project/blob/master/docs/modules/rawdata-client-provider-s3.md).
 
 ### Encryption
 
@@ -380,7 +403,7 @@ Put `application.properties` (and optionally `application-defaults.properties` a
 mount one on `/target`), and one for `data.collector.integrityCheck.database.location` if the indexes should outlive
 the container.
 
-With the `filesystem` or `gcs` provider, the mount that holds `local-temp-folder` must be durable, persistent storage,
+With the `filesystem`, `gcs` or `s3` provider, the mount that holds `local-temp-folder` must be durable, persistent storage,
 such as an AWS EBS volume, a GCE persistent disk or a Kubernetes `PersistentVolume`. On EC2 instance store, the
 container's writable layer, `emptyDir` or `tmpfs`, a crash or a replaced instance silently loses publishes that were
 not uploaded yet. Even on durable storage, a host crash can lose up to `avro-file.sync.interval` bytes per topic (see
@@ -554,8 +577,11 @@ GRANT ALL PRIVILEGES ON DATABASE rdc TO rdc;
 ```
 
 The PostgreSQL image runs it when it initialises an empty data volume. To run it against a running container, use
-`examples/profile/postgres/docker-postgres-init-db.bash`. The rawdata-client provider creates its own tables when the
-server starts.
+`examples/profile/postgres/docker-postgres-init-db.bash`. The rawdata-client provider creates its registry of topics
+in the schema when the server starts, and each topic's tables (`rawdata_<n>_message`, `_content`, `_metadata`) at the
+topic's first write; that needs `CREATE` on the schema, which the database's owner has. A role that only reads needs
+`USAGE` on the schema and `SELECT` on the tables. If another role owns the registry, a writer needs `SELECT`,
+`INSERT` and `UPDATE` on `rawdata_topic`.
 
 The profile's connection keys (rawdata-client):
 
@@ -569,6 +595,21 @@ postgres.driver.database=rdc
 rawdata.postgres.consumer.prefetch-size=100
 rawdata.postgres.consumer.prefetch-poll-interval-when-empty=1000
 ```
+
+Further keys of the provider:
+
+| Key | Default | Use |
+|---|---|---|
+| `postgres.schema` | `public` | The schema of the topics (it must exist). A schema per class of data keeps topics of different sensitivity under different grants: run a server per class, each with its own role. |
+| `postgres.driver.ssl-mode` | `prefer` | Use `verify-full` with a database across a network: only it verifies both the server's certificate and its host name, as dc verifies every other TLS connection. `prefer` also connects without TLS. |
+| `postgres.driver.ssl-root-cert` | none | A file of the certificates that sign the server's, for `verify-ca` and `verify-full`. |
+| `postgres.driver.tcp-keep-alive` | `false` | `true` lets the operating system notice a database that vanished. |
+| `rawdata.postgres.publish.lock-timeout-ms` | none | How long a publish waits for the topic's lock before it fails, writing nothing. |
+| `rawdata.postgres.consumer.wake-on-publish` | `true` | A publish wakes the same server's readers of the topic, such as the integrity check, at once. |
+
+On a schema that holds rawdata-client 3.1's shared tables, the server does not start until `postgres.migrate-3.1=true`
+has moved them. dc 3.0.0 was never released on 3.1, so such a schema comes from an earlier test setup, and dropping it
+is simplest (`make stop-postgres-clean`).
 
 `data-collector-server/docker-compose.yml` runs only PostgreSQL (`postgres:18.7-alpine` on port 5432, with the same
 init script) and Adminer (port 8080), for a server started from the IDE with `DEBUG_USING_POSTGRES`.
@@ -686,6 +727,7 @@ The Makefile there passes `WORKDIR`, `PROFILE` and `DC_IMAGE` to `docker compose
 | `filesystem` | `docker-compose-filesystem.yml` | rawdata-client `filesystem` under `examples/target/avro` | `profile/filesystem/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
 | `filesystem-secrets` | `docker-compose-filesystem-secrets.yml` | as `filesystem`; certificates and encryption credentials from Google Secret Manager | `profile/filesystem-secrets/conf` on `/conf`, `profile/filesystem-secrets/certs` on `/certs`, `target` on `/target` |
 | `gcs` | `docker-compose-gcs.yml` | rawdata-client `gcs` | `profile/gcs/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
+| `s3` | `docker-compose-s3.yml` | rawdata-client `s3`; the host's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` are passed on | `profile/s3/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
 | `postgres` | `docker-compose-postgres.yml` | rawdata-client `postgres`, with PostgreSQL, Adminer, Prometheus and Grafana | `profile/postgres/conf` on `/conf`, `certs` on `/certs` |
 
 Before use:
@@ -695,6 +737,9 @@ Before use:
   `examples/profile/filesystem-secrets/certs/SA_KEY.json`.
 - `gcs`: copy `profile/gcs/conf/application.properties.sample` to `application.properties` in the same directory and
   set `gcs.bucket-name`; put the service-account key at `examples/certs/gcs-secret/gcs_sa_test.json`.
+- `s3`: copy `profile/s3/conf/application.properties.sample` to `application.properties` in the same directory and
+  set `s3.bucket-name` and `s3.region`; start it from a shell that has AWS credentials in the `AWS_*` variables (for
+  example from `aws configure export-credentials --format env`).
 - `postgres`, for the MoveIt specification: copy `profile/postgres/conf/application-sample_moveit.properties` to
   `application-override.properties` in the same directory and fill it in.
 
@@ -711,6 +756,7 @@ Makefile targets, by group (each `-dev` variant uses the local image `data-colle
 | Filesystem | `pull-filesystem`, `start-filesystem`, `start-filesystem-with-console`, `start-filesystem-using-secrets-with-console`, `tail-filesystem`, `stop-filesystem`, `remove-filesystem`, and the `-dev` variants (`start-filesystem-with-console-dev`, `start-filesystem-using-secrets-with-console-dev`, ...) |
 | PostgreSQL | `pull-postgres`, `start-postgres`, `start-postgres-with-console`, `tail-postgres`, `stop-postgres`, `stop-postgres-clean` (also removes the volumes, the database volume `dc-postgres-test` included), `remove-postgres`, `open-postgres-adminer`, and the `-dev` variants |
 | GCS | `pull-gcs`, `start-gcs`, `tail-gcs`, `stop-gcs`, `stop-gcs-clean`, `remove-gcs`, `open-gcs-adminer`, and the `-dev` variants |
+| S3 | `pull-s3`, `start-s3`, `tail-s3`, `stop-s3`, `stop-s3-clean`, `remove-s3`, and the `-dev` variants |
 | Dev image | `build-data-collector-dev-image` (Maven build and the debug image), `update-data-collector-dev-image` (the debug image only) |
 | Tasks | `collect-enheter-test`, `collect-enheter-download`, `collect-freg-playground`, `collect-freg-konsument-test`, `collect-freg-bulk-uttrekk-prod`, `collect-sirius-person-utkast`, `collect-sirius-person-fastsatt`, `collect-tvinn-test`, `collect-tvinn-api-test`, `collect-altinn-test`, `collect-moveit-test`: each sends `PUT /tasks` with a file from `specs/` |
 | Operations | `list-tasks`, `cancel-task` (prints the `curl` command to cancel a task), `health`, `health-all`, `health-alive`, `health-ready` |

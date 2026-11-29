@@ -1,7 +1,7 @@
 # Data Collector Connector: Rawdata Content Stream
 
 Content store provider `rawdata`: dc publishes content to [rawdata-client](https://github.com/descoped/rawdata-client-project)
-topics, optionally encrypted. The rawdata provider dc ships with (`filesystem`, `postgres`, `gcs`, and the built-in `memory` and `discard`) is chosen
+topics, optionally encrypted. The rawdata provider dc ships with (`filesystem`, `postgres`, `gcs`, `s3`, and the built-in `memory` and `discard`) is chosen
 with `rawdata.client.provider`.
 
 JPMS module: `io.descoped.dc.content.rawdata`. Part of [Data Collector](../README.md); built and released with the

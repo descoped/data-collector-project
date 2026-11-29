@@ -74,6 +74,12 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
+            <groupId>io.descoped.rawdata</groupId>
+            <artifactId>rawdata-client-provider-s3</artifactId>
+            <version>${rawdata-client.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
             <groupId>io.descoped.config</groupId>
             <artifactId>dynamic-configuration</artifactId>
             <version>${dynamic-configuration.version}</version>
