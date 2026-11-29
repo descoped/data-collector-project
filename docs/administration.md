@@ -169,6 +169,7 @@ EKS container endpoint, or the EC2 instance's role. `s3.credentials=static` with
 points the provider at an S3-compatible store, which must honour `If-None-Match: *` on `PutObject` for the one-writer
 check to work. `s3.sse` and `s3.sse-kms-key-id` ask for server-side encryption on every upload. See the
 [s3 provider](https://github.com/descoped/rawdata-client-project/blob/master/docs/modules/rawdata-client-provider-s3.md).
+
 ### Encryption
 
 Read by the rawdata connector. See [Encryption of rawdata content](#encryption-of-rawdata-content).
