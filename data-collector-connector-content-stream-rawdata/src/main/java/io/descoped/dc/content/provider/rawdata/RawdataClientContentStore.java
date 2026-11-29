@@ -11,6 +11,7 @@ import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.encryption.client.Algorithm;
 import io.descoped.encryption.client.EncryptionClient;
 import io.descoped.rawdata.api.RawdataClient;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,6 +57,21 @@ public class RawdataClientContentStore implements ContentStore {
      *                                  clear when encryption was meant
      */
     public RawdataClientContentStore(RawdataClient client, final char[] encryptionKey, final byte[] encryptionSalt) {
+        this(client, encryptionKey, encryptionSalt, RawdataLimits.DEFAULT);
+    }
+
+    /**
+     * Creates the store for a client with the given limits; content is encrypted when the key and the salt are given,
+     * and not encrypted when neither is.
+     *
+     * @param client         the rawdata client
+     * @param encryptionKey  the password the content key is derived from, or {@code null}
+     * @param encryptionSalt the salt the content key is derived with, or {@code null}
+     * @param limits         the client's limits, as its provider is configured ({@link RawdataLimits#of})
+     * @throws IllegalArgumentException if only one of the key and the salt is given, so content is never written in
+     *                                  clear when encryption was meant
+     */
+    public RawdataClientContentStore(RawdataClient client, final char[] encryptionKey, final byte[] encryptionSalt, RawdataLimits limits) {
         this.encryptionClient = new EncryptionClient(Algorithm.AES256);
 
         boolean hasKey = encryptionKey != null && encryptionKey.length > 0;
@@ -65,7 +81,7 @@ public class RawdataClientContentStore implements ContentStore {
         }
         this.secretKey = hasKey ? deriveKey(encryptionClient, encryptionKey, encryptionSalt) : null;
 
-        this.contentStream = new RawdataClientContentStream(client, this::tryEncryptContent);
+        this.contentStream = new RawdataClientContentStream(client, this::tryEncryptContent, limits);
         this.monitor = new HealthContentStreamMonitor(this::isClosed, this::activePositionCount, this::activeBufferCount);
 
     }

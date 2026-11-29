@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -226,5 +229,52 @@ class DurableStreamTest {
         } finally {
             contentStore.close();
         }
+    }
+
+    // the store refuses the publish that holds position 25, as rawdata-client refuses one over its limits or while its
+    // store is unreachable: the run publishes nothing after it, so a run resumed after its last entry writes 25 and
+    // every entry once (before, it went on with 26, and the resumed run started at 27)
+    @Test
+    void thatNothingIsPublishedAfterARefusedPublish() throws Throwable {
+        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", CONFIGURATION);
+        try {
+            String resumeAfterTheLastEntry = "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}";
+            assertThrows(RuntimeException.class, worker(resumeAfterTheLastEntry, 60, refusing(contentStore, "25"))::run);
+            long lastBeforeTheRefused = Long.parseLong(contentStore.lastPosition("durable"));
+            assertTrue(lastBeforeTheRefused < 25, () -> "nothing after the refused publish: " + lastBeforeTheRefused);
+
+            worker(resumeAfterTheLastEntry, 60, contentStore).run();
+            // the feed gives a whole page from any position before its end, so the resumed run ends a few entries
+            // after 60
+            List<Long> entries = positions(contentStore, "durable");
+            long last = entries.isEmpty() ? 0 : entries.getLast();
+            assertTrue(last >= 60, () -> "the stream reaches its end: " + difference(entries));
+            assertEquals(LongStream.rangeClosed(1, last).boxed().toList(), entries, () -> "every entry once, in order: " + difference(entries));
+        } finally {
+            contentStore.close();
+        }
+    }
+
+    Worker worker(String resumeExpression, int stopAt, ContentStore contentStore) {
+        return Worker.newBuilder()
+                .specification(specification(resumeExpression, 10, stopAt, addContent("${position}", "entry")))
+                .configuration(CONFIGURATION)
+                .contentStore(contentStore)
+                .keepContentStoreOpenOnWorkerCompletion(true)
+                .build();
+    }
+
+    // a store that refuses every publish of a topic that holds the position
+    static ContentStore refusing(ContentStore contentStore, String position) {
+        return (ContentStore) Proxy.newProxyInstance(ContentStore.class.getClassLoader(), new Class<?>[]{ContentStore.class}, (proxy, method, args) -> {
+            if (method.getName().equals("publish") && args[1] instanceof String[] positions && Arrays.asList(positions).contains(position)) {
+                throw new IllegalArgumentException("refused: " + position);
+            }
+            try {
+                return method.invoke(contentStore, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
     }
 }

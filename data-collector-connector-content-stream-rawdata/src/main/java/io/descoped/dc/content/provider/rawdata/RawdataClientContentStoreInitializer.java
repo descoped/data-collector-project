@@ -3,6 +3,7 @@ package io.descoped.dc.content.provider.rawdata;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.rawdata.api.RawdataClient;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderName;
@@ -69,7 +70,7 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
         }
 
         if (!isEncryptionConfigured(configuration)) {
-            return new RawdataClientContentStore(RawdataClient.create(configuration), null, null);
+            return new RawdataClientContentStore(RawdataClient.create(configuration), null, null, RawdataLimits.of(configuration));
         }
 
         String encryptionProvider = configuration.get("rawdata.encryption.provider");
@@ -98,7 +99,7 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
             if (encryptionSalt == null || encryptionSalt.length == 0) {
                 throw new IllegalStateException("Rawdata encryption is configured, but its salt is missing or empty");
             }
-            return new RawdataClientContentStore(RawdataClient.create(configuration), encryptionKey, encryptionSalt);
+            return new RawdataClientContentStore(RawdataClient.create(configuration), encryptionKey, encryptionSalt, RawdataLimits.of(configuration));
         } finally {
             if (encryptionKey != null) Arrays.fill(encryptionKey, '\u0000');
             if (encryptionSalt != null) Arrays.fill(encryptionSalt, (byte) 0);

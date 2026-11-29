@@ -18,6 +18,7 @@ public class BufferedReordering<ELEMENT> {
     private final Object lock = new Object();
     private final List<ELEMENT> expected = new ArrayList<>();
     private final Set<ELEMENT> completed = new LinkedHashSet<>();
+    private Throwable failure; // the first callback that failed, under the lock
 
     /**
      * Creates an empty reordering.
@@ -72,14 +73,22 @@ public class BufferedReordering<ELEMENT> {
      * elements one after the other hand them on in that order, whether or not the callback locks anything itself. So the
      * callback must not wait for another thread that adds expected or completed elements to this instance; it may start
      * such work asynchronously. While it runs, other threads that add elements wait.
+     * <p>
+     * Once the callback fails, nothing more is released: every later call throws. The elements it was given are not
+     * handed on, and the ones after them would follow a gap; a run that resumes after the last element handed on then
+     * does them again, instead of skipping the failed ones.
      *
      * @param elements                the completed element
      * @param orderedElementsCallback receives the released elements, in order
+     * @throws IllegalStateException if the callback failed before
      */
     public void addCompleted(ELEMENT elements, Consumer<List<ELEMENT>> orderedElementsCallback) {
         // the callback runs under the lock: released outside it, a later release could be handed on before an earlier
         // one, and a store that does not lock its topics (discarding) would publish positions out of order (#69)
         synchronized (lock) {
+            if (failure != null) {
+                throw new IllegalStateException("Nothing more is released: an earlier release failed", failure);
+            }
             completed.add(elements);
             List<ELEMENT> orderedElements = new ArrayList<>();
             Iterator<ELEMENT> iterator = expected.iterator();
@@ -92,7 +101,12 @@ public class BufferedReordering<ELEMENT> {
                 orderedElements.add(element);
             }
             if (!orderedElements.isEmpty()) {
-                orderedElementsCallback.accept(orderedElements);
+                try {
+                    orderedElementsCallback.accept(orderedElements);
+                } catch (RuntimeException | Error e) {
+                    failure = e;
+                    throw e;
+                }
             }
         }
     }

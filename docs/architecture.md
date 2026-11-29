@@ -317,6 +317,11 @@ A stream is durable, and a position committed in the store is never written agai
   it, in the page's order, are completed without being written. Positions are compared by equality and page order
   only, never sorted. A skipped entry still runs its steps and is still expected by the reordering; only
   `publish` leaves it out and `discard`s its content.
+- **A refused publish ends the run's publishing** (#78). `BufferedReordering` hands released positions on in order;
+  once a hand-on fails (the store refused the publish), it releases nothing more and every later completion fails.
+  So the topic ends before the refused positions, never with a gap, and a run that resumes after its last position
+  writes them. The rawdata connector publishes what one publish holds in as many calls as rawdata-client's publish
+  limit needs, in order, so a gap cannot open between those calls either.
 - **An ended worker's unpublished content is discarded.** When a run ends, whatever its status, the worker terminates
   its pool and calls `ContentStore.discard(topic)` before its observers' `finish`, so a later run never publishes
   content of an earlier one.

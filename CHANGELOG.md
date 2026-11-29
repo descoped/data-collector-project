@@ -130,7 +130,11 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   are silently lost. A crash of the operating system or the host, rather than the process, can lose up to
   `avro-file.sync.interval` bytes per topic that were not yet forced to disk. A recovery run repeated over the same
   source no longer duplicates the target's messages (on 3.0.1 the `filesystem` provider stored them twice and
-  `postgres` failed on its key).
+  `postgres` failed on its key). rawdata-client 3.2 also limits, the same in every provider, a position
+  (`rawdata.limits.max-position-bytes`, 2000 bytes in UTF-8 by default) and what one publish call carries
+  (`rawdata.limits.max-publish-bytes`, 256 MiB by default, at most 512 MiB). dc publishes what one publish holds, the
+  entries a page releases together or a recovery's batch of 1,000, in as many calls as the publish limit needs, so only
+  an entry that is larger than the limit on its own is refused, as in 2.x nothing was.
 
   Every other dependency is at its latest version. classgraph 6 (for JDK 25 and later) scans only the sources it is
   given and no longer loads classes: dc enables the class path and the module path, as 4.x scanned by default, and
@@ -207,6 +211,11 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   interruptibly in `closeTopic`, so a worker whose thread was interrupted while it waited for its pool failed in its
   `finally` before its producer was closed, and what the producer held stayed in `local-temp-folder` until the next
   start. The lock is now taken uninterruptibly, and the interrupt flag is kept.
+- **A refused publish no longer loses its positions** (#78). The run went on publishing the positions that completed
+  after it, so a run resumed after the topic's last position started behind the refused ones and never wrote them. Once
+  a publish fails, the run now publishes nothing more and fails, and a resumed run writes the refused positions. A
+  publish is refused when a position or a publish call is over rawdata-client's limits, or while an Avro provider's
+  store is unreachable and its uploads are held back.
 - **A page is no longer fetched twice** (#75). When a page completed, the next page was scheduled and only then
   recorded as the last page; if it ran first and started the next prefetch, that prefetch chained on the completed
   page and fetched the same page again, so its entries were published twice. A page is now recorded and queued before

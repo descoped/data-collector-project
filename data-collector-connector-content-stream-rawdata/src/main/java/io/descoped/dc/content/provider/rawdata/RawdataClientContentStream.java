@@ -8,8 +8,10 @@ import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataMessage;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -21,6 +23,7 @@ public class RawdataClientContentStream implements ContentStream {
 
     private final RawdataClient client;
     private final Function<byte[], byte[]> tryEncryptContent;
+    private final RawdataLimits limits;
     private final Map<String, RawdataClientContentStreamProducer> producerMap = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -41,8 +44,21 @@ public class RawdataClientContentStream implements ContentStream {
      * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
      */
     public RawdataClientContentStream(RawdataClient client, Function<byte[], byte[]> tryEncryptContent) {
+        this(client, tryEncryptContent, RawdataLimits.DEFAULT);
+    }
+
+    /**
+     * Creates a stream for a client with the given limits, whose producers pass content and manifests through
+     * {@code tryEncryptContent}.
+     *
+     * @param client            the rawdata client
+     * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
+     * @param limits            the client's limits, as its provider is configured ({@link RawdataLimits#of})
+     */
+    public RawdataClientContentStream(RawdataClient client, Function<byte[], byte[]> tryEncryptContent, RawdataLimits limits) {
         this.client = client;
         this.tryEncryptContent = tryEncryptContent;
+        this.limits = Objects.requireNonNull(limits, "limits");
     }
 
     @Override
@@ -68,7 +84,7 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent));
+        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits));
     }
 
     @Override

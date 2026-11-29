@@ -139,6 +139,14 @@ The `postgres` provider does not use `local-temp-folder`: it commits each publis
 publish survives a host crash as far as the database's storage is durable and its `fsync` and `synchronous_commit`
 settings are on (PostgreSQL's defaults).
 
+**Limits.** rawdata-client refuses, the same in every provider, a position longer than
+`rawdata.limits.max-position-bytes` (2000 bytes in UTF-8 by default) and a publish call that carries more than
+`rawdata.limits.max-publish-bytes` (256 MiB by default, at most 512 MiB): the sum of its messages' positions, content
+keys and content. dc publishes in as many calls as the publish limit needs, so only an entry that is larger than the
+limit on its own, with all its documents and its manifest, is refused. A refused publish fails the task, and nothing
+after it is published; a task started again writes the refused position again, so raise the limit (or change the
+specification) first. The recovery content store reads the same keys.
+
 ### Encryption
 
 Read by the rawdata connector. See [Encryption of rawdata content](#encryption-of-rawdata-content).
