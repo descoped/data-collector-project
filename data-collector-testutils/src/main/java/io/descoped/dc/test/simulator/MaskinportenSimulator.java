@@ -44,6 +44,8 @@ public final class MaskinportenSimulator implements SimulatedSource {
      */
     public static final String NAME = "maskinporten";
 
+    static final String SCOPE = "scope";
+    static final String INVALID_GRANT = "invalid_grant";
     static final String GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
     static final Set<String> AUDIENCES = Set.of("https://maskinporten.no/", "https://test.maskinporten.no/", "https://ver2.maskinporten.no/");
     static final Map<String, String> ALGORITHMS = Map.of("RS256", "SHA256withRSA", "RS384", "SHA384withRSA", "RS512", "SHA512withRSA");
@@ -136,18 +138,18 @@ public final class MaskinportenSimulator implements SimulatedSource {
             }
             Grant grant = verify(assertion, System.currentTimeMillis() / 1000);
             if (!usedIds.add((String) grant.claims().get("jti"))) {
-                throw new Refusal("invalid_grant", "jti has been used before");
+                throw new Refusal(INVALID_GRANT, "jti has been used before");
             }
             grants.add(grant);
             String issuer = (String) grant.claims().get("iss");
-            String scope = (String) grant.claims().get("scope");
+            String scope = (String) grant.claims().get(SCOPE);
             String token = token(issuer, scope);
             scopeByToken.put(token, scope);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("access_token", token);
             body.put("token_type", "Bearer");
             body.put("expires_in", TOKEN_LIFETIME_SECONDS);
-            body.put("scope", scope);
+            body.put(SCOPE, scope);
             json(exchange, 200, body);
         } catch (Refusal refusal) {
             refusals.add(refusal.getMessage());
@@ -158,17 +160,22 @@ public final class MaskinportenSimulator implements SimulatedSource {
     static Grant verify(String assertion, long now) throws Refusal {
         String[] parts = assertion.split("\\.", -1);
         if (parts.length != 3) {
-            throw new Refusal("invalid_grant", "the assertion is not a signed JWT");
+            throw new Refusal(INVALID_GRANT, "the assertion is not a signed JWT");
         }
         Map<String, Object> header = decode(parts[0]);
         Map<String, Object> claims = decode(parts[1]);
+        verifySignature(header, parts);
+        verifyClaims(claims, now);
+        return new Grant(header, claims);
+    }
 
+    static void verifySignature(Map<String, Object> header, String[] parts) throws Refusal {
         String algorithm = ALGORITHMS.get(String.valueOf(header.get("alg")));
         if (algorithm == null) {
-            throw new Refusal("invalid_grant", "alg must be RS256, RS384 or RS512");
+            throw new Refusal(INVALID_GRANT, "alg must be RS256, RS384 or RS512");
         }
         if (!(header.get("x5c") instanceof List<?> chain) || chain.isEmpty() || !(chain.getFirst() instanceof String first)) {
-            throw new Refusal("invalid_grant", "x5c with the client's certificate is missing");
+            throw new Refusal(INVALID_GRANT, "x5c with the client's certificate is missing");
         }
         try {
             X509Certificate certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
@@ -178,41 +185,42 @@ public final class MaskinportenSimulator implements SimulatedSource {
             signature.initVerify(certificate.getPublicKey());
             signature.update((parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII));
             if (!signature.verify(Base64.getUrlDecoder().decode(parts[2]))) {
-                throw new Refusal("invalid_grant", "the signature does not verify with the x5c certificate");
+                throw new Refusal(INVALID_GRANT, "the signature does not verify with the x5c certificate");
             }
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new Refusal("invalid_grant", "the x5c certificate or the signature is invalid: " + e.getClass().getSimpleName());
+            throw new Refusal(INVALID_GRANT, "the x5c certificate or the signature is invalid: " + e.getClass().getSimpleName());
         }
+    }
 
+    static void verifyClaims(Map<String, Object> claims, long now) throws Refusal {
         Object audience = claims.get("aud");
         if (audience instanceof List<?> list && list.size() == 1) {
             audience = list.getFirst();
         }
         if (!AUDIENCES.contains(String.valueOf(audience))) {
-            throw new Refusal("invalid_grant", "aud must be one of " + AUDIENCES);
+            throw new Refusal(INVALID_GRANT, "aud must be one of " + AUDIENCES);
         }
-        for (String claim : List.of("iss", "scope", "jti")) {
+        for (String claim : List.of("iss", SCOPE, "jti")) {
             if (!(claims.get(claim) instanceof String value) || value.isBlank()) {
-                throw new Refusal("invalid_grant", claim + " is missing");
+                throw new Refusal(INVALID_GRANT, claim + " is missing");
             }
         }
         if (!(claims.get("iat") instanceof Number issuedAt) || !(claims.get("exp") instanceof Number expiresAt)) {
-            throw new Refusal("invalid_grant", "iat and exp are required");
+            throw new Refusal(INVALID_GRANT, "iat and exp are required");
         }
         if (expiresAt.longValue() - issuedAt.longValue() > MAX_LIFETIME_SECONDS) {
-            throw new Refusal("invalid_grant", "exp is more than " + MAX_LIFETIME_SECONDS + " seconds after iat");
+            throw new Refusal(INVALID_GRANT, "exp is more than " + MAX_LIFETIME_SECONDS + " seconds after iat");
         }
         if (expiresAt.longValue() <= now - CLOCK_SKEW_SECONDS || issuedAt.longValue() > now + CLOCK_SKEW_SECONDS) {
-            throw new Refusal("invalid_grant", "the grant is expired or issued in the future");
+            throw new Refusal(INVALID_GRANT, "the grant is expired or issued in the future");
         }
-        return new Grant(header, claims);
     }
 
     static Map<String, Object> decode(String part) throws Refusal {
         try {
             return MAPPER.readValue(Base64.getUrlDecoder().decode(part), MAP);
         } catch (IOException | IllegalArgumentException e) {
-            throw new Refusal("invalid_grant", "the assertion is not a JWT");
+            throw new Refusal(INVALID_GRANT, "the assertion is not a JWT");
         }
     }
 

@@ -240,6 +240,11 @@ text. A sole proprietorship (organisasjonsform ENK, or a foreign one) is named a
 where the recording ends; the count adds one for each page and one for each entry, so with pages of 20 entries,
 `21 * k` publishes k pages.
 
+`RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
+that holds it writes the positions before it, then it and every later publish to the topic are refused.
+`DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
+answers any cursor.
+
 ### Simulated sources
 
 The sources most examples read (Maskinporten, Skatteetaten's FREG and Sirius, Toll, Altinn, MOVEit) cannot be reached
@@ -259,11 +264,6 @@ the specification matches its source. As with a recording, the specification is 
   and `scopeOf(authorization)` tells another simulated source the scope of a bearer token.
   `JwtGrantPinTest` in data-collector-core runs a JWT grant against it with a certificate bundle from
   `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads them.
-
-`RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
-that holds it writes the positions before it, then it and every later publish to the topic are refused.
-`DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
-answers any cursor.
 
 ## Using dc as a library
 

@@ -141,7 +141,8 @@ class JwtGrantPinTest {
     // same assertion each time; then the run fails
     @Test
     void thatAGrantLongerThanMaskinportenAllowsIsSentAndRefused() {
-        assertThrows(RuntimeException.class, () -> run(identityClaims("121")));
+        JwtClaims claims = identityClaims("121");
+        assertThrows(RuntimeException.class, () -> run(claims));
 
         assertEquals(List.of(), Simulator.maskinporten().grants());
         List<String> refusals = Simulator.maskinporten().refusals();
@@ -152,7 +153,8 @@ class JwtGrantPinTest {
     // without a time-to-live no grant is sent
     @Test
     void thatAGrantWithoutTimeToLiveIsNotSent() {
-        assertThrows(RuntimeException.class, () -> run(identityClaims(null)));
+        JwtClaims claims = identityClaims(null);
+        assertThrows(RuntimeException.class, () -> run(claims));
 
         assertEquals(List.of(), Simulator.maskinporten().grants());
         assertEquals(List.of(), Simulator.maskinporten().refusals());
