@@ -124,7 +124,7 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   | Library | Version |
   |---|---|
   | service-provider-api | 3.0.1 |
-  | dynamic-configuration | 3.0.2 |
+  | dynamic-configuration | 3.1.0 |
   | secrets-client | 3.0.0 |
   | encryption-util | 3.0.1 |
   | rawdata-client | 3.2.0-SNAPSHOT (on the owner's request, until 3.2.0 is released) |
