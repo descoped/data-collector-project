@@ -128,7 +128,8 @@ The `FlowContext` holds the specification's global context: variables, request h
 4. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
 5. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
-   `content.stream.connector` (default `discarding`).
+   `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
+   makes its own, and the worker closes it when the run ends.
 6. Builds the root `ExecutionContext`.
 
 `Worker.run()` executes the start node on the calling thread. `Worker.runAsync()` runs it with
@@ -137,10 +138,12 @@ The `FlowContext` holds the specification's global context: variables, request h
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
 2. Fills the `HealthWorkerMonitor`, if one is registered in the services (the server registers one per worker).
 3. Executes the start node with `Executor.execute(node, context)`.
-4. Closes the topic on the content store, unless `keepContentStoreOpenOnWorkerCompletion(true)` was set.
-5. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
-6. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
+4. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
+5. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
    `FAILED` the monitor gets a thread dump and the stack trace.
+6. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
+   was set, closes the topic and the page topic (`<topic>-pages`) on the content store, and closes the content store
+   if the worker made it. A store given to the builder is never closed by the worker.
 7. Calls each `WorkerObserver.finish(WorkerObservable, WorkerStatus)`, in reverse order.
 
 `Worker.terminate()` sets the `Termination` flag. The pagination loop and the parallel tasks check the flag and throw

@@ -354,8 +354,8 @@ public class Collect {
 | `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. |
 | `variable(name, value)`, `globalState(key, value)`, `state(key, value)` | Initial context values. |
 | `topic(String)` | Overrides the specification's topic. |
-| `contentStore(ContentStore)` | The content store to use. Without it, the worker creates one and logs a warning. |
-| `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic open when the run ends. By default the run closes the topic. |
+| `contentStore(ContentStore)` | The content store to use; the worker never closes it. Without it, each `build()` creates one, logs a warning, and the worker closes that store when the run ends. |
+| `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
@@ -539,7 +539,7 @@ The engine calls a `ContentStore` from many threads at once. What it calls and w
 | `lastPosition(topic)` | `contentStream.lastPosition()` and related expressions | The last published position, or null. |
 | `contentStream()` | the server (integrity check, recovery, raw data dump) | Producers and consumers per topic. |
 | `monitor()` | the worker's health monitor | A `HealthContentStreamMonitor`. |
-| `closeTopic(topic)` | the worker, at the end of a run unless kept open | Release the topic's resources. |
+| `closeTopic(topic)` | the worker, at the end of a run unless kept open, for the topic and `<topic>-pages` | Release the topic's resources. |
 | `isClosed()`, `close()` | the worker, the server's `ContentStoreComponent` | |
 
 `HttpRequestInfo` carries the URL, status code, request and response headers and the request duration, for the

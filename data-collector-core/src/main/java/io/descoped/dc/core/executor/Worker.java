@@ -67,6 +67,10 @@ public class Worker {
     private final Node node;
     private final ExecutionContext context;
     private final boolean keepContentStoreOpenOnWorkerCompletion;
+    // the worker made its content store, so it closes it when it ends (C1)
+    private final boolean closeContentStoreOnWorkerCompletion;
+    // the page topic whose producer the worker opened, or null (C2)
+    private String pageTopic;
 
     /**
      * Creates a worker with a new id.
@@ -80,6 +84,12 @@ public class Worker {
      * @param keepContentStoreOpenOnWorkerCompletion whether the topic is left open when the worker ends
      */
     public Worker(String specificationId, String name, List<WorkerObserver> workerObservers, Node node, ExecutionContext context, boolean keepContentStoreOpenOnWorkerCompletion) {
+        this(specificationId, name, workerObservers, node, context, keepContentStoreOpenOnWorkerCompletion, false);
+    }
+
+    // closeContentStoreOnWorkerCompletion: the builder made the content store, and nobody else holds it
+    private Worker(String specificationId, String name, List<WorkerObserver> workerObservers, Node node, ExecutionContext context,
+                   boolean keepContentStoreOpenOnWorkerCompletion, boolean closeContentStoreOnWorkerCompletion) {
         this.specificationId = specificationId;
         this.name = name;
         this.workerObservers = withEngineObservers(name, workerObservers);
@@ -87,6 +97,7 @@ public class Worker {
         this.node = node;
         this.context = context;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
+        this.closeContentStoreOnWorkerCompletion = closeContentStoreOnWorkerCompletion;
     }
 
     // the engine observers hear of the worker through a worker observer of their own, the first one
@@ -160,7 +171,8 @@ public class Worker {
             }
         });
         if (addsPageContent.get()) {
-            contentStore.contentStream().producer(topic + "-pages");
+            pageTopic = topic + "-pages";
+            contentStore.contentStream().producer(pageTopic);
         }
     }
 
@@ -232,12 +244,6 @@ public class Worker {
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] After execute worker node", workerId);
 
-            if (!keepContentStoreOpenOnWorkerCompletion) {
-                if (LOG.isDebugEnabled()) LOG.debug("[{}] Normal close and remove topic", workerId);
-                ContentStore contentStore = context.services().get(ContentStore.class);
-                contentStore.closeTopic(node.configurations().flowContext().topic());
-            }
-
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Normal shutdown of thread-pool", workerId);
             FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
             threadPool.shutdownAndAwaitTermination();
@@ -303,9 +309,20 @@ public class Worker {
                 if (topic != null && contentStore != null && !contentStore.isClosed()) {
                     contentStore.discard(topic);
                 }
-                if (!keepContentStoreOpenOnWorkerCompletion && !contentStore.isClosed()) {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close content store!", workerId);
-                    contentStore.closeTopic(node.configurations().flowContext().topic());
+                // the topics are closed once, after the pool and the discard; a store the worker made is closed too, so
+                // a later worker on the same topic is not refused as a second writer (C1, C2)
+                if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
+                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
+                    if (topic != null) {
+                        contentStore.closeTopic(topic);
+                    }
+                    if (pageTopic != null) {
+                        contentStore.closeTopic(pageTopic);
+                    }
+                    if (closeContentStoreOnWorkerCompletion) {
+                        if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
+                        contentStore.close();
+                    }
                 }
 
                 if (startWorkerObserverIsFired.get() && !workerObservers.isEmpty()) {
@@ -611,7 +628,9 @@ public class Worker {
         }
 
         /**
-         * Sets the content store; when none is set, one is made from the configured connector.
+         * Sets the content store; when none is set, each {@link #build()} makes one from the configured connector. The
+         * worker never closes a store set here (it may be shared, as the server's is); it closes a store it made when it
+         * ends, unless {@link #keepContentStoreOpenOnWorkerCompletion(boolean)} is set.
          *
          * @param contentStore the content store
          * @return this builder
@@ -622,9 +641,10 @@ public class Worker {
         }
 
         /**
-         * Use only when this is intended. If conent store is not closed after each worker is completet, this may lead to memory leaks.
+         * Leaves the worker's topics, and a content store the worker made, open when the worker ends. Use only when this
+         * is intended: whoever reads the store afterwards must close it, or it leaks and keeps its topics' writer lock.
          *
-         * @param keepContentStoreOpenOnWorkerCompletion whether the topic is left open when the worker ends
+         * @param keepContentStoreOpenOnWorkerCompletion whether the topics and a store the worker made are left open
          * @return this builder
          */
         public WorkerBuilder keepContentStoreOpenOnWorkerCompletion(boolean keepContentStoreOpenOnWorkerCompletion) {
@@ -749,11 +769,14 @@ public class Worker {
                 configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");
             }
 
-            if (contentStore == null) {
+            // a store made here belongs to this worker alone: every build() makes its own, and the worker closes it (C1)
+            ContentStore workerContentStore = contentStore;
+            boolean madeContentStore = workerContentStore == null;
+            if (madeContentStore) {
                 LOG.warn("ContentStore should be provided to WorkerBuilder! Creating a new instance.");
-                contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
+                workerContentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
             }
-            services.register(ContentStore.class, ObservedContentStore.of(contentStore));
+            services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
 
             if (!headers.asMap().isEmpty()) {
                 globalState(Headers.class, headers);
@@ -766,7 +789,7 @@ public class Worker {
                     .state(state)
                     .build();
 
-            return new Worker(specificationId, name, workerObservers, targetNode, executionContext, keepContentStoreOpenOnWorkerCompletion);
+            return new Worker(specificationId, name, workerObservers, targetNode, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 
         private void configureClient() {
