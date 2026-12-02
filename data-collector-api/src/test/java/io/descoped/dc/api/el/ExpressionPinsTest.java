@@ -14,10 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
  * Pin (plan row 0.5a): what the expression language does today with every shape a call site passes it, so stage 1
- * and 2 change it only on purpose. The call sites use three methods: isExpression, evaluateExpression (the FIRST ${}
- * only, or the whole string as JEXL when it holds none) and evaluateExpressions (every ${}, the text around kept).
- * ExpressionCallSitePinsTest in core pins which call site uses which. Outcomes are as the code gives them, defects
- * included; a cell is the value's type and value, "null", or the exception type.
+ * and 2 change it only on purpose. The call sites use three methods. The first tells whether a string holds an
+ * expression. The second evaluates only the first expression in a string, or the whole string as JEXL when it holds
+ * none. The third replaces every expression and keeps the text around it. ExpressionCallSitePinsTest in core pins
+ * which call site uses which. Outcomes are as the code gives them, defects included. A cell is the type and the value,
+ * the word null, or the exception type.
  *
  * The variables are a and b (the texts A and B), n (the number 5) and nothing (no value); there is no configuration
  * unless a test names one.
