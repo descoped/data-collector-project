@@ -195,6 +195,12 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 
 ### Fixed
 
+- **A worker closes what it opened.** A worker built without a content store makes one and now closes it when it
+  ends, so a second worker on the same topic in the same JVM is no longer refused as a second writer by
+  rawdata-client 3.2 (the live sample tests failed this way). Each `build()` makes its own store; a store given with
+  `contentStore(...)`, such as the server's shared one, is never closed by the worker. The producer of
+  `<topic>-pages` is now closed with the topic, and the topic is closed once (it was closed twice on success).
+  `keepContentStoreOpenOnWorkerCompletion(true)` leaves both topics, and a store the worker made, open as before.
 - **A failing `Parallel` entry outside a `Paginate` fails the worker** (#24). Nothing waited for those entries, so the
   worker completed while they ran and their failures were lost (and an entry still running 5 seconds after the start
   node returned was interrupted when the thread pool shut down). The worker now waits for every entry it started and
