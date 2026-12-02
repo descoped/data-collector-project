@@ -110,8 +110,8 @@ public final class RecordedSource {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Answer answer && status == answer.status && headers.equals(answer.headers)
-                    && Arrays.equals(body, answer.body);
+            return other instanceof Answer(int otherStatus, Map<String, List<String>> otherHeaders, byte[] otherBody)
+                    && status == otherStatus && headers.equals(otherHeaders) && Arrays.equals(body, otherBody);
         }
 
         @Override
