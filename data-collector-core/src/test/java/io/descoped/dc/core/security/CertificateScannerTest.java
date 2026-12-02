@@ -4,16 +4,13 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.core.executor.Worker;
-import org.bouncycastle.asn1.x500.X500Name;
-import org.bouncycastle.cert.X509v3CertificateBuilder;
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8EncryptorBuilder;
 import org.bouncycastle.openssl.jcajce.JcePEMEncryptorBuilder;
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,18 +21,14 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
-import java.math.BigInteger;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
+
 import java.security.KeyStore;
-import java.security.cert.Certificate;
-import java.security.cert.X509Certificate;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Date;
+
 import java.util.Map;
 import java.util.Set;
 
@@ -54,66 +47,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CertificateScannerTest {
 
-    static final String PASSPHRASE = "changeit";
+    static final String PASSPHRASE = TestCertificates.PASSPHRASE;
 
     static KeyPair keyPair;
     static String privateKeyPem;
     static String publicCertPem;
     static byte[] archive;
+    static TestCertificates.Material material;
 
     @BeforeAll
     static void generateKeyMaterial() throws Exception {
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        keyPair = generator.generateKeyPair();
-
-        X500Name subject = new X500Name("CN=dc-test");
-        Instant now = Instant.now();
-        X509v3CertificateBuilder certificateBuilder = new JcaX509v3CertificateBuilder(subject, BigInteger.ONE,
-                Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))), subject, keyPair.getPublic());
-        X509Certificate certificate = new JcaX509CertificateConverter()
-                .getCertificate(certificateBuilder.build(new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate())));
-
-        privateKeyPem = pem(keyPair.getPrivate());
-        publicCertPem = pem(certificate);
-
-        KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        keyStore.load(null, null);
-        keyStore.setKeyEntry("dc-test", keyPair.getPrivate(), PASSPHRASE.toCharArray(), new Certificate[]{certificate});
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        keyStore.store(out, PASSPHRASE.toCharArray());
-        archive = out.toByteArray();
-    }
-
-    static String pem(Object object) throws IOException {
-        StringWriter writer = new StringWriter();
-        try (JcaPEMWriter pemWriter = new JcaPEMWriter(writer)) {
-            pemWriter.writeObject(object);
-        }
-        return writer.toString();
+        material = TestCertificates.generate("dc-test");
+        keyPair = material.keyPair();
+        privateKeyPem = material.privateKeyPem();
+        publicCertPem = material.certificatePem();
+        archive = material.archive();
     }
 
     static Path bundle(Path scanDir, String bundleName, Map<String, String> secrets, Map<String, byte[]> files) throws IOException {
-        Path bundleDir = Files.createDirectories(scanDir.resolve(bundleName));
-        StringBuilder properties = new StringBuilder();
-        secrets.forEach((key, value) -> properties.append(key).append('=').append(value).append('\n'));
-        Files.writeString(bundleDir.resolve("secret.properties"), properties.toString());
-        for (Map.Entry<String, byte[]> file : files.entrySet()) {
-            Files.write(bundleDir.resolve(file.getKey()), file.getValue());
-        }
-        return bundleDir;
+        return TestCertificates.bundle(scanDir, bundleName, secrets, files);
     }
 
     static Path pemBundle(Path scanDir, String bundleName) throws IOException {
-        return bundle(scanDir, bundleName,
-                Map.of("secret.passphrase", PASSPHRASE, "private.key", "key.pem", "public.certificate", "cert.pem"),
-                Map.of("key.pem", privateKeyPem.getBytes(StandardCharsets.UTF_8), "cert.pem", publicCertPem.getBytes(StandardCharsets.UTF_8)));
+        return TestCertificates.pemBundle(scanDir, bundleName, material);
     }
 
     static Path p12Bundle(Path scanDir, String bundleName) throws IOException {
-        return bundle(scanDir, bundleName,
-                Map.of("secret.passphrase", PASSPHRASE, "archive.certificate", "cert.p12"),
-                Map.of("cert.p12", archive));
+        return TestCertificates.p12Bundle(scanDir, bundleName, material);
     }
 
     static Map<String, CertificateBundle> scan(Path scanDir) {
