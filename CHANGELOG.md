@@ -195,6 +195,11 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 
 ### Fixed
 
+- **A page the iteration limit cuts is not committed.** When `stopAtNumberOfIterations`, or `MAX_NUMBER_OF_ITERATIONS`
+  in a specification's `globalState`, ended a run in the middle of a page, or before its first entry, the page was still
+  written to `<topic>-pages` as complete. A resumed run then skipped the entries of that page that were never
+  published. Such a page is now left uncommitted, like a page a stopped task leaves, and the next run writes the rest
+  of it.
 - **A worker closes what it opened.** A worker built without a content store makes one and now closes it when it
   ends, so a second worker on the same topic in the same JVM is no longer refused as a second writer by
   rawdata-client 3.2 (the live sample tests failed this way). Each `build()` makes its own store; a store given with

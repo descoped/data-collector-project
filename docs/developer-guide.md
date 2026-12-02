@@ -359,7 +359,7 @@ public class Collect {
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
-| `stopAtNumberOfIterations(Integer)` | Stop `parallel` after that many entries. Meant for tests. |
+| `stopAtNumberOfIterations(Integer)` | End the stream early: the count adds one for each page and each entry, and the stream ends before the entry that reaches the limit. The page it ends in is not committed, so a later run writes the rest of it. Meant for tests. |
 | `printExecutionPlan()`, `printConfiguration()` | Log the execution plan, or the specification as YAML. |
 
 `run()` blocks and returns the output context. `runAsync()` returns a `CompletableFuture<ExecutionContext>`.

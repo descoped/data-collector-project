@@ -286,8 +286,10 @@ sequenceDiagram
 - `execute(functionId)` runs another function. `inputVariable(name, query)` sets a variable from the current entry or
   response; `requiredInput(name)` fails the run when a variable is missing.
 
-`WorkerBuilder.stopAtNumberOfIterations(Integer)` makes `parallel` stop after that many entries. The counters behind it
-are static fields of `ParallelHandler`, shared by every worker in the JVM.
+`WorkerBuilder.stopAtNumberOfIterations(Integer)` (or `MAX_NUMBER_OF_ITERATIONS` in a specification's `globalState`)
+ends the stream early. Each worker has its own count (#66): it adds one for each page and one for each entry the worker
+fans out, and when it reaches the limit, the stream ends before the next entry. The page it ends in is not complete,
+so it is not committed (see below).
 
 ### The content stream
 
@@ -309,8 +311,8 @@ A stream is durable, and a position committed in the store is never written agai
 
 - **A page is committed when it is complete.** `PaginationLifecycle.completePage` joins the page's entries in page
   order, so every entry of the page, and of every page before it, is published. Only then does it write the page's
-  document to `<topic>-pages`. A page in flight, a failed page and a page with no entries are not committed, so the
-  page topic's last position is always the last complete page. The page's body is held in memory until then, for
+  document to `<topic>-pages`. A page in flight, a failed page, a page with no entries and a page the iteration limit
+  cut are not committed, so the page topic's last position is always the last complete page. The page's body is held in memory until then, for
   every page in the prefetch window.
 - **A resumed run skips what an earlier run committed.** When the worker starts, `CommittedPositions` reads the page
   topic's last position and the topic's last position. A page at the last complete page's position is not written
