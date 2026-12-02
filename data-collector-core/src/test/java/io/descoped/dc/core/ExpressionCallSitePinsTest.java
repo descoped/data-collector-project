@@ -1,0 +1,168 @@
+package io.descoped.dc.core;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.Specification;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.test.recorded.RecordedSource;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.service.provider.api.ProviderConfigurator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import javax.inject.Inject;
+import java.util.List;
+import java.util.Map;
+
+import static io.descoped.dc.api.Builders.addContent;
+import static io.descoped.dc.api.Builders.context;
+import static io.descoped.dc.api.Builders.eval;
+import static io.descoped.dc.api.Builders.execute;
+import static io.descoped.dc.api.Builders.get;
+import static io.descoped.dc.api.Builders.jqpath;
+import static io.descoped.dc.api.Builders.nextPage;
+import static io.descoped.dc.api.Builders.paginate;
+import static io.descoped.dc.api.Builders.parallel;
+import static io.descoped.dc.api.Builders.publish;
+import static io.descoped.dc.api.Builders.sequence;
+import static io.descoped.dc.api.Builders.whenVariableIsNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * Pins (plan row 0.5a) on the code as it is, run offline against the made-up recording recorded/pins:
+ * - which expression method each call site uses (ExpressionPinsTest in api pins the methods themselves): the URL,
+ *   a function's header and a content key replace every ${} and keep the text around it; a position, in addContent
+ *   and in publish, keeps only the value of the first ${}; a JQ path is evaluated before it is compiled; a null value
+ *   is the text "null"; a header of the specification's context is never evaluated, it is sent as written, as
+ *   docs/specification-dsl.md says (the manifest records the headers as sent);
+ * - two of the three rules that overlay variables (N4): at a node, the context's value wins over the specification's
+ *   (join); at the start of a paginate, the specification's evaluated variables win (merge). The third, addContent
+ *   joining neither, cannot be told apart from the context's value in a run: the context it sees already holds both;
+ * - the iteration limit read from a specification's globalState in JSON.
+ */
+@ExtendWith(TestServerExtension.class)
+class ExpressionCallSitePinsTest {
+
+    static final String RECORDING = "pins";
+    static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Inject
+    TestServer testServer;
+
+    Map<String, String> configuration(String recording) {
+        return Map.of(
+                "content.stream.connector", "rawdata",
+                "rawdata.client.provider", "memory",
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", recording));
+    }
+
+    String run(SpecificationBuilder specification, String topic) throws Exception {
+        RecordedSource.reset(RECORDING);
+        Map<String, String> configuration = configuration(RECORDING);
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker.newBuilder()
+                    .specification(specification)
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build()
+                    .run();
+            return topic == null ? "" : StreamSnapshot.read(contentStore, topic);
+        }
+    }
+
+    static List<String> lines(String snapshot, String prefix) {
+        return snapshot.lines().filter(line -> line.startsWith(prefix)).toList();
+    }
+
+    @Test
+    void thatEachCallSiteUsesItsExpressionMethod() throws Exception {
+        String snapshot = run(Specification.start("PINS", "call sites", "items")
+                .configure(context()
+                        .topic("pins")
+                        .header("x-pin", "${a}-${a}")
+                        .variable("a", "A")
+                        .variable("first", "1")
+                        .variable("second", "2")
+                        .variable("itemsPath", ".items[]"))
+                .function(get("items")
+                        .url("https://api.example.test/items/${first}-${second}?q=${ENV.absent}")
+                        .header("x-node", "${a}-${a}")
+                        .pipe(sequence(jqpath("${itemsPath}")).expected(jqpath(".id")))
+                        .pipe(parallel(jqpath("${itemsPath}"))
+                                .variable("position", jqpath(".id"))
+                                .pipe(addContent("p-${position}", "key-${a}"))
+                                .pipe(publish("p-${position}")))), "pins");
+
+        assertEquals(List.of("GET /items/1-2?q=null"), RecordedSource.requests(RECORDING),
+                "the URL: every ${} replaced, a null value as the text null");
+        assertEquals(List.of("position 1001", "position 1002"), lines(snapshot, "position "),
+                "addContent and publish: the value of the first ${} only, the p- dropped");
+        assertEquals(2, lines(snapshot, "  content key-A ").size(), "the content key: every ${} replaced, text kept");
+        List<String> manifests = lines(snapshot, "  manifest ");
+        assertEquals(2, manifests.size());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-node\":\"A-A\"")),
+                () -> "a function's header: every ${} replaced, text kept: " + manifests.getFirst());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"${a}-${a}\"")),
+                () -> "a specification's header is sent as written, not evaluated: " + manifests.getFirst());
+    }
+
+    // at a node the context wins: the input variable of the execute, not the specification's value
+    @Test
+    void thatAtANodeTheContextWinsOverTheSpecification() throws Exception {
+        run(Specification.start("PINS", "join", "start")
+                .configure(context().topic("pins").variable("v", "spec"))
+                .function(get("start").url("https://api.example.test/start")
+                        .pipe(execute("target").inputVariable("v", eval("${'input'}"))))
+                .function(get("target").url("https://api.example.test/join/${v}")), null);
+        assertEquals(List.of("GET /start", "GET /join/input"), RecordedSource.requests(RECORDING));
+    }
+
+    // at the start of a paginate, the specification's evaluated variables win over the input variable
+    @Test
+    void thatAtAPaginateStartTheSpecificationWins() throws Exception {
+        run(Specification.start("PINS", "merge", "start")
+                .configure(context().topic("pins").variable("v", "spec"))
+                .function(get("start").url("https://api.example.test/start")
+                        .pipe(execute("loop").inputVariable("v", eval("${'input'}"))))
+                .function(paginate("loop")
+                        .variable("fromPage", "0")
+                        .iterate(execute("page"))
+                        .until(whenVariableIsNull("next")))
+                .function(get("page")
+                        .url("https://api.example.test/merge/${v}")
+                        .pipe(nextPage().output("next", jqpath(".next")))
+                        .returnVariables("next")), null);
+        assertEquals(List.of("GET /start", "GET /merge/spec"), RecordedSource.requests(RECORDING));
+    }
+
+    // MAX_NUMBER_OF_ITERATIONS in a JSON specification's globalState limits the run as stopAtNumberOfIterations does:
+    // sample-items' pages hold 2, 1 and 0 entries, and 3 ends the stream before the first entry of page 1
+    @Test
+    void thatTheIterationLimitIsReadFromAJsonGlobalState() throws Exception {
+        ObjectNode tree = (ObjectNode) MAPPER.readTree(RecordedSourceTest.specification().serialize());
+        ObjectNode specificationContext = (ObjectNode) tree.get("configure").get(0);
+        ObjectNode globalState = specificationContext.has("globalState")
+                ? (ObjectNode) specificationContext.get("globalState") : specificationContext.putObject("globalState");
+        globalState.put("MAX_NUMBER_OF_ITERATIONS", "3");
+        String json = MAPPER.writeValueAsString(tree);
+        RecordedSource.reset(RecordedSourceTest.RECORDING);
+        Map<String, String> configuration = configuration(RecordedSourceTest.RECORDING);
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker.newBuilder()
+                    .specification(Specification.deserialize(json))
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build()
+                    .run();
+            assertEquals(List.of("position 1001", "position 1002"), lines(StreamSnapshot.read(contentStore, "sample-items"), "position "));
+        }
+    }
+}
