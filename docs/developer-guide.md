@@ -264,6 +264,14 @@ the specification matches its source. As with a recording, the specification is 
   and `scopeOf(authorization)` tells another simulated source the scope of a bearer token.
   `JwtGrantPinTest` in data-collector-core runs a JWT grant against it with a certificate bundle from
   `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads them.
+- **Toll** (`TollSimulator`, regression only: Toll does not document the feed): the declaration clearance feed,
+  `GET .../api/declaration/declaration-clearance-feed/atom?marker=&limit=&direction=forward`, an Atom feed of 45
+  made-up declarations. `marker=last` starts at the oldest; another marker is an entry id and the page starts after
+  it. A page holds up to `limit` entries, oldest first, and links the next page as `rel="previous"`, with the newest id
+  on the page as its marker; an empty page has no such link, which ends the feed. A request with an `Authorization`
+  header needs a Maskinporten token with the scope `toll:declaration/clearance/feed.read`; one without stands for the
+  client certificate. `TollGoldenRunTest` in data-collector-core runs both Toll examples, fresh and as a stop and a
+  continue.
 
 ## Using dc as a library
 
