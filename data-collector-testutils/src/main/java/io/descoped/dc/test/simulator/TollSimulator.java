@@ -20,7 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <em>regression only</em>: an Atom feed of {@value #ENTRIES} made-up declarations, oldest first. {@code marker=last}
  * starts at the oldest entry, any other marker is the id of an entry and the page starts after it; a page holds at
  * most {@code limit} entries, oldest first, and links to the next page forward as {@code rel="previous"} with the newest
- * id on the page as its marker. An empty page has no such link, which ends the feed. An unknown marker gets 404.
+ * id on the page as its marker. An empty page has no such link, which ends the feed. An unknown marker gets 404, a
+ * {@code limit} that is not a positive number 400.
  * The request must carry no {@code Authorization} header (the client certificate is the credential, which plain
  * HTTP on the test server cannot show) or a Maskinporten token with the scope {@value #SCOPE}; another gets 401.
  * Links name the host {@value #HOST}, whatever host the request reached, so a page's bytes do not depend on the
@@ -38,6 +39,8 @@ public final class TollSimulator implements SimulatedSource {
     static final String HOST = "https://api-test.toll.no";
     static final String FEED_PATH = "/api/declaration/declaration-clearance-feed/atom";
     static final Instant FIRST = Instant.parse("2026-01-05T08:00:00Z");
+    static final String TEXT = "text/plain";
+    static final String LINK = "    <link href=\"";
 
     private final MaskinportenSimulator maskinporten;
     private final List<String> requests = new CopyOnWriteArrayList<>();
@@ -71,17 +74,21 @@ public final class TollSimulator implements SimulatedSource {
         String query = exchange.getQueryString();
         requests.add(exchange.getRequestMethod() + " " + path + (query.isEmpty() ? "" : "?" + query));
         if (!FEED_PATH.equals(path) || !"GET".equals(exchange.getRequestMethod().toString())) {
-            send(exchange, 404, "text/plain", "");
+            send(exchange, 404, TEXT, "");
             return;
         }
         String authorization = exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION);
         if (authorization != null && !maskinporten.scopeOf(authorization).map(scope -> List.of(scope.split(" ")).contains(SCOPE)).orElse(false)) {
-            send(exchange, 401, "text/plain", "");
+            send(exchange, 401, TEXT, "");
             return;
         }
         Map<String, String> parameters = parameters(query);
         String marker = parameters.getOrDefault("marker", "last");
-        int limit = Integer.parseInt(parameters.getOrDefault("limit", "25"));
+        int limit = limit(parameters.getOrDefault("limit", "25"));
+        if (limit < 1) {
+            send(exchange, 400, TEXT, "limit must be a positive number");
+            return;
+        }
         int from;
         if ("last".equals(marker)) {
             from = 0;
@@ -90,10 +97,11 @@ public final class TollSimulator implements SimulatedSource {
             for (int i = 0; i < ENTRIES; i++) {
                 if (id(i).equals(marker)) {
                     from = i + 1;
+                    break;
                 }
             }
             if (from < 0) {
-                send(exchange, 404, "text/plain", "");
+                send(exchange, 404, TEXT, "");
                 return;
             }
         }
@@ -110,19 +118,27 @@ public final class TollSimulator implements SimulatedSource {
         xml.append("<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
         xml.append("    <id>urn:uuid:").append(UUID.nameUUIDFromBytes("toll-clearance-feed".getBytes(StandardCharsets.UTF_8))).append("</id>\n");
         xml.append("    <title type=\"text\">declaration-clearance-feed</title>\n");
-        xml.append("    <link href=\"").append(feedUrl).append("\" rel=\"current\"/>\n");
-        xml.append("    <link href=\"").append(link(feedUrl, marker, limit, "forward")).append("\" rel=\"self\"/>\n");
+        xml.append(LINK).append(feedUrl).append("\" rel=\"current\"/>\n");
+        xml.append(LINK).append(link(feedUrl, marker, limit, "forward")).append("\" rel=\"self\"/>\n");
         if (!page.isEmpty()) {
-            xml.append("    <link href=\"").append(link(feedUrl, id(page.getLast()), limit, "forward")).append("\" rel=\"previous\"/>\n");
-            xml.append("    <link href=\"").append(link(feedUrl, id(page.getFirst()), limit, "backward")).append("\" rel=\"next\"/>\n");
+            xml.append(LINK).append(link(feedUrl, id(page.getLast()), limit, "forward")).append("\" rel=\"previous\"/>\n");
+            xml.append(LINK).append(link(feedUrl, id(page.getFirst()), limit, "backward")).append("\" rel=\"next\"/>\n");
         }
-        xml.append("    <link href=\"").append(link(feedUrl, "last", limit, "backward")).append("\" rel=\"last\"/>\n");
+        xml.append(LINK).append(link(feedUrl, "last", limit, "backward")).append("\" rel=\"last\"/>\n");
         xml.append("    <updated>").append(page.isEmpty() ? FIRST : time(page.getLast())).append("</updated>\n");
         for (int i : page) {
             xml.append(entry(i, feedUrl));
         }
         xml.append("</feed>\n");
         return xml.toString();
+    }
+
+    static int limit(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     static Instant time(int index) {

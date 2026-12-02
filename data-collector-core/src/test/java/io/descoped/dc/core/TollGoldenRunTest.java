@@ -45,6 +45,9 @@ class TollGoldenRunTest {
 
     static final Path GOLDEN = Path.of("src/test/resources/golden");
 
+    // the id of the simulated feed's 20th entry (index 19)
+    static final String TOLL_ID_20 = "urn:uuid:" + java.util.UUID.nameUUIDFromBytes("toll-clearance-19".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
     static TestCertificates.Material material;
 
     @Inject
@@ -104,7 +107,7 @@ class TollGoldenRunTest {
         StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, topic), GOLDEN.resolve(specification).resolve(file));
     }
 
-    static void assertAllRequestsAnswered() {
+    static void assertOnlyFeedRequests() {
         assertTrue(Simulator.toll().requests().stream().allMatch(request -> request.startsWith("GET /api/declaration/declaration-clearance-feed/atom?")),
                 Simulator.toll().requests().toString());
     }
@@ -116,7 +119,7 @@ class TollGoldenRunTest {
             run("toll-tvinn-test", contentStore, null);
             assertEquals(1, Simulator.maskinporten().grants().size());
             assertEquals(6, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
-            assertAllRequestsAnswered();
+            assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-test", "pages.txt");
         }
@@ -127,9 +130,15 @@ class TollGoldenRunTest {
     void tollTvinnTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
             run("toll-tvinn-test", contentStore, 11 * 2);
+            int firstRun = Simulator.toll().requests().size();
             run("toll-tvinn-test", contentStore, null);
             assertEquals(2, Simulator.maskinporten().grants().size(), "one grant for each run");
-            assertAllRequestsAnswered();
+            assertEquals(3, firstRun, "two pages and the third, cut before its first entry");
+            // the second run starts after the newest entry of page 2 (the 20th), the marker of page 3
+            assertEquals("GET /api/declaration/declaration-clearance-feed/atom?marker=" + TOLL_ID_20 + "&limit=10&direction=forward",
+                    Simulator.toll().requests().get(firstRun));
+            assertEquals(firstRun + 4, Simulator.toll().requests().size(), "pages 3, 4 and 5, and the empty page");
+            assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-test", "pages.txt");
         }
@@ -142,7 +151,7 @@ class TollGoldenRunTest {
             run("toll-tvinn-api-test", contentStore, null);
             assertEquals(0, Simulator.maskinporten().grants().size());
             assertEquals(3, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
-            assertAllRequestsAnswered();
+            assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-api-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-api-test", "pages.txt");
         }
