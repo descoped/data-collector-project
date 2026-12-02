@@ -10,10 +10,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -102,30 +104,24 @@ public final class RecordedSource {
     }
 
     /**
-     * A recorded answer: its status, headers and body.
+     * A recorded answer: its status, headers and body; equal by the body's content.
      */
-    static final class Answer {
+    record Answer(int status, Map<String, List<String>> headers, byte[] body) {
 
-        private final int status;
-        private final Map<String, List<String>> headers;
-        private final byte[] body;
-
-        Answer(int status, Map<String, List<String>> headers, byte[] body) {
-            this.status = status;
-            this.headers = headers;
-            this.body = body;
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Answer answer && status == answer.status && headers.equals(answer.headers)
+                    && Arrays.equals(body, answer.body);
         }
 
-        int status() {
-            return status;
+        @Override
+        public int hashCode() {
+            return Objects.hash(status, headers, Arrays.hashCode(body));
         }
 
-        Map<String, List<String>> headers() {
-            return headers;
-        }
-
-        byte[] body() {
-            return body;
+        @Override
+        public String toString() {
+            return "Answer{status=" + status + ", headers=" + headers + ", body=" + body.length + " bytes}";
         }
     }
 
