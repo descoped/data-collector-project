@@ -25,6 +25,11 @@ public class HttpRequestDelegate implements Request {
         this.httpRequest = httpRequest;
     }
 
+    // a request that is already built, such as one a HostMappingClient rewrote
+    static HttpRequestDelegate of(HttpRequest httpRequest) {
+        return new HttpRequestDelegate(Objects.requireNonNull(httpRequest));
+    }
+
     @Override
     public String url() {
         return httpRequest.uri().toString();

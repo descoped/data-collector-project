@@ -1,0 +1,5 @@
+[
+  {"method": "GET", "target": "/api/items?page=0&size=2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-0.json"},
+  {"method": "GET", "target": "/api/items?page=1&size=2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-1.json"},
+  {"method": "GET", "target": "/api/items?page=2&size=2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-2.json"}
+]

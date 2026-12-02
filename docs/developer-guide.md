@@ -135,6 +135,8 @@ path.
 | `ConfigurationProfile` | `io.descoped.dc.test.config` | Method annotation: also read `application-<value>.properties` (default `test`). |
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
+| `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
+| `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
 
 A test class uses the extension and gets the server and client by field injection (`javax.inject.Inject`) or as test
 method parameters:
@@ -204,6 +206,25 @@ and `ValidateSiriusDataTest.testDbRepository`.
 
 The other disabled tests in `data-collector-core`, `data-collector-server` and `data-collector-testutils` need
 certificate bundles, are developer tools, or name a known defect in their reason.
+
+### Recorded sources and golden streams
+
+A golden run runs a specification offline and compares what it published with a file in the repository.
+`RecordedSourceTest` in data-collector-core is the example.
+
+- **The recording** is a folder on the test class path, `recorded/<name>/`, with a `recording.json`: a list of
+  exchanges, each with `method`, `target` (path and query, encoded as the source receives them), `status`, `headers`
+  (name to a list of values) and `body` (a file in the same folder). A request line recorded several times gets its
+  answers in order, then the last one again. A request with no recorded answer, or to a recording that cannot be read,
+  gets 404 and appears as `MISS ...` in `RecordedSource.requests(name)`. The request body is not matched. `RecordedSource.reset(name)` starts over.
+- **The host** stays as the specification has it. The setting `data.collector.http.hostMapping` sends the source's
+  origin to the recording: `RecordedSource.hostMapping(testServer, "https://data.brreg.no", "<name>")` gives the pair.
+  The manifest keeps the URL the specification asked for.
+- **The comparison:** `StreamSnapshot.read(store, topic)` prints each message's position, each content key with the
+  SHA-256 and length of its content, and the manifest entries with correlation ids, durations and the `date` header
+  masked. `StreamSnapshot.assertGolden(text, Path.of("src/test/resources/golden/<name>/stream.txt"))` compares it
+  with the file. A missing file is written and the test fails once, so a new golden file is read before it is
+  committed; `-Dgolden.update=true` rewrites every golden file a run compares.
 
 ## Using dc as a library
 
@@ -375,6 +396,7 @@ public class Collect {
 | `data.collector.worker.threads` | available processors + 2 | Threads in the worker's pool. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | not set (the `java.net.http` default, never) | `NEVER`, `ALWAYS` or `NORMAL`. |
+| `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. A mapped request keeps all its headers; the worker logs a warning with the number of mapped origins. Meant for tests against recorded sources. |
 | `data.collector.http.client.timeout.seconds` | 20 | Connect timeout. |
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |
