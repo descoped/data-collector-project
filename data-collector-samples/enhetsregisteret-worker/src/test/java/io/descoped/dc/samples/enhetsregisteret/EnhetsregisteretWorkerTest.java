@@ -3,7 +3,6 @@ package io.descoped.dc.samples.enhetsregisteret;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
@@ -11,7 +10,6 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.builder.JqPathBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
@@ -24,27 +22,12 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.console;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.eval;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
 
 //https://data.brreg.no/enhetsregisteret/api/docs/index.html
 class EnhetsregisteretWorkerTest {
@@ -63,38 +46,8 @@ class EnhetsregisteretWorkerTest {
             .environment("DC_")
             .build();
 
-    static final SpecificationBuilder specificationBuilder = Specification.start("Enhetsregisteret", "Collect enhetsregiseret", "loop-pages-until-done")
-            .configure(context()
-                            .topic("enhetsregister")
-                            .header("accept", "application/json")
-                            .globalState("MAX_NUMBER_OF_ITERATIONS", "499")
-                            .variable("baseURL", "https://data.brreg.no/enhetsregisteret/api")
-//                    .variable("nextPage", "${contentStream.hasLastPosition ? cast.toLong(contentStream.lastPosition) : 0}")
-                            .variable("nextPage", "${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}")
-                            .variable("pageSize", "20")
-            )
-            .function(paginate("loop-pages-until-done")
-                    .variable("fromPage", "${nextPage}")
-                    .addPageContent("fromPage")
-                    .iterate(execute("enheter-page"))
-                    .prefetchThreshold(30)
-                    .until(whenVariableIsNull("nextPage"))
-            )
-            .function(get("enheter-page")
-                    .url("${baseURL}/enheter/?page=${fromPage}&size=${pageSize}")
-                    .validate(status().success(200))
-                    .pipe(sequence(jqpath("._embedded.enheter[]"))
-                            .expected(jqpath(".organisasjonsnummer"))
-                    )
-                    .pipe(nextPage().output("nextPage", eval(jqpath(".page.number"), "currentPageNumber", "${cast.toLong(currentPageNumber) + 1}"))
-                    )
-                    .pipe(parallel(jqpath("._embedded.enheter[]"))
-                            .variable("position", jqpath(".organisasjonsnummer"))
-                            .pipe(addContent("${position}", "enhet"))
-                            .pipe(publish("${position}"))
-                    )
-                    .returnVariables("nextPage")
-            );
+    // the example file, as the server would run it (ExampleSpecifications)
+    static final SpecificationBuilder specificationBuilder = ExampleSpecifications.load("enhetsregisteret-test");
 
     @Tag("live")
     @Test
@@ -171,20 +124,5 @@ class EnhetsregisteretWorkerTest {
             System.out.printf("entries: %s%n", enhetList.size());
         }
     }
-
-    @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")
-    @Test
-    void writeTargetConsumerSpec() throws IOException {
-        Path currentPath = CommonUtils.currentPath().getParent().getParent();
-        Path targetPath = currentPath.resolve("examples");
-
-        boolean targetProjectExists = targetPath.toFile().exists();
-        if (!targetProjectExists) {
-            throw new RuntimeException(String.format("Couldn't locate '%s' under currentPath: %s%n", targetPath.toFile().getName(), currentPath.toAbsolutePath().toString()));
-        }
-
-        Files.writeString(targetPath.resolve("specs").resolve("enhetsregisteret-test-spec.json"), specificationBuilder.serialize());
-    }
-
 
 }

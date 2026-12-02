@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
@@ -12,7 +11,6 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.builder.JqPathBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
@@ -23,29 +21,14 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
-import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.console;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.eval;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
 
 /*
  * /https://data.brreg.no/enhetsregisteret/api/docs/index.html
@@ -68,65 +51,8 @@ class EnhetsregisteretUpdatesWorkerTest {
             .environment("DC_")
             .build();
 
-    static final SpecificationBuilder specificationBuilder = Specification.start("ENHETSREGISTERET-UPDATE", "Collect Enhetsregiseret Updates", "find-first-position")
-            .configure(context()
-                    .topic("enhetsregister-update")
-                    .header("accept", "application/json")
-                    .variable("baseURL", "https://data.brreg.no/enhetsregisteret/api")
-                    //.variable("offsetDate", "2020-10-05T00:00:00.000Z")
-                    .variable("offsetDate", "2024-10-01T12:00:00.000Z")
-                    .variable("page", "0")
-                    .variable("pageSize", "20")
-            )
-            .function(get("find-first-position")
-                    .url("${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1")
-                    .validate(status().success(200))
-                    .pipe(console())
-                    .pipe(execute("loop-pages-until-done")
-                            .inputVariable("fromStartPosition", eval("${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"))
-                            .inputVariable(
-                                    "nextPosition",
-                                    eval(jqpath("._embedded.oppdaterteEnheter[0]?.oppdateringsid"),
-                                            "updateId", "${fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition}")
-                            )
-                    )
-            )
-            // https://data.brreg.no/enhetsregisteret/api/oppdateringer/enheter?dato=2020-10-05T00:00:00.000Z
-            .function(paginate("loop-pages-until-done")
-                    .variable("fromPosition", "${nextPosition}")
-                    .addPageContent("fromPosition")
-                    .iterate(execute("fetch-page")
-                            .requiredInput("nextPosition")
-                    )
-                    .prefetchThreshold(30)
-                    .until(whenVariableIsNull("nextPosition"))
-            )
-            .function(get("fetch-page")
-                    .url("${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}")
-                    .validate(status().success(200))
-                    .pipe(sequence(jqpath("._embedded.oppdaterteEnheter[]?"))
-                            .expected(jqpath(".oppdateringsid"))
-                    )
-                    // last document response: {"_links":{"self":{"href":"https://data.brreg.no/enhetsregisteret/api/oppdateringer/enheter?oppdateringsid=10713464&page=0&size=20"}},"page":{"size":20,"totalElements":0,"totalPages":0,"number":0}}
-                    .pipe(nextPage().output("nextPosition", eval(jqpath("._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"), "lastUpdateId", "${cast.toLong(lastUpdateId) + 1L}"))
-                    )
-                    .pipe(parallel(jqpath("._embedded.oppdaterteEnheter[]?"))
-                            .variable("position", jqpath(".oppdateringsid"))
-                            .pipe(addContent("${position}", "entry"))
-                            .pipe(execute("event-document")
-                                    .inputVariable("eventURL", jqpath("._links.enhet.href"))
-                                    .requiredInput("position")
-                            )
-                            .pipe(publish("${position}"))
-                    )
-                    .returnVariables("nextPosition")
-            )
-            .function(get("event-document")
-                    .url("${eventURL}")
-                    // 410 Gone: the entity is deleted, and the body (organisasjonsnummer, slettedato) is the event
-                    .validate(status().success(200).success(410).fail(400).fail(404).fail(500))
-                    .pipe(addContent("${position}", "event"))
-            );
+    // the example file, as the server would run it (ExampleSpecifications)
+    static final SpecificationBuilder specificationBuilder = ExampleSpecifications.load("enhetsregisteret-updates");
 
     @Tag("live")
     @Test
@@ -212,20 +138,6 @@ class EnhetsregisteretUpdatesWorkerTest {
             List<?> enhetList = queryEnhetEntryArray.evaluateList(rootNode);
             System.out.printf("entries: %s%n", enhetList.size());
         }
-    }
-
-    @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")
-    @Test
-    void writeTargetConsumerSpec() throws IOException {
-        Path currentPath = CommonUtils.currentPath().getParent().getParent();
-        Path targetPath = currentPath.resolve("examples");
-
-        boolean targetProjectExists = targetPath.toFile().exists();
-        if (!targetProjectExists) {
-            throw new RuntimeException(String.format("Couldn't locate '%s' under currentPath: %s%n", targetPath.toFile().getName(), currentPath.toAbsolutePath().toString()));
-        }
-
-        Files.writeString(targetPath.resolve("specs").resolve("enhetsregisteret-updates-spec.json"), specificationBuilder.serialize());
     }
 
 }

@@ -1,0 +1,13 @@
+[
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/lastned",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/gzip;charset=UTF-8"
+      ]
+    },
+    "body": "enheter.json.gz"
+  }
+]
