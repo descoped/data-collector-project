@@ -213,10 +213,10 @@ A golden run runs a specification offline and compares what it published with a 
 `RecordedSourceTest` in data-collector-core is the example.
 
 - **The recording** is a folder on the test class path, `recorded/<name>/`, with a `recording.json`: a list of
-  exchanges, each with `method`, `target` (path and query as the source sees them), `status`, `headers` (name to a list
-  of values) and `body` (a file in the same folder). A request line recorded several times gets its answers in order,
-  then the last one again. A request with no recorded answer gets 404 and appears as `MISS ...` in
-  `RecordedSource.requests(name)`. The request body is not matched. `RecordedSource.reset(name)` starts over.
+  exchanges, each with `method`, `target` (path and query, encoded as the source receives them), `status`, `headers`
+  (name to a list of values) and `body` (a file in the same folder). A request line recorded several times gets its
+  answers in order, then the last one again. A request with no recorded answer, or to a recording that cannot be read,
+  gets 404 and appears as `MISS ...` in `RecordedSource.requests(name)`. The request body is not matched. `RecordedSource.reset(name)` starts over.
 - **The host** stays as the specification has it. The setting `data.collector.http.hostMapping` sends the source's
   origin to the recording: `RecordedSource.hostMapping(testServer, "https://data.brreg.no", "<name>")` gives the pair.
   The manifest keeps the URL the specification asked for.
@@ -396,7 +396,7 @@ public class Collect {
 | `data.collector.worker.threads` | available processors + 2 | Threads in the worker's pool. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | not set (the `java.net.http` default, never) | `NEVER`, `ALWAYS` or `NORMAL`. |
-| `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. Meant for tests against recorded sources. |
+| `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. A mapped request keeps all its headers; the worker logs a warning with the number of mapped origins. Meant for tests against recorded sources. |
 | `data.collector.http.client.timeout.seconds` | 20 | Connect timeout. |
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |

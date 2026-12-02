@@ -3,26 +3,29 @@ package io.descoped.dc.test.recorded;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.test.server.TestUriResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Recorded answers of a source, served by the test server under {@code /recorded/<name>/}, so a specification runs
  * offline. A recording is a folder on the class path, {@code recorded/<name>/}, with a {@code recording.json}: a list
- * of exchanges, each with {@code method}, {@code target} (path and query, as the source sees them), {@code status},
- * {@code headers} (name to values) and {@code body} (a file in the same folder, or none). The same request line may be
- * recorded several times: the answers are given in order, and the last one again once they are used up. A request
- * that has no recorded answer gets 404 and is logged as a miss. Matching ignores the request body, so a request with
- * a random part in its body (a JWT grant) is matched by its line alone.
+ * of exchanges, each with {@code method}, {@code target} (path and query, encoded as the source receives them),
+ * {@code status}, {@code headers} (name to values) and {@code body} (a file in the same folder, or none). The same
+ * request line may be recorded several times: the answers are given in order, and the last one again once they are
+ * used up. A request that has no recorded answer, or that names a recording that cannot be read, gets 404 and is
+ * listed as a miss. Matching ignores the request body, so a request with a random part in its body (a JWT grant) is
+ * matched by its line alone.
  * <p>
  * The source's host is replaced by the test server with the setting {@code data.collector.http.hostMapping}, from
  * {@link #hostMapping(TestUriResolver, String, String)}; the manifest keeps the host the specification asked for.
@@ -34,6 +37,10 @@ public final class RecordedSource {
      */
     public static final String CONTEXT_PATH = "/recorded";
 
+    private static final Logger LOG = LoggerFactory.getLogger(RecordedSource.class);
+    private static final String RESOURCE_ROOT = "recorded";
+    // a recording or body file name: one path element, never "." or ".."
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final Map<String, Recording> RECORDINGS = new ConcurrentHashMap<>();
 
     private RecordedSource() {
@@ -87,10 +94,39 @@ public final class RecordedSource {
         return RECORDINGS.computeIfAbsent(name, Recording::load);
     }
 
+    static boolean isName(String name) {
+        return name != null && NAME.matcher(name).matches();
+    }
+
     record Exchange(String method, String target, int status, Map<String, List<String>> headers, String body) {
     }
 
-    record Answer(int status, Map<String, List<String>> headers, byte[] body) {
+    /**
+     * A recorded answer: its status, headers and body.
+     */
+    static final class Answer {
+
+        private final int status;
+        private final Map<String, List<String>> headers;
+        private final byte[] body;
+
+        Answer(int status, Map<String, List<String>> headers, byte[] body) {
+            this.status = status;
+            this.headers = headers;
+            this.body = body;
+        }
+
+        int status() {
+            return status;
+        }
+
+        Map<String, List<String>> headers() {
+            return headers;
+        }
+
+        byte[] body() {
+            return body;
+        }
     }
 
     static final class Recording {
@@ -105,29 +141,35 @@ public final class RecordedSource {
             this.exchanges = exchanges;
         }
 
+        // a recording that cannot be read answers nothing, so each of its requests is a miss
         static Recording load(String name) {
-            if (!name.matches("[A-Za-z0-9._-]+")) {
-                throw new IllegalArgumentException("Not a recording name: " + name);
+            if (!isName(name)) {
+                LOG.error("Not a recording name, so every request to it is a miss: {}", name);
+                return new Recording(name, Map.of());
             }
             try (InputStream in = resource(name, "recording.json")) {
                 List<Exchange> list = new ObjectMapper().readValue(in, new TypeReference<List<Exchange>>() {
                 });
                 Map<String, List<Exchange>> byLine = new LinkedHashMap<>();
                 for (Exchange exchange : list) {
+                    if (exchange.body() != null && !isName(exchange.body())) {
+                        throw new IOException("A body is a file in the recording's folder: " + exchange.body());
+                    }
                     byLine.computeIfAbsent(line(exchange.method(), exchange.target()), k -> new ArrayList<>()).add(exchange);
                 }
                 return new Recording(name, byLine);
             } catch (IOException e) {
-                throw new UncheckedIOException("Cannot read recording " + name, e);
+                LOG.error("Cannot read recording {}, so every request to it is a miss", name, e);
+                return new Recording(name, Map.of());
             }
         }
 
         static String line(String method, String target) {
-            return method.toUpperCase(java.util.Locale.ROOT) + " " + target;
+            return method.toUpperCase(Locale.ROOT) + " " + target;
         }
 
         static InputStream resource(String name, String file) throws IOException {
-            String path = "recorded/" + name + "/" + file;
+            String path = String.join("/", RESOURCE_ROOT, name, file);
             InputStream in = Thread.currentThread().getContextClassLoader().getResourceAsStream(path);
             if (in == null) {
                 in = RecordedSource.class.getClassLoader().getResourceAsStream(path);
@@ -138,7 +180,7 @@ public final class RecordedSource {
             return in;
         }
 
-        synchronized Answer answer(String method, String target) throws IOException {
+        synchronized Answer answer(String method, String target) {
             String line = line(method, target);
             List<Exchange> candidates = exchanges.get(line);
             if (candidates == null) {
@@ -152,6 +194,8 @@ public final class RecordedSource {
             if (exchange.body() != null) {
                 try (InputStream in = resource(name, exchange.body())) {
                     body = in.readAllBytes();
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Cannot read a body of recording " + name, e);
                 }
             }
             Map<String, List<String>> headers = exchange.headers() == null ? Map.of() : exchange.headers();
@@ -159,12 +203,7 @@ public final class RecordedSource {
         }
 
         synchronized List<String> requests() {
-            return Collections.unmodifiableList(new ArrayList<>(requests));
-        }
-
-        @Override
-        public String toString() {
-            return "Recording{" + Objects.requireNonNull(name) + "}";
+            return List.copyOf(requests);
         }
     }
 }

@@ -16,10 +16,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
@@ -59,27 +60,31 @@ public final class StreamSnapshot {
      */
     public static String read(ContentStore contentStore, String topic) throws InterruptedException {
         StringBuilder text = new StringBuilder();
-        ContentStreamConsumer consumer = contentStore.contentStream().consumer(topic);
-        ContentStreamBuffer buffer;
-        while ((buffer = consumer.receive(1, TimeUnit.SECONDS)) != null) {
-            text.append("position ").append(buffer.position()).append('\n');
-            for (String key : new TreeSet<>(buffer.keys())) {
-                byte[] content = buffer.get(key);
-                List<String> manifest = MANIFEST_KEY.equals(key) ? manifestEntries(content) : null;
-                if (manifest != null) {
-                    // the rawdata store keeps the manifest as content: its entries, masked, not its bytes
-                    manifest.forEach(entry -> text.append("  manifest ").append(entry).append('\n'));
-                } else {
-                    text.append("  content ").append(key).append(" sha256:").append(sha256(content))
-                            .append(' ').append(content.length).append(" bytes\n");
-                }
-            }
-            List<MetadataContent> manifest = buffer.manifest();
-            for (MetadataContent entry : manifest) {
-                text.append("  manifest ").append(masked(entry.getElementNode())).append('\n');
+        try (ContentStreamConsumer consumer = contentStore.contentStream().consumer(topic)) {
+            ContentStreamBuffer buffer;
+            while ((buffer = consumer.receive(1, TimeUnit.SECONDS)) != null) {
+                append(text, buffer);
             }
         }
         return text.toString();
+    }
+
+    private static void append(StringBuilder text, ContentStreamBuffer buffer) {
+        text.append("position ").append(buffer.position()).append('\n');
+        for (String key : new TreeSet<>(buffer.keys())) {
+            byte[] content = buffer.get(key);
+            Optional<List<String>> manifest = MANIFEST_KEY.equals(key) ? manifestEntries(content) : Optional.empty();
+            if (manifest.isPresent()) {
+                // the rawdata store keeps the manifest as content: its entries, masked, not its bytes
+                manifest.get().forEach(entry -> text.append("  manifest ").append(entry).append('\n'));
+            } else {
+                text.append("  content ").append(key).append(" sha256:").append(sha256(content))
+                        .append(' ').append(content.length).append(" bytes\n");
+            }
+        }
+        for (MetadataContent entry : buffer.manifest()) {
+            text.append("  manifest ").append(masked(entry.getElementNode())).append('\n');
+        }
     }
 
     /**
@@ -109,24 +114,13 @@ public final class StreamSnapshot {
 
     static String masked(ObjectNode element) {
         ObjectNode copy = element.deepCopy();
-        JsonNode metadata = copy.get("metadata");
-        if (metadata instanceof ObjectNode metadataNode) {
-            for (String name : MASKED_METADATA) {
-                if (metadataNode.has(name)) {
-                    metadataNode.put(name, "*");
-                }
-            }
+        if (copy.get("metadata") instanceof ObjectNode metadataNode) {
+            MASKED_METADATA.stream().filter(metadataNode::has).forEach(name -> metadataNode.put(name, "*"));
         }
-        JsonNode httpInfo = copy.get("http-info");
-        if (httpInfo instanceof ObjectNode httpInfoNode) {
+        if (copy.get("http-info") instanceof ObjectNode httpInfoNode) {
             for (String headers : List.of("request-headers", "response-headers")) {
                 if (httpInfoNode.get(headers) instanceof ObjectNode headerNode) {
-                    for (Iterator<String> names = headerNode.fieldNames(); names.hasNext(); ) {
-                        String name = names.next();
-                        if (MASKED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
-                            headerNode.put(name, "*");
-                        }
-                    }
+                    maskHeaders(headerNode);
                 }
             }
         }
@@ -137,24 +131,32 @@ public final class StreamSnapshot {
         }
     }
 
-    // the masked entries of a manifest.json, or null when the content is not a JSON array of objects (encrypted)
-    static List<String> manifestEntries(byte[] content) {
+    private static void maskHeaders(ObjectNode headerNode) {
+        List<String> names = new ArrayList<>();
+        headerNode.fieldNames().forEachRemaining(names::add);
+        names.stream().filter(name -> MASKED_HEADERS.contains(name.toLowerCase(Locale.ROOT)))
+                .forEach(name -> headerNode.put(name, "*"));
+    }
+
+    // the masked entries of a manifest.json, or none when the content is not a JSON array of objects (encrypted)
+    static Optional<List<String>> manifestEntries(byte[] content) {
+        JsonNode array;
         try {
-            JsonNode array = MAPPER.readTree(content);
-            if (array == null || !array.isArray()) {
-                return null;
-            }
-            List<String> entries = new java.util.ArrayList<>();
-            for (JsonNode element : array) {
-                if (!(element instanceof ObjectNode objectNode)) {
-                    return null;
-                }
-                entries.add(masked(objectNode));
-            }
-            return entries;
-        } catch (IOException e) {
-            return null;
+            array = MAPPER.readTree(content);
+        } catch (IOException _) {
+            return Optional.empty();
         }
+        if (array == null || !array.isArray()) {
+            return Optional.empty();
+        }
+        List<String> entries = new ArrayList<>();
+        for (JsonNode element : array) {
+            if (!(element instanceof ObjectNode objectNode)) {
+                return Optional.empty();
+            }
+            entries.add(masked(objectNode));
+        }
+        return Optional.of(entries);
     }
 
     static String sha256(byte[] content) {

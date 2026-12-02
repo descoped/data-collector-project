@@ -5,7 +5,11 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpRequest;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -23,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 public final class HostMappingClient implements Client {
 
     static final String SETTING = "data.collector.http.hostMapping";
+    private static final Logger LOG = LoggerFactory.getLogger(HostMappingClient.class);
 
     private final Client delegate;
     // origin (scheme://host[:port], lower case, default port left out) to the base URL that replaces it
@@ -45,7 +50,12 @@ public final class HostMappingClient implements Client {
     public static Client of(Client delegate, String mapping) {
         Objects.requireNonNull(delegate);
         Map<String, URI> parsed = parse(mapping);
-        return parsed.isEmpty() ? delegate : new HostMappingClient(delegate, parsed);
+        if (parsed.isEmpty()) {
+            return delegate;
+        }
+        // every header goes with a mapped request, credentials too: a mapping set by mistake must be visible (no values)
+        LOG.warn("{} is set: requests for {} origin(s) go to another host", SETTING, parsed.size());
+        return new HostMappingClient(delegate, parsed);
     }
 
     static Map<String, URI> parse(String mapping) {
@@ -72,7 +82,9 @@ public final class HostMappingClient implements Client {
             if (origin.getRawQuery() != null || base.getRawQuery() != null) {
                 throw new IllegalArgumentException(SETTING + ": pair " + (i + 1) + " has a query");
             }
-            parsed.put(origin(origin), base);
+            if (parsed.putIfAbsent(origin(origin), base) != null) {
+                throw new IllegalArgumentException(SETTING + ": pair " + (i + 1) + " repeats an origin");
+            }
         }
         return parsed;
     }
@@ -81,7 +93,7 @@ public final class HostMappingClient implements Client {
         URI uri;
         try {
             uri = new URI(value);
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException _) {
             throw new IllegalArgumentException(SETTING + ": pair " + (index + 1) + " has a URL that does not parse");
         }
         if (!uri.isAbsolute() || uri.getHost() == null
@@ -106,7 +118,12 @@ public final class HostMappingClient implements Client {
         if (base == null) {
             return request;
         }
-        String basePath = base.getRawPath() == null ? "" : base.getRawPath().replaceAll("/+$", "");
+        String basePath = base.getRawPath() == null ? "" : base.getRawPath();
+        int end = basePath.length();
+        while (end > 0 && basePath.charAt(end - 1) == '/') {
+            end--;
+        }
+        basePath = basePath.substring(0, end);
         String path = uri.getRawPath() == null ? "" : uri.getRawPath();
         String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
         URI mapped = URI.create(origin(base) + basePath + path + query);

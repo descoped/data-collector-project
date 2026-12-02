@@ -39,11 +39,13 @@ public class RecordedSourceController implements Controller {
             exchange.dispatch(this);
             return;
         }
-        // /recorded/<name>/<target>
-        String path = exchange.getRequestPath().substring(RecordedSource.CONTEXT_PATH.length());
+        // /recorded/<name>/<target>, with the path as it was sent (getRequestURI is not decoded) and the raw query
+        String uri = exchange.getRequestURI();
+        int start = uri.indexOf(RecordedSource.CONTEXT_PATH + "/");
+        String path = start < 0 ? "" : uri.substring(start + RecordedSource.CONTEXT_PATH.length());
         int slash = path.indexOf('/', 1);
-        if (!path.startsWith("/") || slash < 0) {
-            notFound(exchange, "No recording in " + exchange.getRequestPath());
+        if (slash < 0) {
+            notFound(exchange, "No recording in the request path");
             return;
         }
         String name = path.substring(1, slash);

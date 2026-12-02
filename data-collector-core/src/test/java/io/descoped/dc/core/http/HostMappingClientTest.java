@@ -52,9 +52,10 @@ class HostMappingClientTest {
     @Test
     void thatABadMappingIsRefusedWithoutItsValue() {
         for (String mapping : new String[]{"https://secret.test", "https://secret.test/path=http://localhost",
-                "secret=http://localhost", "ftp://secret.test=http://localhost", "https://secret.test=http://localhost?secret=1"}) {
+                "secret=http://localhost", "ftp://secret.test=http://localhost", "https://secret.test=http://localhost?secret=1",
+                "https://secret.test:443=http://localhost;https://secret.test=http://localhost:2"}) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> HostMappingClient.parse(mapping), mapping);
-            assertTrue(e.getMessage().startsWith(HostMappingClient.SETTING + ": pair 1 "), e.getMessage());
+            assertTrue(e.getMessage().matches(java.util.regex.Pattern.quote(HostMappingClient.SETTING) + ": pair [12] .*"), e.getMessage());
             assertFalse(e.getMessage().contains("secret"), "the value stays out of the message: " + e.getMessage());
         }
     }
