@@ -111,8 +111,10 @@ def updates():
             for update in updates:
                 unit_target = update["_links"]["enhet"]["href"].removeprefix(BASE)
                 unit_status, unit_type, unit_body = fetch(unit_target)
-                if unit_type and "json" in unit_type:
-                    unit_body = compact(redact(json.loads(unit_body)))
+                # only what redact filtered is saved: a body that is not JSON stops the recording
+                if not unit_type or "json" not in unit_type:
+                    sys.exit(f"{unit_target}: not JSON ({unit_type}), so it cannot be redacted")
+                unit_body = compact(redact(json.loads(unit_body)))
                 recording.add(unit_target, unit_status, unit_type, unit_body, f"enhet-{update['oppdateringsid']}.json")
         next_position = updates[-1]["oppdateringsid"] + 1
     recording.save()
