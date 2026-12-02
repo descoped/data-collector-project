@@ -13,8 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pin (plan row 0.5a): the YAML sample in docs/specification-dsl.md ("Specification.deserialize reads the same
- * structure written as YAML") is what dc writes for the JSON example above it, and reading that YAML back gives the
- * same specification. The test reads the two blocks from the document, so the document cannot drift from the code.
+ * structure written as YAML") is what dc writes for the JSON example above it, and reading the YAML dc writes back
+ * gives the same specification. The test reads the two blocks from the document, so the document cannot drift from
+ * the code.
  */
 class DocumentedYamlPinTest {
 
@@ -41,9 +42,10 @@ class DocumentedYamlPinTest {
         }
         assertTrue(start >= 0, "no ```" + language + " block");
         int end = start + 1;
-        while (!lines.get(end).equals("```")) {
+        while (end < lines.size() && !lines.get(end).equals("```")) {
             end++;
         }
+        assertTrue(end < lines.size(), "the ```" + language + " block is not closed");
         return String.join("\n", lines.subList(start + 1, end)) + "\n";
     }
 

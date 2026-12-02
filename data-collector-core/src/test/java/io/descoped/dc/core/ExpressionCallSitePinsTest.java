@@ -55,19 +55,20 @@ class ExpressionCallSitePinsTest {
     @Inject
     TestServer testServer;
 
-    Map<String, String> configuration() {
+    Map<String, String> configuration(String recording) {
         return Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", RECORDING));
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", recording));
     }
 
     String run(SpecificationBuilder specification, String topic) throws Exception {
         RecordedSource.reset(RECORDING);
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
+        Map<String, String> configuration = configuration(RECORDING);
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(specification)
-                    .configuration(configuration())
+                    .configuration(configuration)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
                     .build()
@@ -152,10 +153,7 @@ class ExpressionCallSitePinsTest {
         globalState.put("MAX_NUMBER_OF_ITERATIONS", "3");
         String json = MAPPER.writeValueAsString(tree);
         RecordedSource.reset(RecordedSourceTest.RECORDING);
-        Map<String, String> configuration = Map.of(
-                "content.stream.connector", "rawdata",
-                "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", RecordedSourceTest.RECORDING));
+        Map<String, String> configuration = configuration(RecordedSourceTest.RECORDING);
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(Specification.deserialize(json))

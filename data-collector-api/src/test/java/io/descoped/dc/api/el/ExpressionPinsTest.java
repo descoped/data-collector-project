@@ -2,9 +2,9 @@ package io.descoped.dc.api.el;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * ExpressionCallSitePinsTest in core pins which call site uses which. Outcomes are as the code gives them, defects
  * included; a cell is the value's type and value, "null", or the exception type.
  *
- * Variables: a = "A", b = "B", n = 5 (an Integer), nothing = null; no configuration unless named.
+ * The variables are a and b (the texts A and B), n (the number 5) and nothing (no value); there is no configuration
+ * unless a test names one.
  */
 class ExpressionPinsTest {
 
