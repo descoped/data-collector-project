@@ -9,6 +9,7 @@ import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +55,10 @@ class CrashResumeTest {
     TestServer testServer;
 
     SpecificationBuilder specification(int stopAt) {
+        return specification(testServer, stopAt);
+    }
+
+    static SpecificationBuilder specification(TestUriResolver testServer, int stopAt) {
         return Specification.start("crash", "pages", "loop")
                 .configure(context()
                         .topic("crash")

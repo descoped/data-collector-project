@@ -182,7 +182,8 @@ public class Worker {
 
     /**
      * Removes the iteration limit and resets the iteration count of the parallel handler, so that the worker can run
-     * again.
+     * again. A worker that made its own content store closes it at the end of a run, so it can run again only with
+     * {@link WorkerBuilder#keepContentStoreOpenOnWorkerCompletion(boolean)} set; otherwise build a new worker.
      */
     public void resetMaxNumberOfIterations() {
         context.state(ParallelHandler.MAX_NUMBER_OF_ITERATIONS, null);
@@ -313,15 +314,23 @@ public class Worker {
                 // a later worker on the same topic is not refused as a second writer (C1, C2)
                 if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
                     if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
-                    if (topic != null) {
-                        contentStore.closeTopic(topic);
-                    }
-                    if (pageTopic != null) {
-                        contentStore.closeTopic(pageTopic);
-                    }
-                    if (closeContentStoreOnWorkerCompletion) {
-                        if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
-                        contentStore.close();
+                    // each close runs even when the one before it fails, so a store the worker made always releases
+                    // its writer lock; the first failure is reported by the catch below
+                    try {
+                        if (topic != null) {
+                            contentStore.closeTopic(topic);
+                        }
+                    } finally {
+                        try {
+                            if (pageTopic != null) {
+                                contentStore.closeTopic(pageTopic);
+                            }
+                        } finally {
+                            if (closeContentStoreOnWorkerCompletion) {
+                                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
+                                contentStore.close();
+                            }
+                        }
                     }
                 }
 
