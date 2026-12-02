@@ -107,6 +107,10 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   on the test server, `StreamSnapshot` prints what a run published and compares it with a golden file, and
   `RefusingContentStore` makes a store fail at a named position, for resume tests. See the developer guide, *Recorded
   sources and golden streams*.
+- **Simulated closed sources in the test harness** (data-collector-testutils): `Simulator` serves the sources the
+  examples read but tests cannot reach on `/simulated/<source>/`, with made-up data, built from each source's public
+  documentation where it has one. The first is Maskinporten's token endpoint (`MaskinportenSimulator`), which verifies
+  a JWT grant as Digdir documents it. See the developer guide, *Simulated sources*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 

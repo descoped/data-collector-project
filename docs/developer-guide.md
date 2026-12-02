@@ -136,6 +136,7 @@ path.
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
+| `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data. See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
 
@@ -243,6 +244,26 @@ where the recording ends; the count adds one for each page and one for each entr
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
 `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
 answers any cursor.
+
+### Simulated sources
+
+The sources most examples read (Maskinporten, Skatteetaten's FREG and Sirius, Toll, Altinn, MOVEit) cannot be reached
+from a test, and no answer captured from them may be in the repository. `Simulator` serves them on the test server
+instead, each on `/simulated/<source>/`, with made-up data. A simulated source follows the source's public
+documentation where there is one, and its class names what it was built from; one without public documentation
+follows the shape the specification expects and is *regression only*: it shows the engine did not change, not that
+the specification matches its source. As with a recording, the specification is not edited:
+`Simulator.hostMapping(testServer, origin, source)` gives the pair for `data.collector.http.hostMapping`.
+
+- **Maskinporten** (`MaskinportenSimulator`, from Digdir's documentation of the JWT grant): `POST .../token` with
+  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>`. It verifies the signature with the first
+  `x5c` certificate (which must be valid now), and checks `aud` (one of Maskinporten's issuers), `iss`, `scope`, `jti`
+  (not used before), and at most 120 seconds from `iat` to `exp`. It accepts any valid certificate, because it knows no
+  client. An accepted grant gets an access token made from the issuer and the scope; a refused one gets 400 with
+  `error` and `error_description`. `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused,
+  and `scopeOf(authorization)` tells another simulated source the scope of a bearer token.
+  `JwtGrantPinTest` in data-collector-core runs a JWT grant against it with a certificate bundle from
+  `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads them.
 
 ## Using dc as a library
 
