@@ -136,6 +136,7 @@ path.
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
+| `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
 
 A test class uses the extension and gets the server and client by field injection (`javax.inject.Inject`) or as test
@@ -199,8 +200,9 @@ The module is not published (`maven.deploy.skip`, `maven.install.skip`).
 
 The samples that need closed sources are `@Disabled`, each with its reason: Maskinporten, business certificates, or
 access to Skatteetaten, Altinn, Toll or MoveIt. Some read credentials from an `application-override.properties` that is
-not in the repository. The `writeTargetConsumerSpec` methods are generators: run one by hand to write its sample's
-specification to `examples/specs`. The brreg samples are live tests (see above). The ones in the default build run
+not in the repository. The `writeTargetConsumerSpec` methods of the closed sources are generators: run one by hand to
+write its sample's specification to `examples/specs`. The brreg samples are live tests (see above), and they load the
+Enhetsregisteret specifications from `examples/specs`, the same files the golden runs replay (below). The ones in the default build run
 locally: `SimpleEnhetregisterUpdatesTest` (except its live test), `SimpleFregKomplettUttrekkTest.match404ErrorMessage`
 and `ValidateSiriusDataTest.testDbRepository`.
 
@@ -225,6 +227,22 @@ A golden run runs a specification offline and compares what it published with a 
   masked. `StreamSnapshot.assertGolden(text, Path.of("src/test/resources/golden/<name>/stream.txt"))` compares it
   with the file. A missing file is written and the test fails once, so a new golden file is read before it is
   committed; `-Dgolden.update=true` rewrites every golden file a run compares.
+
+**Brreg** (`BrregGoldenRunTest` in data-collector-core) runs the three Enhetsregisteret examples unedited against
+recordings in `src/test/resources/recorded/brreg-*`, fresh and as a stop and a continue on one store, which must
+publish what one run does. `src/test/recording/record-brreg.py`, run from the repository root, records them again from
+the public API. The repository is public, so each unit keeps only an allow-list of fields (number, name, form,
+industry and sector codes, dates, bankruptcy and liquidation flags, links): no address, email, phone, website or free
+text. A sole proprietorship (organisasjonsform ENK, or a foreign one) is named after its owner, so its name becomes
+`ENK <number>`. After a new recording, rewrite the golden files with
+`-Dgolden.update=true -Dtest=BrregGoldenRunTest` and read their diff. A run is cut with `stopAtNumberOfIterations`
+where the recording ends; the count adds one for each page and one for each entry, so with pages of 20 entries,
+`21 * k` publishes k pages.
+
+`RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
+that holds it writes the positions before it, then it and every later publish to the topic are refused.
+`DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
+answers any cursor.
 
 ## Using dc as a library
 

@@ -104,8 +104,9 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   with absolute production hosts runs against a recorded or simulated source unedited; the manifest keeps the URL the
   specification asked for.
 - **Golden runs in the test harness** (data-collector-testutils): `RecordedSource` serves recorded answers of a source
-  on the test server, and `StreamSnapshot` prints what a run published and compares it with a golden file. See the
-  developer guide, *Recorded sources and golden streams*.
+  on the test server, `StreamSnapshot` prints what a run published and compares it with a golden file, and
+  `RefusingContentStore` makes a store fail at a named position, for resume tests. See the developer guide, *Recorded
+  sources and golden streams*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 

@@ -1,0 +1,486 @@
+[
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/oppdateringer/enheter?dato=2021-03-11T00:00:00.000Z&page=0&size=1",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "first-position.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/oppdateringer/enheter?oppdateringsid=10713010&page=0&&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-0.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/925765686",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713010.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/918180796",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713011.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/923002928",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713012.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/820417062",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713013.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/912862119",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713014.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/918328114",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713015.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/916913354",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713016.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/919373156",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713017.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/914457017",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713018.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/992170883",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713019.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/918690905",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713020.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/913681959",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713021.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/820629612",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713022.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/926600915",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713023.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/912429776",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713024.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/987106999",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713025.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/992130016",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713026.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/976836855",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713027.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/920179932",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713028.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/813437422",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713029.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/oppdateringer/enheter?oppdateringsid=10713030&page=0&&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-1.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/922947694",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713030.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/914871972",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713031.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/985012296",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713032.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/915724620",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713033.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/818599072",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713034.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/925109223",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713036.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/996323390",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713037.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/930183253",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713039.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/921608217",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713040.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/974926857",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713041.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/919953144",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713043.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/914395429",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713045.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/977260108",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713046.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/926765965",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713047.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/826510382",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713048.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/922327289",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713052.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/919393556",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713054.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/822432832",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713055.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/925013757",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713060.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/921617380",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "enhet-10713063.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/oppdateringer/enheter?oppdateringsid=10713064&page=0&&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-2.json"
+  }
+]

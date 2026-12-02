@@ -9,6 +9,7 @@ import io.descoped.dc.api.node.builder.NodeBuilder;
 import io.descoped.dc.api.node.builder.ParallelBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.test.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.service.provider.api.ProviderConfigurator;
@@ -16,10 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -276,17 +274,18 @@ class DurableStreamTest {
         }
     }
 
-    // the store refuses the publish that holds position 25, as rawdata-client refuses one over its limits or while its
-    // store is unreachable: the run publishes nothing after it, so a run resumed after its last entry writes 25 and
-    // every entry once (before, it went on with 26, and the resumed run started at 27)
+    // the store fails at position 25, as rawdata-client does when its store is unreachable or a publish is over its
+    // limits: the run writes exactly 1-24 and nothing after, so a run resumed after its last entry writes 25 and every
+    // entry once (before #78, it went on with 26, and the resumed run started at 27)
     @Test
     void thatNothingIsPublishedAfterARefusedPublish() throws Throwable {
         ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", CONFIGURATION);
         try {
             String resumeAfterTheLastEntry = "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}";
-            assertThrows(RuntimeException.class, worker(resumeAfterTheLastEntry, 60, refusing(contentStore, "25"))::run);
-            long lastBeforeTheRefused = Long.parseLong(contentStore.lastPosition("durable"));
-            assertTrue(lastBeforeTheRefused < 25, () -> "nothing after the refused publish: " + lastBeforeTheRefused);
+            assertThrows(RuntimeException.class,
+                    worker(resumeAfterTheLastEntry, 60, RefusingContentStore.refusingFrom(contentStore, "durable", "25"))::run);
+            // the topic is read once, below, so here only its last position: the rest of the test shows 1-24 are there once
+            assertEquals("24", contentStore.lastPosition("durable"), "exactly the positions before the refused one");
 
             worker(resumeAfterTheLastEntry, 60, contentStore).run();
             // the feed gives a whole page from any position before its end, so the resumed run ends a few entries
@@ -309,17 +308,4 @@ class DurableStreamTest {
                 .build();
     }
 
-    // a store that refuses every publish of a topic that holds the position
-    static ContentStore refusing(ContentStore contentStore, String position) {
-        return (ContentStore) Proxy.newProxyInstance(ContentStore.class.getClassLoader(), new Class<?>[]{ContentStore.class}, (proxy, method, args) -> {
-            if (method.getName().equals("publish") && args[1] instanceof String[] positions && Arrays.asList(positions).contains(position)) {
-                throw new IllegalArgumentException("refused: " + position);
-            }
-            try {
-                return method.invoke(contentStore, args);
-            } catch (InvocationTargetException e) {
-                throw e.getCause();
-            }
-        });
-    }
 }

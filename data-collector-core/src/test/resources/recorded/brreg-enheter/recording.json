@@ -1,0 +1,46 @@
+[
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/?page=0&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-0.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/?page=1&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-1.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/?page=2&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-2.json"
+  },
+  {
+    "method": "GET",
+    "target": "/enhetsregisteret/api/enheter/?page=3&size=20",
+    "status": 200,
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body": "page-3.json"
+  }
+]
