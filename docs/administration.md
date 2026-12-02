@@ -191,6 +191,7 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.worker.threads` | available processors + 2 | Size of each task's fixed thread pool. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2` (any case). |
 | `data.collector.http.followRedirects` | not set: the Java HTTP client's default, `NEVER` | `NEVER`, `ALWAYS`, or `NORMAL` (always, except from HTTPS to HTTP); any case. |
+| `data.collector.http.hostMapping` | not set | Sends every request for an origin (`scheme://host[:port]`) to another base URL instead: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. Meant for tests and staging against a recorded or simulated source; a redirect from the mapped server is not mapped. |
 | `data.collector.http.client.timeout.seconds` | `20` | Connect timeout of the HTTP client. |
 | `data.collector.http.request.timeout.seconds` | `15` | How long to wait for each response. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request, counting the first. |

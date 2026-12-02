@@ -27,6 +27,7 @@ import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
+import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.security.CertificateContext;
@@ -60,6 +61,7 @@ public class Worker {
     private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
+    private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -824,6 +826,9 @@ public class Worker {
 
             clientBuilder.connectTimeout(Duration.ofSeconds(Long.parseLong(configurationMap.get(HTTP_CLIENT_TIMEOUT_SECONDS))));
             Client client = clientBuilder.build();
+            if (configurationMap.contains(HTTP_HOST_MAPPING)) {
+                client = HostMappingClient.of(client, configurationMap.get(HTTP_HOST_MAPPING));
+            }
             LOG.info("Configured HttpClient version: {}", client.version());
             services.register(Client.class, ObservedClient.of(client));
         }

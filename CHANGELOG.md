@@ -100,6 +100,12 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   later, a span. Core's `PrometheusEngineObserver` records the client and content store metrics of 2.x, with the same
   names, labels and buckets, and new ones: `dc_worker_started`, `dc_worker_finished`, `dc_node_duration`,
   `dc_node_failure`, `dc_client_request_retry`, `dc_pagination_page` and `dc_parallel_entry`.
+- **`data.collector.http.hostMapping`** sends the requests for an origin to another base URL, so a specification
+  with absolute production hosts runs against a recorded or simulated source unedited; the manifest keeps the URL the
+  specification asked for.
+- **Golden runs in the test harness** (data-collector-testutils): `RecordedSource` serves recorded answers of a source
+  on the test server, and `StreamSnapshot` prints what a run published and compares it with a golden file. See the
+  developer guide, *Recorded sources and golden streams*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 
