@@ -173,11 +173,17 @@ class PaginationLifecycle {
     }
 
     // the page is complete: every entry of it, and of the pages before it, is published. It is committed to the page
-    // topic now, unless it failed, has no entries, or is the page an earlier run committed last (#71)
+    // topic now, unless it failed, has no entries, was cut, or is the page an earlier run committed last (#71)
     private void commitPage(ExecutionContext context, PageContext pageContext) {
         PageDocument pageDocument = pageContext.pageDocument();
         if (pageDocument == null || pageContext.isFailure()
                 || pageContext.expectedPositions() == null || pageContext.expectedPositions().isEmpty()) {
+            return;
+        }
+        // the iteration limit ends the stream at an entry and fans out none after it: the page is not complete, so a
+        // later run fetches it again and writes the rest, as after any other stop
+        if (pageContext.isEndOfStream()
+                && pageContext.completionInfo().completedCount().get() < pageContext.expectedPositions().size()) {
             return;
         }
         if (context.services().contains(CommittedPositions.class)

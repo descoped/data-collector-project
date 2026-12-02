@@ -662,9 +662,11 @@ public class Worker {
         }
 
         /**
-         * Limits the number of iterations of the parallel handler.
+         * Ends the stream early: the count adds one for each page and one for each entry fanned out, and once it has
+         * reached the limit, the stream ends before the next entry. The page it ends in is not committed, so a later run
+         * writes the rest of it. Meant for tests.
          *
-         * @param numberOfIterations the maximum number of iterations
+         * @param numberOfIterations the limit of the count
          * @return this builder
          */
         public WorkerBuilder stopAtNumberOfIterations(Integer numberOfIterations) {

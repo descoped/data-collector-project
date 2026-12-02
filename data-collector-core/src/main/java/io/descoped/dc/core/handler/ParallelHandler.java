@@ -41,8 +41,8 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
 
     private static final Logger LOG = LoggerFactory.getLogger(ParallelHandler.class);
     /**
-     * The name of the state that limits the number of entries handled; when it is reached, the page is the end of
-     * the stream.
+     * The name of the state that limits a run: the count adds one for each page and one for each entry fanned out, and
+     * once it has reached the limit, the stream ends before the next entry. The page it ends in is not committed.
      */
     public static final String MAX_NUMBER_OF_ITERATIONS = "MAX_NUMBER_OF_ITERATIONS";
     static final String ADD_BODY_CONTENT = "ADD_BODY_CONTENT";
@@ -53,7 +53,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
     public static final class Counters {
 
         /**
-         * The number of entries handled, counted while the {@link #MAX_NUMBER_OF_ITERATIONS} state is set; -1 before
+         * The pages and entries handled, counted while the {@link #MAX_NUMBER_OF_ITERATIONS} state is set; -1 before
          * counting starts.
          */
         final AtomicLong countNumberOfIterations = new AtomicLong(-1);

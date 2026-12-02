@@ -167,6 +167,51 @@ class DurableStreamTest {
         return positions;
     }
 
+    // a run the iteration limit stops is a stop like any other: the page it cut is not complete, so it is not committed,
+    // and the next run writes the rest of it. The limit counts pages and entries (ParallelHandler), so 26 cuts the third
+    // page of ten after four entries, and 22 cuts a page before its first entry.
+    void cutByTheIterationLimitAndResume(String resumeExpression) throws Exception {
+        int stopAt = 100;
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", CONFIGURATION)) {
+            for (Integer limit : new Integer[]{26, 22, null}) {
+                Worker.WorkerBuilder builder = Worker.newBuilder()
+                        .specification(specification(resumeExpression, 10, stopAt, addContent("${position}", "entry")))
+                        .configuration(CONFIGURATION)
+                        .contentStore(contentStore)
+                        .keepContentStoreOpenOnWorkerCompletion(true);
+                if (limit != null) {
+                    builder.stopAtNumberOfIterations(limit);
+                }
+                builder.build().run();
+            }
+            List<Long> entries = positions(contentStore, "durable");
+            long last = entries.isEmpty() ? 0 : entries.getLast();
+            assertTrue(last >= stopAt, () -> "the stream reaches its end: " + difference(entries));
+            assertEquals(LongStream.rangeClosed(1, last).boxed().toList(), entries, () -> "every entry once, in order: " + difference(entries));
+            List<Long> pages = positions(contentStore, "durable-pages");
+            for (int i = 1; i < pages.size(); i++) {
+                long previous = pages.get(i - 1);
+                long page = pages.get(i);
+                assertTrue(page > previous, () -> "every complete page once, in order: " + previous + " then " + page);
+            }
+        }
+    }
+
+    @Test
+    void thatARunCutByTheIterationLimitResumesAfterTheLastEntry() throws Exception {
+        cutByTheIterationLimitAndResume("${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}");
+    }
+
+    @Test
+    void thatARunCutByTheIterationLimitResumesAtTheNextPage() throws Exception {
+        cutByTheIterationLimitAndResume("${cast.toLong(contentStream.lastOrInitialPagePosition(-9)) + 10}");
+    }
+
+    @Test
+    void thatARunCutByTheIterationLimitResumesAtTheLastPage() throws Exception {
+        cutByTheIterationLimitAndResume("${cast.toLong(contentStream.lastOrInitialPagePosition(1))}");
+    }
+
     @Test
     void thatAResumeAfterTheLastEntryIsDurable() throws Exception {
         stopAndResume("${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}");
