@@ -43,8 +43,8 @@ public final class CompiledTemplate {
     }
 
     /**
-     * The text with each expression replaced by its value, and the text around it kept, as {@link #text(ExpressionScope)} gives it; a
-     * template without a text fails.
+     * The text with each expression replaced by its value, and the text around it kept, as
+     * {@link #text(ExpressionScope)} gives it; a template without a text fails.
      *
      * @param scope the scope
      * @return the text

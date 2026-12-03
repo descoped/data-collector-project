@@ -139,7 +139,7 @@ may change. Every such change is listed here.
 - The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
   Before, they were loaded when the first expression was evaluated.
 - **An expression ends at the `}` that closes it.** Braces inside an expression nest, and a brace inside a quoted
-  string of the expression (`'...'` or `"..."`) does not count, so `${ {'a': 1}.a }` and `${x == '}' ? 1 : 2}` are
+  string of the expression (`'...'`, `"..."` or in backticks) does not count, so `${ {'a': 1}.a }` and `${x == '}' ? 1 : 2}` are
   each one expression. The text after an expression is kept as it is written: `${id}}` gives the value of `id`
   followed by `}`. Before, an expression ended at its first `}`, and every `}` right after it was dropped, so `${id}}`
   gave the value of `id` alone.

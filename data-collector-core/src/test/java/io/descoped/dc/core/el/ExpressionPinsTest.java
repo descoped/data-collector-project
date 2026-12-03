@@ -105,6 +105,14 @@ class ExpressionPinsTest {
         assertEquals("throws ExpressionSyntaxException", outcome(() -> ExpressionCompiler.template("${a == '}")));
     }
 
+    // a brace in a string quoted with backticks does not count either
+    @Test
+    void thatABraceInABacktickStringDoesNotEndTheExpression() {
+        ExpressionScope scope = scope(null);
+        assertEquals("String:}", outcome(() -> ExpressionCompiler.expression("${`}`}").value(scope)));
+        assertEquals("String:x{}", outcome(() -> ExpressionCompiler.template("x${`{`}}").filledText(scope)));
+    }
+
     // what a text that does not compile reports: its code, the offsets of the problem in the text, and a message that
     // shows the expression; an expression's line and column are JEXL's
     @ParameterizedTest(name = "{0}")
@@ -112,9 +120,9 @@ class ExpressionPinsTest {
             # input      | code                     | range | message
             ${}          | expression.syntax        | 0-3   | The expression ${} is empty
             x${ }y       | expression.syntax        | 1-5   | The expression ${ } is empty
-            ${a          | expression.unterminated  | 0-3   | The expression ${a is not closed: it has no closing brace
-            x${a}y${b    | expression.unterminated  | 6-9   | The expression ${b is not closed: it has no closing brace
-            ${a == "}    | expression.unterminated  | 0-9   | The expression ${a == "} is not closed: it has no closing brace
+            ${a          | expression.unterminated  | 0-3   | The expression that starts at offset 0 is not closed: it has no closing brace
+            x${a}y${b    | expression.unterminated  | 6-9   | The expression that starts at offset 6 is not closed: it has no closing brace
+            ${a == "}    | expression.unterminated  | 0-9   | The expression that starts at offset 0 is not closed: it has no closing brace
             ${a +}       | expression.syntax        | 4-5   | The expression ${a +} does not parse: parsing error in '+', at line 1, column 3 of the expression
             x${a}-${b +} | expression.syntax        | 10-11 | The expression ${b +} does not parse: parsing error in '+', at line 1, column 3 of the expression
             """)

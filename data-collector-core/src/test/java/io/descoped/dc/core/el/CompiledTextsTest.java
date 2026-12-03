@@ -179,7 +179,7 @@ class CompiledTextsTest {
         assertEquals("start", diagnostics.getFirst().address().toString());
         assertEquals("headers[x-page-size]", diagnostics.getFirst().field());
         assertEquals(new Diagnostic.Range(0, 10), diagnostics.getFirst().range());
-        assertEquals("The expression ${pageSize is not closed: it has no closing brace", diagnostics.getFirst().message());
+        assertEquals("The expression that starts at offset 0 is not closed: it has no closing brace", diagnostics.getFirst().message());
     }
 
     @Test

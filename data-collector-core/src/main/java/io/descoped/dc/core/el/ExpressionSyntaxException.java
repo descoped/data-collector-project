@@ -42,6 +42,8 @@ public final class ExpressionSyntaxException extends RuntimeException {
      */
     private final String problem;
 
+    private static final String NOT_CLOSED = "is not closed: it has no closing brace";
+
     private ExpressionSyntaxException(String code, int start, int end, int expressionStart, int expressionEnd,
                                       String problem, Throwable cause) {
         super("The expression at offsets " + expressionStart + "-" + expressionEnd + " of the text " + problem, cause);
@@ -56,7 +58,7 @@ public final class ExpressionSyntaxException extends RuntimeException {
     // a ${ at the offset that is never closed: the problem is the rest of the text
     static ExpressionSyntaxException unterminated(String text, int expressionStart) {
         return new ExpressionSyntaxException(ExpressionCompiler.UNTERMINATED, expressionStart, text.length(),
-                expressionStart, text.length(), "is not closed: it has no closing brace", null);
+                expressionStart, text.length(), NOT_CLOSED, null);
     }
 
     // a ${} with nothing but blanks between the braces
@@ -142,6 +144,11 @@ public final class ExpressionSyntaxException extends RuntimeException {
      * @return the message
      */
     public String describe(String text) {
+        if (ExpressionCompiler.UNTERMINATED.equals(code)) {
+            // nothing says where the expression ends, so the rest of the field is not shown: it is text, not an
+            // expression, and may be a credential (a header value written with a ${ that was never closed)
+            return "The expression that starts at offset " + expressionStart + " " + problem;
+        }
         return "The expression " + text.substring(expressionStart, expressionEnd) + " " + problem;
     }
 }

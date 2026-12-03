@@ -137,7 +137,7 @@ public final class ExpressionCompiler {
         int at = from;
         while (at < text.length()) {
             char c = text.charAt(at);
-            if (c == '\'' || c == '"') {
+            if (c == '\'' || c == '"' || c == '`') {
                 at = stringEnd(text, at);
                 if (at < 0) {
                     return -1;

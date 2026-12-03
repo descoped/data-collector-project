@@ -719,7 +719,7 @@ An expression is written `${...}`. The text inside is an [Apache Commons JEXL](h
 An expression starts at `${` and ends at the `}` that closes it:
 
 - braces inside it nest, so `${ {'a': 1}.a }` is one expression (a JEXL map, then its key `a`);
-- a brace inside a quoted string of the expression, `'...'` or `"..."`, does not count, so `${x == '}' ? 1 : 2}` is
+- a brace inside a quoted string of the expression, `'...'`, `"..."` or a string in backticks, does not count, so `${x == '}' ? 1 : 2}` is
   one expression; a backslash in a string escapes the next character, as in JEXL (`'it\'s'`);
 - the text after the closing brace is kept as it is written, so `${id}}` gives the value of `id` followed by `}`;
 - `$` not followed by `{` is text, so `$${id}` gives `$` followed by the value of `id`.
@@ -794,7 +794,8 @@ position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, 
 - the offsets in the field's text of the character where JEXL found the problem (by its line and column in the
   expression), of the whole expression when the expression is empty, or from the `${` to the end of the text when
   nothing closes it;
-- a message that shows the expression and says what is wrong.
+- a message that shows the expression and says what is wrong. An expression that nothing closes is named by its
+  offset and not shown: what follows its `${` is the rest of the field's text, which may be a credential.
 
 A function that is reached from two places is checked at both, and a wrong text in it is reported once, at the first.
 For example, a `Get` that is the start function `start` with the URL
