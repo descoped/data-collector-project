@@ -19,6 +19,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpStatusValidationHandlerTest {
 
@@ -144,7 +145,7 @@ class HttpStatusValidationHandlerTest {
 
         HttpErrorException refused = assertThrows(HttpErrorException.class, () -> handler.execute(context));
 
-        org.junit.jupiter.api.Assertions.assertTrue(refused.getMessage().contains("[429]"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("[429]"), refused.getMessage());
     }
 
     // as the SKE specifications declare it: a 404 is a success when its body names one of the allowed errors

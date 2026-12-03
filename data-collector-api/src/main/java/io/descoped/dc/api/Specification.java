@@ -112,7 +112,6 @@ public class Specification {
         return startFunction;
     }
 
-
     // the mapper that reads builders: a copy of the YAML mapper with the builder deserializer, made once. The shared
     // mapper is not touched, so reading a specification registers nothing on it
     private static final class BuilderMapper {

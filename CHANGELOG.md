@@ -372,7 +372,7 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   and never read, so a header set in a specification file went nowhere.
 - **A response with a status code dc does not list (429, for one) is reported as any refused response.** The report
   itself failed with `HttpStatusCode is not supported`. `HttpStatus.find(int)` answers without throwing.
-- **Reading a specification leaves the shared JSON mapper as it was.** Every read registered one more module on it,
+- **Reading a specification leaves the shared YAML mapper as it was.** Every read registered one more module on it,
   so the server's mapper grew with every `PUT /tasks`.
 
 ## 2.x
