@@ -42,6 +42,7 @@ Specification
             "accessToken"
               JqPath
                 expression ".access_token"
+                bindings {}
       returnVariables []
     Get
       id "find-root-folder"
@@ -61,7 +62,9 @@ Specification
           inputVariables
             "folderId"
               JqPath
-                expression ".items[] | select(.path == \"${rootFolder}\") | .id"
+                expression ".items[] | select(.path == $rootFolder) | .id"
+                bindings
+                  "rootFolder" "rootFolder"
       returnVariables []
     Paginate
       id "loop"
@@ -94,9 +97,11 @@ Specification
           splitQuery
             JqPath
               expression ".items[]"
+              bindings {}
           expectedQuery
             JqPath
               expression ".id"
+              bindings {}
         NextPage
           outputs
             "nextPage"
@@ -104,19 +109,23 @@ Specification
                 query
                   JqPath
                     expression ".paging.page"
+                    bindings {}
                 bindToVariable "lastPage"
                 expression "${cast.toLong(lastPage) + 1}"
             "totalPages"
               JqPath
                 expression ".paging.totalPages"
+                bindings {}
         Parallel
           splitQuery
             JqPath
               expression ".items[]"
+              bindings {}
           variables
             "position"
               JqPath
                 expression ".id"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -129,12 +138,15 @@ Specification
                 "name"
                   JqPath
                     expression ".name"
+                    bindings {}
                 "path"
                   JqPath
                     expression ".path"
+                    bindings {}
                 "uploadStamp"
                   JqPath
                     expression ".uploadStamp"
+                    bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables ["nextPage", "totalPages"]

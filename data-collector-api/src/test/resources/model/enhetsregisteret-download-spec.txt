@@ -30,6 +30,7 @@ Specification
           expectedQuery
             JqPath
               expression ".organisasjonsnummer"
+              bindings {}
         Parallel
           splitQuery
             JsonToken
@@ -37,6 +38,7 @@ Specification
             "position"
               JqPath
                 expression ".organisasjonsnummer"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"

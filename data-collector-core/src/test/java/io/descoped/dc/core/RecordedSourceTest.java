@@ -3,6 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.node.builder.QueryBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.recorded.RecordedSource;
@@ -57,6 +58,11 @@ class RecordedSourceTest {
     TestServer testServer;
 
     static SpecificationBuilder specification() {
+        return specification(jqpath(".items[]"));
+    }
+
+    // the specification with another query that splits a page into its entries
+    static SpecificationBuilder specification(QueryBuilder entries) {
         return Specification.start("SAMPLE-ITEMS", "items", "loop")
                 .configure(context()
                         .topic("sample-items")
@@ -73,7 +79,7 @@ class RecordedSourceTest {
                         .validate(status().success(200))
                         .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
                         .pipe(nextPage().output("nextPage", eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}")))
-                        .pipe(parallel(jqpath(".items[]"))
+                        .pipe(parallel(entries)
                                 .variable("position", jqpath(".id"))
                                 .pipe(addContent("${position}", "item"))
                                 .pipe(publish("${position}")))

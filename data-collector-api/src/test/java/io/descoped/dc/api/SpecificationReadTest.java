@@ -3,16 +3,21 @@ package io.descoped.dc.api;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.Delete;
 import io.descoped.dc.api.node.HttpStatusValidation;
+import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.Post;
 import io.descoped.dc.api.node.Put;
+import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.builder.DeleteBuilder;
 import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
+import io.descoped.dc.api.node.builder.JqPathBuilder;
 import io.descoped.dc.api.node.builder.PostBuilder;
 import io.descoped.dc.api.node.builder.PutBuilder;
+import io.descoped.dc.api.node.builder.XPathBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,10 +26,13 @@ import java.util.stream.Stream;
 import static io.descoped.dc.api.Builders.context;
 import static io.descoped.dc.api.Builders.delete;
 import static io.descoped.dc.api.Builders.get;
+import static io.descoped.dc.api.Builders.jqpath;
 import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.put;
 import static io.descoped.dc.api.Builders.status;
+import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -106,6 +114,36 @@ class SpecificationReadTest {
         String messages = Stream.iterate(refused, Objects::nonNull, Throwable::getCause)
                 .map(Throwable::getMessage).collect(Collectors.joining(" / "));
         assertTrue(messages.contains("The value of a global state key is text: MAX_NUMBER_OF_ITERATIONS"), messages);
+    }
+
+    // a query's bindings are written as an object of name to variable, in order, and read back, in JSON and in YAML;
+    // a query without bindings writes none, and reads as having none
+    @Test
+    void thatAQuerysBindingsRoundTrip() {
+        JqPathBuilder jq = jqpath(".items[] | select(.path == $root and .size > $min) | .id").bind("root", "rootFolder").bind("min");
+        XPathBuilder xml = xpath("/feed/entry[@id = $id]").bind("id");
+
+        String json = jq.serialize();
+        assertTrue(json.contains("\"bindings\" : {\n    \"root\" : \"rootFolder\",\n    \"min\" : \"min\"\n  }"), json);
+        assertEquals(jq.<JqPath>build(), Specification.deserialize(json, JqPathBuilder.class).<JqPath>build());
+        assertEquals(jq.<JqPath>build(), Specification.deserialize(jq.serializeAsYaml(), JqPathBuilder.class).<JqPath>build());
+        assertEquals(xml.<XPath>build(), Specification.deserialize(xml.serialize(), XPathBuilder.class).<XPath>build());
+        assertEquals(List.of("root", "min"), List.copyOf(Specification.deserialize(json, JqPathBuilder.class)
+                .<JqPath>build().bindings().keySet()));
+
+        String none = jqpath(".id").serialize();
+        assertFalse(none.contains("bindings"), none);
+        assertEquals(Map.of(), Specification.deserialize(none, JqPathBuilder.class).<JqPath>build().bindings());
+        assertFalse(xpath("/id").serialize().contains("bindings"));
+    }
+
+    @Test
+    void thatABindingToAValueThatIsNotANameIsRefused() {
+        String json = jqpath(".a == $b").bind("b").serialize().replace("\"b\" : \"b\"", "\"b\" : 1");
+        Throwable refused = assertThrows(RuntimeException.class, () -> Specification.deserialize(json, JqPathBuilder.class));
+        String messages = Stream.iterate(refused, Objects::nonNull, Throwable::getCause)
+                .map(Throwable::getMessage).collect(Collectors.joining(" / "));
+        assertTrue(messages.contains("The variable of a query's binding is a name: b"), messages);
     }
 
     // A8: a code that is not known has no status, and asking does not throw

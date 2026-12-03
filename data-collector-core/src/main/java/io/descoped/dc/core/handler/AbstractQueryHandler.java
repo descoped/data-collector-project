@@ -6,8 +6,7 @@ import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.plan.PlanStep;
-import io.descoped.dc.core.el.CompiledTexts;
-import io.descoped.dc.core.el.ExpressionScope;
+import io.descoped.dc.core.query.CompiledQueries;
 
 import java.util.List;
 
@@ -41,15 +40,10 @@ public abstract class AbstractQueryHandler<N extends Base> extends AbstractHandl
         return context;
     }
 
-    // Xpath and JqPath expression evaluation
-    /**
-     * Evaluates the expressions in a query expression against the variables of the context.
-     *
-     * @param expression the query expression
-     * @return the expression with its expressions evaluated, or the expression itself when it has none
-     */
-    protected String evaluateExpression(String expression) {
-        return CompiledTexts.of(context()).template(expression).text(ExpressionScope.of(context()));
+    // the compiled queries of the run this handler was executed in; for a handler not executed, or executed without a
+    // worker, a table that holds none, so that a query is compiled when it is evaluated
+    CompiledQueries queries() {
+        return CompiledQueries.of(context != null ? context : ExecutionContext.empty());
     }
 
     @Override

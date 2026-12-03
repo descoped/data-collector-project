@@ -4,6 +4,7 @@ import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Eval;
 import io.descoped.dc.api.node.Expression;
+import io.descoped.dc.api.node.ForEach;
 import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.JwtIdentity;
@@ -11,6 +12,7 @@ import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 import io.descoped.dc.api.node.Operation;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Publish;
+import io.descoped.dc.api.node.RegEx;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
 import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.Value;
@@ -27,6 +29,10 @@ import io.descoped.dc.core.el.CompiledTemplate;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionCompiler;
 import io.descoped.dc.core.el.ExpressionSyntaxException;
+import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.query.QueryCompiler;
+import io.descoped.dc.core.query.QuerySyntaxException;
+import net.thisptr.jackson.jq.JsonQuery;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Core's compile of a plan: what a run needs of it, compiled once when the worker is built, and the diagnostics of
@@ -51,13 +58,23 @@ import java.util.function.Function;
  * given to the worker says whose it is and shows no text: it is a value the caller gave, not the specification's. A
  * function reached from two places is compiled at each; a wrong text in it is reported
  * once, at the first place.
+ * <p>
+ * A run needs the table of its queries too ({@link CompiledQueries}): every jq query and every regular expression of
+ * a step, each compiled once; an XPath expression is checked and is compiled when it is evaluated. A query text that
+ * does not compile is an error ({@value QueryCompiler#SYNTAX}) at the step's address, with the field
+ * {@code expression} and, when the library says where, the offsets. A query text is not a template: a <code>${</code>
+ * in a jq or an XPath text is an error ({@value QueryCompiler#TEMPLATE}), with the offsets of the <code>${...}</code>,
+ * and the text is not compiled. A binding on a query that is evaluated without the run's variables, the split query of
+ * a {@code ForEach} and the queries under it, is an error ({@value QueryCompiler#BINDING_OUT_OF_SCOPE}) at the field
+ * {@code bindings}.
  *
  * @param texts       the compiled texts; when there is an error, without the texts that do not compile
+ * @param queries     the compiled queries; when there is an error, without the queries that do not compile
  * @param diagnostics the diagnostics in the order of the plan: its steps depth first, each step's fields in the order
  *                    of the node's record components, then the specification's variables, then the variables given
  *                    to the worker
  */
-public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
+public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Diagnostic> diagnostics) {
 
     private static final String EXPRESSION = "expression";
     private static final String POSITION = "positionVariableExpression";
@@ -67,10 +84,12 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
      * Creates the compile, with an unmodifiable copy of the diagnostics.
      *
      * @param texts       the compiled texts
+     * @param queries     the compiled queries
      * @param diagnostics the diagnostics
      */
     public CompiledPlan {
         Objects.requireNonNull(texts, "texts");
+        Objects.requireNonNull(queries, "queries");
         diagnostics = List.copyOf(diagnostics);
     }
 
@@ -80,11 +99,11 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
      * @param plan            the plan
      * @param workerVariables the variables given to the worker; they are compiled only when the plan has a JWT grant,
      *                        and a value that is not text is used as it is and is not compiled
-     * @return the compiled texts and the diagnostics
+     * @return the compiled texts and queries, and the diagnostics
      */
     public static CompiledPlan compile(Plan plan, Map<String, Object> workerVariables) {
         Compiler compiler = new Compiler();
-        compiler.step(plan.root());
+        compiler.step(plan.root(), false);
         plan.specification().flowContext().variables().forEach((name, value) -> {
             String field = entry(VARIABLES, name);
             compiler.expression(null, field, String.valueOf(value));
@@ -102,7 +121,8 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
                 }
             });
         }
-        return new CompiledPlan(CompiledTexts.of(compiler.templates, compiler.expressions), compiler.diagnostics);
+        return new CompiledPlan(CompiledTexts.of(compiler.templates, compiler.expressions),
+                CompiledQueries.of(compiler.jq, compiler.regex), compiler.diagnostics);
     }
 
     /**
@@ -119,28 +139,32 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
         return field + "[" + key + "]";
     }
 
-    // compiles the texts of the steps, each field the way its handler evaluates it
     private static final String WORKER_VARIABLE = "A variable given to the worker holds an expression that is not valid;"
             + " its text is not shown";
 
+    // compiles the texts and the queries of the steps, each field the way its handler evaluates it
     private static final class Compiler {
 
         private final Map<String, CompiledTemplate> templates = new LinkedHashMap<>();
         private final Map<String, CompiledExpression> expressions = new LinkedHashMap<>();
+        private final Map<String, JsonQuery> jq = new LinkedHashMap<>();
+        private final Map<String, Pattern> regex = new LinkedHashMap<>();
         private final List<Diagnostic> diagnostics = new ArrayList<>();
         // a wrong text is reported once for its place in its function, whatever place the function is reached from
         private final Set<Place> reported = new HashSet<>();
         // the plan has a JWT grant, which evaluates the declared variables as templates
         private boolean jwtGrant;
 
-        void step(PlanStep step) {
-            node(step, step.node());
+        // a step and its children; a query under the split of a ForEach is evaluated without the run's variables
+        void step(PlanStep step, boolean withoutVariables) {
+            node(step, step.node(), withoutVariables);
+            PlanStep split = step.node() instanceof ForEach ? step.child("splitToListQuery") : null;
             for (PlanStep child : step.children()) {
-                step(child);
+                step(child, withoutVariables || child.equals(split));
             }
         }
 
-        private void node(PlanStep step, Base node) {
+        private void node(PlanStep step, Base node, boolean withoutVariables) {
             switch (node) {
                 case Operation operation -> operation(step, operation);
                 case StringBodyPublisherProducer(Template text) -> template(step, "text", text);
@@ -148,8 +172,19 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
                 case AddContent(Expression position, Template contentKey, Map<String, Object> state) ->
                         addContent(step, position, contentKey, state);
                 case Publish(Expression position) -> value(step, POSITION, position);
-                case JqPath(String expression) -> template(step, EXPRESSION, expression);
-                case XPath(String expression) -> template(step, EXPRESSION, expression);
+                case JqPath(String expression, Map<String, String> bindings) -> {
+                    bindings(step, bindings, withoutVariables);
+                    if (isNotTemplate(step, expression)) {
+                        query(step, expression, jq, QueryCompiler::jq);
+                    }
+                }
+                case XPath(String expression, Map<String, String> bindings) -> {
+                    bindings(step, bindings, withoutVariables);
+                    if (isNotTemplate(step, expression)) {
+                        checkXPath(step, expression);
+                    }
+                }
+                case RegEx(_, String expression) -> query(step, expression, regex, QueryCompiler::regex);
                 case Eval(_, _, Expression expression) -> value(step, EXPRESSION, expression);
                 case Paginate(_, Map<String, String> variables, _, _, _, _, _) ->
                         variables.forEach((name, value) -> expression(step, entry(VARIABLES, name), value));
@@ -227,7 +262,51 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
                 T compiled = compiler.apply(text);
                 table.putIfAbsent(text, compiled);
             } catch (ExpressionSyntaxException e) {
-                report(step, field, text, e);
+                report(step, field, e.code(), new Diagnostic.Range(e.start(), e.end()), e.describe(text));
+            }
+        }
+
+        // a query text, compiled once and kept by its text in its language's table
+        private <T> void query(PlanStep step, String text, Map<String, T> table, Function<String, T> compiler) {
+            if (text == null || table.containsKey(text)) {
+                return;
+            }
+            try {
+                table.put(text, compiler.apply(text));
+            } catch (QuerySyntaxException e) {
+                report(step, EXPRESSION, QueryCompiler.SYNTAX, e.range(), e.getMessage());
+            }
+        }
+
+        // an XPath expression is checked only: it is compiled when it is evaluated
+        private void checkXPath(PlanStep step, String text) {
+            if (text == null) {
+                return;
+            }
+            try {
+                QueryCompiler.checkXPath(text);
+            } catch (QuerySyntaxException e) {
+                report(step, EXPRESSION, QueryCompiler.SYNTAX, e.range(), e.getMessage());
+            }
+        }
+
+        // a jq or an XPath text that holds a ${ is an error, and is not compiled
+        private boolean isNotTemplate(PlanStep step, String text) {
+            Diagnostic.Range range = QueryCompiler.template(text);
+            if (range != null) {
+                report(step, EXPRESSION, QueryCompiler.TEMPLATE, range, "A query text is not a template: the ${ at"
+                        + " offset " + range.start() + " is not evaluated; a value of the run is given to a query with"
+                        + " a binding, which the query reads as $name");
+            }
+            return range == null;
+        }
+
+        // the bindings of a query that is evaluated without the run's variables can have no value
+        private void bindings(PlanStep step, Map<String, String> bindings, boolean withoutVariables) {
+            if (withoutVariables && !bindings.isEmpty()) {
+                report(step, "bindings", QueryCompiler.BINDING_OUT_OF_SCOPE, null, "The query is the split query of a"
+                        + " ForEach, or under it, which is evaluated without the run's variables: its bindings "
+                        + bindings.keySet().stream().map(name -> "$" + name).toList() + " can have no value");
             }
         }
 
@@ -242,14 +321,13 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
             }
         }
 
-        private void report(PlanStep step, String field, String text, ExpressionSyntaxException e) {
-            Diagnostic.Range range = new Diagnostic.Range(e.start(), e.end());
+        private void report(PlanStep step, String field, String code, Diagnostic.Range range, String message) {
             Place place = step == null
-                    ? new Place(null, List.of(), field, e.code(), range)
-                    : new Place(step.functionId(), step.address().inFunction(), field, e.code(), range);
+                    ? new Place(null, List.of(), field, code, range)
+                    : new Place(step.functionId(), step.address().inFunction(), field, code, range);
             if (reported.add(place)) {
-                diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, e.code(),
-                        step == null ? null : step.address(), field, range, e.describe(text), null));
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, code,
+                        step == null ? null : step.address(), field, range, message, null));
             }
         }
 

@@ -95,6 +95,7 @@ public final class ModelDump {
     private static final String PIPES = "pipes";
     private static final String QUERY = "query";
     private static final String EXPRESSION = "expression";
+    private static final String BINDINGS = "bindings";
     private static final String IDENTIFIER = "identifier";
     private static final String BODY_PUBLISHER = "bodyPublisher";
     private static final String POSITION_VARIABLE_EXPRESSION = "positionVariableExpression";
@@ -261,13 +262,15 @@ public final class ModelDump {
                 property(depth + 1, "bindToVariable", bind);
                 property(depth + 1, EXPRESSION, text(expression));
             }
-            case XPath(String expression) -> {
+            case XPath(String expression, Map<String, String> bindings) -> {
                 line(depth, "XPath");
                 property(depth + 1, EXPRESSION, expression);
+                values(depth + 1, BINDINGS, bindings);
             }
-            case JqPath(String expression) -> {
+            case JqPath(String expression, Map<String, String> bindings) -> {
                 line(depth, "JqPath");
                 property(depth + 1, EXPRESSION, expression);
+                values(depth + 1, BINDINGS, bindings);
             }
             case RegEx(Query query, String expression) -> {
                 line(depth, "RegEx");

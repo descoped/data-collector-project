@@ -183,15 +183,17 @@ flowchart LR
 `Plans.compile(Specification)` builds the plan and returns it with its diagnostics (`Compilation`). A `Diagnostic` has
 a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the whole specification), the field, an
 offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
-ids, kinds and fields, never a node's text, except the text of a wrong expression of the specification. A variable
+ids, kinds and fields, never a node's text, except the text of a wrong expression and of a query that does not
+compile, both the specification's. A variable
 given to the worker is a value the caller gave, and no part of it is shown.
 
 Two passes compile a specification. The first, `Plans.compile` (data-collector-api), expands it into the plan and
 finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan, workerVariables)`
 (data-collector-core, `io.descoped.dc.core.compile`), runs on the plan and the variables given to the worker: it
 compiles what a run needs of them, the texts the plan's steps evaluate, the specification's variables and, when the
-plan has a JWT grant, the text variables given to the worker (see the [expression language](specification-dsl.md#expression-language)), and finds
-what does not compile. A
+plan has a JWT grant, the text variables given to the worker (see the [expression language](specification-dsl.md#expression-language)),
+and the queries of the plan's steps: each jq query and regular expression into `CompiledQueries`
+(`io.descoped.dc.core.query`), and each XPath expression checked; and it finds what does not compile. A
 function reached from two places is compiled at both, and a wrong text in it is reported once, at the first place.
 
 | Code | Pass | When |
@@ -202,6 +204,9 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `plan.too-large` | plan | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
 | `expression.syntax` | core | an expression of a text a step evaluates, of a variable of the specification, or of a variable given to the worker, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification or of the worker has no address, and its field is `variables[name]`; the message of a variable given to the worker, which is checked only when the plan has a JWT grant, shows no part of it |
 | `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
+| `query.syntax` | core | a jq query, an XPath expression or a regular expression does not compile; the field is `expression`, the range the character the library names (none for XPath, which does not say), and the message names the language and shows the query's text and the library's problem |
+| `query.template` | core | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
+| `query.binding-out-of-scope` | core | a query that is evaluated without the run's variables, the split query of a `ForEach` or a query under it, has bindings; the field is `bindings` |
 
 `SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a
 specification it builds never reaches those two diagnostics; a specification made as a record does.
@@ -221,7 +226,7 @@ its message, one per line.
    threads (default: available processors + 2).
 2. Takes the `Specification` given to `WorkerBuilder.specification(Specification)`, or builds it from the
    `SpecificationBuilder` given to `specification(SpecificationBuilder)`, compiles it into its plan, and compiles the
-   texts the plan's steps evaluate ([The plan](#the-plan)). A specification that does not compile in either pass
+   texts and the queries of the plan's steps ([The plan](#the-plan)). A specification that does not compile in either pass
    fails `build()` with a `PlanException`.
 3. Resolves the processors: for each `Process` node the start function reaches, the name it gives is looked up among
    the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
@@ -318,11 +323,20 @@ worker into `CompiledTexts`, a table keyed by the text and its form, and registe
 (`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. The table is
 built by core's compile of the plan (`CompiledPlan`), which refuses a text with a wrong expression
 ([The plan](#the-plan)). A text the table does not hold, a text of a step run without a worker or one a step
-evaluates in a context without the run's services (the split query of a `ForEach`, the until condition a paginate
-checks before it fetches the next page), is compiled when it is evaluated and not kept. No handler compiles a value
+evaluates in a context without the run's services (the until condition a paginate checks before it fetches the next
+page), is compiled when it is evaluated and not kept. No handler compiles a value
 the run gave a variable: the JWT grant evaluates the written texts of the specification's variables and of those
 given to the worker, never their current values. How each field is evaluated is in the
 [specification DSL](specification-dsl.md#expression-language).
+
+A query's text is never a template: a value of the run reaches a jq or an XPath query through its `bindings`, a name
+in the query to a variable of the run, which `QueryBindings` gives the query typed (jackson-jq's `Scope.setValue`, an
+`XPathVariableResolver`). The same compile of the plan puts each jq query (a `JsonQuery`, immutable and safe for
+threads) and each regular expression (a `Pattern`) into `CompiledQueries`, keyed by the text and its language, which
+the run's services hold and the query handlers read (`CompiledQueries.of(context)`). An XPath expression is checked
+when the plan is compiled and compiled each time it is evaluated: a compiled `XPathExpression` is not safe for threads,
+and its prefixes resolve with the document it reads. A query of a step run without a worker, and the split query of
+a `ForEach`, which is evaluated in a context without the run's services, is compiled when it is evaluated.
 
 ### Operations
 
@@ -897,7 +911,8 @@ classDiagram
 The queries, conditions, validators and request bodies are records of `io.descoped.dc.api.node` too, each beside the
 interface of its family. Their lists and maps are unmodifiable, keep the order they were given in and may hold
 `null`. A text the engine evaluates is a `Value`: a `Template` (text with `${...}` in it, which gives text) or an
-`Expression` (which gives a value); the query texts of `JqPath`, `XPath` and `RegEx` are plain text.
+`Expression` (which gives a value); the query texts of `JqPath`, `XPath` and `RegEx` are plain text, never a
+template, and a `JqPath` or an `XPath` reads values of the run through its `bindings`.
 
 ```mermaid
 classDiagram
@@ -910,10 +925,12 @@ classDiagram
     <<interface>> Query
     class JqPath {
         expression
+        bindings
     }
     <<record>> JqPath
     class XPath {
         expression
+        bindings
     }
     <<record>> XPath
     class RegEx {

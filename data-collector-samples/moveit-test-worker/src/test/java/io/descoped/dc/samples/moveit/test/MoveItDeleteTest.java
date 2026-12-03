@@ -103,7 +103,7 @@ public class MoveItDeleteTest {
                                 .validate(status().success(200))
                                 .pipe(execute("loop")
                                         .requiredInput("accessToken")
-                                        .inputVariable("folderId", jqpath(".items[] | select(.path == \"${rootFolder}\") | .id"))
+                                        .inputVariable("folderId", jqpath(".items[] | select(.path == $rootFolder) | .id").bind("rootFolder"))
                                 )
                         )
                         // pagination loop

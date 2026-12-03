@@ -5,11 +5,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.plan.PlanStep;
-import net.thisptr.jackson.jq.BuiltinFunctionLoader;
+import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.query.QueryBindings;
 import net.thisptr.jackson.jq.JsonQuery;
 import net.thisptr.jackson.jq.Scope;
-import net.thisptr.jackson.jq.Version;
-import net.thisptr.jackson.jq.Versions;
 import net.thisptr.jackson.jq.exception.JsonQueryException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,20 +21,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import static java.util.Optional.ofNullable;
 
 /**
- * Executes a {@code JqPath} query: evaluates the node's jq expression (jq 1.6), with its expressions evaluated first,
- * on a JSON document given as an {@code ObjectNode}, bytes or a string.
+ * Executes a {@code JqPath} query: applies the node's jq query (jq 1.6), compiled once for the run
+ * ({@link CompiledQueries}), with its bindings set to the values of the run's variables ({@link QueryBindings}), to a
+ * JSON document given as an {@code ObjectNode}, bytes or a string.
  */
 public class JqPathHandler extends AbstractQueryHandler<JqPath> {
 
     private static final Logger LOG = LoggerFactory.getLogger(JqPathHandler.class);
 
-    private static final Version JQ_VERSION = Versions.JQ_1_6;
     private final DocumentParserFeature jsonParser;
-    private static final Scope rootScope = Scope.newEmptyScope();
-
-    static {
-        BuiltinFunctionLoader.getInstance().loadFunctions(JQ_VERSION, rootScope);
-    }
 
     /**
      * Creates the handler of a plan step.
@@ -45,6 +39,16 @@ public class JqPathHandler extends AbstractQueryHandler<JqPath> {
     public JqPathHandler(PlanStep step) {
         super(step);
         jsonParser = Queries.parserFor(node.getClass());
+    }
+
+    // the query, compiled once for the run
+    private JsonQuery query() {
+        return queries().jq(node.expression());
+    }
+
+    // the scope of one evaluation: jq's built-in functions and the query's bound variables
+    private Scope scope() {
+        return QueryBindings.jq(node.bindings(), context().variables());
     }
 
     ObjectNode asDocument(Object data) {
@@ -69,8 +73,8 @@ public class JqPathHandler extends AbstractQueryHandler<JqPath> {
             if (jsonNode.isEmpty()) {
                 return Collections.emptyList();
             }
-            Scope childScope = Scope.newChildScope(rootScope);
-            JsonQuery query = JsonQuery.compile(evaluateExpression(node.expression()), JQ_VERSION);
+            Scope childScope = scope();
+            JsonQuery query = query();
             List<JsonNode> result = new ArrayList<>();
             query.apply(childScope, jsonNode, result::add);
             return result;
@@ -83,8 +87,8 @@ public class JqPathHandler extends AbstractQueryHandler<JqPath> {
     public Object evaluateObject(Object data) {
         try {
             ObjectNode jsonNode = asDocument(data);
-            Scope childScope = Scope.newChildScope(rootScope);
-            JsonQuery query = JsonQuery.compile(evaluateExpression(node.expression()), JQ_VERSION);
+            Scope childScope = scope();
+            JsonQuery query = query();
             AtomicReference<JsonNode> outputRef = new AtomicReference<>();
             query.apply(childScope, jsonNode, outputRef::set);
             return outputRef.get();
@@ -98,8 +102,8 @@ public class JqPathHandler extends AbstractQueryHandler<JqPath> {
         JsonNode jsonNode = null;
         try {
             jsonNode = (data instanceof JsonNode dataNode) ? dataNode : asDocument(data);
-            Scope childScope = Scope.newChildScope(rootScope);
-            JsonQuery query = JsonQuery.compile(evaluateExpression(node.expression()), JQ_VERSION);
+            Scope childScope = scope();
+            JsonQuery query = query();
             List<JsonNode> result = new ArrayList<>();
             query.apply(childScope, jsonNode, result::add);
             if (!result.isEmpty()) {
