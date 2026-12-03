@@ -27,7 +27,7 @@ public class StringBodyPublisherProducerHandler extends AbstractHandler<StringBo
     @Override
     public ExecutionContext execute(ExecutionContext context) {
         String template = Objects.requireNonNull(text(node.text()), "A string body has no text");
-        String text = CompiledTexts.of(context).template(template).text(ExpressionScope.of(context));
+        String text = CompiledTexts.of(context).template(template).text(ExpressionScope.of(context), "text");
         return ExecutionContext.empty().state(BodyPublisherProducer.class, text.getBytes());
     }
 

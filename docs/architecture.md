@@ -323,7 +323,10 @@ position of the topic) and the functions of the `ExpressionFunctions` providers 
 
 Each text is compiled once per run. `ExpressionCompiler` compiles a text as a `CompiledTemplate` (the literal pieces
 and the parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text), and
-a handler asks the compiled form for what it needs: a text, a value, a position, a condition. `WorkerBuilder.build()`
+a handler asks the compiled form for what it needs: a text, a value, a position, a condition. A template filled into
+a text dc uses (`CompiledTemplate.text`, with the field it fills) fails with an `EvaluationException` when one of its
+expressions is `null`, so a `null` never becomes the text `null`; only the log line of a paginate's condition fills a
+template with `null` as text (`CompiledTemplate.logText`). `WorkerBuilder.build()`
 compiles every text the plan's steps evaluate and the specification's text variables into `CompiledTexts`, a table
 keyed by the text and its form, and registers it in the run's services; the handlers read it there
 (`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. The table is

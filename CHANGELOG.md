@@ -29,7 +29,8 @@ may change. Every such change is listed here.
   `Template` is text with `${...}` in it and gives text; an `Expression` gives a value. `Eval.expression()` and the
   expression of `WhenExpressionIsTrue` and the position of `AddContent` and `Publish` are an `Expression`; the URL of
   `Get`, `Post`, `Put` and `Delete`, the content key of `AddContent`, the text of a `StringBodyPublisherProducer` and
-  the token of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged.
+  the token of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged, but a `null`
+  in a template stops the step (below).
 - **A plan sits between the specification and the engine** (`io.descoped.dc.api.plan`). `Plans.compile(specification)`
   expands a specification from its start function along its `execute` calls into a tree of steps (`PlanStep`): each
   node at each place it is reached, with its flow steps, its parts (queries, conditions, validators, body, producers,
@@ -198,6 +199,15 @@ may change. Every such change is listed here.
   query that did not compile failed the run when its step was reached. A query of a step run without a worker is still
   compiled when it is evaluated, and a jq query or a regular expression that does not compile fails there with a
   `QuerySyntaxException`.
+- **A null in a template stops the step.** When an expression of a template evaluates to `null`, the step fails with
+  an `EvaluationException` that names the field and shows the expression, never a value, as in
+  `The expression ${nextPage} in url is null: a null cannot be written into a text`. This holds for every template dc
+  uses as text: the URL, a request header, a body text, a content key, a state value of an `AddContent`, and the
+  issuer, the time to live and the token of a JWT grant. A URL, a header or a body with a null is never sent, and
+  a content key or a state value with a null is never published. Before, the `null` became the text `null`, so a
+  request asked `...?q=null` or sent `Bearer null`. A JWT time to live written as the text `null` is no longer a
+  missing time to live: it is a text that is not a number. A log line that fills a template, the one a `Paginate`
+  writes when its condition holds, still shows a `null` as `null`.
 
 ### Removed
 

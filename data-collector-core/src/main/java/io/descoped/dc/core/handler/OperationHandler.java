@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -74,14 +75,14 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         for (Map.Entry<String, List<String>> headerEntry : node.headers().entrySet()) {
             String name = headerEntry.getKey();
             for (String value : headerEntry.getValue()) {
-                requestBuilder.header(name, texts.template(value).text(scope));
+                requestBuilder.header(name, texts.template(value).text(scope, "headers[" + name + "]"));
             }
         }
     }
 
     private String evaluatedUrl(ExecutionContext context) {
-        // every expression the scanner finds is evaluated, also one a header would keep as written
-        return CompiledTexts.of(context).template(text(node.url())).filledText(ExpressionScope.of(context));
+        String url = Objects.requireNonNull(text(node.url()), "The request has no URL");
+        return CompiledTexts.of(context).template(url).text(ExpressionScope.of(context), "url");
     }
 
     int beforeRequest(ExecutionContext input) {

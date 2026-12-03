@@ -146,7 +146,7 @@ class CompiledTextsTest {
                         ExecutionContext context = new ExecutionContext.Builder()
                                 .variables(Map.of("fromPage", page, "pageSize", pageSize))
                                 .build();
-                        filled.add(url.filledText(ExpressionScope.of(context)));
+                        filled.add(url.text(ExpressionScope.of(context), "url"));
                     }
                     return filled;
                 }));

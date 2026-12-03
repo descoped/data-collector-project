@@ -137,7 +137,8 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
         String expr = conditionText(node.condition());
         CompiledTemplate condition = CompiledTexts.of(output).template(expr);
         if (condition.isExpression()) {
-            String result = condition.text(ExpressionScope.of(output));
+            // a log line only: a null is shown as null and does not fail the page
+            String result = condition.logText(ExpressionScope.of(output));
             return String.format("Expression: [\"%s\" = %s]", expr, result);
         } else {
             return String.format("Expression: [\"%s\" = %s]", expr, output.variable(expr));

@@ -4,6 +4,7 @@ import io.descoped.dc.api.node.builder.JwtClaims;
 import io.descoped.dc.api.node.builder.PostBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.node.builder.SpecificationContextBuilder;
+import io.descoped.dc.core.el.EvaluationException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.inject.Inject;
 import java.nio.file.Path;
@@ -36,6 +39,7 @@ import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -80,11 +84,15 @@ class JwtGrantPinTest {
     }
 
     static SpecificationBuilder specification(SpecificationContextBuilder context, JwtClaims claims) {
+        return specification(context, claims, TOKEN);
+    }
+
+    static SpecificationBuilder specification(SpecificationContextBuilder context, JwtClaims claims, String token) {
         return io.descoped.dc.api.Specification.start("JWT-GRANT", "JWT grant", "maskinporten-jwt-grant")
                 .configure(context.topic("jwt-grant"))
                 .configure(security()
                         .identity(jwt("maskinporten", headerClaims().alg("RS256").x509CertChain(BUNDLE), claims)))
-                .function(grant("maskinporten-jwt-grant", "maskinporten"));
+                .function(grant("maskinporten-jwt-grant", "maskinporten", token));
     }
 
     // a grant, then a second grant, which the first executes with an input variable the run gives it: the second
@@ -105,12 +113,16 @@ class JwtGrantPinTest {
     }
 
     static PostBuilder grant(String id, String identityId) {
+        return grant(id, identityId, TOKEN);
+    }
+
+    static PostBuilder grant(String id, String identityId, String token) {
         return post(id)
                 .url(GRANT_URL)
                 .data(bodyPublisher().urlEncoded(jwtToken()
                         .identityId(identityId)
                         .bindTo("JWT_GRANT")
-                        .token(TOKEN)))
+                        .token(token)))
                 .validate(status().success(200));
     }
 
@@ -205,6 +217,32 @@ class JwtGrantPinTest {
         JwtClaims claims = identityClaims(null);
         assertThrows(RuntimeException.class, () -> run(claims));
 
+        assertEquals(List.of(), Simulator.maskinporten().grants());
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
+    }
+
+    // an expression of the issuer, the time to live or the token that is null fails the grant before it is sent, with a
+    // message that names the field (before, the issuer was the text null, a time to live of the text null failed
+    // with "Jwt time-to-live is NOT defined!", and the token held the text null)
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            identity.claims.issuer               | ${ENV.absent} | 30            | ${JWT_GRANT}
+            identity.claims.timeToLiveInSeconds  | ${clientId}   | ${ENV.absent} | ${JWT_GRANT}
+            token                                | ${clientId}   | 30            | ${JWT_GRANT}${ENV.absent}
+            """)
+    void thatANullFailsTheGrantBeforeItIsSent(String field, String issuer, String timeToLive, String token) {
+        Worker worker = worker(specification(context().variable("clientId", CLIENT_ID),
+                identityClaims(timeToLive).issuer(issuer), token), Map.of()).build();
+
+        RuntimeException failure = assertThrows(RuntimeException.class, worker::run);
+
+        Throwable cause = failure;
+        while (cause != null && !(cause instanceof EvaluationException)) {
+            cause = cause.getCause();
+        }
+        assertNotNull(cause, failure::toString);
+        assertEquals("The expression ${ENV.absent} in " + field + " is null: a null cannot be written into a text",
+                cause.getMessage());
         assertEquals(List.of(), Simulator.maskinporten().grants());
         assertEquals(List.of(), Simulator.maskinporten().refusals());
     }

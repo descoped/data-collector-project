@@ -71,7 +71,7 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         headers.put("x5c", List.of(certificateContext.clientCertificates()).stream().map(this::getEncodedCertificate).toList());
         jwtBuilder.withHeader(headers);
 
-        jwtBuilder.withIssuer(evaluateExpression(context, jwtIdentity.claims().issuer()));
+        jwtBuilder.withIssuer(evaluateExpression(context, jwtIdentity.claims().issuer(), "identity.claims.issuer"));
         jwtBuilder.withAudience(jwtIdentity.claims().audience());
 
         // custom claims
@@ -79,8 +79,9 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
             jwtBuilder.withClaim(entry.getKey(), entry.getValue());
         }
 
-        String ttl = evaluateExpression(context, jwtIdentity.claims().timeToLiveInSeconds());
-        if (ttl == null || "null".equals(ttl)) {
+        // an expression that is null has failed already; an identity without a time to live fails here
+        String ttl = evaluateExpression(context, jwtIdentity.claims().timeToLiveInSeconds(), "identity.claims.timeToLiveInSeconds");
+        if (ttl == null) {
             throw new IllegalStateException("Jwt time-to-live is NOT defined!");
         }
         long expirationInSeconds = Long.parseLong(ttl);
@@ -94,7 +95,7 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         ExecutionContext evalContext = ExecutionContext.of(context);
         evalContext.variable(node.bindTo(), token);
 
-        String jwtGrant = evaluateExpression(evalContext, text(node.token()));
+        String jwtGrant = evaluateExpression(evalContext, text(node.token()), "token");
 
         LOG.info("Produce signed JwtGrant");
         return ExecutionContext.empty().state(BodyPublisherProducer.class, jwtGrant.getBytes());
@@ -109,9 +110,9 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         }
     }
 
-    // a template: the token, the issuer and the time to live are compiled with the run
-    private String evaluateExpression(ExecutionContext context, String text) {
-        return CompiledTexts.of(context).template(text).text(ExpressionScope.of(context));
+    // a template: the token, the issuer and the time to live are compiled with the run; a null in one fails
+    private String evaluateExpression(ExecutionContext context, String text, String field) {
+        return CompiledTexts.of(context).template(text).text(ExpressionScope.of(context), field);
     }
 
 }

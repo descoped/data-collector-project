@@ -783,8 +783,11 @@ ${nextPage > totalPages}
 
 A text *holds an expression* when it has a `${...}`. Each field is evaluated in one of these ways:
 
-- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A `null` value
-  becomes the text `null`. A text that holds no expression is used as written.
+- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A text that holds
+  no expression is used as written. An expression whose value is `null` fails the step with an `EvaluationException`
+  that names the field and shows the expression, never a value
+  (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
+  URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
 - **value**: the first `${...}` is evaluated and its value is returned with its type; the text around it is dropped.
   A text without `${...}` is evaluated as JEXL itself, so a bare name is a variable.
 - **position**: a value that must be a string (a number fails with `ClassCastException`).
@@ -807,10 +810,11 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 | `QueryEval.expression` | text of a value, with the query's result bound to `bindToVariable` | each evaluation of the query |
 | `StringBodyPublisherProducer.data` | template | each request, once before its retries |
 | `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables and the signed token bound to `bindTo` | each grant request |
-| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables as they are; a time to live that is `null` or `null` as text fails with `IllegalStateException` | each grant request |
+| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables as they are; an identity without a time to live fails with `IllegalStateException` | each grant request |
 | other `JwtIdentity` claims, `audience` | not evaluated | |
 
-When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
+When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line;
+there a `null` is shown as `null` and does not fail, since nothing but the log reads that text.
 A query's text is not in the table: it is never evaluated as an expression, and a value reaches it through a binding
 ([Bindings](#bindings)).
 

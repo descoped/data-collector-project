@@ -54,7 +54,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
             throw new IllegalStateException("Unable to resolve topic!");
         }
 
-        String contentKey = texts.template(text(node.contentKey())).text(scope);
+        String contentKey = texts.template(text(node.contentKey())).text(scope, "contentKey");
 
         byte[] content = bufferResponseBody ? context.state(Response.class).body() : pageEntryState.content;
 
@@ -78,7 +78,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
             Object value = entry.getValue();
 
             if (value instanceof String text) {
-                value = texts.template(text).text(scope);
+                value = texts.template(text).text(scope, "state[" + entry.getKey() + "]");
             }
 
             evaluatedState.put(key, value);
