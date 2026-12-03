@@ -292,6 +292,13 @@ the specification matches its source. As with a recording, the specification is 
   by then, an event of type `slettet`). Errors are `feil` (`kode`, `melding`, `korrelasjonsid`). The client
   certificate is the credential, which plain HTTP cannot show. `SiriusGoldenRunTest` runs both examples, and the
   `fastsatt` one cut and resumed.
+- **Altinn 3** (`AltinnSimulator`, from the public documentation of Altinn Authentication and Storage on
+  docs.altinn.studio): 12 made-up instances of one app, each with a form and every third with an attachment. It
+  serves the token exchange (`authentication/api/v1/exchange/maskinporten`: a Maskinporten token with
+  `altinn:serviceowner/instances.read` gives an Altinn token, as plain text), the instances
+  (`storage/api/v1/instances?org=&appId=`: `{"count", "self", "next", "instances"}`, one page) and the data elements
+  (`.../instances/{partyId}/{instanceGuid}/data/{dataGuid}`). One attachment is gone (404) and one fails (500), the
+  answers the example accepts. Storage takes only a token from the exchange. `AltinnGoldenRunTest` runs the example.
 
 ## Using dc as a library
 
