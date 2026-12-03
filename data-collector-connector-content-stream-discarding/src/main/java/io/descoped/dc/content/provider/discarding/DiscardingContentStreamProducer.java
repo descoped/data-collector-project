@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -33,7 +32,8 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
     private final BiConsumer<String, String> lastPosition;
     private final Consumer<String> closeAndRemoveProducer;
     private final ContentStoreLimits limits;
-    private final Map<String, List<Produced>> bufferMap = new ConcurrentHashMap<>();
+    // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
+    private final Map<String, List<Produced>> bufferMap = new LinkedHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
@@ -87,8 +87,10 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         if (buffer.position() == null) {
             throw new IllegalArgumentException("position cannot be null");
         }
-        bufferMap.computeIfAbsent(buffer.position(), k -> new ArrayList<>())
-                .add(new Produced(buffer.position(), ContentStoreLimits.size(buffer.position(), lengths(buffer))));
+        Produced produced = new Produced(buffer.position(), ContentStoreLimits.size(buffer.position(), lengths(buffer)));
+        synchronized (bufferMap) {
+            bufferMap.computeIfAbsent(buffer.position(), k -> new ArrayList<>()).add(produced);
+        }
     }
 
     // a buffer of this store knows its lengths; a buffer copied from another store has its content
@@ -107,10 +109,12 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
             throw new ClosedContentStreamException();
         }
         List<Produced> produced = new ArrayList<>();
-        for (String position : positions) {
-            List<Produced> buffered = bufferMap.remove(position);
-            if (buffered != null) {
-                produced.addAll(buffered);
+        synchronized (bufferMap) {
+            for (String position : positions) {
+                List<Produced> buffered = bufferMap.remove(position);
+                if (buffered != null) {
+                    produced.addAll(buffered);
+                }
             }
         }
         publishInCalls(produced);
@@ -143,8 +147,10 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         if (closed.compareAndSet(false, true)) {
             try {
                 List<Produced> remaining = new ArrayList<>();
-                bufferMap.values().forEach(remaining::addAll);
-                bufferMap.clear();
+                synchronized (bufferMap) {
+                    bufferMap.values().forEach(remaining::addAll);
+                    bufferMap.clear();
+                }
                 publishInCalls(remaining);
             } finally {
                 closeAndRemoveProducer.accept(topic);

@@ -14,7 +14,8 @@ class ContentStoreLimitsTest {
 
     @Test
     void thatTheDefaultsAreReadWhenNothingIsConfigured() {
-        assertEquals(new ContentStoreLimits(2000, 256 * 1024 * 1024), ContentStoreLimits.DEFAULT);
+        assertEquals(2000, ContentStoreLimits.DEFAULT.maxPositionBytes());
+        assertEquals(256 * 1024 * 1024, ContentStoreLimits.DEFAULT.maxPublishBytes());
         assertEquals(ContentStoreLimits.DEFAULT, ContentStoreLimits.of(Map.of()));
         assertEquals(new ContentStoreLimits(10, 600), ContentStoreLimits.of(Map.of(
                 ContentStoreLimits.MAX_POSITION_BYTES, "10",
@@ -34,8 +35,8 @@ class ContentStoreLimitsTest {
 
     @Test
     void thatAValueThatIsNotAWholeNumberIsRefusedByItsKey() {
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> ContentStoreLimits.of(Map.of(ContentStoreLimits.MAX_PUBLISH_BYTES, "1 MiB")));
+        Map<String, String> configuration = Map.of(ContentStoreLimits.MAX_PUBLISH_BYTES, "1 MiB");
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ContentStoreLimits.of(configuration));
         assertEquals("Configuration 'rawdata.limits.max-publish-bytes' must be a whole number: '1 MiB'", refused.getMessage());
         assertThrows(NullPointerException.class, () -> ContentStoreLimits.of(null));
     }

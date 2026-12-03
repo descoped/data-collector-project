@@ -1,7 +1,9 @@
 package io.descoped.dc.api.content;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -20,7 +22,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public abstract class BufferingContentStore implements ContentStore {
 
     private static final String PAGES_SUFFIX = "-pages";
-    private static final String NOTHING_BUFFERED = "Nothing is buffered for a position of the publish, or it is named twice";
+    private static final String POSITION = "position";
 
     private final ContentStoreLimits limits;
     private final HealthContentStreamMonitor monitor;
@@ -83,11 +85,12 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
         long past = System.currentTimeMillis();
-        String paginationDocumentTopic = topic + PAGES_SUFFIX;
-        ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
+        requireOpen();
+        String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
         requireDocument(position, contentKey, content, httpRequestInfo);
         MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content, MetadataContent.ResourceType.PAGE, httpRequestInfo, new LinkedHashMap<>());
         byte[] stored = stored(content);
+        ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
         ContentStreamBuffer.Builder bufferBuilder = producer.builder();
         bufferBuilder.position(position);
         bufferBuilder.buffer(contentKey, stored, manifest);
@@ -120,20 +123,23 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     // the checks first, in the order the contract gives them: the store is open and the topic has a name, the document
-    // is whole, its state fits the manifest. Only then is the position's buffer made, so a refusal leaves nothing
+    // is whole, its state fits the manifest. Only then is the topic's producer opened and the position's buffer made,
+    // so a refusal leaves nothing
     private byte[] buffer(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
                           HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        ContentStreamProducer producer = contentStream().producer(topic);
+        requireOpen();
+        ContentTopics.requireValid(topic);
         requireDocument(position, contentKey, content, httpRequestInfo);
         MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, httpRequestInfo, state);
         byte[] stored = stored(content);
-        ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position), contentBuilder -> producer.builder());
+        ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position),
+                contentBuilder -> contentStream().producer(topic).builder());
         bufferBuilder.position(position).buffer(contentKey, stored, manifest);
         return stored;
     }
 
     private static void requireDocument(String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
-        Objects.requireNonNull(position, "position");
+        Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(contentKey, "contentKey");
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(httpRequestInfo, "httpRequestInfo");
@@ -162,13 +168,11 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public void publish(String topic, String... positions) {
         long past = System.currentTimeMillis();
+        requireOpen();
+        ContentTopics.requireValid(topic);
+        List<ContentStreamBuffer.Builder> buffers = takeBuffers(topic, positions);
         ContentStreamProducer producer = contentStream().producer(topic);
-        requireBuffered(topic, positions);
-        for (String position : positions) {
-            ContentStreamBuffer.Builder bufferBuilder = contentBuffers.remove(new ContentStateKey(topic, position));
-            if (bufferBuilder == null) {
-                throw new IllegalArgumentException(NOTHING_BUFFERED); // discarded since the check, by another thread
-            }
+        for (ContentStreamBuffer.Builder bufferBuilder : buffers) {
             producer.produce(bufferBuilder);
             monitor.addPublishedBufferCount(bufferBuilder.keys().size() - 1); // subtract manifest buffer
             monitor.updateLastPublishedBufferCount(bufferBuilder.keys().size() - 1);
@@ -180,14 +184,30 @@ public abstract class BufferingContentStore implements ContentStore {
         monitor.updateLastPublishedPositionWriteDuration(System.currentTimeMillis() - past);
     }
 
-    // a position with nothing buffered, or named twice, is refused before anything is written
-    private void requireBuffered(String topic, String... positions) {
-        Set<String> seen = new HashSet<>();
+    // takes the buffers of a publish out of the store, all or none: a position with nothing buffered (never
+    // buffered, discarded by another thread, or named twice, so its buffer is already taken) puts back what was
+    // taken and refuses the publish, before a producer is opened or anything is handed to one
+    private List<ContentStreamBuffer.Builder> takeBuffers(String topic, String... positions) {
         for (String position : positions) {
-            Objects.requireNonNull(position, "position");
-            if (!seen.add(position) || !contentBuffers.containsKey(new ContentStateKey(topic, position))) {
-                throw new IllegalArgumentException(NOTHING_BUFFERED);
+            Objects.requireNonNull(position, POSITION);
+        }
+        List<ContentStreamBuffer.Builder> taken = new ArrayList<>(positions.length);
+        for (String position : positions) {
+            ContentStreamBuffer.Builder bufferBuilder = contentBuffers.remove(new ContentStateKey(topic, position));
+            if (bufferBuilder == null) {
+                for (int i = 0; i < taken.size(); i++) {
+                    contentBuffers.putIfAbsent(new ContentStateKey(topic, positions[i]), taken.get(i));
+                }
+                throw new IllegalArgumentException("Nothing is buffered for a position of the publish, or it is named twice");
             }
+            taken.add(bufferBuilder);
+        }
+        return taken;
+    }
+
+    private void requireOpen() {
+        if (isClosed()) {
+            throw new ClosedContentStreamException();
         }
     }
 

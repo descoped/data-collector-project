@@ -670,7 +670,7 @@ The engine calls a `ContentStore` from many threads at once. What it calls and w
 | `discard(topic, positions...)` | `publish`, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | `contentStream.lastPosition()` and related expressions | The last published position, or null. |
-| `limits()` | the connector's producers, when they publish | The longest position and the most one write carries. |
+| `limits()` | a caller that wants to know them, and the contract suite | The limits the store was built with: the longest position and the most one write carries. The store's producers check each write against the same limits. |
 | `contentStream()` | the server (integrity check, recovery, raw data dump) | Producers and consumers per topic. |
 | `monitor()` | the worker's health monitor | A `HealthContentStreamMonitor`. |
 | `closeTopic(topic)` | the worker, at the end of a run unless kept open, for the topic and `<topic>-pages` | Release the topic's resources. |

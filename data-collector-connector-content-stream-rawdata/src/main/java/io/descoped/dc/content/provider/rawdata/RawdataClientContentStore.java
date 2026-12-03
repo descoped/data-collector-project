@@ -58,14 +58,13 @@ public class RawdataClientContentStore extends BufferingContentStore {
      *                                  clear when encryption was meant
      */
     public RawdataClientContentStore(RawdataClient client, final char[] encryptionKey, final byte[] encryptionSalt, RawdataLimits limits) {
-        super(new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes()));
-        this.encryptionClient = new EncryptionClient(Algorithm.AES256);
-
         boolean hasKey = encryptionKey != null && encryptionKey.length > 0;
         boolean hasSalt = encryptionSalt != null && encryptionSalt.length > 0;
         if (hasKey != hasSalt) {
             throw new IllegalArgumentException("Encryption needs both a key and a salt");
         }
+        super(new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes()));
+        this.encryptionClient = new EncryptionClient(Algorithm.AES256);
         this.secretKey = hasKey ? deriveKey(encryptionClient, encryptionKey, encryptionSalt) : null;
 
         this.contentStream = new RawdataClientContentStream(client, this::tryEncryptContent, limits);

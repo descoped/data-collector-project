@@ -25,6 +25,9 @@ public class RawdataClientContentStream implements ContentStream {
     private final RawdataClient client;
     private final Function<byte[], byte[]> tryEncryptContent;
     private final RawdataLimits limits;
+    // the last position this stream has written to each topic: known when the write returns, and kept when the
+    // topic's producer closes, so the answer never goes back to what the client could see before an upload
+    private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamProducer> producerMap = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -71,8 +74,7 @@ public class RawdataClientContentStream implements ContentStream {
         }
         // what this store has published to the topic is its last position at once, in every provider; the client
         // shows it only once it is visible, which on disk or in a bucket is after an upload
-        RawdataClientContentStreamProducer producer = producerMap.get(ContentTopics.requireValid(topic));
-        String published = producer == null ? null : producer.lastPublished();
+        String published = lastPositions.get(ContentTopics.requireValid(topic));
         if (published != null) {
             return published;
         }
@@ -94,7 +96,8 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits));
+        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits,
+                lastPositions::put));
     }
 
     @Override

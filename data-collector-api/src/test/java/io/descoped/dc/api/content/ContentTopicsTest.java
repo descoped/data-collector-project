@@ -32,7 +32,8 @@ class ContentTopicsTest {
     // a name is input: the message shows at most its first hundred characters
     @Test
     void thatTheMessageShowsOnlyTheStartOfALongName() {
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ContentTopics.requireValid("x".repeat(5000)));
+        String name = "x".repeat(5000);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ContentTopics.requireValid(name));
         assertTrue(refused.getMessage().length() < 250, refused.getMessage());
         assertTrue(refused.getMessage().endsWith("'" + "x".repeat(100) + "...'"), refused.getMessage());
     }

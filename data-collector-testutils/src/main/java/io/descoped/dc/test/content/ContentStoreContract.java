@@ -283,10 +283,10 @@ public abstract class ContentStoreContract {
      * An entry's state holds strings, integers and booleans. Another value fails the entry in every store, and
      * nothing is buffered.
      *
-     * @throws Exception if what was published cannot be read
+     * @throws InterruptedException if what was published cannot be read
      */
     @Test
-    public void thatAnEntryStateTheManifestCannotHoldFailsTheEntry() throws Exception {
+    public void thatAnEntryStateTheManifestCannotHoldFailsTheEntry() throws InterruptedException {
         try (ContentStore store = store()) {
             refused(IllegalStateException.class, "a long", () -> store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, bytes("x"), request(), Map.of("a", 1L)));
             refused(IllegalStateException.class, "a double", () -> store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, bytes("x"), request(), Map.of("a", 1.5d)));
@@ -315,9 +315,13 @@ public abstract class ContentStoreContract {
         }
     }
 
-    private static JsonNode manifest(ContentStreamBuffer message) throws java.io.IOException {
+    private static JsonNode manifest(ContentStreamBuffer message) {
         assertNotNull(message, "a message");
-        return new ObjectMapper().readTree(message.get(MANIFEST));
+        try {
+            return new ObjectMapper().readTree(message.get(MANIFEST));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("The manifest is not JSON", e);
+        }
     }
 
     /**
@@ -428,10 +432,10 @@ public abstract class ContentStoreContract {
      * Positions that together are more than one write may carry are all published, in order; one position that no
      * write can hold is refused, and so is such a page document.
      *
-     * @throws Exception if what was published cannot be read
+     * @throws InterruptedException if what was published cannot be read
      */
     @Test
-    public void thatOnlyAPositionNoWriteCanHoldIsRefusedForItsSize() throws Exception {
+    public void thatOnlyAPositionNoWriteCanHoldIsRefusedForItsSize() throws InterruptedException {
         try (ContentStore store = store(100, 1000)) {
             List<String> positions = new ArrayList<>();
             for (int position = 1; position <= 10; position++) {
@@ -612,10 +616,10 @@ public abstract class ContentStoreContract {
      * whose {@code content-length} is the length the store was given. A store that drops the content has no last
      * message, and its consumer receives nothing.
      *
-     * @throws Exception if what was published cannot be read
+     * @throws InterruptedException if what was published cannot be read
      */
     @Test
-    public void thatWhatIsPublishedIsReadAgainWhereTheStoreKeepsIt() throws Exception {
+    public void thatWhatIsPublishedIsReadAgainWhereTheStoreKeepsIt() throws InterruptedException {
         try (ContentStore store = store()) {
             store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, bytes("an entry"), request(), Map.of());
             store.bufferDocument(TOPIC, "1", DOCUMENT, bytes("first"), request());

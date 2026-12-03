@@ -15,9 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -32,9 +31,10 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private final Consumer<String> closeAndRemoveProducer;
     private final Function<byte[], byte[]> tryEncryptContent;
     private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final Map<String, List<RawdataMessage>> bufferMap;
+    // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
+    private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
     private final ContentStoreLimits contentStoreLimits;
-    private final AtomicReference<String> lastPublished = new AtomicReference<>();
+    private final BiConsumer<String, String> lastPosition;
 
     /**
      * Creates the producer for a client with the default limits ({@link RawdataLimits#DEFAULT}). For a client
@@ -59,12 +59,27 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      */
     public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
                                               RawdataLimits limits) {
+        this(producer, closeAndRemoveProducer, tryEncryptContent, limits, (topic, position) -> {
+        });
+    }
+
+    /**
+     * Creates the producer for a client with the given limits, of a stream that keeps the last position written.
+     *
+     * @param producer               the rawdata producer
+     * @param closeAndRemoveProducer called with the topic when the producer is closed
+     * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
+     * @param limits                 the limits of the producer's client, as its provider is configured
+     * @param lastPosition           called with the topic and the last position of each write, when the write returns
+     */
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
+                                              RawdataLimits limits, BiConsumer<String, String> lastPosition) {
         Objects.requireNonNull(limits, "limits");
         this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
         this.producer = producer;
         this.closeAndRemoveProducer = closeAndRemoveProducer;
         this.tryEncryptContent = tryEncryptContent;
-        this.bufferMap = new ConcurrentHashMap<>();
+        this.lastPosition = Objects.requireNonNull(lastPosition, "lastPosition");
     }
 
     @Override
@@ -107,10 +122,12 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         }
 
         List<RawdataMessage> messages = new ArrayList<>();
-        for (String position : positions) {
-            List<RawdataMessage> bufferedMessages = bufferMap.remove(position);
-            if (bufferedMessages != null) {
-                messages.addAll(bufferedMessages);
+        synchronized (bufferMap) {
+            for (String position : positions) {
+                List<RawdataMessage> bufferedMessages = bufferMap.remove(position);
+                if (bufferedMessages != null) {
+                    messages.addAll(bufferedMessages);
+                }
             }
         }
 
@@ -125,19 +142,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
                 contentStoreLimits.requirePublishable(message.position(), size(message));
             }
             producer.publish(call.toArray(new RawdataMessage[0]));
-            lastPublished.set(call.getLast().position());
+            lastPosition.accept(producer.topic(), call.getLast().position());
         }
-    }
-
-    /**
-     * The last position this producer has published. The client shows it as the topic's last message once it is
-     * visible, which depends on the provider (at once in memory, after an upload on disk or in a bucket); the
-     * producer knows it when the publish returns.
-     *
-     * @return the position, or {@code null} if this producer has published nothing
-     */
-    public String lastPublished() {
-        return lastPublished.get();
     }
 
     // what a message counts toward the publish limit, as every content store counts it; the same number as
@@ -181,7 +187,9 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     }
 
     private void bufferMessage(RawdataMessage message) {
-        bufferMap.computeIfAbsent(message.position(), k -> new ArrayList<>()).add(message);
+        synchronized (bufferMap) {
+            bufferMap.computeIfAbsent(message.position(), k -> new ArrayList<>()).add(message);
+        }
     }
 
     /**
@@ -208,13 +216,12 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
 
     private void publishAllBufferedMessages() {
         List<RawdataMessage> allMessages = new ArrayList<>();
-        for (List<RawdataMessage> messages : bufferMap.values()) {
-            allMessages.addAll(messages);
+        synchronized (bufferMap) {
+            for (List<RawdataMessage> messages : bufferMap.values()) {
+                allMessages.addAll(messages);
+            }
+            bufferMap.clear();
         }
-
         publishInCalls(allMessages);
-
-        // Clear the buffer after publishing
-        bufferMap.clear();
     }
 }
