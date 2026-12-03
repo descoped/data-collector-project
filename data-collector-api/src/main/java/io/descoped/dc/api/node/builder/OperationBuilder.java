@@ -1,7 +1,6 @@
 package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.descoped.dc.api.node.Operation;
 
 import java.util.Objects;
 
@@ -29,11 +28,5 @@ public abstract class OperationBuilder extends NodeWithIdBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), url);
-    }
-
-    abstract static class OperationNode extends FlowNodeWithId implements Operation {
-        OperationNode(String id) {
-            super(id);
-        }
     }
 }

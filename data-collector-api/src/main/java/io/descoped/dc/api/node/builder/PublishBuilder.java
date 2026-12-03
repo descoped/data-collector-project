@@ -3,6 +3,7 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Publish;
 
 import java.util.Objects;
@@ -29,7 +30,7 @@ public class PublishBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new PublishNode(positionVariableExpression);
+        return (R) new Publish(positionVariableExpression == null ? null : new Expression(positionVariableExpression));
     }
 
     @Override
@@ -51,39 +52,5 @@ public class PublishBuilder extends NodeBuilder {
         return "PublishBuilder{" +
                 "positionVariableExpression='" + positionVariableExpression + '\'' +
                 '}';
-    }
-
-    static class PublishNode implements Publish {
-
-        final String positionVariableExpression;
-
-        PublishNode(String positionVariableExpression) {
-            this.positionVariableExpression = positionVariableExpression;
-        }
-
-        @Override
-        public String positionVariableExpression() {
-            return positionVariableExpression;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            PublishNode that = (PublishNode) o;
-            return positionVariableExpression.equals(that.positionVariableExpression);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(positionVariableExpression);
-        }
-
-        @Override
-        public String toString() {
-            return "PublishNode{" +
-                    "positionVariableExpression='" + positionVariableExpression + '\'' +
-                    '}';
-        }
     }
 }

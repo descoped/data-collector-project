@@ -21,23 +21,11 @@ public class ConsoleBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new ConsoleNode();
+        return (R) new Console();
     }
 
     @Override
     public String toString() {
         return "ConsoleBuilder{}";
-    }
-
-    static class ConsoleNode implements Console {
-
-        public ConsoleNode() {
-        }
-
-
-        @Override
-        public String toString() {
-            return "ConsoleNode{}";
-        }
     }
 }

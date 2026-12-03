@@ -47,7 +47,7 @@ public abstract class AbstractHandler<N extends Base> implements Execution {
     // lays the specification's context under the node's; a node run without a worker has no specification to read
     ExecutionContext configureContext(ExecutionContext context) {
         if (!(node instanceof Node)) {
-            throw new IllegalStateException("You are not allowed to configure a context for node type: " + NodeKinds.kindOf(node.getClass()).getName());
+            throw new IllegalStateException("You are not allowed to configure a context for node type: " + node.getClass().getName());
         }
         SpecificationRun run = context.services().get(SpecificationRun.class);
         return run == null ? context : run.configure(context);

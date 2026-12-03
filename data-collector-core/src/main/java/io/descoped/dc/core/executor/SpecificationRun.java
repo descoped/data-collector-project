@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * What one run reads of the specification it runs: the functions by id, the topic, the security, and the context the
@@ -124,6 +125,19 @@ public record SpecificationRun(Map<String, Node> functions, String topic, Securi
                 .variables(new LinkedHashMap<>(variables))
                 .state(headersState())
                 .build();
+    }
+
+    /**
+     * The topic and the names the run value holds: the function ids, the header names, the variable names and the
+     * global state keys. A header's or a variable's value may be a secret and is not printed.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "SpecificationRun[topic=" + topic + ", functions=" + functions.keySet()
+                + ", headers=" + (headers == null ? Set.of() : headers.asMap().keySet())
+                + ", variables=" + variables.keySet() + ", globalState=" + globalState.keySet() + "]";
     }
 
     private Map<Object, Object> headersState() {

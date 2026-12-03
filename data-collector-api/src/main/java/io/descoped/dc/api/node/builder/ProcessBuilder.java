@@ -80,7 +80,7 @@ public class ProcessBuilder extends NodeBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         String name = processor != null ? processor : ProcessorProvider.nameOf(processorClass).orElse(processorClass.getName());
-        return (R) new ProcessNode(name, requiredOutputs);
+        return (R) new Process(name, requiredOutputs);
     }
 
     @Override
@@ -107,48 +107,4 @@ public class ProcessBuilder extends NodeBuilder {
                 ", requiredOutputs=" + requiredOutputs +
                 '}';
     }
-
-    static class ProcessNode implements Process {
-
-        final String processor;
-        final Set<String> requiredOutputs;
-
-        ProcessNode(String processor, Set<String> requiredOutputs) {
-            this.processor = processor;
-            this.requiredOutputs = requiredOutputs;
-        }
-
-        @Override
-        public String processor() {
-            return processor;
-        }
-
-        @Override
-        public Set<String> requiredOutputs() {
-            return requiredOutputs;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            ProcessNode that = (ProcessNode) o;
-            return Objects.equals(processor, that.processor) &&
-                    Objects.equals(requiredOutputs, that.requiredOutputs);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(processor, requiredOutputs);
-        }
-
-        @Override
-        public String toString() {
-            return "ProcessNode{" +
-                    "processor=" + processor +
-                    ", requiredOutputs=" + requiredOutputs +
-                    '}';
-        }
-    }
-
 }

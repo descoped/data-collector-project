@@ -126,7 +126,7 @@ public class SpecificationBuilder extends AbstractBuilder {
         }
         refuseCycle(buildContext.executeIdsByFunctionId());
 
-        return Specification.create(specificationId, name, flowContext, security, startFunctionId, buildContext.nodeInstanceById());
+        return new Specification(specificationId, name, flowContext, security, startFunctionId, buildContext.nodeInstanceById());
     }
 
     // a function that reaches itself through Execute nodes would run until the stack overflows

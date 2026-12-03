@@ -50,10 +50,10 @@ class NodeWalkerTest {
 
     // the node's kind, with its id or the id it executes
     static String label(Node node) {
-        String kind = node.getClass().getInterfaces()[0].getSimpleName();
+        String kind = node.getClass().getSimpleName();
         return switch (node) {
             case NodeWithId withId -> kind + ":" + withId.id();
-            case Execute execute -> kind + ":" + execute.executeId();
+            case Execute(String executeId, _, _) -> kind + ":" + executeId;
             default -> kind;
         };
     }
@@ -108,7 +108,7 @@ class NodeWalkerTest {
         Map<String, Node> functions = new LinkedHashMap<>();
         functions.put("a", first.functions().get("a"));
         functions.put("b", second.functions().get("b"));
-        Specification cycle = Specification.create("cycle", "cycle", first.flowContext(), first.security(), "a", functions);
+        Specification cycle = new Specification("cycle", "cycle", first.flowContext(), first.security(), "a", functions);
 
         assertEquals(List.of("Get:a", "Execute:b", "Get:b", "Execute:a"), walk(cycle));
     }

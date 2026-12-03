@@ -149,7 +149,8 @@ class HandlersTest {
     @Test
     void thatEveryNodeTypeGetsItsHandler() {
         for (Case c : cases()) {
-            assertTrue(c.nodeType().isInstance(c.node()), c.nodeType().getName());
+            // every node is a record, whose class is its type
+            assertEquals(c.nodeType(), c.node().getClass(), c.nodeType().getName());
             AbstractHandler<Base> handler = Handlers.createHandlerFor(c.node());
             assertEquals(c.handlerClass(), handler.getClass(), c.nodeType().getName());
             assertSame(c.node(), handler.node, c.nodeType().getName());

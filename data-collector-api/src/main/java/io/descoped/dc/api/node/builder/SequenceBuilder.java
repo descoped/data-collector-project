@@ -55,7 +55,7 @@ public class SequenceBuilder extends NodeBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         Query splitToListQueryNode = splitBuilder.build(buildContext);
         Query splitCriteriaQueryNode = expectedBuilder.build(buildContext);
-        return (R) new SequenceNode(splitToListQueryNode, splitCriteriaQueryNode);
+        return (R) new Sequence(splitToListQueryNode, splitCriteriaQueryNode);
     }
 
     @Override
@@ -79,48 +79,5 @@ public class SequenceBuilder extends NodeBuilder {
                 "splitBuilder=" + splitBuilder +
                 ", expectedBuilder=" + expectedBuilder +
                 '}';
-    }
-
-    static class SequenceNode implements Sequence {
-
-        final Query splitNode;
-        final Query expectedNode;
-
-        SequenceNode(Query splitNode, Query expectedNode) {
-            this.splitNode = splitNode;
-            this.expectedNode = expectedNode;
-        }
-
-        @Override
-        public Query splitToListQuery() {
-            return splitNode;
-        }
-
-        @Override
-        public Query expectedQuery() {
-            return expectedNode;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            SequenceNode that = (SequenceNode) o;
-            return splitNode.equals(that.splitNode) &&
-                    expectedNode.equals(that.expectedNode);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(splitNode, expectedNode);
-        }
-
-        @Override
-        public String toString() {
-            return "SequenceNode{" +
-                    "splitNode=" + splitNode +
-                    ", expectedNode=" + expectedNode +
-                    '}';
-        }
     }
 }

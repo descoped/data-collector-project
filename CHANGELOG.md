@@ -27,8 +27,9 @@ may change. Every such change is listed here.
   `process(Class)`.
 - **`Value`, `Template` and `Expression`** (`io.descoped.dc.api.node`) mark text that the engine evaluates. A
   `Template` is text with `${...}` in it and gives text; an `Expression` gives a value. `Eval.expression()` and the
-  expression of `WhenExpressionIsTrue` are an `Expression`; the text of a `StringBodyPublisherProducer` and the token
-  of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged.
+  expression of `WhenExpressionIsTrue` and the position of `AddContent` and `Publish` are an `Expression`; the URL of
+  `Get`, `Post`, `Put` and `Delete`, the content key of `AddContent`, the text of a `StringBodyPublisherProducer` and
+  the token of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged.
 
 ### Changed
 
@@ -59,29 +60,45 @@ may change. Every such change is listed here.
 - **`printConfiguration()` is the one way to log the specification.** The server's key for it is
   `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked model
   dump of each task's specification.
-- **The queries, conditions, validators, bodies, identities and configuration are records** in
-  `io.descoped.dc.api.node`, each with the name its interface had: `JqPath`, `XPath`, `RegEx`, `Eval`, `Body`,
-  `JsonToken`, `XmlToken`, `WhenVariableIsNull`, `WhenExpressionIsTrue`, `HttpStatusValidation`, `BodyContains`,
-  `HttpStatusRetryWhile`, `BodyPublisher`, `BodyPart`, `StringBodyPublisherProducer`,
-  `JwtTokenBodyPublisherProducer`, `JwtIdentity`, `Security` and `FlowContext`. The builders build them. Two nodes
-  of these kinds are equal when all their properties are equal; before, some were equal only to themselves (`Eval`,
-  `Body`, `JsonToken`, `XmlToken`, `StringBodyPublisherProducer`) and `Security` compared only its bundle name.
-  Their lists and maps are unmodifiable copies, in the order given, and may hold `null`, so a change to a builder
-  after `build` does not reach what it built. The interfaces `Query`, `Condition`, `Validator`, `ResponsePredicate`,
-  `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration` are the families of
-  these records. `Configuration` is a `Leaf`, as the nodes built from it already were.
+- **Every node is a record** in `io.descoped.dc.api.node`, with the name its interface had. The flow nodes: `Get`,
+  `Post`, `Put`, `Delete`, `Paginate`, `Sequence`, `NextPage`, `Parallel`, `ForEach`, `Execute`, `Process`,
+  `AddContent`, `Publish` and `Console`. The queries, conditions, validators, bodies, identities and configuration:
+  `JqPath`, `XPath`, `RegEx`, `Eval`, `Body`, `JsonToken`, `XmlToken`, `WhenVariableIsNull`, `WhenExpressionIsTrue`,
+  `HttpStatusValidation`, `BodyContains`, `HttpStatusRetryWhile`, `BodyPublisher`, `BodyPart`,
+  `StringBodyPublisherProducer`, `JwtTokenBodyPublisherProducer`, `JwtIdentity`, `Security` and `FlowContext`. The
+  builders build them. Two nodes are equal when all their properties are equal; before, some were equal only to
+  themselves (`Console`, `Eval`, `Body`, `JsonToken`, `XmlToken`, `StringBodyPublisherProducer`), `Get`, `Post`,
+  `Put`, `Delete` and `Paginate` left out their id, `Get` its retry rules, and `Security` compared only its bundle
+  name. Their lists and maps are unmodifiable copies, in the order given, and may hold `null`, so a change to a
+  builder after `build` does not reach what it built (before, a `Get`, `Post`, `Put` or `Delete` shared its request
+  headers with its builder). A state value of an `AddContent` is kept as the object it was given. The interfaces `Node`, `NodeWithId`, `Operation`, `Query`, `Condition`, `Validator`,
+  `ResponsePredicate`, `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration`
+  are the families of these records. `Configuration` is a `Leaf`, as the nodes built from it already were.
+- **The request headers of an operation are a map** of names to values (`Operation.headers()`), unmodifiable and in
+  the order given, not a `Headers`. The handler adds them to each request it sends, evaluated as before.
+- **Building an operation does not change its builder.** A `Get`, `Post`, `Put` or `Delete` built without a validator
+  gets the default one (status 200) in the node it builds; before, `build` also added it to the builder, so the
+  builder, and the JSON it wrote, held it after the first build.
+- **`Specification` is a record** (`id`, `name`, `flowContext`, `security`, `startFunctionId`, `functions`), created
+  with its constructor. Its `toString` prints its id, name and function ids, never a node.
 - **Accessors renamed:** `BodyContains.getQuery()` and `getEqualToStringLiteral()` are `query()` and
   `equalToStringLiteral()`; `BodyPublisher.getEncoding()`, `getPlainText()`, `getUrlEncodedData()` and `getParts()`
   are `encoding()`, `plainText()`, `urlEncodedData()` and `parts()`; the fields `name`, `filename`, `value` and
   `charset` of `BodyPart` are the accessors `name()`, `filename()`, `value()` and `charset()`; `JwtClaims.getClaims()`
-  is `claims()`; `WhenExpressionIsTrue.identifier()` is `expression()`.
+  is `claims()`; `WhenExpressionIsTrue.identifier()` is `expression()`; `Paginate.variableNames()` and
+  `variable(name)` are `variables()`, and so are those of `Parallel`; `Execute.inputVariable()` is
+  `inputVariables()`.
 - **A record that may hold a secret prints no value of it:** `StringBodyPublisherProducer`,
   `JwtTokenBodyPublisherProducer`, `BodyPart`, `JwtIdentity` and `Security` print their names and ids only, as
-  `FlowContext` does. A collection a record is not given is an empty one.
+  `FlowContext` does. `Get`, `Post`, `Put` and `Delete` print their kind and id only, not their URL, headers or
+  steps, `AddContent` prints its position, its content key and the keys of its state, not the state's values, and
+  `Paginate` prints its id, the names of its variables and the ids of its targets.
+  `Specification` and the run value `SpecificationRun` print ids, names and keys only. A collection a record is not
+  given is an empty one.
 - **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
   `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
-- **The handler of a record is found by its own class** (`NodeKinds.kindOf`); the handler of a flow node is still found
-  by the first interface of its class. Metric labels and the health field of the start function are unchanged.
+- **The handler of a node is found by its class**, since every node is a record. Metric labels and the health field
+  of the start function are unchanged.
 - A specification that cannot be read fails with `Error resolving node:` and the path of types and ids only. Before,
   the message held the JSON of a node, which can hold a body text, a token or a header value.
 
@@ -102,9 +119,11 @@ may change. Every such change is listed here.
 - `Process.processorClass()`.
 - `Query.expression()` and `Condition.identifier()`: each record has its own properties, and `Body`, `JsonToken` and
   `XmlToken` have none (before, their expression was the text `void`).
-- The node classes nested in the builders of the kinds that are now records (`SecurityBuilder.SecurityNode`,
+- The node classes nested in the builders (`SecurityBuilder.SecurityNode`,
   `StringBodyPublisherProducerBuilder.StringBodyPublisherProducerNode`, and the package-private ones), and the base
-  classes `LeafNodeBuilder.LeafNode`, `QueryBuilder.QueryNode` and `ConditionBuilder.ConditionNode`.
+  classes `NodeWithIdBuilder.FlowNodeWithId`, `OperationBuilder.OperationNode`, `LeafNodeBuilder.LeafNode`,
+  `QueryBuilder.QueryNode` and `ConditionBuilder.ConditionNode`.
+- `Specification.create(...)`.
 
 ### Fixed
 

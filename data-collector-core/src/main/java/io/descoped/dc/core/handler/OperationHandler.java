@@ -68,7 +68,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         }
 
         ExpressionLanguage el = new ExpressionLanguage(context);
-        for (Map.Entry<String, List<String>> headerEntry : node.headers().asMap().entrySet()) {
+        for (Map.Entry<String, List<String>> headerEntry : node.headers().entrySet()) {
             String name = headerEntry.getKey();
             for (String value : headerEntry.getValue()) {
                 if (el.isExpression(value)) {
@@ -83,7 +83,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
 
     private String evaluatedUrl(ExecutionContext context) {
         ExpressionLanguage el = new ExpressionLanguage(context);
-        return el.evaluateExpressions(node.url());
+        return el.evaluateExpressions(text(node.url()));
     }
 
     int beforeRequest(ExecutionContext input) {

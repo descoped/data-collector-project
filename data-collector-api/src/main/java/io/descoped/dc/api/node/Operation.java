@@ -1,8 +1,7 @@
 package io.descoped.dc.api.node;
 
-import io.descoped.dc.api.http.Headers;
-
 import java.util.List;
+import java.util.Map;
 
 // common interface for http operations
 /**
@@ -11,18 +10,19 @@ import java.util.List;
 public interface Operation extends NodeWithId {
 
     /**
-     * The request URL; it may hold expressions.
+     * The request URL, a template: each {@code ${...}} in it is replaced by its value.
      *
-     * @return the URL
+     * @return the URL, or {@code null} if none is set
      */
-    String url();
+    Template url();
 
     /**
-     * The request headers.
+     * The request headers, the values by header name, in the order given. A value with {@code ${...}} in it is
+     * evaluated as a template; any other value is sent as written.
      *
-     * @return the headers
+     * @return the headers, unmodifiable
      */
-    Headers headers();
+    Map<String, List<String>> headers();
 
     /**
      * The validators of the response.
@@ -36,7 +36,7 @@ public interface Operation extends NodeWithId {
      *
      * @return the steps
      */
-    List<? extends Node> steps();
+    List<Node> steps();
 
     /**
      * The names of the variables the operation returns.
@@ -44,5 +44,4 @@ public interface Operation extends NodeWithId {
      * @return the names
      */
     List<String> returnVariables();
-
 }

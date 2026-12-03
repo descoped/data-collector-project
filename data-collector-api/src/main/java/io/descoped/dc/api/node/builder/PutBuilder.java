@@ -7,6 +7,7 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.Put;
 import io.descoped.dc.api.node.Validator;
 
@@ -134,12 +135,9 @@ public class PutBuilder extends OperationBuilder {
 
         List<Validator> validatorNodes = new ArrayList<>();
 
-        // add default http status validator if unassigned
-        if (this.validators.isEmpty()) {
-            this.validate(status().success(200));
-        }
-
-        for (LeafNodeBuilder validatorBuilder : this.validators) {
+        // the default http status validator when none is added; building does not add it to the builder
+        List<LeafNodeBuilder> validatorBuilders = validators.isEmpty() ? List.of(status().success(200)) : validators;
+        for (LeafNodeBuilder validatorBuilder : validatorBuilders) {
             Validator validator = validatorBuilder.build(buildContext);
             validatorNodes.add(validator);
         }
@@ -150,7 +148,8 @@ public class PutBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new PutBuilder.PutNode(getId(), url, requestHeaders, bodyPublisher, validatorNodes, stepNodeList, returnVariables);
+        return (R) new Put(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), bodyPublisher,
+                validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -180,85 +179,5 @@ public class PutBuilder extends OperationBuilder {
                 ", pipes=" + pipes +
                 ", returnVariables=" + returnVariables +
                 '}';
-    }
-
-    static class PutNode extends OperationNode implements Put {
-
-        final String url;
-        final Headers headers;
-        final List<Node> pipes;
-        final List<String> returnVariables;
-        final BodyPublisher bodyPublisher;
-        final List<Validator> validateResponse;
-
-        PutNode(String id, String url, Headers headers, BodyPublisher bodyPublisher, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(id);
-            this.url = url;
-            this.headers = headers;
-            this.bodyPublisher = bodyPublisher;
-            this.validateResponse = validateResponse;
-            this.pipes = pipes;
-            this.returnVariables = returnVariables;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public Headers headers() {
-            return headers;
-        }
-
-        @Override
-        public BodyPublisher bodyPublisher() {
-            return bodyPublisher;
-        }
-
-        @Override
-        public List<Validator> responseValidators() {
-            return validateResponse;
-        }
-
-        @Override
-        public List<? extends Node> steps() {
-            return pipes;
-        }
-
-        @Override
-        public List<String> returnVariables() {
-            return returnVariables;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            PutNode putNode = (PutNode) o;
-            return Objects.equals(url, putNode.url) &&
-                    Objects.equals(headers, putNode.headers) &&
-                    Objects.equals(pipes, putNode.pipes) &&
-                    Objects.equals(returnVariables, putNode.returnVariables) &&
-                    Objects.equals(bodyPublisher, putNode.bodyPublisher) &&
-                    Objects.equals(validateResponse, putNode.validateResponse);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(url, headers, pipes, returnVariables, bodyPublisher, validateResponse);
-        }
-
-        @Override
-        public String toString() {
-            return "PutNode{" +
-                    "url='" + url + '\'' +
-                    ", headers=" + headers +
-                    ", pipes=" + pipes +
-                    ", returnVariables=" + returnVariables +
-                    ", bodyPublisher=" + bodyPublisher +
-                    ", validateResponse=" + validateResponse +
-                    '}';
-        }
     }
 }

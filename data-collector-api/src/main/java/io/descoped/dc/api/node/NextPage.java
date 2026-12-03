@@ -4,14 +4,17 @@ import java.util.Map;
 
 /**
  * A node that gives the variables of the next page.
+ *
+ * @param outputs the queries that give the next page's variables, by variable name, in the order given
  */
-public interface NextPage extends Node {
+public record NextPage(Map<String, Query> outputs) implements Node {
 
     /**
-     * The queries that give the next page's variables, by variable name.
+     * Creates the node, with an unmodifiable copy of its outputs, in the order given.
      *
-     * @return the queries
+     * @param outputs the queries by variable name
      */
-    Map<String, Query> outputs();
-
+    public NextPage {
+        outputs = NodeCollections.map(outputs);
+    }
 }

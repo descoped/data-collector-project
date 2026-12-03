@@ -55,7 +55,7 @@ public class ForEachBuilder extends NodeBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new ForEachNode(splitToListQueryNode, stepNodeList);
+        return (R) new ForEach(splitToListQueryNode, stepNodeList);
     }
 
     @Override
@@ -79,48 +79,5 @@ public class ForEachBuilder extends NodeBuilder {
                 "splitBuilder=" + splitBuilder +
                 ", pipes=" + pipes +
                 '}';
-    }
-
-    static class ForEachNode implements ForEach {
-
-        final Query splitNode;
-        final List<Node> stepNodeList;
-
-        public ForEachNode(Query splitNode, List<Node> stepNodeList) {
-            this.splitNode = splitNode;
-            this.stepNodeList = stepNodeList;
-        }
-
-        @Override
-        public Query splitToListQuery() {
-            return splitNode;
-        }
-
-        @Override
-        public List<? extends Node> steps() {
-            return stepNodeList;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            ForEachNode that = (ForEachNode) o;
-            return Objects.equals(splitNode, that.splitNode) &&
-                    Objects.equals(stepNodeList, that.stepNodeList);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(splitNode, stepNodeList);
-        }
-
-        @Override
-        public String toString() {
-            return "ForEachNode{" +
-                    "splitNode=" + splitNode +
-                    ", stepNodeList=" + stepNodeList +
-                    '}';
-        }
     }
 }

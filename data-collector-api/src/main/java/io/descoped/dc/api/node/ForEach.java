@@ -4,21 +4,19 @@ import java.util.List;
 
 /**
  * A node that splits the response into a list and runs its steps for each item.
+ *
+ * @param splitToListQuery the query that splits the response into a list
+ * @param steps            the steps run for each item
  */
-public interface ForEach extends Node {
+public record ForEach(Query splitToListQuery, List<Node> steps) implements Node {
 
     /**
-     * The query that splits the response into a list.
+     * Creates the node, with an unmodifiable copy of its steps, in the order given.
      *
-     * @return the query
+     * @param splitToListQuery the query that splits the response into a list
+     * @param steps            the steps run for each item
      */
-    Query splitToListQuery();
-
-    /**
-     * The steps run for each item.
-     *
-     * @return the steps
-     */
-    List<? extends Node> steps();
-
+    public ForEach {
+        steps = NodeCollections.list(steps);
+    }
 }

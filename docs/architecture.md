@@ -199,9 +199,8 @@ written to.
 handler and calls its `execute(ExecutionContext)`. `Handlers` is an explicit table: it maps each node type to the
 constructor of its handler (`Get.class` to `GetHandler::new`), and nothing is scanned or loaded by name. A handler is
 a class in the package `io.descoped.dc.core.handler` with a constructor that takes the node type. A node's handler is
-looked up by the node's type, `NodeKinds.kindOf`: a record (a query, condition, validator, body, identity or
-configuration) is its own type, and the type of a flow node is the first interface its class implements. A node type
-that is not in the table fails with an `IllegalStateException` that names it. Each call creates a new handler
+looked up by the node's class: every node is a record, and its class is its type. A node type that is not in the
+table fails with an `IllegalStateException` that names it. Each call creates a new handler
 instance. A new node type is added to the table; `HandlersTest` fails when a handler class of the package is missing
 from it.
 
@@ -638,7 +637,12 @@ The diagrams show the main types and their relations. They leave out most method
 
 ### DSL nodes
 
-The node interfaces in `io.descoped.dc.api.node` that control the flow:
+The nodes that control the flow are records of `io.descoped.dc.api.node`, each beside the interfaces of its family
+(`Node`, `NodeWithId`, `Operation`). Their lists and maps are unmodifiable copies, keep the order they were given in
+and may hold `null`. The URL of an operation and the content key of an `AddContent` are a `Template`; the position
+of an `AddContent` and of a `Publish` is an `Expression`. The request headers are a map of names to values, not a
+`Headers`; the handler adds them to each request it sends. A URL or a header value may hold a secret, so `Get`,
+`Post`, `Put` and `Delete` print their kind and id only, and `AddContent` prints no value of its state.
 
 ```mermaid
 classDiagram
@@ -651,8 +655,6 @@ classDiagram
         id()
     }
     <<interface>> NodeWithId
-    class Leaf
-    <<interface>> Leaf
     class Operation {
         url()
         headers()
@@ -662,71 +664,97 @@ classDiagram
     }
     <<interface>> Operation
     class Get {
-        retryWhile()
+        id
+        Template url
+        headers
+        retryWhile
+        responseValidators
+        steps
+        returnVariables
     }
-    <<interface>> Get
+    <<record>> Get
     class Post {
-        bodyPublisher()
+        id
+        Template url
+        headers
+        bodyPublisher
+        responseValidators
+        steps
+        returnVariables
     }
-    <<interface>> Post
+    <<record>> Post
     class Put {
-        bodyPublisher()
+        id
+        Template url
+        headers
+        bodyPublisher
+        responseValidators
+        steps
+        returnVariables
     }
-    <<interface>> Put
-    class Delete
-    <<interface>> Delete
+    <<record>> Put
+    class Delete {
+        id
+        Template url
+        headers
+        responseValidators
+        steps
+        returnVariables
+    }
+    <<record>> Delete
     class Paginate {
-        variableNames()
-        targets()
-        threshold()
-        condition()
-        addPageContent()
-        positionVariable()
+        id
+        variables
+        targets
+        threshold
+        condition
+        addPageContent
+        positionVariable
     }
-    <<interface>> Paginate
+    <<record>> Paginate
     class Sequence {
-        splitToListQuery()
-        expectedQuery()
+        splitToListQuery
+        expectedQuery
     }
-    <<interface>> Sequence
+    <<record>> Sequence
     class NextPage {
-        outputs()
+        outputs
     }
-    <<interface>> NextPage
+    <<record>> NextPage
     class Parallel {
-        splitQuery()
-        variableNames()
-        steps()
+        splitQuery
+        variables
+        steps
     }
-    <<interface>> Parallel
+    <<record>> Parallel
     class ForEach {
-        splitToListQuery()
-        steps()
+        splitToListQuery
+        steps
     }
-    <<interface>> ForEach
+    <<record>> ForEach
     class Execute {
-        executeId()
-        requiredInputs()
-        inputVariable()
+        executeId
+        requiredInputs
+        inputVariables
     }
-    <<interface>> Execute
+    <<record>> Execute
     class Process {
-        processor()
-        requiredOutputs()
+        processor
+        requiredOutputs
     }
-    <<interface>> Process
+    <<record>> Process
     class AddContent {
-        positionVariableExpression()
-        contentKey()
-        state()
+        Expression positionVariableExpression
+        Template contentKey
+        state
     }
-    <<interface>> AddContent
+    <<record>> AddContent
     class Publish {
-        positionVariableExpression()
+        Expression positionVariableExpression
     }
-    <<interface>> Publish
+    <<record>> Publish
     class Console
-    <<interface>> Console
+    <<record>> Console
     class Query
     <<interface>> Query
     class Condition
@@ -735,7 +763,6 @@ classDiagram
     <<interface>> Validator
 
     Node --|> Base
-    Leaf --|> Base
     Query --|> Base
     Condition --|> Base
     NodeWithId --|> Node
@@ -754,14 +781,13 @@ classDiagram
     AddContent --|> Node
     Publish --|> Node
     Console --|> Node
-    Validator --|> Leaf
     Operation --> "*" Node : steps
     Operation --> "*" Validator : responseValidators
     Paginate --> "*" Execute : targets
     Paginate --> Condition : condition
 ```
 
-The queries, conditions, validators and request bodies are records of `io.descoped.dc.api.node`, each beside the
+The queries, conditions, validators and request bodies are records of `io.descoped.dc.api.node` too, each beside the
 interface of its family. Their lists and maps are unmodifiable, keep the order they were given in and may hold
 `null`. A text the engine evaluates is a `Value`: a `Template` (text with `${...}` in it, which gives text) or an
 `Expression` (which gives a value); the query texts of `JqPath`, `XPath` and `RegEx` are plain text.
@@ -807,7 +833,7 @@ classDiagram
     }
     <<record>> WhenVariableIsNull
     class WhenExpressionIsTrue {
-        Expression identifier
+        Expression expression
     }
     <<record>> WhenExpressionIsTrue
     class Validator
@@ -989,37 +1015,10 @@ classDiagram
     SpecificationBuilder --> "*" ConfigurationBuilder : configure
 ```
 
-A builder of a query, condition, validator, body, identity or configuration builds the record of the same name
-(`JqPathBuilder.build` returns a `JqPath`), and building does not change the builder. A builder of a flow node builds
-a node class nested in it. For example, `GetBuilder.build` returns a `GetNode`:
-
-```mermaid
-classDiagram
-    direction BT
-    class Base
-    <<interface>> Base
-    class Node
-    <<interface>> Node
-    class NodeWithId
-    <<interface>> NodeWithId
-    class Operation
-    <<interface>> Operation
-    class Get
-    <<interface>> Get
-    class FlowNodeWithId["NodeWithIdBuilder.FlowNodeWithId"]
-    <<abstract>> FlowNodeWithId
-    class OperationNode["OperationBuilder.OperationNode"]
-    <<abstract>> OperationNode
-    class GetNode["GetBuilder.GetNode"]
-    class GetBuilder
-
-    FlowNodeWithId ..|> NodeWithId
-    OperationNode --|> FlowNodeWithId
-    OperationNode ..|> Operation
-    GetNode --|> OperationNode
-    GetNode ..|> Get
-    GetBuilder ..> GetNode : builds
-```
+Every builder builds the record of the same name (`GetBuilder.build` returns a `Get`, `JqPathBuilder.build` a
+`JqPath`), and building does not change the builder. An operation built without a validator gets the default one, a
+status 200, in the record it builds, not in the builder. A builder takes text as `String` and wraps the text the engine
+evaluates in a `Template` or an `Expression`.
 
 ### Handlers
 

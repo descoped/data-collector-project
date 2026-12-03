@@ -7,6 +7,7 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Delete;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.Validator;
 
 import java.util.ArrayList;
@@ -118,12 +119,9 @@ public class DeleteBuilder extends OperationBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         List<Validator> validatorNodes = new ArrayList<>();
 
-        // add default http status validator if unassigned
-        if (this.validators.isEmpty()) {
-            this.validate(status().success(200));
-        }
-
-        for (LeafNodeBuilder validatorBuilder : this.validators) {
+        // the default http status validator when none is added; building does not add it to the builder
+        List<LeafNodeBuilder> validatorBuilders = validators.isEmpty() ? List.of(status().success(200)) : validators;
+        for (LeafNodeBuilder validatorBuilder : validatorBuilders) {
             Validator validator = validatorBuilder.build(buildContext);
             validatorNodes.add(validator);
         }
@@ -134,7 +132,8 @@ public class DeleteBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new DeleteNode(getId(), url, requestHeaders, validatorNodes, stepNodeList, returnVariables);
+        return (R) new Delete(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), validatorNodes,
+                stepNodeList, returnVariables);
     }
 
     @Override
@@ -164,77 +163,5 @@ public class DeleteBuilder extends OperationBuilder {
                 ", pipes=" + pipes +
                 ", returnVariables=" + returnVariables +
                 '}';
-    }
-
-    static class DeleteNode extends OperationNode implements Delete {
-
-        final String url;
-        final Headers headers;
-        final List<Node> pipes;
-        final List<String> returnVariables;
-        private final List<Validator> validateResponse;
-
-        DeleteNode(String id, String url, Headers headers, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(id);
-            this.url = url;
-            this.headers = headers;
-            this.validateResponse = validateResponse;
-            this.pipes = pipes;
-            this.returnVariables = returnVariables;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public Headers headers() {
-            return headers;
-        }
-
-        @Override
-        public List<Validator> responseValidators() {
-            return validateResponse;
-        }
-
-        @Override
-        public List<? extends Node> steps() {
-            return pipes;
-        }
-
-        @Override
-        public List<String> returnVariables() {
-            return returnVariables;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            DeleteNode deleteNode = (DeleteNode) o;
-            return Objects.equals(url, deleteNode.url) &&
-                    Objects.equals(headers, deleteNode.headers) &&
-                    Objects.equals(validateResponse, deleteNode.validateResponse) &&
-                    Objects.equals(pipes, deleteNode.pipes) &&
-                    Objects.equals(returnVariables, deleteNode.returnVariables);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(url, headers, validateResponse, pipes, returnVariables);
-        }
-
-        @Override
-        public String toString() {
-            return "DeleteNode{" +
-                    "id='" + id + '\'' +
-                    ", url='" + url + '\'' +
-                    ", headers=" + headers +
-                    ", validateResponse=" + validateResponse +
-                    ", steps=" + pipes +
-                    ", returnVariables=" + returnVariables +
-                    '}';
-        }
     }
 }

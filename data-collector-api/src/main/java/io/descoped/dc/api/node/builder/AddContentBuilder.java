@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.node.Expression;
+import io.descoped.dc.api.node.Template;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -52,7 +54,8 @@ public class AddContentBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new AddContentNode(positionVariableExpression, contentKey, state);
+        return (R) new AddContent(positionVariableExpression == null ? null : new Expression(positionVariableExpression),
+                contentKey == null ? null : new Template(contentKey), state);
     }
 
     @Override
@@ -78,57 +81,5 @@ public class AddContentBuilder extends NodeBuilder {
                 ", contentKey='" + contentKey + '\'' +
                 ", state=" + state +
                 '}';
-    }
-
-    static class AddContentNode implements AddContent {
-
-        final String positionVariableExpression;
-        final String contentKey;
-        final Map<String, Object> state;
-
-        AddContentNode(String positionVariableExpression, String contentKey, Map<String, Object> state) {
-            this.positionVariableExpression = positionVariableExpression;
-            this.contentKey = contentKey;
-            this.state = state;
-        }
-
-        @Override
-        public String positionVariableExpression() {
-            return positionVariableExpression;
-        }
-
-        @Override
-        public String contentKey() {
-            return contentKey;
-        }
-
-        @Override
-        public Map<String, Object> state() {
-            return state;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            AddContentNode that = (AddContentNode) o;
-            return Objects.equals(positionVariableExpression, that.positionVariableExpression) &&
-                    Objects.equals(contentKey, that.contentKey) &&
-                    Objects.equals(state, that.state);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(positionVariableExpression, contentKey, state);
-        }
-
-        @Override
-        public String toString() {
-            return "AddContentNode{" +
-                    "positionVariableExpression='" + positionVariableExpression + '\'' +
-                    ", contentKey='" + contentKey + '\'' +
-                    ", state=" + state +
-                    '}';
-        }
     }
 }

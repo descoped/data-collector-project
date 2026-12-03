@@ -109,17 +109,17 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
             ExecutionContext targetInput = ExecutionContext.of(input);
 
             // merge input variables with node variables
-            node.variableNames().forEach(name -> {
+            node.variables().forEach((name, variableValue) -> {
                 if (targetInput.variable(name) == null) {
-                    String variableValue = node.variable(name);
                     targetInput.variable(name, variableValue);
                 }
             });
 
             // evaluate expression given that there is an identifier that matches
-            for (String variableName : node.variableNames()) {
+            for (Map.Entry<String, String> variable : node.variables().entrySet()) {
+                String variableName = variable.getKey();
                 ExpressionLanguage el = new ExpressionLanguage(input);
-                String elExpr = node.variable(variableName);
+                String elExpr = variable.getValue();
                 if (el.isExpression(elExpr) && input.variables().containsKey(el.getExpression(elExpr))) {
                     Object elValue = el.evaluateExpression(elExpr);
                     targetInput.variables().put(variableName, elValue);

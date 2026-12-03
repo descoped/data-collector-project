@@ -18,23 +18,30 @@ import java.util.Map;
 /**
  * A built specification: its id, name, context and security, its functions and the id of the one it starts at. It is
  * immutable, so one specification can be run any number of times, also by several workers at once.
+ *
+ * @param id              the specification id
+ * @param name            the specification's name
+ * @param flowContext     the context: the request headers, variables and global state, the topic among it
+ * @param security        the security: the SSL bundle and the identities
+ * @param startFunctionId the id of the function the specification starts at
+ * @param functions       the functions by id, in the order they were declared
  */
-public class Specification {
+public record Specification(String id, String name, FlowContext flowContext, Security security, String startFunctionId,
+                            Map<String, Node> functions) {
 
-    private final String specificationId;
-    private final String name;
-    private final FlowContext flowContext;
-    private final Security security;
-    private final String startFunctionId;
-    private final Map<String, Node> functions;
-
-    private Specification(String specificationId, String name, FlowContext flowContext, Security security, String startFunctionId, Map<String, Node> functions) {
-        this.specificationId = specificationId;
-        this.name = name;
-        this.flowContext = flowContext;
-        this.security = security;
-        this.startFunctionId = startFunctionId;
-        this.functions = Collections.unmodifiableMap(new LinkedHashMap<>(functions));
+    /**
+     * Creates a specification, with an unmodifiable copy of the functions, in the order given.
+     *
+     * @param id              the specification id
+     * @param name            the name
+     * @param flowContext     the context: headers, variables and global state
+     * @param security        the security
+     * @param startFunctionId the id of the function the specification starts at
+     * @param functions       the functions by id, in the order they were declared
+     * @throws NullPointerException if {@code functions} is {@code null}
+     */
+    public Specification {
+        functions = Collections.unmodifiableMap(new LinkedHashMap<>(functions));
     }
 
     /**
@@ -78,48 +85,6 @@ public class Specification {
     }
 
     /**
-     * Creates a specification.
-     *
-     * @param specificationId the specification id
-     * @param name            the name
-     * @param flowContext     the context: headers, variables and global state
-     * @param security        the security
-     * @param startFunctionId the id of the function the specification starts at
-     * @param functions       the functions by id, in the order they were declared; copied
-     * @return the specification
-     */
-    public static Specification create(String specificationId, String name, FlowContext flowContext, Security security, String startFunctionId, Map<String, Node> functions) {
-        return new Specification(specificationId, name, flowContext, security, startFunctionId, functions);
-    }
-
-    /**
-     * The specification id.
-     *
-     * @return the id
-     */
-    public String id() {
-        return specificationId;
-    }
-
-    /**
-     * The specification's name.
-     *
-     * @return the name
-     */
-    public String name() {
-        return name;
-    }
-
-    /**
-     * The id of the function the specification starts at.
-     *
-     * @return the id
-     */
-    public String startFunctionId() {
-        return startFunctionId;
-    }
-
-    /**
      * The function the specification starts at.
      *
      * @return the function, or {@code null} if the specification has no function with the start function's id
@@ -129,30 +94,15 @@ public class Specification {
     }
 
     /**
-     * The functions, by id, in the order they were declared.
+     * The id, the name, the start function's id and the ids of the functions, never a node: a node holds URLs,
+     * header values and bodies.
      *
-     * @return the functions, unmodifiable
+     * @return the text
      */
-    public Map<String, Node> functions() {
-        return functions;
-    }
-
-    /**
-     * The context: the request headers, variables and global state, the topic among it.
-     *
-     * @return the context
-     */
-    public FlowContext flowContext() {
-        return flowContext;
-    }
-
-    /**
-     * The security: the SSL bundle and the identities.
-     *
-     * @return the security
-     */
-    public Security security() {
-        return security;
+    @Override
+    public String toString() {
+        return "Specification[id=" + id + ", name=" + name + ", startFunctionId=" + startFunctionId
+                + ", functions=" + functions.keySet() + "]";
     }
 
     // the mapper that reads builders: a copy of the YAML mapper with the builder deserializer, made once. The shared

@@ -71,7 +71,7 @@ public class ExecuteBuilder extends NodeBuilder {
         }
         buildContext.executes(executeId);
 
-        return (R) new ExecuteNode(executeId, requiredInputs, inputVariableMap);
+        return (R) new Execute(executeId, requiredInputs, inputVariableMap);
     }
 
     @Override
@@ -88,49 +88,5 @@ public class ExecuteBuilder extends NodeBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), executeId, requiredInputs, inputVariables);
-    }
-
-    static class ExecuteNode implements Execute {
-
-        final String executeId;
-        final List<String> requiredInputs;
-        final Map<String, Query> inputVariables;
-
-        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, Query> inputVariables) {
-            this.executeId = executeId;
-            this.requiredInputs = requiredInputs;
-            this.inputVariables = inputVariables;
-        }
-
-        @Override
-        public String executeId() {
-            return executeId;
-        }
-
-        @Override
-        public List<String> requiredInputs() {
-            return requiredInputs;
-        }
-
-        @Override
-        public Map<String, Query> inputVariable() {
-            return inputVariables.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (x, y) -> y, LinkedHashMap::new));
-        }
-
-        // within one specification, the id names one function, so the function is not compared
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            ExecuteNode that = (ExecuteNode) o;
-            return executeId.equals(that.executeId) &&
-                    Objects.equals(requiredInputs, that.requiredInputs) &&
-                    Objects.equals(inputVariables, that.inputVariables);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(executeId, requiredInputs, inputVariables);
-        }
     }
 }
