@@ -233,7 +233,23 @@ class SpecificationAnswerTest {
         assertEquals(List.of("process.unknown-processor"), codes(refused(unknownProcessor)));
         assertEquals(List.of("specification.no-topic"), codes(refused(withoutTopic)));
         assertEquals(List.of("specification.no-id"), codes(refused(withoutId)));
+        assertEquals(List.of("specification.no-id"), codes(refused(withoutId.replace("\"id\":null", "\"id\":\"\""))));
         assertNoTask("unknown-processor", "no-topic");
+    }
+
+    // a missing id and a missing topic are the specification's own, so the check reports them too, before what the
+    // compile finds; a processor is the server's and is not looked at
+    @Test
+    void thatTheCheckReportsAMissingIdAndTopicFirst() {
+        String withoutIdAndTopic = "{\"type\":\"Specification\",\"id\":\"\",\"name\":\"n\",\"startFunctionId\":\"list\","
+                + "\"configure\":[{\"type\":\"SpecificationContext\"}],"
+                + "\"functions\":{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"url\":\"http://localhost/${\"}}}";
+
+        JsonNode answer = validated(withoutIdAndTopic);
+
+        assertFalse(answer.get("valid").asBoolean());
+        assertEquals(List.of("specification.no-id", "specification.no-topic", "expression.unterminated"), codes(answer));
+        assertEquals(codes(answer), codes(refused(withoutIdAndTopic)), "PUT /tasks answers the same list");
     }
 
     @Test

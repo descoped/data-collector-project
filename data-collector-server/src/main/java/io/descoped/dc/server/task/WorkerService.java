@@ -9,6 +9,7 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
+import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
@@ -20,12 +21,14 @@ import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
+import io.descoped.dc.server.specification.SpecificationBody;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,15 +42,7 @@ import java.util.function.Consumer;
  */
 public class WorkerService implements Service {
 
-    /**
-     * The code of the diagnostic of a specification without an id.
-     */
-    public static final String NO_ID = "specification.no-id";
 
-    /**
-     * The code of the diagnostic of a specification whose context sets no topic.
-     */
-    public static final String NO_TOPIC = "specification.no-topic";
 
     private static final String CERTS_DIRECTORY = "data.collector.certs.directory";
 
@@ -158,19 +153,19 @@ public class WorkerService implements Service {
      * Starts a worker for a specification, unless one runs for its id or a running one writes to its topic.
      *
      * @param specification the specification
-     * @return the worker's id, or {@code null} if the task was rejected: the id is empty, a task with the id runs, or
-     * a running task writes to the topic
+     * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
+     * writes to the topic
      * @throws RefusedSpecificationException when the specification cannot run: it has no id or no topic, it does not
      *                                       compile, or it names a processor or a certificate bundle the server does
      *                                       not have; then no worker is built and no topic is opened
      */
     public String createOrRejectTask(Specification specification) {
-        if (specification.id() == null) {
-            throw new RefusedSpecificationException(Diagnostic.error(NO_ID, null, null, "The specification has no id"));
-        }
-        if ("".equals(specification.id())) {
-            LOG.warn("The specification id is empty!");
-            return null;
+        List<Diagnostic> missing = SpecificationBody.missing(specification);
+        if (!missing.isEmpty()) {
+            // with what the compile finds, so that one answer holds everything the check reports
+            List<Diagnostic> all = new ArrayList<>(missing);
+            all.addAll(SpecificationCheck.of(specification).diagnostics());
+            throw new RefusedSpecificationException(all);
         }
 
         // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
@@ -198,14 +193,6 @@ public class WorkerService implements Service {
         }
     }
 
-    // the topic of the specification's context, which a specification read from JSON may leave out
-    private static String topic(Specification specification) {
-        try {
-            return specification.flowContext().topic();
-        } catch (IllegalStateException e) {
-            throw new RefusedSpecificationException(Diagnostic.error(NO_TOPIC, null, null, e.getMessage()));
-        }
-    }
 
     private String createOrReject(Specification specification) {
         workManager.lock(specification.id());
@@ -214,7 +201,7 @@ public class WorkerService implements Service {
                 LOG.warn("The specification '{}' is already running!", specification.id());
                 return null;
             }
-            String topic = topic(specification);
+            String topic = specification.flowContext().topic();
             if (workManager.isWritten(WorkManager.topics(topic))) {
                 LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specification.id(), topic);
                 return null;

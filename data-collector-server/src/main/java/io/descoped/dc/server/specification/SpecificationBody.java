@@ -8,6 +8,8 @@ import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
@@ -19,6 +21,14 @@ public final class SpecificationBody {
      * The code of the diagnostic of a body that is not a readable specification.
      */
     public static final String UNREADABLE = "specification.unreadable";
+    /**
+     * The code of the diagnostic of a specification without an id.
+     */
+    public static final String NO_ID = "specification.no-id";
+    /**
+     * The code of the diagnostic of a specification whose context sets no topic.
+     */
+    public static final String NO_TOPIC = "specification.no-topic";
 
     private SpecificationBody() {
     }
@@ -59,6 +69,28 @@ public final class SpecificationBody {
         } catch (RuntimeException e) {
             throw unreadable(describe(e));
         }
+    }
+
+    /**
+     * What the server needs of a specification before it can be a task and the specification does not have: an id
+     * ({@value #NO_ID}; a missing, {@code null} or empty one) and a topic ({@value #NO_TOPIC}). A specification read
+     * from JSON may leave either out.
+     *
+     * @param specification the specification
+     * @return one diagnostic for each that is missing, the id first; none when it has both
+     */
+    public static List<Diagnostic> missing(Specification specification) {
+        List<Diagnostic> missing = new ArrayList<>();
+        if (specification.id() == null || specification.id().isEmpty()) {
+            missing.add(Diagnostic.error(NO_ID, null, null, "The specification has no id"));
+        }
+        try {
+            specification.flowContext().topic();
+        } catch (IllegalStateException e) {
+            // the message says that no topic is set; it holds nothing of the specification
+            missing.add(Diagnostic.error(NO_TOPIC, null, null, e.getMessage()));
+        }
+        return missing;
     }
 
     // the kind of problem, and where the parser found it, never the reader's message: a message of the YAML parser

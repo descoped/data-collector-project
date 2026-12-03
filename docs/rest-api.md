@@ -198,7 +198,7 @@ Start a task.
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | The specification `id` is empty, a task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at before the specification is compiled. |
+| `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at before the specification is compiled. |
 | `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
 | `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example a certificate bundle that is found but cannot be loaded, or a wrong `data.collector.http.*` value. The controller does not catch these exceptions. |
@@ -209,7 +209,7 @@ A specification is refused for:
 |---|---|
 | `specification.unreadable` | The body is empty, does not parse as JSON or YAML, or is not a specification the reader can build (a node without a type or of a type dc does not know, a property it needs is missing, a property has a value of the wrong kind). The message gives the kind of problem and, when the parser says, the line and column; it never shows the body, which may hold a credential. |
 | any code of [the plan](architecture.md#the-plan) | The specification does not compile, in either pass: no start function, an `execute` of an id that is no function, a cycle, a plan that is too large, a wrong expression, a query that does not compile. This is the check of `POST /specifications/validate`. |
-| `specification.no-id` | The specification's `id` is missing or `null`. |
+| `specification.no-id` | The specification's `id` is missing, `null` or empty. |
 | `specification.no-topic` | The specification has a context that sets no topic. |
 | `process.unknown-processor` | A `Process` node names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server does not have, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. |
@@ -312,8 +312,9 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/tasks/019a
 Check a specification without running it: read the body as `PUT /tasks` does, and compile it in both passes ([the
 plan](architecture.md#the-plan)), the check `PUT /tasks` runs before it starts a task. It creates no task, opens no
 topic and sends no request to a source. The body is received off the I/O thread as for `PUT /tasks`, with the same
-limits. What only a run on this server needs is not looked at: a missing `id` or topic, a processor and a certificate
-bundle, which `PUT /tasks` refuses with their own codes.
+limits. A missing `id` (`specification.no-id`) or topic (`specification.no-topic`) is reported first, as `PUT /tasks`
+does. What only a run on this server needs is not looked at: a processor and a certificate bundle, which `PUT /tasks`
+refuses with their own codes.
 
 | | |
 |---|---|

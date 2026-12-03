@@ -82,7 +82,8 @@ may change. Every such change is listed here.
   (`{"diagnostics":[...]}`, each with its severity, code, address, field, range and message), and creates no task.
   Before, it answered `500` with no useful body. A body that is not a readable specification is one diagnostic,
   `specification.unreadable`, whose message gives the kind of problem and the line and column, never the body. A
-  specification without an id (`specification.no-id`) or without a topic (`specification.no-topic`), or one that
+  specification without an id (`specification.no-id`; also an empty one, which answered `409` before) or without a
+  topic (`specification.no-topic`), or one that
   names a processor (`process.unknown-processor`) or a certificate bundle (`security.unknown-bundle`) the server does
   not have, is refused the same way. `WorkerService.createOrRejectTask` takes a `Specification`, and throws a
   `RefusedSpecificationException` with the diagnostics.
