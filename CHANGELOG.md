@@ -112,8 +112,9 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   documentation where it has one: Maskinporten's token endpoint (`MaskinportenSimulator`), which verifies a JWT grant
   as Digdir documents it, Toll's declaration clearance feed (`TollSimulator`), and Skatteetaten's Folkeregisteret
   (`FregSimulator`: the event feed, persons and the complete extract, for offentlig med hjemmel and the Svalbard
-  register). The Toll and FREG examples have golden runs against them, and the 2019 captures of Toll's feed and of
-  FREG are removed from the samples. See the developer guide, *Simulated sources*.
+  register), and Skatteetaten's Sirius tax return sharing (`SiriusSimulator`: the event lists and the tax returns of
+  both stages). The Toll, FREG and Sirius examples have golden runs against them, and the 2019 captures of Toll's
+  feed, of FREG and of Sirius are removed from the samples. See the developer guide, *Simulated sources*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 
