@@ -1,0 +1,124 @@
+Specification
+  id "SKE-FREG-PLAYGROUND"
+  name "Collect FREG"
+  startFunction "loop"
+  flowContext
+    FlowContext
+      headers
+        "accept" ["application/xml"]
+      variables
+        "ProdusentTestURL" "https://folkeregisteret-api-ekstern.sits.no"
+        "KonsumentTestURL" "https://folkeregisteret-api-konsument.sits.no"
+        "ProduksjonURL" "https://folkeregisteret.api.skatteetaten.no"
+        "PlaygroundURL" "https://folkeregisteret-api-konsument-playground.sits.no"
+        "nextSequence" "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"
+      globalState
+        "global.topic" "freg-playground"
+  security
+    Security
+      bundleName "ske-test-certs"
+      identities []
+  functions
+    Paginate
+      id "loop"
+      variables
+        "fromSequence" "${nextSequence}"
+      iterate
+        Execute
+          executeId "event-list"
+          requiredInputs []
+          inputVariables {}
+      threshold 1500
+      until
+        WhenVariableIsNull
+          identifier "nextSequence"
+      addPageContent true
+      positionVariable "fromSequence"
+    Get
+      id "event-list"
+      url "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${fromSequence}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed [400, 404, 500]
+      pipes
+        Sequence
+          splitQuery
+            XPath
+              expression "/feed/entry"
+          expectedQuery
+            XPath
+              expression "/entry/content/lagretHendelse/sekvensnummer"
+        NextPage
+          outputs
+            "nextSequence"
+              RegEx
+                query
+                  XPath
+                    expression "/feed/link[@rel=\"next\"]/@href"
+                expression "(?<=[?&]seq=)[^&]*"
+        Parallel
+          splitQuery
+            XPath
+              expression "/feed/entry"
+          variables
+            "position"
+              XPath
+                expression "/entry/content/lagretHendelse/sekvensnummer"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Execute
+              executeId "event-document"
+              requiredInputs []
+              inputVariables
+                "eventId"
+                  XPath
+                    expression "/entry/content/lagretHendelse/hendelse/hendelsesdokument"
+            Execute
+              executeId "person-document"
+              requiredInputs []
+              inputVariables
+                "personId"
+                  XPath
+                    expression "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextSequence"]
+    Get
+      id "event-document"
+      url "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed [400, 404, 500]
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "event"
+          state {}
+      returnVariables []
+    Get
+      id "person-document"
+      url "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed [400, 404, 500]
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "person"
+          state {}
+      returnVariables []

@@ -1,0 +1,125 @@
+Specification
+  id "SKE-SIRIUS-UTKAST"
+  name "Collect Sirius"
+  startFunction "loop"
+  flowContext
+    FlowContext
+      headers
+        "accept" ["application/xml"]
+      variables
+        "baseURL" "https://api-at.sits.no"
+        "rettighetspakke" "ssb"
+        "hentAntallMeldingerOmGangen" "100"
+        "hendelse" "utkast"
+        "nextSequence" "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"
+      globalState
+        "global.topic" "sirius-person-utkast"
+  security
+    Security
+      bundleName "ske-test-certs"
+      identities []
+  functions
+    Paginate
+      id "loop"
+      variables
+        "fromSequence" "${nextSequence}"
+      iterate
+        Execute
+          executeId "parts"
+          requiredInputs []
+          inputVariables {}
+      threshold 150
+      until
+        WhenVariableIsNull
+          identifier "nextSequence"
+      addPageContent true
+      positionVariable "fromSequence"
+    Get
+      id "parts"
+      url "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed [400, 404, 500]
+      pipes
+        Sequence
+          splitQuery
+            XPath
+              expression "/hendelser/hendelse"
+          expectedQuery
+            XPath
+              expression "/hendelse/sekvensnummer"
+        NextPage
+          outputs
+            "nextSequence"
+              Eval
+                query
+                  XPath
+                    expression "/hendelser/hendelse[last()]/sekvensnummer"
+                bindToVariable "lastSequence"
+                expression "${cast.toLong(lastSequence) + 1}"
+        Parallel
+          splitQuery
+            XPath
+              expression "/hendelser/hendelse"
+          variables
+            "position"
+              XPath
+                expression "/hendelse/sekvensnummer"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Execute
+              executeId "utkast-melding"
+              requiredInputs []
+              inputVariables
+                "utkastIdentifikator"
+                  XPath
+                    expression "/hendelse/identifikator"
+                "gjelderPeriode"
+                  XPath
+                    expression "/hendelse/gjelderPeriode"
+                "registreringstidspunkt"
+                  XPath
+                    expression "/hendelse/registreringstidspunkt"
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextSequence"]
+    Get
+      id "utkast-melding"
+      url "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+            404
+              BodyContains
+                query
+                  XPath
+                    expression "/feil/kode"
+                equalToStringLiteral "SM-001"
+              BodyContains
+                query
+                  XPath
+                    expression "/feil/kode"
+                equalToStringLiteral "SM-002"
+            410
+              BodyContains
+                query
+                  XPath
+                    expression "/feil/kode"
+                equalToStringLiteral "SM-013"
+          failed [400, 404, 500]
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "skattemelding"
+          state {}
+      returnVariables []

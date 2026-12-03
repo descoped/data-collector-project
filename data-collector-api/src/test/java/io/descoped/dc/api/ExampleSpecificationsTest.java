@@ -31,16 +31,26 @@ public class ExampleSpecificationsTest {
         throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
     }
 
-    @TestFactory
-    Stream<DynamicTest> exampleSpecificationsReadAndBuild() throws IOException {
+    /** The example documents: every {@code examples/specs/*.json}, sorted, then the server's {@code page-test.json}. */
+    static List<Path> documents() throws IOException {
         List<Path> specifications;
         try (Stream<Path> files = Files.list(REPOSITORY.resolve("examples").resolve("specs"))) {
             specifications = files.filter(path -> path.toString().endsWith(".json")).sorted().toList();
         }
         assertFalse(specifications.isEmpty(), "no specifications in examples/specs");
         Path pageTest = REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.json");
-        return Stream.concat(specifications.stream(), Stream.of(pageTest))
-                .map(path -> DynamicTest.dynamicTest(REPOSITORY.relativize(path).toString(), () -> {
+        return Stream.concat(specifications.stream(), Stream.of(pageTest)).toList();
+    }
+
+    /** A document's path from the repository root, as a test's name. */
+    static String name(Path document) {
+        return REPOSITORY.relativize(document).toString();
+    }
+
+    @TestFactory
+    Stream<DynamicTest> exampleSpecificationsReadAndBuild() throws IOException {
+        return documents().stream()
+                .map(path -> DynamicTest.dynamicTest(name(path), () -> {
                     SpecificationBuilder builder = Specification.deserialize(Files.readString(path));
                     assertNotNull(builder.end());
                 }));

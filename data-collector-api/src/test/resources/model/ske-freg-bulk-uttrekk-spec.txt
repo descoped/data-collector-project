@@ -1,0 +1,121 @@
+Specification
+  id "SKE-FREG-UTTREKK-BATCH"
+  name "Collect FREG Bulk Uttrekk"
+  startFunction "create-job"
+  flowContext
+    FlowContext
+      headers {}
+      variables
+        "ProduksjonURL" "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
+        "fromFeedSequence" "0"
+        "nextBatch" "0"
+      globalState
+        "global.topic" "freg-uttrekk-komplett"
+  security
+    Security
+      bundleName "ske-p12-certs"
+      identities []
+  functions
+    Get
+      id "create-job"
+      url "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Execute
+          executeId "loop"
+          requiredInputs ["jobId"]
+          inputVariables
+            "jobId"
+              JqPath
+                expression ".jobbId"
+      returnVariables []
+    Paginate
+      id "loop"
+      variables
+        "fromBatch" "${nextBatch}"
+      iterate
+        Execute
+          executeId "batch-list"
+          requiredInputs ["jobId", "fromBatch"]
+          inputVariables {}
+      threshold 100000
+      until
+        WhenVariableIsNull
+          identifier "nextBatch"
+      addPageContent false
+      positionVariable null
+    Get
+      id "batch-list"
+      url "${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${fromBatch}"
+      requestHeaders {}
+      retryWhile
+        HttpStatusRetryWhile
+          statusCode 404
+          duration SECONDS
+          amount 15
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            JqPath
+              expression ".dokumentidentifikator[]"
+          expectedQuery
+            JqPath
+              expression "."
+        NextPage
+          outputs
+            "nextBatch"
+              Eval
+                query null
+                bindToVariable null
+                expression "${cast.toLong(fromBatch) + 1}"
+        Parallel
+          splitQuery
+            JqPath
+              expression ".dokumentidentifikator[]"
+          variables
+            "position"
+              JqPath
+                expression "."
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Execute
+              executeId "person-document"
+              requiredInputs []
+              inputVariables
+                "personDocumentId"
+                  JqPath
+                    expression "."
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextBatch"]
+    Get
+      id "person-document"
+      url "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
+      requestHeaders
+        "Accept" ["application/xml"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "person"
+          state {}
+      returnVariables []

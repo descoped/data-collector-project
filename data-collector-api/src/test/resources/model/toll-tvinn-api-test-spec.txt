@@ -1,0 +1,76 @@
+Specification
+  id "TOLL-TVINN"
+  name "Collect Tvinn"
+  startFunction "loop"
+  flowContext
+    FlowContext
+      headers
+        "Content-Type" ["application/xml"]
+      variables
+        "TestURL" "https://api-test.toll.no"
+        "ProduksjonURL" "https://mp-sit.toll.no"
+        "nextMarker" "${contentStream.lastOrInitialPosition(\"last\")}"
+      globalState
+        "global.topic" "tvinn-test"
+  security
+    Security
+      bundleName "toll-test-certs"
+      identities []
+  functions
+    Paginate
+      id "loop"
+      variables
+        "fromMarker" "${nextMarker}"
+      iterate
+        Execute
+          executeId "event-list"
+          requiredInputs []
+          inputVariables {}
+      threshold 150
+      until
+        WhenVariableIsNull
+          identifier "nextMarker"
+      addPageContent true
+      positionVariable "fromMarker"
+    Get
+      id "event-list"
+      url "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=25&direction=forward"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            XPath
+              expression "/feed/entry"
+          expectedQuery
+            XPath
+              expression "/entry/id"
+        NextPage
+          outputs
+            "nextMarker"
+              RegEx
+                query
+                  XPath
+                    expression "/feed/link[@rel=\"previous\"]/@href"
+                expression "(?<=[?&]marker=)[^&]*"
+        Parallel
+          splitQuery
+            XPath
+              expression "/feed/entry"
+          variables
+            "position"
+              XPath
+                expression "/entry/id"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextMarker"]

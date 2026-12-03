@@ -1,0 +1,175 @@
+Specification
+  id "ALTINN-TEST"
+  name "Altinn 3"
+  startFunction "maskinporten-jwt-grant"
+  flowContext
+    FlowContext
+      headers {}
+      variables
+        "nextPage" null
+        "appId" "${ENV.'ssb.altinn.appId'}"
+        "clientId" "${ENV.'maskinporten.clientId'}"
+        "jwtGrantTimeToLiveInSeconds" "${ENV.'maskinporten.jwtGrant.expiration'}"
+      globalState
+        "global.topic" "altinn-test"
+  security
+    Security
+      bundleName null
+      identities
+        JwtIdentity
+          id "maskinporten"
+          headerClaims
+            alg "RS256"
+            sslBundleName "ssb-test-certs"
+          claims
+            "audience" "https://ver2.maskinporten.no/"
+            "issuer" "${clientId}"
+            "resource" "https://tt02.altinn.no/maskinporten-api/"
+            "scope" "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+            "timeToLiveInSeconds" "${jwtGrantTimeToLiveInSeconds}"
+  functions
+    Post
+      id "maskinporten-jwt-grant"
+      url "https://ver2.maskinporten.no/token/api/v1/token"
+      requestHeaders {}
+      bodyPublisher
+        BodyPublisher
+          encoding APPLICATION_X_WWW_FORM_URLENCODED
+          plainTextData null
+          urlEncodedData
+            JwtTokenBodyPublisherProducer
+              identityId "maskinporten"
+              bindTo "JWT_GRANT"
+              token "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+          partsData []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Execute
+          executeId "altinn-jwt-replacement-token"
+          requiredInputs []
+          inputVariables
+            "accessToken"
+              JqPath
+                expression ".access_token"
+      returnVariables []
+    Get
+      id "altinn-jwt-replacement-token"
+      url "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten"
+      requestHeaders
+        "Content-Type" ["plain/text"]
+        "Authorization" ["Bearer ${accessToken}"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Execute
+          executeId "loop"
+          requiredInputs []
+          inputVariables
+            "accessToken"
+              Body
+      returnVariables []
+    Paginate
+      id "loop"
+      variables
+        "fromPage" "${nextPage}"
+      iterate
+        Execute
+          executeId "page"
+          requiredInputs ["accessToken"]
+          inputVariables {}
+      threshold 0
+      until
+        WhenVariableIsNull
+          identifier "nextPage"
+      addPageContent false
+      positionVariable null
+    Get
+      id "page"
+      url "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}"
+      requestHeaders
+        "Authorization" ["Bearer ${accessToken}"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            JqPath
+              expression ".instances[]"
+          expectedQuery
+            RegEx
+              query
+                JqPath
+                  expression ".id"
+              expression "([^\\/]+$)"
+        Parallel
+          splitQuery
+            JqPath
+              expression ".instances[]"
+          variables
+            "position"
+              RegEx
+                query
+                  JqPath
+                    expression ".id"
+                expression "([^\\/]+$)"
+            "ownerPartyId"
+              JqPath
+                expression ".instanceOwner.partyId"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state
+                "ownerPartyId" "${ownerPartyId}"
+                "instanceGuid" "${position}"
+                "ackURL" "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}"
+            ForEach
+              splitQuery
+                JqPath
+                  expression ".data[]"
+              pipes
+                Execute
+                  executeId "download-file"
+                  requiredInputs ["accessToken"]
+                  inputVariables
+                    "dataId"
+                      JqPath
+                        expression ".id"
+                    "instanceGuid"
+                      JqPath
+                        expression ".instanceGuid"
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables []
+    Get
+      id "download-file"
+      url "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
+      requestHeaders
+        "Authorization" ["Bearer ${accessToken}"]
+        "Accept" ["application/xml"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+            500 []
+            404 []
+          failed []
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "file-${dataId}"
+          state {}
+      returnVariables []

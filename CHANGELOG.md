@@ -10,6 +10,13 @@ The modernisation of dc. It starts from 3.0.0 (the tag `base-4.0.0`) and breaks 
 can do is kept, and how a specification is written, the Java API, and names of configuration, endpoints and metrics
 may change. Every such change is listed here.
 
+### Added
+
+- **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
+  one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
+  as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or
+  built shows as a diff.
+
 ### Changed
 
 - **The handlers are found from an explicit table.** `Handlers` maps each node type to its handler's constructor, and
