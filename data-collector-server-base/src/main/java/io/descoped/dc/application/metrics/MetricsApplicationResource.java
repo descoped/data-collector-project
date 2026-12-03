@@ -1,30 +1,32 @@
 package io.descoped.dc.application.metrics;
 
-import io.descoped.dc.api.metrics.MetricsResource;
 import io.prometheus.metrics.core.metrics.Gauge;
+import io.prometheus.metrics.core.metrics.GaugeWithCallback;
 
 import java.time.Instant;
 
 /**
- * The server's uptime as a Prometheus metric.
+ * The server's start time and uptime as Prometheus metrics.
  */
-public class MetricsApplicationResource implements MetricsResource {
+public final class MetricsApplicationResource {
 
     private static final Gauge since = Gauge.builder().name("dc_application_since").help("Application started").register();
-    private static final Gauge uptime = Gauge.builder().name("dc_application_uptime").help("Application uptime").register();
+    // read at each scrape: the time since the application started, in milliseconds (S9)
+    private static final GaugeWithCallback uptime = GaugeWithCallback.builder().name("dc_application_uptime").help("Application uptime")
+            .callback(callback -> callback.call(Instant.now().toEpochMilli() - since.get())).register();
 
-    /**
-     * Creates the resource.
-     */
-    public MetricsApplicationResource() {
-        since.set((double) Instant.now().toEpochMilli());
+    private MetricsApplicationResource() {
     }
 
     /**
-     * Updates the uptime gauge: the time since the resource was created, in milliseconds.
+     * Sets the time the application started to now.
      */
-    public void trackUptime() {
-        uptime.set(Instant.now().toEpochMilli() - since.get());
+    public static void started() {
+        since.set(Instant.now().toEpochMilli());
     }
 
+    // the uptime as the registry reads it
+    static double uptime() {
+        return uptime.collect().getDataPoints().getFirst().getValue();
+    }
 }

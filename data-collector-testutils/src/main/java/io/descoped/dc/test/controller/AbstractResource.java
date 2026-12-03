@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.util.JsonParser;
-import io.descoped.dc.application.engine.FreemarkerTemplateEngine;
 import io.undertow.server.HttpServerExchange;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;

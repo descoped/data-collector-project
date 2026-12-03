@@ -274,7 +274,7 @@ class RecoveryTest {
 
             RecoveryWorker recoveryWorker = new RecoveryWorker(configuration, contentStoreComponent, recoveryContentStoreComponent);
             assertThrows(IllegalStateException.class, () -> recoveryWorker.recover("unique-test-stream", "unique-target-stream"));
-            assertEquals("COMPLETED", recoveryWorker.monitor().build().status);
+            assertEquals("FAILED", recoveryWorker.monitor().build().status, "a recovery that fails says so (S6)");
             ContentStore recoveryContentStore = recoveryContentStoreComponent.getDelegate();
             try (ContentStreamConsumer consumer = recoveryContentStore.contentStream().consumer("unique-target-stream")) {
                 assertNull(consumer.receive(1, TimeUnit.SECONDS), "nothing is copied to the target topic");

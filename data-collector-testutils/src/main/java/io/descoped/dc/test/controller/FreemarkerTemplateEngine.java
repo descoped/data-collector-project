@@ -1,4 +1,4 @@
-package io.descoped.dc.application.engine;
+package io.descoped.dc.test.controller;
 
 import freemarker.template.Configuration;
 import freemarker.template.Template;

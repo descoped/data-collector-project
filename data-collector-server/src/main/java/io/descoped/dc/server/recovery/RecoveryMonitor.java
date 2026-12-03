@@ -24,6 +24,7 @@ public class RecoveryMonitor {
     }
 
     final AtomicBoolean running = new AtomicBoolean();
+    final AtomicBoolean failed = new AtomicBoolean();
     final AtomicLong started = new AtomicLong();
     final AtomicLong ended = new AtomicLong();
     final AtomicReference<String> startPosition = new AtomicReference<>();
@@ -47,6 +48,14 @@ public class RecoveryMonitor {
     void setEnded() {
         ended.set(System.currentTimeMillis());
         running.set(false);
+    }
+
+    // the recovery ended with a failure
+    void setFailed() {
+        failed.set(true);
+        if (running.get()) {
+            setEnded();
+        }
     }
 
     void setStartPosition(String position) {
@@ -109,6 +118,7 @@ public class RecoveryMonitor {
     public Summary build() {
         return new Summary(
                 running.get(),
+                failed.get(),
                 started.get(),
                 ended.get(),
                 startPosition.get(),
@@ -221,6 +231,7 @@ public class RecoveryMonitor {
          * Creates the summary.
          *
          * @param running                   whether the recovery runs
+         * @param failed                    whether it ended with a failure
          * @param started                   when it started, in epoch milliseconds
          * @param ended                     when it ended, in epoch milliseconds
          * @param startPosition             the first position copied
@@ -237,6 +248,7 @@ public class RecoveryMonitor {
          * @param postCheckCheckedPositions the number of positions the check found
          */
         public Summary(boolean running,
+                       boolean failed,
                        long started,
                        long ended,
                        String startPosition,
@@ -252,7 +264,7 @@ public class RecoveryMonitor {
                        String postCheckLastPosition,
                        long postCheckCheckedPositions) {
 
-            this.status = running ? "RUNNING" : "COMPLETED";
+            this.status = status(running, failed);
             this.started = Instant.ofEpochMilli(started).toString();
             this.ended = Instant.ofEpochMilli(ended).toString();
             this.since = HealthResourceUtils.durationAsString(started);
@@ -274,6 +286,13 @@ public class RecoveryMonitor {
             DecimalFormat df = new DecimalFormat("#.##");
             df.setRoundingMode(RoundingMode.UP);
             this.averageCopiedPositionsPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
+        }
+
+        private static String status(boolean running, boolean failed) {
+            if (running) {
+                return "RUNNING";
+            }
+            return failed ? "FAILED" : "COMPLETED";
         }
     }
 }

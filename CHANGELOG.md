@@ -133,6 +133,18 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - **In the Java builders a range of status codes has its own name:** `status().successRange(200, 299)` and
   `failRange(300, 599)`. `success(...)` and `fail(...)` are always lists of codes; with exactly two arguments they
   were a range, so `success(204, 404)` accepted every known code between. JSON and YAML are not affected.
+- **A topic has one writer on the server.** `PUT /tasks` answers `409` to a specification whose topic, or page
+  topic, a running task writes to. Both ran before, and the first to end discarded what the other had buffered.
+- **An integrity check and a recovery exclude each other on a topic.** `PUT /check-integrity/{topic}` and
+  `PUT /recovery/{topic}` answer `409` while the other reads or writes one of their topics, and a target topic has one
+  recovery. A check could replace the index a recovery was reading.
+- **An unknown path answers `404`.** A request is routed to the controller whose context path is its first path
+  segment, exactly. Before, it went to the controller that sorted before it (`/zzz` reached the tasks), and a path no
+  controller sorted before answered `400 Unsupported namespace`.
+- **Without `data.collector.certs.directory` the server scans for no certificate bundles.** It walked its whole
+  working directory for every task. A specification that names a bundle is refused then, as one whose bundle is not
+  found.
+- **A `WorkerService` is created without a `MetricsResourceFactory`,** which is removed (see Removed).
 - **The `discarding` content store behaves as `rawdata` does, and drops the content.** It checks topic names, entry
   state and the limits of a publish (`rawdata.limits.max-position-bytes`, `rawdata.limits.max-publish-bytes`), refuses
   what `rawdata` refuses with the same exception, throws `ClosedContentStreamException` after `close()`, locks a topic
@@ -237,6 +249,15 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - `CryptoUtils` (data-collector-api), an MD5 helper that nothing called.
 - Dead code in data-collector-core: `Executor.instanceOf`, `HttpRequestTimeoutException`, and `PostHandler`'s lookup
   of an identity named `some-prop`.
+- Dead code in data-collector-server and data-collector-server-base: `MetricsResourceFactory` with the interface
+  `io.descoped.dc.api.metrics.MetricsResource` (a class registers its metrics with the Prometheus registry itself),
+  `Server`'s debug switch `ConfigurationOverride` with `IntegrationTestProfile` and
+  `application-integration.properties`, and the controllers' dispatch from an I/O thread, which never ran: the
+  authentication handler has moved every request to a worker thread.
+- FreeMarker from the server: `FreemarkerTemplateEngine` served only the test harness's mock data, and is now in
+  data-collector-testutils. The image no longer ships the FreeMarker jar.
+- Three `requires` of `io.descoped.dc.server` that its code does not use: `jul.to.slf4j`, `io.github.classgraph` and
+  `java.net.http`.
 - Dead code in data-collector-api: `Parallel.publish` (the property `publish` of a `Parallel`, which the engine never
   ran; a publish step goes among the pipes), `HttpStatusRetryWhile.bodyContains`, `ContentStreamCursor` and the
   cursor argument of `ContentStream.consumer`, `InstanceCache`, `ReturnVariablesState`, `@ConfigSetter`, the
@@ -374,6 +395,18 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   itself failed with `HttpStatusCode is not supported`. `HttpStatus.find(int)` answers without throwing.
 - **Reading a specification leaves the shared YAML mapper as it was.** Every read registered one more module on it,
   so the server's mapper grew with every `PUT /tasks`.
+- **The body of `PUT /tasks` is read as UTF-8.** It was read as ISO-8859-1, so a specification with characters outside
+  ASCII reached the engine damaged.
+- **A completed integrity check is read after a restart.** `GET /check-integrity/{topic}` and `.../full` answered
+  `500` for a check an earlier server had made; the summary and the duplicates are now read from the check's files.
+- **The integrity check index takes positions of more than 127 bytes.** The length was written as one signed byte, so
+  a longer position was read back as garbage. A position the index cannot hold is refused with a message.
+- **A recovery that fails reports `FAILED`.** Its summary showed `COMPLETED`.
+- **The server waits for the integrity checks and recoveries it stops,** up to
+  `data.collector.worker.stop.timeoutInSeconds` each, before it closes the stores. They were only asked to stop.
+- **`dc_application_uptime` is the time since the server started,** read at each scrape. Nothing set it.
+- **`PathPredicate` has an ordering** (index, method, path element). `compareTo` compared the results of two
+  comparisons with each other.
 
 ## 2.x
 

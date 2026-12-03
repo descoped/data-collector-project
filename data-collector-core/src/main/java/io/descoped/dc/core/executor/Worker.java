@@ -133,6 +133,15 @@ public class Worker {
     }
 
     /**
+     * The topic the worker publishes to: the one its builder was given, or else the specification's.
+     *
+     * @return the topic
+     */
+    public String topic() {
+        return context.state("global.topic");
+    }
+
+    /**
      * The specification's name.
      *
      * @return the name

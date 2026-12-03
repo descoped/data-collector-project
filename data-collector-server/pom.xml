@@ -96,11 +96,6 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>io.github.classgraph</groupId>
-            <artifactId>classgraph</artifactId>
-            <version>${classgraph.version}</version>
-        </dependency>
-        <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
             <version>${tika.version}</version>
@@ -195,6 +190,8 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- add-reads java.net.http: the tests read the test client's responses; the server's own code does not
+                 use the module -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -204,6 +201,7 @@
                         --add-opens=java.base/java.nio=lmdbjava
                         --add-exports=java.base/sun.nio.ch=lmdbjava
                         --add-opens=io.descoped.dc.server/io.descoped.dc.server.task=ALL-UNNAMED
+                        --add-reads=io.descoped.dc.server=java.net.http
                         --add-exports
                         io.descoped.rawdata.postgres/io.descoped.rawdata.provider.postgres=io.descoped.service.provider.api,io.descoped.dc.server
                         -Xmx1500m

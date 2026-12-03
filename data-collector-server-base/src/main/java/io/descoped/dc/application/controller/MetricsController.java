@@ -47,11 +47,6 @@ public class MetricsController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        if (exchange.isInIoThread()) {
-            exchange.dispatch(this);
-            return;
-        }
-
         if ("get".equalsIgnoreCase(exchange.getRequestMethod().toString()) && exchange.getRequestPath().startsWith("/metrics")) {
             dealWithMetrics(exchange);
             return;

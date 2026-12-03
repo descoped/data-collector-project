@@ -35,4 +35,24 @@ class PathPredicateAndTreeMapTest {
         assertEquals(3, sortedMap.size());
         System.out.printf("%s%n", sortedMap);
     }
+
+    // S10: compareTo compared the results of two comparisons with each other, so two different predicates could
+    // compare as equal, and a < b did not mean b > a
+    @Test
+    void thatTheOrderingAgreesWithEquals() {
+        java.util.List<PathPredicate> predicates = new java.util.ArrayList<>();
+        for (int index = 0; index < 3; index++) {
+            for (Request.Method method : Request.Method.values()) {
+                predicates.add(PathPredicate.of(index, "/foo", method));
+                predicates.add(PathPredicate.of(index, "/{bar}", method));
+            }
+        }
+        for (PathPredicate a : predicates) {
+            for (PathPredicate b : predicates) {
+                assertEquals(a.equals(b), a.compareTo(b) == 0, a + " and " + b);
+                assertEquals(Integer.signum(a.compareTo(b)), -Integer.signum(b.compareTo(a)), a + " and " + b);
+            }
+        }
+        assertEquals(predicates.size(), new TreeMap<PathPredicate, PathAction>(predicates.stream().collect(java.util.stream.Collectors.toMap(key -> key, key -> PathAction.empty()))).size());
+    }
 }

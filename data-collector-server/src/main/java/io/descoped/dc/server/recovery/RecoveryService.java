@@ -1,5 +1,8 @@
 package io.descoped.dc.server.recovery;
 
+import java.time.Duration;
+import io.descoped.dc.server.content.TopicClaims;
+import io.descoped.dc.server.ServerStop;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.application.spi.Service;
@@ -39,6 +42,8 @@ public class RecoveryService implements Service {
     private final Set<String> active = ConcurrentHashMap.newKeySet();
     // the source topics asked to stop while their recovery was starting: it stops itself when it registers
     private final Set<String> cancelWhenRegistered = ConcurrentHashMap.newKeySet();
+    private final TopicClaims topicClaims;
+    private final Duration stopTimeout;
 
     /**
      * Creates the service.
@@ -51,6 +56,8 @@ public class RecoveryService implements Service {
         this.configuration = configuration;
         this.contentStoreComponent = contentStoreComponent;
         this.recoveryContentStoreComponent = recoveryContentStoreComponent;
+        this.topicClaims = contentStoreComponent.topicClaims();
+        this.stopTimeout = ServerStop.timeout(configuration);
     }
 
     @Override
@@ -65,9 +72,15 @@ public class RecoveryService implements Service {
 
     @Override
     public void stop() {
+        // also a recovery that is still starting: it stops when it registers
+        for (String topic : active) {
+            cancel(topic);
+        }
         for (Map.Entry<String, RecoveryWorker> entry : jobs.entrySet()) {
             entry.getValue().terminate();
         }
+        // the stores are closed after the services have stopped: the recoveries have ended by then (S7)
+        ServerStop.await(jobFutures.values(), stopTimeout);
     }
 
     List<Path> getSequenceDatabaseList() {
@@ -86,7 +99,8 @@ public class RecoveryService implements Service {
         return active.contains(fromTopic);
     }
 
-    // false when a recovery of the topic is starting or running
+    // false when a recovery of the topic is starting or running, or an integrity check or another recovery has one of
+    // the two topics
     boolean createRecoveryWorker(String fromTopic, String toTopic) {
         Path dbLocation = getSequenceDatabaseLocation(configuration);
         LOG.trace("Database path: {}", dbLocation);
@@ -96,12 +110,19 @@ public class RecoveryService implements Service {
         if (!active.add(fromTopic)) {
             return false;
         }
+        // an integrity check replaces the index this recovery reads, and the target topic has one writer (S6)
+        Set<String> topics = Set.copyOf(List.of(fromTopic, toTopic));
+        if (!topicClaims.claim(topics)) {
+            active.remove(fromTopic);
+            return false;
+        }
         boolean started = false;
         try {
-            jobFutures.put(fromTopic, startRecovery(fromTopic, toTopic));
+            jobFutures.put(fromTopic, startRecovery(fromTopic, toTopic, topics));
             started = true;
         } finally {
             if (!started) {
+                topicClaims.release(topics);
                 active.remove(fromTopic);
             }
         }
@@ -124,7 +145,7 @@ public class RecoveryService implements Service {
         }
     }
 
-    private CompletableFuture<RecoveryWorker> startRecovery(String fromTopic, String toTopic) {
+    private CompletableFuture<RecoveryWorker> startRecovery(String fromTopic, String toTopic, Set<String> topics) {
         return CompletableFuture.supplyAsync(() -> {
             RecoveryWorker recoveryWorker = new RecoveryWorker(configuration, contentStoreComponent, recoveryContentStoreComponent);
             jobs.put(fromTopic, recoveryWorker);
@@ -136,6 +157,7 @@ public class RecoveryService implements Service {
             return recoveryWorker;
         }).whenComplete((recoveryWorker, throwable) -> {
             cancelWhenRegistered.remove(fromTopic);
+            topicClaims.release(topics);
             active.remove(fromTopic);
         }).exceptionally(throwable -> {
             LOG.error("Ended exceptionally with error: {}", CommonUtils.captureStackTrace(throwable));

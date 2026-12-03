@@ -1,5 +1,8 @@
 package io.descoped.dc.server.integrity;
 
+import java.time.Duration;
+import io.descoped.dc.server.content.TopicClaims;
+import io.descoped.dc.server.ServerStop;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.util.CommonUtils;
@@ -16,6 +19,7 @@ import java.io.BufferedWriter;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +31,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static io.descoped.dc.server.db.SequenceDbHelper.getSequenceDatabaseLocation;
@@ -35,6 +40,9 @@ import static io.descoped.dc.server.db.SequenceDbHelper.getSequenceDatabaseLocat
  * Runs integrity checks of topics, one job per topic.
  */
 public class IntegrityCheckService implements Service {
+
+    private static final String SUMMARY_FILE = "summary.json";
+    private static final Pattern DUPLICATES_FILE = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.json");
 
     private static final Logger LOG = LoggerFactory.getLogger(IntegrityCheckService.class);
 
@@ -48,6 +56,10 @@ public class IntegrityCheckService implements Service {
     private final Set<String> active = ConcurrentHashMap.newKeySet();
     // the topics asked to stop while their job was starting: the job stops itself when it registers
     private final Set<String> cancelWhenRegistered = ConcurrentHashMap.newKeySet();
+    // the jobs started, by topic: stop waits for them
+    private final Map<String, CompletableFuture<IntegrityCheckJob>> jobFutures = new ConcurrentHashMap<>();
+    private final TopicClaims topicClaims;
+    private final Duration stopTimeout;
 
     /**
      * Creates the service.
@@ -58,6 +70,8 @@ public class IntegrityCheckService implements Service {
     public IntegrityCheckService(DynamicConfiguration configuration, ContentStoreComponent contentStoreComponent) {
         this.configuration = configuration;
         this.contentStoreComponent = contentStoreComponent;
+        this.topicClaims = contentStoreComponent.topicClaims();
+        this.stopTimeout = ServerStop.timeout(configuration);
     }
 
     @Override
@@ -72,9 +86,15 @@ public class IntegrityCheckService implements Service {
 
     @Override
     public void stop() {
+        // also a job that is still opening its index: it stops when it registers
+        for (String topic : active) {
+            cancelJob(topic);
+        }
         for (Map.Entry<String, IntegrityCheckJob> entry : jobs.entrySet()) {
             entry.getValue().terminate();
         }
+        // the store is closed after the services have stopped: the jobs have ended by then (S7)
+        ServerStop.await(jobFutures.values(), stopTimeout);
     }
 
     /**
@@ -121,13 +141,19 @@ public class IntegrityCheckService implements Service {
     }
 
     /**
-     * Starts a job for a topic, replacing the topic's earlier index, unless the topic's job is starting or running.
+     * Starts a job for a topic, replacing the topic's earlier index, unless the topic's job is starting or running, or
+     * a recovery reads or writes the topic.
      *
      * @param topic the topic
-     * @return true if the job started, false if the topic's job is starting or running
+     * @return true if the job started, false if the topic's job is starting or running or a recovery has the topic
      */
     public boolean createJob(String topic) {
         if (isJobRunning(topic) || !active.add(topic)) {
+            return false;
+        }
+        // a recovery reads the index this job would replace, or writes the topic it would read (S6)
+        if (!topicClaims.claim(Set.of(topic))) {
+            active.remove(topic);
             return false;
         }
         boolean started = false;
@@ -136,6 +162,7 @@ public class IntegrityCheckService implements Service {
             started = true;
         } finally {
             if (!started) {
+                topicClaims.release(Set.of(topic));
                 active.remove(topic);
             }
         }
@@ -148,7 +175,7 @@ public class IntegrityCheckService implements Service {
 
         LmdbEnvironment.removePath(SequenceDbHelper.topicDirectory(dbLocation, topic));
 
-        CompletableFuture.supplyAsync(() -> {
+        jobFutures.put(topic, CompletableFuture.supplyAsync(() -> {
             try (LmdbEnvironment lmdbEnvironment = new LmdbEnvironment(configuration, dbLocation, topic)) {
                 try (IntegrityCheckIndex index = new IntegrityCheckIndex(lmdbEnvironment)) {
                     IntegrityCheckJobSummary summary = new IntegrityCheckJobSummary();
@@ -164,6 +191,7 @@ public class IntegrityCheckService implements Service {
             }
         }).whenComplete((job, throwable) -> {
             cancelWhenRegistered.remove(topic);
+            topicClaims.release(Set.of(topic));
             active.remove(topic);
         }).exceptionally(throwable -> {
             LOG.error("Ended exceptionally with error: {}", CommonUtils.captureStackTrace(throwable));
@@ -174,7 +202,7 @@ public class IntegrityCheckService implements Service {
             } else {
                 throw new RuntimeException(throwable);
             }
-        });
+        }));
 
         int failCount = 10;
         while (jobs.get(topic) == null) {
@@ -244,15 +272,32 @@ public class IntegrityCheckService implements Service {
             throw new IllegalStateException("Job not found for topic: " + topic);
         }
 
-        Path summaryPath = SequenceDbHelper.topicDirectory(getSequenceDatabaseLocation(configuration), topic).resolve("report").resolve("summary.json");
+        // the summary of a check an earlier server made (S4): its properties come from the file, and its report is the
+        // duplicates file beside it
+        Path reportPath = SequenceDbHelper.topicDirectory(getSequenceDatabaseLocation(configuration), topic).resolve("report");
+        Path summaryPath = reportPath.resolve(SUMMARY_FILE);
         if (!summaryPath.toFile().exists()) {
             return null;
         }
+
         try {
-            String summaryJson = Files.readString(summaryPath);
-            return JsonParser.createJsonParser().fromJson(summaryJson, IntegrityCheckJobSummary.Summary.class);
+            IntegrityCheckJobSummary.Summary summary = new IntegrityCheckJobSummary.Summary(reportPath, duplicatesFile(reportPath));
+            return JsonParser.createJsonParser().mapper().readerForUpdating(summary).readValue(Files.readString(summaryPath));
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    // the report of the duplicates: the file of the report folder that is named by an id (the summary, the full
+    // summary of the topic and a recovery's tail report are not); a check removes the folder before it starts, so
+    // there is one
+    private static String duplicatesFile(Path reportPath) throws IOException {
+        try (Stream<Path> files = Files.list(reportPath)) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(name -> DUPLICATES_FILE.matcher(name).matches())
+                    .sorted()
+                    .reduce((first, last) -> last)
+                    .orElse(null);
         }
     }
 

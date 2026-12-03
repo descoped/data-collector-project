@@ -593,8 +593,8 @@ provider `safe-configuration`, and holds these keys:
 
 A bundle with both `private.key` and `public.certificate` is PEM; one with `archive.certificate` is PKCS#12. When a
 bundle name occurs twice, or a bundle has a missing key or file, the walk stops: bundles after it in the walk are not
-loaded. The server uses the directory `data.collector.certs.directory`, or the working directory when the key is not
-set. See [`examples/README.md`](../examples/README.md) for the layout used with Docker Compose.
+loaded. The server uses the directory `data.collector.certs.directory`; when the key is not set it scans nothing,
+and refuses a specification that names a bundle. See [`examples/README.md`](../examples/README.md) for the layout used with Docker Compose.
 
 From Google Secret Manager, with `WorkerBuilder.useBusinessSSLResourceSupplier(Supplier)`: the supplier returns a
 `io.descoped.dc.api.security.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key, archive,
@@ -746,7 +746,7 @@ components, services and controllers.
 | Kind | Can take |
 |---|---|
 | `Component` | `DynamicConfiguration`, `BusinessSSLResourceSupplier` (null when not configured), components created before it |
-| `Service` | everything a component can take, every component, `MetricsResourceFactory`, `HealthResourceFactory` |
+| `Service` | everything a component can take, every component, `HealthResourceFactory` |
 | `Controller` | everything a service can take, and every enabled service |
 
 A service cannot take another service. A service whose `isEnabled()` returns false is dropped and cannot be injected.
@@ -860,10 +860,10 @@ endpoints, with the mock source under `/api` open, and `TestClient` sends the to
 
 ### Health and metrics resources
 
-Health and metrics resources are found by scanning, not by registration. `HealthResourceFactory` and
-`MetricsResourceFactory` scan the packages under `io.descoped.dc` with ClassGraph for implementations of
-`io.descoped.dc.api.health.HealthResource` and `io.descoped.dc.api.metrics.MetricsResource`, and create each with its
-no-argument constructor. A health resource must be annotated with `@HealthRenderPriority`; one annotated with
+Health resources are found by scanning, not by registration. `HealthResourceFactory` scans the packages under
+`io.descoped.dc` with ClassGraph for implementations of `io.descoped.dc.api.health.HealthResource`, and creates each
+with its no-argument constructor. A metric needs no resource: a class registers it with the Prometheus registry, as
+`MetricsApplicationResource` does for `dc_application_since` and `dc_application_uptime`. A health resource must be annotated with `@HealthRenderPriority`; one annotated with
 `@HealthResourceExclude` is not created at start, and is added per instance with
 `HealthResourceFactory.createAndAdddHealthResource(UUID, Class)`, as `WorkerService` does for each worker. Classes
 outside `io.descoped.dc` packages are not found.

@@ -10,7 +10,7 @@ import io.descoped.dc.application.health.HealthApplicationResource;
 import io.descoped.dc.application.health.HealthConfigResource;
 import io.descoped.dc.application.health.HealthContextsResource;
 import io.descoped.dc.application.health.HealthResourceFactory;
-import io.descoped.dc.application.metrics.MetricsResourceFactory;
+import io.descoped.dc.application.metrics.MetricsApplicationResource;
 import io.descoped.dc.application.security.AuthenticationHandler;
 import io.descoped.dc.application.spi.Authenticator;
 import io.descoped.dc.application.spi.Component;
@@ -154,7 +154,7 @@ public class UndertowApplication {
             LOG.info("Use delegated certificate provider: {}", configuration.find("data.collector.sslBundle.provider").orElse(null));
         }
 
-        MetricsResourceFactory metricsResourceFactory = MetricsResourceFactory.create();
+        MetricsApplicationResource.started();
 
         HealthResourceFactory healthResourceFactory = HealthResourceFactory.create();
         healthResourceFactory.getHealthResource(HealthConfigResource.class).setConfiguration(configuration.asMap());
@@ -182,7 +182,6 @@ public class UndertowApplication {
         // scan and register Services and copy all components to service injection params
         InjectionParameters serviceInjectionParameters = new InjectionParameters();
         serviceInjectionParameters.putAll(componentInjectionParameters);
-        serviceInjectionParameters.register(MetricsResourceFactory.class, metricsResourceFactory);
         serviceInjectionParameters.register(HealthResourceFactory.class, healthResourceFactory);
 
         InjectionParameters controllerInjectionParameters = new InjectionParameters();

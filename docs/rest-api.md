@@ -112,13 +112,13 @@ are kept in a set.
 
 ## Routing and errors
 
-A path that starts with `/ping` is answered by the ping endpoint, whatever the method. Any other request is routed by
-its first path segment to the controller with the greatest context path that is not greater than `/<segment>`, in
-string order. Each controller then matches the method and the full path itself.
+`/ping` and the paths under it are answered by the ping endpoint, whatever the method. Any other request is routed
+by its first path segment to the controller whose context path is `/<segment>`. Each controller then matches the
+method and the full path itself.
 
 | Situation | Response |
 |---|---|
-| No controller sorts at or below the first segment (for example `/`, `/api` or `/abc` in the image) | `400`, `Content-Type: text/plain`, body `Unsupported namespace: "<path without the leading slash>"` |
+| No controller has the first segment as its context path (for example `/`, `/api` or `/abc` in the image) | `404`, empty body |
 | A controller gets a method or path it does not handle | `400`, empty body |
 | An exception escapes the task, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
 | An exception in the recovery controller, including a path or method it has no binding for | `400`, empty body; the error is logged |
@@ -187,7 +187,7 @@ Start a task.
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | The specification `id` is empty, or a task with the same specification `id` is running. |
+| `409 Conflict` | The specification `id` is empty, a task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. |
 | `500 Internal Server Error` | The body cannot be parsed as a specification, or the worker cannot be built from it (for example a certificate bundle that cannot be loaded). The controller does not catch these exceptions. |
 | `400 Bad Request` | The path is not exactly `/tasks`. |
 
@@ -458,7 +458,7 @@ Start a check. A previous index of the topic is deleted first.
 | Status | When |
 |---|---|
 | `201 Created` | The check started. Empty body. |
-| `409 Conflict` | A check of this topic is starting or running. |
+| `409 Conflict` | A check of this topic is starting or running, or a recovery reads or writes the topic. |
 | `400 Bad Request` | The path is not `/check-integrity/{topic}`, or the topic is not a topic name. |
 
 ```sh
@@ -585,7 +585,7 @@ post-check).
 
 The index must hold at least one duplicated position. Without one there is no stop message, and recovery fails before
 it copies anything (`IllegalStateException`: the index has no duplicate position to recover to); the failure is
-logged and the summary shows `COMPLETED` with no copied positions.
+logged and the summary shows `FAILED` with no copied positions.
 
 The target topic is written through a second content store with the same configuration, except that every
 `rawdata.encryption.*` key is removed, so already encrypted content is not encrypted twice, and `local-temp-folder` gets the suffix `-recovery`. See
@@ -605,7 +605,7 @@ Start a recovery of `topic` into `target`.
 | Status | When |
 |---|---|
 | `201 Created` | The recovery started. Empty body. |
-| `409 Conflict` | A recovery of this source topic is starting or running. |
+| `409 Conflict` | A recovery of this source topic is starting or running, or an integrity check or another recovery has the source or the target topic. |
 | `400 Bad Request` | `toTopic` is missing, either topic is not a topic name, the LMDB location does not exist, or the request fails otherwise. |
 
 ```sh
@@ -641,7 +641,7 @@ The summary of the recovery of `topic` started since the server started.
 
 | Field | Meaning |
 |---|---|
-| `status` | `RUNNING` or `COMPLETED` |
+| `status` | `RUNNING`, `COMPLETED`, or `FAILED` when the recovery ended with a failure |
 | `started`, `ended`, `since` | start, end (`1970-01-01T00:00:00Z` while running) and time since start |
 | `startPosition`, `lastPosition` | the first position in the index, and the position the copy stops after |
 | `currentPosition` | the last position read |
@@ -695,4 +695,4 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/recovery/e
 
 `data-collector-testutils` has a controller with the context path `/api` that serves generated feed data (for example
 `/api/events`) to tests. It is registered only when testutils is on the class path, as in the embedded test servers of
-the module tests. It is not in the server image, where `/api` is answered with `400 Unsupported namespace`.
+the module tests. It is not in the server image, where `/api` is answered with `404`.

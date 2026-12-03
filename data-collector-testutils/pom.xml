@@ -34,6 +34,11 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.freemarker</groupId>
+            <artifactId>freemarker</artifactId>
+            <version>${freemarker.version}</version>
+        </dependency>
+        <dependency>
             <groupId>io.descoped.config</groupId>
             <artifactId>dynamic-configuration</artifactId>
             <version>${dynamic-configuration.version}</version>

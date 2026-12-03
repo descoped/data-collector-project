@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,10 +53,20 @@ public class WorkManager {
         return workerFutures.keySet().stream().anyMatch(jobId -> jobId.specificationId.equals(specificationId));
     }
 
+    // whether a running worker writes to one of the topics
+    boolean isWritten(Set<String> topics) {
+        return workerFutures.keySet().stream().anyMatch(jobId -> jobId.topics.stream().anyMatch(topics::contains));
+    }
+
+    // the topics a worker on the topic writes to: the topic and its page topic
+    static Set<String> topics(String topic) {
+        return topic == null ? Set.of() : Set.of(topic, topic + "-pages");
+    }
+
     JobId run(Worker.WorkerBuilder workerBuilder) {
         String specificationId = workerBuilder.getSpecificationBuilder().getId();
         Worker worker = workerBuilder.build();
-        JobId jobId = new JobId(worker.getWorkerId(), specificationId, worker.getSpecificationName(), worker);
+        JobId jobId = new JobId(worker.getWorkerId(), specificationId, worker.getSpecificationName(), worker, topics(worker.topic()));
 
         CompletableFuture<ExecutionContext> future = worker
                 .runAsync()
@@ -130,12 +141,14 @@ public class WorkManager {
         final String specificationId;
         final String specificationName;
         final Worker worker;
+        final Set<String> topics;
 
-        JobId(UUID workerId, String specificationId, String specificationName, Worker worker) {
+        JobId(UUID workerId, String specificationId, String specificationName, Worker worker, Set<String> topics) {
             this.workerId = workerId;
             this.specificationId = specificationId;
             this.specificationName = specificationName;
             this.worker = worker;
+            this.topics = topics;
         }
 
         @Override

@@ -207,7 +207,7 @@ stops the start.
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.worker.stop.timeoutInSeconds` | 30 | When the server stops, how long it waits for the running tasks it cancels before it closes the content store. |
+| `data.collector.worker.stop.timeoutInSeconds` | 30 | When the server stops, how long it waits for the running tasks it cancels before it closes the content store. It waits as long for the integrity checks, and as long for the recoveries, it stops. |
 
 ### Secrets in logs, messages and health
 
@@ -235,7 +235,7 @@ See [Client certificates](#client-certificates).
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.certs.directory` | the working directory | Directory scanned for certificate bundles when a task starts. Not used when `data.collector.sslBundle.provider` is set. |
+| `data.collector.certs.directory` | not set | Directory scanned for certificate bundles when a task starts. When it is not set nothing is scanned, and a specification that names a bundle is refused. Not used when `data.collector.sslBundle.provider` is set. |
 | `data.collector.sslBundle.provider` | not set | `google-secret-manager`: one bundle is read from Google Secret Manager instead of the directory. The value is passed to secrets-client as `secrets.provider`. |
 | `data.collector.sslBundle.gcp.projectId` | not set | Google Cloud project of the secrets. |
 | `data.collector.sslBundle.gcp.serviceAccountKeyPath` | not set | Service-account JSON key file; without it, Application Default Credentials. |
@@ -422,12 +422,6 @@ The working directory is `data-collector-server`, so the log file is `data-colle
 indexes go to `data-collector-server/lmdb`. Without `/conf`, the class path defaults apply: port 9990,
 `content.stream.connector=rawdata`, `rawdata.client.provider=memory`.
 
-For debugging in an IDE, `Server` has a constant `configurationOverride` (`NONE`). `DEBUG_USING_POSTGRES` adds the
-class path resource `application-integration.properties` (PostgreSQL on `0.0.0.0:5432`, as started by
-`data-collector-server/docker-compose.yml`) after the `/conf` files. `DEBUG_USING_GCS` adds
-`examples/profile/gcs/conf/application.properties`, with `data.collector.certs.directory`,
-`gcs.service-account.key-file` and `local-temp-folder` made absolute under `examples/`.
-
 ## Logging
 
 The server logs through SLF4J to log4j2. `java.util.logging` is bridged to SLF4J at start-up.
@@ -470,7 +464,7 @@ seconds of 2.x.
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
 | `dc_application_since` | gauge | | Server start, in epoch milliseconds |
-| `dc_application_uptime` | gauge | | Registered; the server does not update it |
+| `dc_application_uptime` | gauge | | Time since the server started, in milliseconds, read at each scrape |
 | `dc_client_request_started` | counter | `location` | HTTP requests started |
 | `dc_client_request_completed` | counter | `location`, `statusCode`, `emptyResponse` | HTTP requests that returned (`statusCode` `-1` when there was no response) |
 | `dc_client_request_failure` | counter | `location` | HTTP requests that threw |
@@ -613,7 +607,7 @@ has moved them. dc 3.0.0 was never released on 3.1, so such a schema comes from 
 is simplest (`make stop-postgres-clean`).
 
 `data-collector-server/docker-compose.yml` runs only PostgreSQL (`postgres:18.7-alpine` on port 5432, with the same
-init script) and Adminer (port 8080), for a server started from the IDE with `DEBUG_USING_POSTGRES`.
+init script) and Adminer (port 8080), for a server started from the IDE with a configuration for PostgreSQL.
 
 ## Encryption of rawdata content
 
@@ -664,8 +658,8 @@ in one of two ways, each time a task starts.
 
 ### From a directory
 
-Without `data.collector.sslBundle.provider`, the server scans `data.collector.certs.directory` (by default the working
-directory) recursively for files named `secret.properties`. Each one makes a bundle named after its directory:
+Without `data.collector.sslBundle.provider`, the server scans `data.collector.certs.directory` recursively for files
+named `secret.properties`. When the key is not set, the server scans nothing and has no bundles. Each one makes a bundle named after its directory:
 
 ```text
 /certs
