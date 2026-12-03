@@ -246,6 +246,10 @@ the test server. Only its entry stream has a golden file: a page's content holds
 the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retryWhile` on its
 own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
 
+`BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
+and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
+array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.
+
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
 `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
