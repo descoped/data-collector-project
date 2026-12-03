@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds a {@link Parallel} node, which splits a page into entries with a query and, for each entry concurrently,
@@ -77,30 +76,5 @@ public class ParallelBuilder extends NodeBuilder {
         }
 
         return (R) new Parallel(splitToListQueryNode, contextVariablesMap, stepList);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        ParallelBuilder that = (ParallelBuilder) o;
-        return Objects.equals(splitBuilder, that.splitBuilder) &&
-                Objects.equals(variables, that.variables) &&
-                Objects.equals(pipes, that.pipes);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), splitBuilder, variables, pipes);
-    }
-
-    @Override
-    public String toString() {
-        return "ParallelBuilder{" +
-                "splitBuilder=" + splitBuilder +
-                ", variables=" + variables +
-                ", pipes=" + pipes +
-                '}';
     }
 }

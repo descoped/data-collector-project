@@ -154,13 +154,12 @@ class MoveItDownloadTest {
                 .run();
     }
 
-    @Disabled("Round-trip equality fails: equals is broken on some builders (a known 2.x defect, see ROADMAP.md)")
     @Test
     void validateDeserializer() {
         SpecificationBuilder actualSpecificationBuilder = createSpecification(configuration.find("spec.moveIt.server.url").orElse(null));
         String serialized = actualSpecificationBuilder.serialize();
         SpecificationBuilder expectedSpecificationBuilder = Specification.deserialize(serialized);
-        assertEquals(actualSpecificationBuilder, expectedSpecificationBuilder);
+        assertEquals(actualSpecificationBuilder.end(), expectedSpecificationBuilder.end());
     }
 
     @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")

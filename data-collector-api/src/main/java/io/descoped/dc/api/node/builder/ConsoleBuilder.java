@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Console;
 
-
 /**
  * Builds a {@link Console} node; when the engine executes it, the console handler of the core logs the state.
  */
@@ -22,10 +21,5 @@ public class ConsoleBuilder extends NodeBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new Console();
-    }
-
-    @Override
-    public String toString() {
-        return "ConsoleBuilder{}";
     }
 }

@@ -2,6 +2,7 @@ package io.descoped.dc.api;
 
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.AddContent;
+import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Body;
 import io.descoped.dc.api.node.BodyContains;
 import io.descoped.dc.api.node.BodyPart;
@@ -35,6 +36,7 @@ import io.descoped.dc.api.node.Publish;
 import io.descoped.dc.api.node.Put;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.RegEx;
+import io.descoped.dc.api.node.ResponsePredicate;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.Sequence;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
@@ -114,7 +116,6 @@ public final class ModelDump {
      * @param specification the specification, as {@link io.descoped.dc.api.node.builder.SpecificationBuilder#end()}
      *                      returns it
      * @return the text, each line ended by a line feed
-     * @throws IllegalArgumentException if the specification holds a node of a kind the dump does not know
      */
     public static String dump(Specification specification) {
         Objects.requireNonNull(specification, "specification");
@@ -131,7 +132,6 @@ public final class ModelDump {
      * @param specification the specification
      * @param masking       what decides, by its name, that a value is secret
      * @return the text, each line ended by a line feed
-     * @throws IllegalArgumentException if the specification holds a node of a kind the dump does not know
      */
     public static String dump(Specification specification, Masking masking) {
         Objects.requireNonNull(specification, "specification");
@@ -203,9 +203,10 @@ public final class ModelDump {
         return true;
     }
 
-    private void node(int depth, Object node) {
+    private void node(int depth, Base node) {
         switch (node) {
             case null -> line(depth, "null");
+            case Node flowNode -> flowNode(depth, flowNode);
             case FlowContext flowContext -> flowContext(depth, flowContext);
             case Security(String sslBundleName, List<Identity> identities) -> {
                 line(depth, "Security");
@@ -213,6 +214,73 @@ public final class ModelDump {
                 nodes(depth + 1, "identities", identities);
             }
             case JwtIdentity identity -> jwtIdentity(depth, identity);
+            // the kinds that are parts of a function or a step: conditions, validators, bodies and queries
+            case WhenVariableIsNull(String identifier) -> {
+                line(depth, "WhenVariableIsNull");
+                property(depth + 1, IDENTIFIER, identifier);
+            }
+            case WhenExpressionIsTrue(Expression expression) -> {
+                line(depth, "WhenExpressionIsTrue");
+                // the dump keeps the JSON form's name of the property
+                property(depth + 1, IDENTIFIER, text(expression));
+            }
+            case HttpStatusValidation validation -> httpStatusValidation(depth, validation);
+            case HttpStatusRetryWhile(Integer statusCode, TimeUnit duration, Integer amount) -> {
+                line(depth, "HttpStatusRetryWhile");
+                property(depth + 1, "statusCode", statusCode);
+                property(depth + 1, "duration", duration);
+                property(depth + 1, "amount", amount);
+            }
+            case BodyContains(Query query, String equalToStringLiteral) -> {
+                line(depth, "BodyContains");
+                node(depth + 1, QUERY, query);
+                property(depth + 1, "equalToStringLiteral", equalToStringLiteral);
+            }
+            case BodyPublisher(FormEncoding encoding, BodyPublisherProducer plainText,
+                               BodyPublisherProducer urlEncodedData, List<BodyPart> parts) -> {
+                line(depth, "BodyPublisher");
+                property(depth + 1, "encoding", encoding);
+                node(depth + 1, "plainTextData", plainText);
+                node(depth + 1, "urlEncodedData", urlEncodedData);
+                bodyParts(depth + 1, parts);
+            }
+            case StringBodyPublisherProducer(Template data) -> {
+                line(depth, "StringBodyPublisherProducer");
+                property(depth + 1, "data", text(data));
+            }
+            case JwtTokenBodyPublisherProducer(Identity identity, String bindTo, Template token) -> {
+                line(depth, "JwtTokenBodyPublisherProducer");
+                property(depth + 1, "identityId", identity == null ? null : identity.id());
+                property(depth + 1, "bindTo", bindTo);
+                property(depth + 1, "token", text(token));
+            }
+            case Body _ -> line(depth, "Body");
+            case Eval(Query query, String bind, Expression expression) -> {
+                line(depth, "Eval");
+                node(depth + 1, QUERY, query);
+                property(depth + 1, "bindToVariable", bind);
+                property(depth + 1, EXPRESSION, text(expression));
+            }
+            case XPath(String expression) -> {
+                line(depth, "XPath");
+                property(depth + 1, EXPRESSION, expression);
+            }
+            case JqPath(String expression) -> {
+                line(depth, "JqPath");
+                property(depth + 1, EXPRESSION, expression);
+            }
+            case RegEx(Query query, String expression) -> {
+                line(depth, "RegEx");
+                node(depth + 1, QUERY, query);
+                property(depth + 1, EXPRESSION, expression);
+            }
+            case JsonToken _ -> line(depth, "JsonToken");
+            case XmlToken _ -> line(depth, "XmlToken");
+        }
+    }
+
+    private void flowNode(int depth, Node node) {
+        switch (node) {
             case Paginate(String id, Map<String, String> variables, List<Execute> targets, int threshold,
                           Condition condition, boolean addPageContent, String positionVariable) -> {
                 line(depth, "Paginate");
@@ -290,83 +358,33 @@ public final class ModelDump {
                 line(depth, "Publish");
                 property(depth + 1, POSITION_VARIABLE_EXPRESSION, text(positionVariableExpression));
             }
-            default -> part(depth, node);
         }
     }
 
-    // the kinds that are parts of a function or a step: conditions, validators, bodies and queries
-    private void part(int depth, Object node) {
-        switch (node) {
-            case WhenVariableIsNull(String identifier) -> {
-                line(depth, "WhenVariableIsNull");
-                property(depth + 1, IDENTIFIER, identifier);
+    // the parts of a multipart body, which are not nodes
+    private void bodyParts(int depth, List<BodyPart> parts) {
+        if (parts == null) {
+            property(depth, "partsData", null);
+        } else if (parts.isEmpty()) {
+            line(depth, "partsData []");
+        } else {
+            line(depth, "partsData");
+            for (BodyPart part : parts) {
+                bodyPart(depth + 1, part);
             }
-            case WhenExpressionIsTrue(Expression expression) -> {
-                line(depth, "WhenExpressionIsTrue");
-                // the dump keeps the JSON form's name of the property
-                property(depth + 1, IDENTIFIER, text(expression));
-            }
-            case HttpStatusValidation validation -> httpStatusValidation(depth, validation);
-            case HttpStatusRetryWhile(Integer statusCode, TimeUnit duration, Integer amount) -> {
-                line(depth, "HttpStatusRetryWhile");
-                property(depth + 1, "statusCode", statusCode);
-                property(depth + 1, "duration", duration);
-                property(depth + 1, "amount", amount);
-            }
-            case BodyContains(Query query, String equalToStringLiteral) -> {
-                line(depth, "BodyContains");
-                node(depth + 1, QUERY, query);
-                property(depth + 1, "equalToStringLiteral", equalToStringLiteral);
-            }
-            case BodyPublisher(FormEncoding encoding, BodyPublisherProducer plainText,
-                               BodyPublisherProducer urlEncodedData, List<BodyPart> parts) -> {
-                line(depth, "BodyPublisher");
-                property(depth + 1, "encoding", encoding);
-                node(depth + 1, "plainTextData", plainText);
-                node(depth + 1, "urlEncodedData", urlEncodedData);
-                nodes(depth + 1, "partsData", parts);
-            }
-            case BodyPart(String name, String filename, Object value, Charset charset) -> {
-                line(depth, "BodyPart");
-                property(depth + 1, "name", name);
-                property(depth + 1, "filename", filename);
-                property(depth + 1, "value", value);
-                property(depth + 1, "charset", charset);
-            }
-            case StringBodyPublisherProducer(Template data) -> {
-                line(depth, "StringBodyPublisherProducer");
-                property(depth + 1, "data", text(data));
-            }
-            case JwtTokenBodyPublisherProducer(Identity identity, String bindTo, Template token) -> {
-                line(depth, "JwtTokenBodyPublisherProducer");
-                property(depth + 1, "identityId", identity == null ? null : identity.id());
-                property(depth + 1, "bindTo", bindTo);
-                property(depth + 1, "token", text(token));
-            }
-            case Body _ -> line(depth, "Body");
-            case Eval(Query query, String bind, Expression expression) -> {
-                line(depth, "Eval");
-                node(depth + 1, QUERY, query);
-                property(depth + 1, "bindToVariable", bind);
-                property(depth + 1, EXPRESSION, text(expression));
-            }
-            case XPath(String expression) -> {
-                line(depth, "XPath");
-                property(depth + 1, EXPRESSION, expression);
-            }
-            case JqPath(String expression) -> {
-                line(depth, "JqPath");
-                property(depth + 1, EXPRESSION, expression);
-            }
-            case RegEx(Query query, String expression) -> {
-                line(depth, "RegEx");
-                node(depth + 1, QUERY, query);
-                property(depth + 1, EXPRESSION, expression);
-            }
-            case JsonToken _ -> line(depth, "JsonToken");
-            case XmlToken _ -> line(depth, "XmlToken");
-            default -> throw new IllegalArgumentException("Not a node kind of a specification: " + node.getClass().getName());
         }
+    }
+
+    private void bodyPart(int depth, BodyPart part) {
+        if (part == null) {
+            line(depth, "null");
+            return;
+        }
+        line(depth, "BodyPart");
+        property(depth + 1, "name", part.name());
+        property(depth + 1, "filename", part.filename());
+        property(depth + 1, "value", part.value());
+        property(depth + 1, "charset", part.charset());
     }
 
     private void flowContext(int depth, FlowContext flowContext) {
@@ -423,7 +441,7 @@ public final class ModelDump {
                 : parameter;
     }
 
-    private void operationResult(int depth, List<?> validators, List<?> pipes, List<String> returnVariables) {
+    private void operationResult(int depth, List<Validator> validators, List<Node> pipes, List<String> returnVariables) {
         nodes(depth + 1, "responseValidators", validators);
         nodes(depth + 1, PIPES, pipes);
         property(depth + 1, "returnVariables", returnVariables);
@@ -431,14 +449,14 @@ public final class ModelDump {
 
     private void httpStatusValidation(int depth, HttpStatusValidation validation) {
         line(depth, "HttpStatusValidation");
-        Map<HttpStatus, ? extends List<?>> success = validation.success();
+        Map<HttpStatus, List<ResponsePredicate>> success = validation.success();
         if (success == null) {
             property(depth + 1, "success", null);
         } else if (success.isEmpty()) {
             line(depth + 1, "success {}");
         } else {
             line(depth + 1, "success");
-            for (Map.Entry<HttpStatus, ? extends List<?>> entry : success.entrySet()) {
+            for (Map.Entry<HttpStatus, List<ResponsePredicate>> entry : success.entrySet()) {
                 nodes(depth + 2, code(entry.getKey()), entry.getValue());
             }
         }
@@ -457,7 +475,7 @@ public final class ModelDump {
     }
 
     // a property that holds one node
-    private void node(int depth, String name, Object node) {
+    private void node(int depth, String name, Base node) {
         if (node == null) {
             property(depth, name, null);
         } else {
@@ -467,28 +485,28 @@ public final class ModelDump {
     }
 
     // a property that holds a list of nodes
-    private void nodes(int depth, String name, Collection<?> nodes) {
+    private void nodes(int depth, String name, Collection<? extends Base> nodes) {
         if (nodes == null) {
             property(depth, name, null);
         } else if (nodes.isEmpty()) {
             line(depth, name + " []");
         } else {
             line(depth, name);
-            for (Object node : nodes) {
+            for (Base node : nodes) {
                 node(depth + 1, node);
             }
         }
     }
 
     // a property that maps names to nodes
-    private void nodeMap(int depth, String name, Map<String, ?> nodeByName) {
+    private void nodeMap(int depth, String name, Map<String, ? extends Base> nodeByName) {
         if (nodeByName == null) {
             property(depth, name, null);
         } else if (nodeByName.isEmpty()) {
             line(depth, name + " {}");
         } else {
             line(depth, name);
-            for (Map.Entry<String, ?> entry : nodeByName.entrySet()) {
+            for (Map.Entry<String, ? extends Base> entry : nodeByName.entrySet()) {
                 node(depth + 1, value(entry.getKey()), entry.getValue());
             }
         }

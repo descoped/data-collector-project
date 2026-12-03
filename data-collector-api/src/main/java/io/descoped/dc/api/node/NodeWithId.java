@@ -4,7 +4,7 @@ package io.descoped.dc.api.node;
 /**
  * A node with an id, that an {@link Execute} node can target.
  */
-public interface NodeWithId extends Node {
+public sealed interface NodeWithId extends Node permits Operation, Paginate {
 
     /**
      * The node's id.

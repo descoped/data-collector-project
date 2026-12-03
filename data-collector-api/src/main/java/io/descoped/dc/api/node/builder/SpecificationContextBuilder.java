@@ -9,7 +9,6 @@ import io.descoped.dc.api.node.FlowContext;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds a specification's {@link FlowContext}: the request headers, variables and global state every function of
@@ -106,30 +105,5 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
         return (R) new FlowContext(headers.asMap(), variables, globalState);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        SpecificationContextBuilder that = (SpecificationContextBuilder) o;
-        return Objects.equals(headers, that.headers) &&
-                Objects.equals(variables, that.variables) &&
-                Objects.equals(globalState, that.globalState);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), headers, variables, globalState);
-    }
-
-    @Override
-    public String toString() {
-        return "SpecificationContextBuilder{" +
-                "headers=" + headers +
-                ", variables=" + variables +
-                ", globalState=" + globalState +
-                '}';
     }
 }

@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds an {@link HttpStatusValidation}, which validates an operation's response status code: a code listed as
@@ -108,20 +107,5 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
             successMap.computeIfAbsent(HttpStatus.valueOf(entry.getKey()), list -> new ArrayList<>()).addAll(responsePredicateList);
         }
         return (R) new HttpStatusValidation(successMap, failed.stream().map(HttpStatus::valueOf).toList());
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        HttpStatusValidationBuilder that = (HttpStatusValidationBuilder) o;
-        return Objects.equals(success, that.success) &&
-                Objects.equals(failed, that.failed);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), success, failed);
     }
 }

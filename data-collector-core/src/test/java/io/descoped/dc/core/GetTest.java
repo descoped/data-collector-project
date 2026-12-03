@@ -247,7 +247,7 @@ class GetTest {
 
         String json = JsonParser.createJsonParser().toPrettyJSON(specification);
         SpecificationBuilder deserializedSpecification = Specification.deserialize(json);
-        assertEquals(specification, deserializedSpecification);
+        assertEquals(specification.end(), deserializedSpecification.end());
 
         ExecutionContext output = Worker.newBuilder()
                 .specification(specification

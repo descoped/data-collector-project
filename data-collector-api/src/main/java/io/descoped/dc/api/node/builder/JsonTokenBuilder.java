@@ -23,9 +23,4 @@ public class JsonTokenBuilder extends QueryBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new JsonToken();
     }
-
-    @Override
-    public String toString() {
-        return "JsonTokenBuilder{}";
-    }
 }

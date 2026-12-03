@@ -13,7 +13,6 @@ import io.descoped.dc.api.node.Validator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 import static io.descoped.dc.api.Builders.status;
 
@@ -134,34 +133,5 @@ public class DeleteBuilder extends OperationBuilder {
 
         return (R) new Delete(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), validatorNodes,
                 stepNodeList, returnVariables);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        DeleteBuilder that = (DeleteBuilder) o;
-        return Objects.equals(requestHeaders, that.requestHeaders) &&
-                Objects.equals(validators, that.validators) &&
-                Objects.equals(pipes, that.pipes) &&
-                Objects.equals(returnVariables, that.returnVariables);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), requestHeaders, validators, pipes, returnVariables);
-    }
-
-    @Override
-    public String toString() {
-        return "DeleteBuilder{" +
-                "id='" + id + '\'' +
-                ", url='" + url + '\'' +
-                ", requestHeaders=" + requestHeaders +
-                ", validators=" + validators +
-                ", pipes=" + pipes +
-                ", returnVariables=" + returnVariables +
-                '}';
     }
 }

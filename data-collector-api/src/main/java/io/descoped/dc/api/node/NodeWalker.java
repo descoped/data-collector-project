@@ -82,7 +82,7 @@ public final class NodeWalker {
             case ForEach(_, List<Node> steps) -> nodes(steps);
             case Paginate(_, _, List<Execute> targets, _, _, _, _) -> nodes(targets);
             case Execute(String executeId, _, _) -> function(executeId);
-            default -> {
+            case Sequence _, NextPage _, Process _, Console _, AddContent _, Publish _ -> {
                 // no nodes under it
             }
         }

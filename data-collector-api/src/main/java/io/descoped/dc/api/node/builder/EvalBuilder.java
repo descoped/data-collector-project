@@ -7,8 +7,6 @@ import io.descoped.dc.api.node.Eval;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Query;
 
-import java.util.Objects;
-
 /**
  * Builds an {@link Eval} query, which evaluates an expression of the expression language. When it has a query, the
  * query's result is first bound to a variable that the expression can use.
@@ -52,30 +50,5 @@ public class EvalBuilder extends QueryBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         Query query = queryBuilder != null ? queryBuilder.build(buildContext) : null;
         return (R) new Eval(query, bindToVariable, elExpression == null ? null : new Expression(elExpression));
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        EvalBuilder that = (EvalBuilder) o;
-        return queryBuilder.equals(that.queryBuilder) &&
-                bindToVariable.equals(that.bindToVariable) &&
-                elExpression.equals(that.elExpression);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), queryBuilder, bindToVariable, elExpression);
-    }
-
-    @Override
-    public String toString() {
-        return "EvalBuilder{" +
-                "queryBuilder=" + queryBuilder +
-                ", bindToVariable='" + bindToVariable + '\'' +
-                ", elExpression='" + elExpression + '\'' +
-                '}';
     }
 }

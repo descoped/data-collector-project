@@ -8,7 +8,6 @@ import io.descoped.dc.api.node.Security;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Builds the {@link Security} configuration of a specification: the SSL bundle of its client certificate and its
@@ -59,26 +58,5 @@ public class SecurityBuilder extends ConfigurationBuilder {
             identityList.add(identityBuilder.build(buildContext));
         }
         return (R) new Security(bundleName, identityList);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        SecurityBuilder that = (SecurityBuilder) o;
-        return bundleName.equals(that.bundleName);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), bundleName);
-    }
-
-    @Override
-    public String toString() {
-        return "SecurityBuilder{" +
-                "bundleName='" + bundleName + '\'' +
-                '}';
     }
 }

@@ -23,9 +23,4 @@ public class BodyBuilder extends QueryBuilder {
         return (R) new Body();
     }
 
-    @Override
-    public String toString() {
-        return "BodyBuilder{}";
-    }
-
 }

@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link WhenVariableIsNull} condition, which holds when a variable is null.
  */
@@ -38,26 +36,5 @@ public class WhenVariableIsNullBuilder extends ConditionBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new WhenVariableIsNull(identifier);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        WhenVariableIsNullBuilder that = (WhenVariableIsNullBuilder) o;
-        return identifier.equals(that.identifier);
-    }
-
-    @Override
-    public String toString() {
-        return "WhenVariableIsNullBuilder{" +
-                "identifier='" + identifier + '\'' +
-                '}';
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), identifier);
     }
 }

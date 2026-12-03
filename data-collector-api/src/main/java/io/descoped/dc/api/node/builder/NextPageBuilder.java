@@ -8,7 +8,6 @@ import io.descoped.dc.api.node.Query;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds a {@link NextPage} node, which reads the variables of the next page from a page's response, one query per
@@ -47,26 +46,5 @@ public class NextPageBuilder extends NodeBuilder {
             queryNodeMap.put(entry.getKey(), entry.getValue().build(buildContext));
         }
         return (R) new NextPage(queryNodeMap);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        NextPageBuilder that = (NextPageBuilder) o;
-        return Objects.equals(outputMap, that.outputMap);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), outputMap);
-    }
-
-    @Override
-    public String toString() {
-        return "NextPageBuilder{" +
-                "outputMap=" + outputMap +
-                '}';
     }
 }

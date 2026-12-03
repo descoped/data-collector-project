@@ -1,8 +1,10 @@
 package io.descoped.dc.api;
 
 import io.descoped.dc.api.node.FlowContext;
+import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.builder.GetBuilder;
 import io.descoped.dc.api.node.builder.NodeBuilder;
+import io.descoped.dc.api.node.builder.NodeWithIdBuilder;
 import io.descoped.dc.api.node.builder.PaginateBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import org.junit.jupiter.api.Test;
@@ -158,7 +160,7 @@ class BuilderTest {
         assertNotNull(deserialized);
 
         assertEquals(serialized, deserialized.serialize());
-        assertEquals(actual, deserialized);
+        assertEquals(actual.end(), deserialized.end());
 
         FlowContext deserializedFlowContext = deserialized.end().flowContext();
         assertEquals(actualFlowContext, deserializedFlowContext);
@@ -174,7 +176,8 @@ class BuilderTest {
         GetBuilder deserialized = Specification.deserialize(serialized, GetBuilder.class);
         assertNotNull(deserialized);
 
-        assertEquals(actual, deserialized);
+        assertEquals(serialized, deserialized.serialize());
+        assertEquals(SPECIFICATION_BUILDER.end().functions().get(nodeId), builtFunction(nodeId, deserialized));
     }
 
     @Test
@@ -186,7 +189,14 @@ class BuilderTest {
         PaginateBuilder deserialized = Specification.deserialize(serialized, PaginateBuilder.class);
         assertNotNull(deserialized);
 
-        assertEquals(actual, deserialized);
+        assertEquals(serialized, deserialized.serialize());
+        assertEquals(SPECIFICATION_BUILDER.end().functions().get("page-loop"), builtFunction("page-loop", deserialized));
+    }
+
+    // a function as the specification builds it, in place of the function with its id: its Execute nodes name the
+    // specification's other functions
+    static Node builtFunction(String functionId, NodeWithIdBuilder function) {
+        return Specification.deserialize(SPECIFICATION_BUILDER.serialize()).function(function).end().functions().get(functionId);
     }
 
 }

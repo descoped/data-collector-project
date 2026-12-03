@@ -5,6 +5,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Execute;
+import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
@@ -170,9 +171,8 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
     // the text of a condition: the name of its variable, or its expression
     private static String conditionText(Condition condition) {
         return switch (condition) {
-            case WhenVariableIsNull isNull -> isNull.identifier();
-            case WhenExpressionIsTrue isTrue -> text(isTrue.expression());
-            default -> null;
+            case WhenVariableIsNull(String identifier) -> identifier;
+            case WhenExpressionIsTrue(Expression expression) -> text(expression);
         };
     }
 

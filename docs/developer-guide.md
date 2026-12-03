@@ -41,8 +41,10 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 ### Lint and Javadoc rules
 
 - javac runs with `-Xlint:all,-classfile,-this-escape -Werror`. `-classfile` is off because dependencies' class files
-  reference annotation classes they do not ship. `-this-escape` is off so the 2.x classes keep their constructors and
-  stay open for subclassing.
+  reference annotation classes they do not ship. `-this-escape` is off because some classes that stay open for
+  subclassing call their own overridable methods, or hand out `this`, from their constructors: the operation and
+  paginate builders, `BufferingContentStore`, two classes of the server, a health resource and a template engine of
+  the test utilities. The nodes are sealed records and do not.
 - No annotation processors run (`<proc>none</proc>`).
 - Javadoc runs with doclint `all` and `failOnWarnings`.
 - A module that is not yet revised lists the lint categories it still breaks in the properties `lint.exclusions` and

@@ -6,7 +6,6 @@ import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
 
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -73,31 +72,6 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
         return (R) new HttpStatusRetryWhile(statusCode, duration, amount);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        HttpStatusRetryWhileBuilder that = (HttpStatusRetryWhileBuilder) o;
-        return statusCode.equals(that.statusCode) &&
-                duration == that.duration &&
-                Objects.equals(amount, that.amount);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), statusCode, duration, amount);
-    }
-
-    @Override
-    public String toString() {
-        return "HttpStatusRetryWhileBuilder{" +
-                "statusCode=" + statusCode +
-                ", duration=" + duration +
-                ", amount=" + amount +
-                '}';
     }
 
 }

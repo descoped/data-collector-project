@@ -14,7 +14,6 @@ import io.descoped.dc.api.node.Validator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 import static io.descoped.dc.api.Builders.status;
 
@@ -154,36 +153,5 @@ public class GetBuilder extends OperationBuilder {
 
         return (R) new Get(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), retryWhileNodes,
                 validatorNodes, stepNodeList, returnVariables);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        GetBuilder that = (GetBuilder) o;
-        return Objects.equals(requestHeaders, that.requestHeaders) &&
-                Objects.equals(retryWhileList, that.retryWhileList) &&
-                Objects.equals(validators, that.validators) &&
-                Objects.equals(pipes, that.pipes) &&
-                Objects.equals(returnVariables, that.returnVariables);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), requestHeaders, retryWhileList, validators, pipes, returnVariables);
-    }
-
-    @Override
-    public String toString() {
-        return "GetBuilder{" +
-                "id='" + id + '\'' +
-                ", url='" + url + '\'' +
-                ", requestHeaders=" + requestHeaders +
-                ", retryWhileList=" + retryWhileList +
-                ", validators=" + validators +
-                ", pipes=" + pipes +
-                ", returnVariables=" + returnVariables +
-                '}';
     }
 }
