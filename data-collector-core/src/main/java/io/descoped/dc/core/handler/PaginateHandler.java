@@ -171,7 +171,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
     private static String conditionText(Condition condition) {
         return switch (condition) {
             case WhenVariableIsNull isNull -> isNull.identifier();
-            case WhenExpressionIsTrue isTrue -> text(isTrue.identifier());
+            case WhenExpressionIsTrue isTrue -> text(isTrue.expression());
             default -> null;
         };
     }

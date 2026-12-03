@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.health.HealthRenderPriority;
 import io.descoped.dc.api.health.HealthResource;
 import io.descoped.dc.api.health.HealthResourceExclude;
@@ -16,7 +17,7 @@ import java.util.UUID;
 
 /**
  * The health resource {@code worker-<id>} of one worker: its status and its monitor's snapshot. It is up when the
- * monitor's content stream is up.
+ * monitor's content stream is up; before the worker has set that monitor it does not count.
  */
 @HealthRenderPriority(priority = 10)
 @HealthResourceExclude
@@ -37,7 +38,9 @@ public class HealthWorkerResource implements HealthResource {
 
     @Override
     public Optional<Boolean> isUp() {
-        return Optional.of(monitor.contentStream().monitor().isUp());
+        // a worker is listed before it has set its content stream's monitor: until then it does not count
+        HealthContentStreamMonitor contentStreamMonitor = monitor.contentStream().monitor();
+        return contentStreamMonitor == null ? Optional.empty() : Optional.of(contentStreamMonitor.isUp());
     }
 
     @Override

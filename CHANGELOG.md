@@ -74,7 +74,7 @@ may change. Every such change is listed here.
   `equalToStringLiteral()`; `BodyPublisher.getEncoding()`, `getPlainText()`, `getUrlEncodedData()` and `getParts()`
   are `encoding()`, `plainText()`, `urlEncodedData()` and `parts()`; the fields `name`, `filename`, `value` and
   `charset` of `BodyPart` are the accessors `name()`, `filename()`, `value()` and `charset()`; `JwtClaims.getClaims()`
-  is `claims()`.
+  is `claims()`; `WhenExpressionIsTrue.identifier()` is `expression()`.
 - **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
   `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
 - **The handler of a record is found by its own class** (`NodeKinds.kindOf`); the handler of a flow node is still found
@@ -117,6 +117,9 @@ may change. Every such change is listed here.
   paginate reached any other way has. Before, the worker's traversal did not go into the steps of a `ForEach`: the
   producer of `<topic>-pages` was opened only when the store wrote the first page, after the run had read what was
   committed, and the worker did not close it when the run ended.
+- **`GET /health` no longer fails while a task starts.** The server lists a worker before the worker has set its
+  content stream's monitor, and a request in between ended in a `NullPointerException` (a 500). Such a worker does
+  not count towards the service's status yet and is rendered without its content stream figures.
 
 ## [3.0.0] - Unreleased
 

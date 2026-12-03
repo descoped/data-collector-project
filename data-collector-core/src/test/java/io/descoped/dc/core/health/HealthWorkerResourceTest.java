@@ -13,6 +13,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthWorkerResourceTest {
 
+    // the server lists a worker in /health before the worker has set its content stream's monitor
+    @Test
+    void thatAWorkerWithoutAContentStreamMonitorDoesNotCountAndStillRenders() {
+        HealthWorkerResource workerResource = new HealthWorkerResource(UUID.randomUUID());
+        workerResource.getMonitor().contentStream().setTopic("topic-1");
+
+        assertTrue(workerResource.isUp().isEmpty());
+        ObjectNode rendered = JsonParser.createJsonParser().mapper().convertValue(workerResource.resource(), ObjectNode.class);
+        assertTrue(rendered.has("worker-id"), rendered.toString());
+
+        // the first argument says whether the stream is closed
+        workerResource.getMonitor().contentStream().setMonitor(new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0));
+        assertTrue(workerResource.isUp().orElseThrow());
+    }
+
     @Test
     void testSerialize() {
         HealthWorkerResource workerResource = new HealthWorkerResource(UUID.randomUUID());

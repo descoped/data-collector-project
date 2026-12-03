@@ -208,7 +208,7 @@ class NodeRecordsTest {
     @Test
     void thatTextThatIsEvaluatedIsATemplateOrAnExpression() {
         assertEquals(new Expression("${a + 1}"), eval(jqpath(".a"), "a", "${a + 1}").<Eval>build().expression());
-        assertEquals(new Expression("${done}"), whenExpressionIsTrue("${done}").<WhenExpressionIsTrue>build().identifier());
+        assertEquals(new Expression("${done}"), whenExpressionIsTrue("${done}").<WhenExpressionIsTrue>build().expression());
         assertEquals(new Template("a=${b}"), new StringBodyPublisherProducerBuilder("a=${b}").<StringBodyPublisherProducer>build().text());
         JwtTokenBodyPublisherProducer producer = jwtToken().identityId("identity").bindTo("JWT").token("assertion=${JWT}")
                 .build(BuildContext.of(SECURITY));

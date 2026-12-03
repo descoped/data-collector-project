@@ -295,7 +295,8 @@ public final class ModelDump {
             }
             case WhenExpressionIsTrue condition -> {
                 line(depth, "WhenExpressionIsTrue");
-                property(depth + 1, "identifier", text(condition.identifier()));
+                // the dump keeps the JSON form's name of the property
+                property(depth + 1, "identifier", text(condition.expression()));
             }
             case HttpStatusValidation validation -> httpStatusValidation(depth, validation);
             case HttpStatusRetryWhile retryWhile -> {
