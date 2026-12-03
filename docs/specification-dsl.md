@@ -778,7 +778,8 @@ the line and column in the expression: `...@1:19 parsing error in '+'`.
 An expression sees the variables of the current `ExecutionContext`; see [How a specification runs](#how-a-specification-runs).
 The JEXL engine runs in strict mode: a variable that is not set fails the evaluation (`EvaluationException` or a JEXL
 exception), and the error is logged with the text of the expression and the names of the current variables, never
-their values.
+their values. One exception: the JWT producer evaluates the current value of each variable as a template, so a
+failure there logs that value as the text.
 
 ### Functions
 

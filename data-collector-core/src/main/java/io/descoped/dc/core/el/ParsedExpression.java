@@ -1,6 +1,5 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.util.CommonUtils;
 import org.apache.commons.jexl3.JexlExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +41,9 @@ final class ParsedExpression {
     }
 
     /**
-     * Evaluates the expression in a scope. The log line of a failure names the texts and the variables, never a value.
+     * Evaluates the expression in a scope. The log line of a failure shows the text and the names of the variables,
+     * never a variable's value. The text is the specification's, except where a handler evaluates a text made at run
+     * time: the JWT producer evaluates the current value of each variable, so there the text is that value.
      *
      * @param scope the scope
      * @return the value
@@ -55,12 +56,17 @@ final class ParsedExpression {
             JexlExpression jexlExpression = parsed != null ? parsed : Sandbox.engine().createExpression(expression);
             return jexlExpression.evaluate(scope.jexlContext());
         } catch (RuntimeException e) {
-            LOG.error("Error evaluating expr: '{}', exprKey: '{}' with variables: {}\n{}", source, expression, scope.names(), CommonUtils.captureStackTrace(e));
+            logFailure(scope);
             throw e;
         } catch (Exception e) {
-            LOG.error("Error evaluating expr: '{}', exprKey: '{}' with variables: {}\n{}", source, expression, scope.names(), CommonUtils.captureStackTrace(e));
+            logFailure(scope);
             throw new EvaluationException(e);
         }
+    }
+
+    // says which text failed and which variables it could read; the exception itself is logged by whoever handles it
+    private void logFailure(ExpressionScope scope) {
+        LOG.error("Error evaluating expr: '{}', exprKey: '{}' with variables: {}", source, expression, scope.names());
     }
 
     // the JEXL text

@@ -3,7 +3,6 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.Condition;
-import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
@@ -84,7 +83,9 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
             if (expression.isExpression()) {
                 LOG.info("Evaluate global configuration variable: {} => {}", variableName, variableValue);
             }
-            globalVariables.put(variableName, expression.valueOr(ExpressionScope.of(globalContext), variableValue));
+            // a scope is built only for a variable that holds an expression
+            globalVariables.put(variableName, expression.isExpression()
+                    ? expression.value(ExpressionScope.of(globalContext)) : variableValue);
         }
 
         // prepare a fresh evaluated global-context

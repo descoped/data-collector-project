@@ -7,6 +7,8 @@ import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.handler.state.ConditionType;
 
+import java.util.Objects;
+
 /**
  * Executes a {@code WhenExpressionIsTrue} condition: the until-condition result is the value of the node's
  * expression. It throws {@code IllegalStateException} when the identifier is not an expression.
@@ -26,7 +28,8 @@ public class WhenExpressionIsNotTrueHandler extends AbstractHandler<WhenExpressi
     public ExecutionContext execute(ExecutionContext input) {
         ExecutionContext output = ExecutionContext.empty();
 
-        final String expression = text(node.expression());
+        // a condition without a text cannot be evaluated
+        final String expression = Objects.requireNonNull(text(node.expression()), "The condition has no expression");
 
         // a text without an expression is refused with an IllegalStateException
         boolean isTrue = CompiledTexts.of(input).expression(expression).isTrue(ExpressionScope.of(input));
