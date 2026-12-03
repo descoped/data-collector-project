@@ -40,6 +40,10 @@ public final class QueryCompiler {
      * The code of a binding on a query that is evaluated without the run's variables.
      */
     public static final String BINDING_OUT_OF_SCOPE = "query.binding-out-of-scope";
+    /**
+     * The code of a binding whose name a query cannot read as {@code $name}.
+     */
+    public static final String BINDING_NAME = "query.binding-name";
 
     /**
      * The jq language the queries are compiled for.
@@ -50,6 +54,8 @@ public final class QueryCompiler {
     // where jq's parser and lexer say they found a problem
     private static final Pattern JQ_POSITION = Pattern.compile("at line (\\d+), column (\\d+)");
     private static final String JQ_END = "Encountered \"<EOF>\"";
+    // a name both jq and XPath read after a $
+    private static final Pattern BINDING = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     private QueryCompiler() {
     }
@@ -118,13 +124,25 @@ public final class QueryCompiler {
      * @param text the query text
      * @return the range of the first one, or {@code null} when the text holds none
      */
-    public static Diagnostic.Range template(String text) {
+    public static Diagnostic.Range templateRange(String text) {
         int start = text == null ? -1 : text.indexOf(TEMPLATE_START);
         if (start < 0) {
             return null;
         }
         int end = ExpressionCompiler.expressionEnd(text, start);
         return new Diagnostic.Range(start, end < 0 ? start + TEMPLATE_START.length() : end);
+    }
+
+    /**
+     * Whether a query can read a binding of this name as {@code $name}: a letter or an underscore, then letters,
+     * digits and underscores. jq reads {@code $a-b} as a subtraction, so other names are not allowed in either
+     * language.
+     *
+     * @param name the binding's name
+     * @return whether it is a name a query can read
+     */
+    public static boolean isBindingName(String name) {
+        return name != null && BINDING.matcher(name).matches();
     }
 
     // the character at the line and the column jq gives, or the end of the text when the problem is that it ended

@@ -306,6 +306,10 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
     private static void bindings(JsonNode currentNode, BiConsumer<String, String> bind) {
         JsonNode bindingsNode = currentNode.get("bindings");
         if (bindingsNode != null) {
+            if (!bindingsNode.isObject()) {
+                throw new IllegalArgumentException("The bindings of a query are an object: each a name in the query"
+                        + " and the name of a variable");
+            }
             bindingsNode.properties().forEach(entry -> {
                 if (!entry.getValue().isTextual()) {
                     throw new IllegalArgumentException("The variable of a query's binding is a name: " + entry.getKey());

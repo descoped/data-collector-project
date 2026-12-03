@@ -428,8 +428,8 @@ Runs steps for each item of a list inside the current entry or response, one ite
 
 `ForEachHandler` treats the items as JSON nodes, so the split query must be `QueryJqPath`. The split query is evaluated
 without the current variables, so a binding on it, or on a query under it, refuses the specification
-(`query.binding-out-of-scope`, see [A wrong query](#a-wrong-query)). Steps run on the calling thread, and their output is discarded: `ForEach` returns no
-variables.
+(`query.binding-out-of-scope`, see [A wrong query](#a-wrong-query)). Steps run on the calling thread, and their output
+is discarded: `ForEach` returns no variables.
 
 #### Process
 
@@ -857,7 +857,9 @@ the query's step and the field `expression` (or `bindings`):
   its diagnostic has none.
 - `query.template`: a `${` in the text of a `QueryJqPath` or a `QueryXPath`, with the offsets of the `${...}`. A query's
   text is not a template; the text is not compiled, and a value is given to the query with a binding
-  ([Bindings](#bindings)).
+  ([Bindings](#bindings)). The rule has no exception: a `${` inside a string of the query is refused too.
+- `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
+  then letters, digits and underscores (jq reads `$a-b` as a subtraction).
 - `query.binding-out-of-scope`: a binding on the split query of a `ForEach`, or on a query under it, which is evaluated
   without the run's variables, so its bindings can have no value.
 

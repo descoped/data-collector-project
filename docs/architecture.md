@@ -206,6 +206,7 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
 | `query.syntax` | core | a jq query, an XPath expression or a regular expression does not compile; the field is `expression`, the range the character the library names (none for XPath, which does not say), and the message names the language and shows the query's text and the library's problem |
 | `query.template` | core | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
+| `query.binding-name` | core | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | core | a query that is evaluated without the run's variables, the split query of a `ForEach` or a query under it, has bindings; the field is `bindings` |
 
 `SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a

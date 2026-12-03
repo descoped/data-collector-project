@@ -35,7 +35,8 @@ import static org.w3c.dom.Node.TEXT_NODE;
 
 /**
  * Executes an {@code XPath} query: evaluates the node's XPath expression, with its bindings set to the values of the
- * run's variables ({@link QueryBindings}), on an XML document given as a {@code Document}, bytes or a string. A list or an object result is given as documents, one
+ * run's variables ({@link QueryBindings}), on an XML document given as a {@code Document}, bytes or a string. A list
+ * or an object result is given as documents, one
  * per node; a string literal is the text of an element, or the value of an attribute or a text node.
  */
 public class XPathHandler extends AbstractQueryHandler<XPath> {

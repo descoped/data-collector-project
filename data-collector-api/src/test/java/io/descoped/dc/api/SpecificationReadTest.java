@@ -146,6 +146,15 @@ class SpecificationReadTest {
         assertTrue(messages.contains("The variable of a query's binding is a name: b"), messages);
     }
 
+    @Test
+    void thatBindingsThatAreNotAnObjectAreRefused() {
+        String json = jqpath(".a").serialize().replace("\"expression\"", "\"bindings\" : [ \"b\" ], \"expression\"");
+        Throwable refused = assertThrows(RuntimeException.class, () -> Specification.deserialize(json, JqPathBuilder.class));
+        String messages = Stream.iterate(refused, Objects::nonNull, Throwable::getCause)
+                .map(Throwable::getMessage).collect(Collectors.joining(" / "));
+        assertTrue(messages.contains("The bindings of a query are an object"), messages);
+    }
+
     // A8: a code that is not known has no status, and asking does not throw
     @Test
     void thatACodeThatIsNotKnownHasNoStatus() {

@@ -139,6 +139,7 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
         return field + "[" + key + "]";
     }
 
+    private static final String BINDINGS = "bindings";
     private static final String WORKER_VARIABLE = "A variable given to the worker holds an expression that is not valid;"
             + " its text is not shown";
 
@@ -160,7 +161,7 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
             node(step, step.node(), withoutVariables);
             PlanStep split = step.node() instanceof ForEach ? step.child("splitToListQuery") : null;
             for (PlanStep child : step.children()) {
-                step(child, withoutVariables || child.equals(split));
+                step(child, withoutVariables || child == split);
             }
         }
 
@@ -292,7 +293,7 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
 
         // a jq or an XPath text that holds a ${ is an error, and is not compiled
         private boolean isNotTemplate(PlanStep step, String text) {
-            Diagnostic.Range range = QueryCompiler.template(text);
+            Diagnostic.Range range = QueryCompiler.templateRange(text);
             if (range != null) {
                 report(step, EXPRESSION, QueryCompiler.TEMPLATE, range, "A query text is not a template: the ${ at"
                         + " offset " + range.start() + " is not evaluated; a value of the run is given to a query with"
@@ -303,8 +304,13 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
 
         // the bindings of a query that is evaluated without the run's variables can have no value
         private void bindings(PlanStep step, Map<String, String> bindings, boolean withoutVariables) {
+            List<String> unreadable = bindings.keySet().stream().filter(name -> !QueryCompiler.isBindingName(name)).toList();
+            if (!unreadable.isEmpty()) {
+                report(step, BINDINGS, QueryCompiler.BINDING_NAME, null, "A query reads a binding as $name, so its name"
+                        + " is a letter or an underscore, then letters, digits and underscores: " + unreadable);
+            }
             if (withoutVariables && !bindings.isEmpty()) {
-                report(step, "bindings", QueryCompiler.BINDING_OUT_OF_SCOPE, null, "The query is the split query of a"
+                report(step, BINDINGS, QueryCompiler.BINDING_OUT_OF_SCOPE, null, "The query is the split query of a"
                         + " ForEach, or under it, which is evaluated without the run's variables: its bindings "
                         + bindings.keySet().stream().map(name -> "$" + name).toList() + " can have no value");
             }

@@ -174,7 +174,8 @@ may change. Every such change is listed here.
   query has one. A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message
   that names the binding and the variable. A `${` in the text of a jq or an XPath query refuses the specification when
   the worker is built (`query.template`), and so does a binding on the split query of a `ForEach`, or on a query under
-  it, which is evaluated without the run's variables (`query.binding-out-of-scope`). Before, every `${...}` in a jq or
+  it, which is evaluated without the run's variables (`query.binding-out-of-scope`), and a binding whose name a
+  query cannot read as `$name` (`query.binding-name`). Before, every `${...}` in a jq or
   an XPath text was filled as a template with the run's variables at each evaluation, and then the query was compiled.
   Moveit's example, whose query found the root folder with `"${rootFolder}"`, binds `rootFolder` instead and collects
   what it collected.

@@ -259,6 +259,24 @@ class CompiledQueriesTest {
                 + " variables: its bindings [$root] can have no value", diagnostic.message());
     }
 
+    // a query reads a binding as $name: a name jq or XPath would read as something else refuses the specification
+    @Test
+    void thatABindingWithANameAQueryCannotReadIsOneDiagnostic() {
+        List<Diagnostic> diagnostics = refused(start().function(get("start")
+                .url(URL)
+                .pipe(sequence(jqpath(".items[] | select(.path == $root)").bind("root").bind("a-b", "root").bind("", "root"))
+                        .expected(jqpath(".id")))));
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        Diagnostic diagnostic = diagnostics.getFirst();
+        assertEquals("query.binding-name", diagnostic.code());
+        assertEquals("start#0:splitToListQuery", diagnostic.address().toString());
+        assertEquals("bindings", diagnostic.field());
+        assertNull(diagnostic.range());
+        assertEquals("A query reads a binding as $name, so its name is a letter or an underscore, then letters, digits"
+                + " and underscores: [a-b, ]", diagnostic.message());
+    }
+
     // the function is reached from two places, so its query is at two addresses: reported once, at the first
     @Test
     void thatAWrongQueryInAFunctionCalledFromTwoPlacesIsOneDiagnostic() {
