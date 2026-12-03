@@ -1,13 +1,16 @@
 package io.descoped.dc.core.el;
 
+import org.apache.commons.jexl3.JexlEngine;
+import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.JexlExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * One JEXL expression, parsed once by the sandbox's engine, or the failure of parsing it. A parsed expression is
- * immutable and is evaluated by many threads at once. One that failed is parsed again when it is evaluated, so the
- * evaluation throws the exception it threw before expressions were compiled, a new one each time.
+ * One JEXL expression, parsed once by the sandbox's engine. A parsed expression is immutable and is evaluated by many
+ * threads at once. One that is not parsed is parsed when it is evaluated, so its evaluation throws: a text that holds
+ * no {@code ${...}} and is not JEXL, which many fields use as it is written, and every expression while a registered
+ * {@link io.descoped.dc.api.el.ExpressionFunctions} has a name that is not valid or is taken.
  */
 final class ParsedExpression {
 
@@ -16,27 +19,47 @@ final class ParsedExpression {
     private final String source;
     private final String expression;
     private final JexlExpression parsed;
-    private final RuntimeException failure;
 
-    private ParsedExpression(String source, String expression, JexlExpression parsed, RuntimeException failure) {
+    private ParsedExpression(String source, String expression, JexlExpression parsed) {
         this.source = source;
         this.expression = expression;
         this.parsed = parsed;
-        this.failure = failure;
     }
 
     /**
-     * Parses an expression; a failure is kept, not thrown.
+     * Parses an expression.
      *
      * @param source     the text of the specification the expression is taken from, for the log of a failed evaluation
      * @param expression the JEXL text
-     * @return the parsed expression
+     * @return the parsed expression; one that is not parsed when the engine cannot be had, whose problem each
+     * evaluation throws
+     * @throws JexlException if the expression does not parse
      */
     static ParsedExpression parse(String source, String expression) {
+        JexlEngine engine;
         try {
-            return new ParsedExpression(source, expression, Sandbox.engine().createExpression(expression), null);
+            engine = Sandbox.engine();
+        } catch (IllegalStateException e) {
+            // the providers' problem is thrown by each evaluation, which asks for the engine again
+            return new ParsedExpression(source, expression, null);
+        }
+        return new ParsedExpression(source, expression, engine.createExpression(expression));
+    }
+
+    /**
+     * Parses a text that may not be JEXL, such as a variable's text that is used as it is written: a text that does
+     * not parse is not parsed, and its evaluation throws JEXL's exception.
+     *
+     * @param source     the text of the specification
+     * @param expression the text, or {@code null}
+     * @return the parsed expression, or one that is not parsed
+     */
+    static ParsedExpression unparsedWhenNotJexl(String source, String expression) {
+        try {
+            return parse(source, expression);
         } catch (RuntimeException e) {
-            return new ParsedExpression(source, expression, null, e);
+            // not JEXL: parsed again, and so thrown, only if it is evaluated
+            return new ParsedExpression(source, expression, null);
         }
     }
 
@@ -74,13 +97,8 @@ final class ParsedExpression {
         return expression;
     }
 
-    // the parsed expression, or null when parsing failed
+    // the parsed expression, or null when it is not parsed
     JexlExpression parsed() {
         return parsed;
-    }
-
-    // the exception parsing threw, or null when it was parsed
-    RuntimeException failure() {
-        return failure;
     }
 }

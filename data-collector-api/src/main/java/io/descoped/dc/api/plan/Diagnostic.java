@@ -5,7 +5,9 @@ import java.util.Objects;
 /**
  * A finding of a compile: an error, which stops the specification from running, or a warning. It names where it is
  * by the step's address and the field, never by a node's text: a node may hold a secret, so neither the message nor
- * {@link #toString()} prints one.
+ * {@link #toString()} prints one. The one text a message shows is a wrong expression of the specification: from its
+ * <code>${</code> to its closing brace, to the end of the field's text when nothing closes it, or the whole text of a
+ * field that is evaluated as one expression. No value a run gives is ever in a diagnostic.
  *
  * @param severity the severity
  * @param code     a short, stable text that names the kind of finding, such as {@code execute.unknown-function}

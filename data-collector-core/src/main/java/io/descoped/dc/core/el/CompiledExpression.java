@@ -6,7 +6,7 @@ import java.util.Map;
  * A text compiled as one expression: the first {@code ${...}} of the text, parsed once, and the text around it
  * dropped; a text that holds none is parsed as an expression itself, so a bare name is a variable. A compiled
  * expression is immutable and is evaluated by many threads at once. Made by
- * {@link ExpressionCompiler#expression(String)}.
+ * {@link ExpressionCompiler#expression(String)} and {@link ExpressionCompiler#value(String)}.
  */
 public final class CompiledExpression {
 
@@ -21,8 +21,7 @@ public final class CompiledExpression {
     }
 
     /**
-     * Whether the text holds an expression: {@code ${...}} with at least one character between the braces, none of
-     * them a closing brace. Decided when the text was compiled.
+     * Whether the text holds an expression, a {@code ${...}}. Decided when the text was compiled.
      *
      * @return {@code true} if it holds one
      */
@@ -35,8 +34,8 @@ public final class CompiledExpression {
      *
      * @param scope the scope
      * @return the value, {@code null} for a {@code null} value
-     * @throws RuntimeException the exception of the expression: a variable that is not set, an expression that does
-     *                          not parse, and so on
+     * @throws RuntimeException the exception of the expression: a variable that is not set, a text without an
+     *                          expression that is not JEXL, and so on
      */
     public Object value(ExpressionScope scope) {
         return parsed.evaluate(scope);

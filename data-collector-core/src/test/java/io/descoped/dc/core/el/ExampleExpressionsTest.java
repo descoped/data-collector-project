@@ -4,6 +4,8 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.NodeWalker;
 import io.descoped.dc.api.node.Template;
+import io.descoped.dc.api.plan.Plans;
+import io.descoped.dc.core.compile.CompiledPlan;
 import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.JexlInfo;
 import org.apache.commons.jexl3.JexlScript;
@@ -25,13 +27,14 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Every expression the example specifications use, read through the model, parses with the sandbox's engine and
- * features; JEXL gives the variables each one reads, and the line and the column of the error of one that does not
- * parse. The count of distinct expressions makes a new example, or a changed one, show up here.
+ * features, and core's compile of each example finds nothing wrong; JEXL gives the variables each one reads, and the
+ * line and the column of the error of one that does not parse. The count of distinct expressions makes a new example, or a changed one, show up here.
  * <p>
  * The texts are those of the nodes the start function reaches ({@link NodeWalker}) and of their parts, and the
  * specification's variables and identities: each template, each expression, each text in a map and each query's text.
@@ -86,7 +89,8 @@ class ExampleExpressionsTest {
     @Test
     void thatEveryExampleExpressionParses() throws IOException {
         Map<String, ParsedExpression> expressions = exampleExpressions();
-        expressions.forEach((text, parsed) -> assertNull(parsed.failure(), () -> text + ": " + parsed.failure()));
+        // a text whose expression does not parse would not have compiled
+        expressions.forEach((text, parsed) -> assertNotNull(parsed.parsed(), text));
         assertEquals(DISTINCT_EXPRESSIONS, expressions.size(), () -> String.join("\n", expressions.keySet()));
     }
 
@@ -104,22 +108,36 @@ class ExampleExpressionsTest {
         assertEquals(Set.of("ENV.ssb.altinn.appId"), variables(expressions.get("ENV.'ssb.altinn.appId'")));
     }
 
-    // the text is an example's with its last operand missing; JEXL's message starts with the Java caller that parsed
-    // it, then the line and the column in the expression, of the operator that lacks its operand: also when the rest
-    // of the text is on the next line
+    // the text is an example's with its last operand missing; JEXL gives the line and the column in the expression, of
+    // the operator that lacks its operand, also when the rest of the text is on the next line, and the compiler names
+    // that character by its offset in the text
     @Test
     void thatJexlGivesTheLineAndColumnOfAnError() {
-        RuntimeException failure = ExpressionCompiler.expression("${cast.toLong(lastPage) +}").parsed().failure();
-        JexlException.Parsing parsing = assertInstanceOf(JexlException.Parsing.class, failure);
+        String text = "${cast.toLong(lastPage) +}";
+        ExpressionSyntaxException failure = assertThrows(ExpressionSyntaxException.class, () -> ExpressionCompiler.expression(text));
+        JexlException.Parsing parsing = assertInstanceOf(JexlException.Parsing.class, failure.getCause());
         JexlInfo info = parsing.getInfo();
         assertEquals(1, info.getLine());
         assertEquals(23, info.getColumn());
         assertTrue(parsing.getMessage().endsWith("@1:23 parsing error in '+'"), parsing.getMessage());
+        assertEquals(24, failure.start(), "the + after the ${ and the 22 characters before it");
+        assertEquals(25, failure.end());
 
-        JexlInfo nextLine = assertInstanceOf(JexlException.Parsing.class,
-                ExpressionCompiler.expression("a +\n  * b").parsed().failure()).getInfo();
-        assertEquals(1, nextLine.getLine(), nextLine.toString());
-        assertEquals(3, nextLine.getColumn(), nextLine.toString());
+        ExpressionSyntaxException nextLine = assertThrows(ExpressionSyntaxException.class, () -> ExpressionCompiler.value("a +\n  * b"));
+        JexlInfo nextLineInfo = assertInstanceOf(JexlException.Parsing.class, nextLine.getCause()).getInfo();
+        assertEquals(1, nextLineInfo.getLine(), nextLineInfo.toString());
+        assertEquals(3, nextLineInfo.getColumn(), nextLineInfo.toString());
+        assertEquals(2, nextLine.start());
+    }
+
+    // core's compile of each example's plan finds nothing wrong: every text of every step, and every variable
+    @Test
+    void thatEveryExampleCompilesWithNoDiagnostic() throws IOException {
+        for (Path document : documents()) {
+            Specification specification = Specification.deserialize(Files.readString(document)).end();
+            CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
+            assertEquals(List.of(), compiled.diagnostics(), document.getFileName().toString());
+        }
     }
 
     // the variables an expression reads, each a dotted path as JEXL gives it

@@ -1,72 +1,179 @@
 package io.descoped.dc.core.el;
 
+import org.apache.commons.jexl3.JexlException;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Compiles the evaluated texts of a specification, each once, into the forms the handlers evaluate: a
  * {@link CompiledTemplate} gives text, a {@link CompiledExpression} gives a value. Each expression is parsed by the
- * sandbox's JEXL engine when the text is compiled. A text whose expression does not parse still compiles: the failure
- * is kept, and the evaluation throws it, when the step that evaluates the text is reached.
+ * sandbox's JEXL engine when the text is compiled, and a text that holds an expression that is not valid does not
+ * compile: it throws {@link ExpressionSyntaxException}.
  * <p>
- * The scanner finds an expression as {@code $}, an opening brace, and the shortest text up to a closing brace, and
- * swallows the closing braces right after it; so an expression cannot hold a closing brace.
+ * The scanner reads a text from the start. An expression starts at <code>${</code> and ends at the closing brace that
+ * matches it: the braces inside it nest, and a brace inside a quoted string of the expression ({@code '...'} or
+ * {@code "..."}, where a backslash escapes the next character) does not count. The text after the closing brace is
+ * kept as it is written, so <code>${id}}</code> is the value of {@code id} followed by a brace. A <code>${</code> that is
+ * never closed ({@value #UNTERMINATED}), and an expression with nothing but blanks between its braces
+ * ({@value #SYNTAX}), are not valid; nor is one JEXL does not parse ({@value #SYNTAX}).
  */
 public final class ExpressionCompiler {
 
-    // an expression with at least one character between the braces, none of them a closing brace: whether a text
-    // holds an expression, and the first one of a text compiled as one expression
-    private static final Pattern EXPRESSION = Pattern.compile("\\$\\{([^}]+)}");
-    // each expression of a template, with the closing braces right after it
-    private static final Pattern TEMPLATE_EXPRESSION = Pattern.compile("\\$\\{(.*?)}+");
+    /**
+     * The code of an expression that is empty or that JEXL does not parse.
+     */
+    public static final String SYNTAX = "expression.syntax";
+    /**
+     * The code of a <code>${</code> that is never closed.
+     */
+    public static final String UNTERMINATED = "expression.unterminated";
+
+    private static final String START = "${";
 
     private ExpressionCompiler() {
     }
 
     /**
-     * Compiles a text as a template: the text between the expressions is kept, and each expression is parsed as the
-     * first expression of its match ({@link #expression(String)}).
+     * Compiles a text as a template: the text between the expressions is kept, and each expression is parsed.
      *
      * @param text the text, or {@code null}
      * @return the template; for {@code null}, one that holds no expression and whose text is {@code null}
+     * @throws ExpressionSyntaxException if an expression of the text is not valid
      */
     public static CompiledTemplate template(String text) {
         if (text == null) {
-            return new CompiledTemplate(null, false, List.of(), List.of());
+            return new CompiledTemplate(null, List.of(), List.of());
         }
-        List<String> literals = new ArrayList<>();
+        Scan scan = scan(text);
         List<ParsedExpression> expressions = new ArrayList<>();
-        Matcher matcher = TEMPLATE_EXPRESSION.matcher(text);
-        int last = 0;
-        while (matcher.find()) {
-            literals.add(text.substring(last, matcher.start()));
-            expressions.add(first(matcher.group()));
-            last = matcher.end();
+        for (Span span : scan.expressions()) {
+            expressions.add(parse(text, span));
         }
-        literals.add(text.substring(last));
-        return new CompiledTemplate(text, holdsExpression(text), literals, expressions);
+        return new CompiledTemplate(text, scan.literals(), expressions);
     }
 
     /**
-     * Compiles a text as one expression: its first expression, or, when it holds none, the whole text.
+     * Compiles a text as one expression: its first expression, or, when it holds none, the whole text. Every
+     * expression of the text must be valid, also those after the first. A text that holds none is parsed as JEXL when
+     * it is JEXL; when it is not, the evaluation of its value parses it again and throws JEXL's exception, since many
+     * fields use such a text as it is written and never evaluate it ({@link #value(String)} refuses it instead).
      *
      * @param text the text, or {@code null}
      * @return the expression
+     * @throws ExpressionSyntaxException if an expression of the text is not valid
      */
     public static CompiledExpression expression(String text) {
-        return new CompiledExpression(text, holdsExpression(text), first(text));
+        return expression(text, false);
     }
 
-    // the first expression of a text, or the text itself when it holds none
-    private static ParsedExpression first(String text) {
-        Matcher matcher = text == null ? null : EXPRESSION.matcher(text);
-        String expression = matcher != null && matcher.find() ? matcher.group(1) : text;
-        return ParsedExpression.parse(text, expression);
+    /**
+     * Compiles a text as one expression, as {@link #expression(String)} does, for a field that evaluates a text that
+     * holds no expression as JEXL itself (a position, the expression of an {@code Eval}): such a text must then parse.
+     *
+     * @param text the text, or {@code null}
+     * @return the expression
+     * @throws ExpressionSyntaxException if an expression of the text is not valid, or the text holds none and is not
+     *                                   JEXL
+     */
+    public static CompiledExpression value(String text) {
+        return expression(text, true);
     }
 
-    private static boolean holdsExpression(String text) {
-        return text != null && EXPRESSION.matcher(text).find();
+    private static CompiledExpression expression(String text, boolean wholeTextIsJexl) {
+        if (text == null) {
+            return new CompiledExpression(null, false, ParsedExpression.unparsedWhenNotJexl(null, null));
+        }
+        Scan scan = scan(text);
+        if (scan.expressions().isEmpty()) {
+            ParsedExpression whole = wholeTextIsJexl
+                    ? parse(text, new Span(0, text.length(), 0, text.length()))
+                    : ParsedExpression.unparsedWhenNotJexl(text, text);
+            return new CompiledExpression(text, false, whole);
+        }
+        List<ParsedExpression> expressions = new ArrayList<>();
+        for (Span span : scan.expressions()) {
+            expressions.add(parse(text, span));
+        }
+        return new CompiledExpression(text, true, expressions.getFirst());
+    }
+
+    private static ParsedExpression parse(String text, Span span) {
+        String body = text.substring(span.bodyStart(), span.bodyEnd());
+        try {
+            return ParsedExpression.parse(text, body);
+        } catch (JexlException e) {
+            throw ExpressionSyntaxException.jexl(e, body, span.bodyStart(), span.start(), span.end());
+        }
+    }
+
+    // the literal pieces of a text and the expressions between them
+    private static Scan scan(String text) {
+        List<String> literals = new ArrayList<>();
+        List<Span> expressions = new ArrayList<>();
+        int literalStart = 0;
+        int start = text.indexOf(START);
+        while (start >= 0) {
+            int close = closingBrace(text, start + START.length());
+            if (close < 0) {
+                throw ExpressionSyntaxException.unterminated(text, start);
+            }
+            Span span = new Span(start, close + 1, start + START.length(), close);
+            if (text.substring(span.bodyStart(), span.bodyEnd()).isBlank()) {
+                throw ExpressionSyntaxException.empty(span.start(), span.end());
+            }
+            literals.add(text.substring(literalStart, start));
+            expressions.add(span);
+            literalStart = span.end();
+            start = text.indexOf(START, literalStart);
+        }
+        literals.add(text.substring(literalStart));
+        return new Scan(literals, expressions);
+    }
+
+    // the offset of the brace that closes an expression whose JEXL text starts at the offset, or -1 when none does
+    private static int closingBrace(String text, int from) {
+        int depth = 0;
+        int at = from;
+        while (at < text.length()) {
+            char c = text.charAt(at);
+            if (c == '\'' || c == '"') {
+                at = stringEnd(text, at);
+                if (at < 0) {
+                    return -1;
+                }
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                if (depth == 0) {
+                    return at;
+                }
+                depth--;
+            }
+            at++;
+        }
+        return -1;
+    }
+
+    // the offset of the quote that ends a quoted string that starts at the offset, or -1 when nothing ends it
+    private static int stringEnd(String text, int quote) {
+        char closing = text.charAt(quote);
+        int at = quote + 1;
+        while (at < text.length()) {
+            char c = text.charAt(at);
+            if (c == closing) {
+                return at;
+            }
+            at += c == '\\' ? 2 : 1;
+        }
+        return -1;
+    }
+
+    // the scanned text: one literal more than there are expressions
+    private record Scan(List<String> literals, List<Span> expressions) {
+    }
+
+    // an expression as offsets in the text: from its ${ to after its closing brace, and its JEXL text between them
+    private record Span(int start, int end, int bodyStart, int bodyEnd) {
     }
 }

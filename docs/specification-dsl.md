@@ -714,8 +714,18 @@ both nodes read it from there.
 ### Syntax
 
 An expression is written `${...}`. The text inside is an [Apache Commons JEXL](https://commons.apache.org/proper/commons-jexl/)
-3.7 expression, parsed and evaluated by the engine in data-collector-core (`io.descoped.dc.core.el`). The text inside
-cannot contain `}`, and a `}` right after an expression is dropped: `${id}}` gives the value of `id` alone.
+3.7 expression, parsed and evaluated by the engine in data-collector-core (`io.descoped.dc.core.el`).
+
+An expression starts at `${` and ends at the `}` that closes it:
+
+- braces inside it nest, so `${ {'a': 1}.a }` is one expression (a JEXL map, then its key `a`);
+- a brace inside a quoted string of the expression, `'...'` or `"..."`, does not count, so `${x == '}' ? 1 : 2}` is
+  one expression; a backslash in a string escapes the next character, as in JEXL (`'it\'s'`);
+- the text after the closing brace is kept as it is written, so `${id}}` gives the value of `id` followed by `}`;
+- `$` not followed by `{` is text, so `$${id}` gives `$` followed by the value of `id`.
+
+A `${` that nothing closes, and an expression with nothing but blanks between its braces (`${}`, `${ }`), are wrong,
+as is an expression JEXL does not parse: see [A wrong expression](#a-wrong-expression).
 
 Examples from the shipped specifications:
 
@@ -728,13 +738,10 @@ ${ENV.'maskinporten.clientId'}
 ${nextPage > totalPages}
 ```
 
-A text *holds an expression* when it has `${`, then one or more characters none of which is `}`, then `}`. Each field is
-evaluated in one of these ways:
+A text *holds an expression* when it has a `${...}`. Each field is evaluated in one of these ways:
 
 - **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A `null` value
   becomes the text `null`. A text that holds no expression is used as written.
-- **template, always filled**: as a template, but the text is filled also when it holds no expression, so `${}` is
-  evaluated, and fails.
 - **value**: the first `${...}` is evaluated and its value is returned with its type; the text around it is dropped.
   A text without `${...}` is evaluated as JEXL itself, so a bare name is a variable.
 - **position**: a value that must be a string (a number fails with `ClassCastException`).
@@ -747,7 +754,7 @@ evaluated in one of these ways:
 | `SpecificationContext.variables` | value, only for a value whose text holds an expression; any other value, text or not, is kept as it is | each time a `Paginate` starts, over the specification's own variables only; everywhere else a specification variable is used as written |
 | `SpecificationContext.headers` | not evaluated | |
 | `Paginate.variables` | the text as written, set only when the target's input lacks the variable or holds `null`; then an alias: when the text holds an expression and its first `${...}` is the name of a variable of the page's input, the value of that variable with its type | each page, for each target |
-| `Get`/`Post`/`Put`/`Delete` `url` | template, always filled | each request, once before its retries |
+| `Get`/`Post`/`Put`/`Delete` `url` | template; a request without a URL fails with `NullPointerException` | each request, once before its retries |
 | `requestHeaders` values | template | each request, once before its retries |
 | `AddContent.positionVariableExpression` | position | each `AddContent` |
 | `AddContent.contentKey` | template | each `AddContent` |
@@ -766,12 +773,38 @@ evaluated in one of these ways:
 When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
 
 Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
-evaluates, and of the specification's variables, into a table that the threads of the run share. A text whose
-expression does not parse does not fail the build: the step that evaluates it fails when it is reached, with the
-exception it would give on evaluation (a JEXL `Parsing` exception). A text that exists only while the run goes (the
-value of a variable in a JWT grant), and every text of a step run without a worker, is compiled when it is evaluated
-and not kept. JEXL starts the message of its exceptions with the Java class and line that parsed the expression, then
-the line and column in the expression: `...@1:19 parsing error in '+'`.
+evaluates, and of the specification's variables, into a table that the threads of the run share. A text that exists
+only while the run goes (the value of a variable in a JWT grant), and every text of a step run without a worker, is
+compiled when it is evaluated and not kept; a wrong expression in it fails there, with an
+`ExpressionSyntaxException`.
+
+### A wrong expression
+
+A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`, as it
+does a specification whose plan does not compile ([architecture](architecture.md#the-plan)). Every `${...}` of every
+text the plan's steps evaluate, and of the specification's variables, is checked, also those after the first in a
+field that uses only the first. A text without `${...}` is checked only where it is evaluated as JEXL itself: a
+position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, with
+
+- the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
+  for one JEXL does not parse;
+- the step's address, or none for a variable of the specification;
+- the field: the node's record component, with the key of a map entry (`url`, `headers[Authorization]`,
+  `state[key]`, `variables[name]`, `expression`, `positionVariableExpression`);
+- the offsets in the field's text of the character where JEXL found the problem (by its line and column in the
+  expression), of the whole expression when the expression is empty, or from the `${` to the end of the text when
+  nothing closes it;
+- a message that shows the expression and says what is wrong.
+
+A function that is reached from two places is checked at both, and a wrong text in it is reported once, at the first.
+For example, a `Get` that is the start function `start` with the URL
+`https://api.example.test/${cast.toLong(page) +}` is refused with
+
+```text
+ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) +} does not parse: parsing error in '+', at line 1, column 19 of the expression
+```
+
+The message shows the expression, which is the specification's text, and never a value a run gives.
 
 ### Variables
 
