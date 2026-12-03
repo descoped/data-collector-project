@@ -96,6 +96,13 @@ public class HttpClientDelegate implements Client {
         return httpClient;
     }
 
+    @Override
+    public void close() {
+        // not HttpClient.close(), which waits for the requests in flight: one a server never answers would hold the
+        // worker's end
+        httpClient.shutdownNow();
+    }
+
     /**
      * Builds an {@link HttpClientDelegate}; the provider of {@link Client.Builder}. The default version is HTTP/2.
      * The trust manager is not kept: the client takes its trust managers from the SSL context.

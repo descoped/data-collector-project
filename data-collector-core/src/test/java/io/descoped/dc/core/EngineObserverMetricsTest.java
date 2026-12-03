@@ -126,7 +126,7 @@ class EngineObserverMetricsTest {
                 .specification(specificationBuilder)
                 .configuration(Map.of("content.stream.connector", "discarding",
                         "data.collector.http.request.retryCount", "3",
-                        "data.collector.http.request.napOnRetry", "1"))
+                        "data.collector.http.request.napOnRetryInMillis", "1"))
                 .build();
         assertThrows(RuntimeException.class, worker::run);
 

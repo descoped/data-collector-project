@@ -272,7 +272,7 @@ class DurableStreamTest {
                             .url(testServer.testURL("/api/does-not-exist"))
                             .validate(status().success(200, 299))))
                     .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory",
-                            "data.collector.http.request.napOnRetry", "1"))
+                            "data.collector.http.request.napOnRetryInMillis", "1"))
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
                     .build();

@@ -12,7 +12,6 @@ import javax.xml.namespace.NamespaceContext;
 import javax.xml.namespace.QName;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -70,8 +69,8 @@ public class XPathHandler extends AbstractQueryHandler<XPath> {
             QUERY_RESULT result = (QUERY_RESULT) xpath.compile(evaluateExpression(node.expression())).evaluate(document, returnType);
 
             if (result == null) {
-                throw new IllegalArgumentException(String.format("XPath expression %s returned null for node-item-xml:%n%s",
-                        node.expression(), new String(parser.serialize(document), StandardCharsets.UTF_8)));
+                // the document is content: it never goes into a message, which reaches logs and the health output
+                throw new IllegalArgumentException(String.format("XPath expression %s returned null", node.expression()));
             }
 
             return converter.apply(result);
@@ -79,8 +78,7 @@ public class XPathHandler extends AbstractQueryHandler<XPath> {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (XPathExpressionException e) {
-            throw new RuntimeException(String.format("XPath expression %s returned null for node-item-xml:%n%s",
-                    node.expression(), new String(parser.serialize(document), StandardCharsets.UTF_8)), e);
+            throw new IllegalArgumentException(String.format("XPath expression %s could not be evaluated", node.expression()), e);
         }
     }
 
@@ -95,7 +93,7 @@ public class XPathHandler extends AbstractQueryHandler<XPath> {
             return (Document) parser.deserialize(((String) data).getBytes());
 
         } else {
-            throw new IllegalArgumentException("Param value not supported: " + data);
+            throw new IllegalArgumentException("Param value not supported: " + (data == null ? null : data.getClass().getName()));
         }
     }
 

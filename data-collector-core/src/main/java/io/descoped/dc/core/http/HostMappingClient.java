@@ -159,4 +159,9 @@ public final class HostMappingClient implements Client {
     public Object getDelegate() {
         return delegate.getDelegate();
     }
+
+    @Override
+    public void close() {
+        delegate.close();
+    }
 }

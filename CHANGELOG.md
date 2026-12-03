@@ -232,6 +232,8 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - The AsciiDoc documentation and its PlantUML build.
 - The unused `docker/entrypoint.sh`, which the image never copied.
 - `CryptoUtils` (data-collector-api), an MD5 helper that nothing called.
+- Dead code in data-collector-core: `Executor.instanceOf`, `HttpRequestTimeoutException`, and `PostHandler`'s lookup
+  of an identity named `some-prop`.
 
 ### Fixed
 
@@ -340,6 +342,23 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - The filesystem example setups pass their log4j2 file with `-Dlog4j2.configurationFile` in `JAVA_OPTS`. They used
   to set `LOGBACK_CONFIGURATION_FILE` to a logback file, and that variable has no effect: log4j2 is already configured
   when the server reads it.
+- **A response refused on every attempt fails the function, with `retryWhile` too.** With a `retryWhile` rule, a
+  response that failed validation on each of the attempts was returned as if it had passed, and its steps ran on it:
+  in the two FREG bulk examples a person document refused three times was stored as content. The function now fails
+  with `No response received`, as it does without the rule.
+- **`No response received` has a cause**: the failure of the last attempt (an error, or the validator's refusal with
+  the status). It had none, so the run's failure did not say why.
+- **The first step that fails ends its function.** The steps after a failed step used to run on what it left, and
+  only the first failure was reported. An end of stream from `Sequence` still ends the steps and marks the last page.
+- **Every observer that started hears that the run ended.** When a start observer threw, no observer was told, the
+  engine counted a start without a finish, and the server kept the specification id as running until it was restarted.
+  An observer that throws at the end no longer keeps the others from hearing it.
+- **A worker closes its HTTP client when the run ends**, so the client's threads and connections do not outlive the
+  run. `Client` has `close()`; it aborts requests still in flight.
+- **A certificate bundle that is neither PEM nor PKCS#12 is not added.** It was logged as skipped and added with its
+  passphrase only.
+- **A failed XPath query no longer puts the document in its message.** The message names the expression only; a
+  value of a type the query cannot read is named by its class.
 
 ## 2.x
 

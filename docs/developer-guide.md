@@ -264,7 +264,7 @@ time and of the machine masked) and the `type` label values of the node metrics 
 
 Known defects are pinned the same way, each reproduced first, so the change that fixes one changes its test:
 `DefectPinsTest` (a paginate without read-ahead stops after its first page; a position without content holds back
-every position after it; a start observer that throws leaves the others without their finish), and in
+every position after it), and in
 data-collector-server `DisagreeingMarksPinTest` (a lost buffer folder of the entry topic loses a page of entries, on
 the filesystem provider) and `SharedTopicPinTest` (two specifications on one topic: the first to end discards what
 the other has buffered).
@@ -546,7 +546,7 @@ The API (`io.descoped.dc.api.http`) defines the client the engine uses:
 
 | Type | Role |
 |---|---|
-| `Client` | `send`, `sendAsync` (each with an optional `BodyHandler`), `version()`. `Client.newClient()` and `Client.newClientBuilder()` load the implementation. |
+| `Client` | `send`, `sendAsync` (each with an optional `BodyHandler`), `version()`, `close()`. `Client.newClient()` and `Client.newClientBuilder()` load the implementation. A `Worker` makes its own client and closes it when the run ends; `close()` aborts requests still in flight, so it never waits for a server. |
 | `Client.Builder` | `version`, `priority`, `authenticator`, `sslContext`, `sslParameters`, `x509TrustManager`, `executor`, `connectTimeout`, `followRedirects`, `proxy`. |
 | `Request`, `Request.Builder` | URL, method (`GET`, `PUT`, `POST`, `DELETE`), headers, body (`byte[]` or `Flow.Publisher<ByteBuffer>`), `expectContinue`, `timeout`. `Request.newRequestBuilder()` loads the implementation. |
 | `Response`, `Response.Builder` | URL, headers, status code, body as `byte[]`, the `BodyHandler` that received the body, the previous response. |

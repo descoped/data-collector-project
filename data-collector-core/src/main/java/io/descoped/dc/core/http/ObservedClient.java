@@ -101,6 +101,11 @@ public final class ObservedClient implements Client {
         return delegate.getDelegate();
     }
 
+    @Override
+    public void close() {
+        delegate.close();
+    }
+
     private RequestObservation started(Request request) {
         return observer.requestStarted(EngineObservers.requestEvent(request == null ? null : request.url()));
     }

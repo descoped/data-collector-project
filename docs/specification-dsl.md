@@ -119,9 +119,9 @@ Flow node handlers (`AbstractNodeHandler`) first join the specification's global
 from the `SpecificationContext` are added, and values already in the input win.
 
 An HTTP function (`Get`, `Post`, `Put`, `Delete`) makes one request, validates the response, then runs its `pipes` in
-order on the response. Each step sees the variables produced by the steps before it. If a step throws, the remaining
-steps still run, and the first failure is rethrown afterwards; an end of stream raised by `Sequence` is not rethrown but
-marks the page as the last one (`OperationHandler.handleResponse`). The function returns every variable its steps
+order on the response. Each step sees the variables produced by the steps before it. If a step throws, the function
+fails there and the remaining steps are not run; an end of stream raised by `Sequence` is not a failure: it ends the
+steps and marks the page as the last one (`OperationHandler.handleResponse`). The function returns every variable its steps
 produced.
 
 A typical specification has this shape:
@@ -329,7 +329,8 @@ Request handling, common to all HTTP functions (`OperationHandler`):
 - The request waits at most `data.collector.http.request.timeout.seconds` for a response (default 15).
 - A request that fails, including a response that fails validation, is tried up to
   `data.collector.http.request.retryCount` times in all (default 3). If no attempt succeeds, the function fails with
-  `No response received`; with `retryWhile`, it goes on with the last response instead.
+  `No response received`, and the failure of the last attempt is its cause. This holds with `retryWhile` too: a
+  response the rule no longer matches still has to pass validation.
 
 #### Post and Put
 

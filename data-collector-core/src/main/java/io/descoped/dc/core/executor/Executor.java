@@ -16,17 +16,6 @@ public class Executor {
     }
 
     /**
-     * Creates the handler for the node.
-     *
-     * @param node the node
-     * @param <N>  the node's type
-     * @return the node's handler
-     */
-    public static <N extends Base> Execution instanceOf(N node) {
-        return Handlers.createHandlerFor(node);
-    }
-
-    /**
      * Creates the handler for the node and executes it with the input, observed by the engine observers.
      *
      * @param node  the node

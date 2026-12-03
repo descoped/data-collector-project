@@ -13,7 +13,7 @@ import java.util.concurrent.Executor;
 /**
  * An HTTP client.
  */
-public interface Client {
+public interface Client extends AutoCloseable {
 
     /**
      * A client with the defaults of the registered {@link Builder}.
@@ -84,6 +84,13 @@ public interface Client {
      * @return the client
      */
     Object getDelegate();
+
+    /**
+     * Closes the client and frees its threads and connections. Requests still in flight are aborted, so closing
+     * never waits for a server. A closed client sends nothing more.
+     */
+    @Override
+    void close();
 
     /**
      * An HTTP version.
