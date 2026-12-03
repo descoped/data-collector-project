@@ -30,24 +30,4 @@ public abstract class IdentityBuilder extends LeafNodeBuilder {
     public int hashCode() {
         return Objects.hash(super.hashCode(), id);
     }
-
-    /**
-     * Base for identity node implementations.
-     */
-    public abstract class IdentityNode extends LeafNode {
-
-        /**
-         * The identity's id.
-         */
-        protected final String id;
-
-        /**
-         * Creates the node; subclasses call it.
-         *
-         * @param id the identity's id
-         */
-        protected IdentityNode(String id) {
-            this.id = id;
-        }
-    }
 }

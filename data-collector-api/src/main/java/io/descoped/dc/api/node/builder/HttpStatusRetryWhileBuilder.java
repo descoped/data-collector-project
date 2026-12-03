@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.BodyContains;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
 
 import java.util.Objects;
@@ -32,8 +31,6 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
      */
     @JsonProperty("amount")
     public Integer amount;
-    @JsonProperty("bodyContains")
-    BodyContainsBuilder bodyContainsBuilder;
 
     /**
      * Creates the builder; set the status code and time with an {@code is} method.
@@ -72,13 +69,10 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
         return this;
     }
 
-    // TODO: implement regex predicate support
-
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        BodyContains bodyContains = bodyContainsBuilder != null ? bodyContainsBuilder.build(buildContext) : null;
-        return (R) new HttpStatusRetryWhileNode(statusCode, duration, amount, bodyContains);
+        return (R) new HttpStatusRetryWhileNode(statusCode, duration, amount);
     }
 
     @Override
@@ -89,13 +83,12 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
         HttpStatusRetryWhileBuilder that = (HttpStatusRetryWhileBuilder) o;
         return statusCode.equals(that.statusCode) &&
                 duration == that.duration &&
-                Objects.equals(amount, that.amount) &&
-                Objects.equals(bodyContainsBuilder, that.bodyContainsBuilder);
+                Objects.equals(amount, that.amount);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), statusCode, duration, amount, bodyContainsBuilder);
+        return Objects.hash(super.hashCode(), statusCode, duration, amount);
     }
 
     @Override
@@ -104,7 +97,6 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
                 "statusCode=" + statusCode +
                 ", duration=" + duration +
                 ", amount=" + amount +
-                ", bodyContainsBuilder=" + bodyContainsBuilder +
                 '}';
     }
 
@@ -113,13 +105,11 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
         final Integer statusCode;
         final TimeUnit duration;
         final Integer amount;
-        final BodyContains bodyContains;
 
-        HttpStatusRetryWhileNode(Integer statusCode, TimeUnit duration, Integer amount, BodyContains bodyContains) {
+        HttpStatusRetryWhileNode(Integer statusCode, TimeUnit duration, Integer amount) {
             this.statusCode = statusCode;
             this.duration = duration;
             this.amount = amount;
-            this.bodyContains = bodyContains;
         }
 
         @Override
@@ -135,11 +125,6 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
         @Override
         public Integer amount() {
             return amount;
-        }
-
-        @Override
-        public BodyContains bodyContains() {
-            return bodyContains;
         }
 
         @Override

@@ -33,7 +33,8 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
     }
 
     /**
-     * Adds success status codes, replacing the response predicates of codes already added.
+     * Adds success status codes, replacing the response predicates of codes already added. The arguments are always
+     * a list of codes, however many there are; a range is {@link #successRange(Integer, Integer)}.
      *
      * @param statusCode the status codes
      * @return this builder
@@ -53,7 +54,7 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
      * @param toStatusCodeInclusive   the last status code of the range
      * @return this builder
      */
-    public HttpStatusValidationBuilder success(Integer fromStatusCodeInclusive, Integer toStatusCodeInclusive) {
+    public HttpStatusValidationBuilder successRange(Integer fromStatusCodeInclusive, Integer toStatusCodeInclusive) {
         List<Integer> statusCodes = HttpStatus.range(fromStatusCodeInclusive, toStatusCodeInclusive).stream().map(HttpStatus::code).toList();
         for (int sc : statusCodes) {
             success.put(sc, new ArrayList<>());
@@ -74,7 +75,8 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
     }
 
     /**
-     * Adds failure status codes.
+     * Adds failure status codes. The arguments are always a list of codes, however many there are; a range is
+     * {@link #failRange(Integer, Integer)}.
      *
      * @param statusCode the status codes
      * @return this builder
@@ -91,7 +93,7 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
      * @param toStatusCodeInclusive   the last status code of the range
      * @return this builder
      */
-    public HttpStatusValidationBuilder fail(Integer fromStatusCodeInclusive, Integer toStatusCodeInclusive) {
+    public HttpStatusValidationBuilder failRange(Integer fromStatusCodeInclusive, Integer toStatusCodeInclusive) {
         failed.addAll(HttpStatus.range(fromStatusCodeInclusive, toStatusCodeInclusive).stream().map(HttpStatus::code).toList());
         return this;
     }

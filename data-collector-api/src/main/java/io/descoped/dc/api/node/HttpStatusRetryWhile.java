@@ -28,11 +28,4 @@ public interface HttpStatusRetryWhile extends Validator {
      */
     Integer amount();
 
-    /**
-     * The body predicate of the rule.
-     *
-     * @return the predicate, or {@code null} if none is set
-     */
-    BodyContains bodyContains();
-
 }

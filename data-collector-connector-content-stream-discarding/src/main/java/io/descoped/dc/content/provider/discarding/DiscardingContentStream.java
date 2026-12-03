@@ -5,7 +5,6 @@ import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.ContentTopics;
 
@@ -74,7 +73,7 @@ public class DiscardingContentStream implements ContentStream {
     }
 
     @Override
-    public ContentStreamConsumer consumer(String topic, ContentStreamCursor cursor) {
+    public ContentStreamConsumer consumer(String topic) {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }

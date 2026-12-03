@@ -88,7 +88,7 @@ public class PostTest {
                                 .data(bodyPublisher()
                                         .urlEncoded("grant_type=password&user=${ENV.ns_username}&password=${ENV.ns_password}")
                                 )
-                                .validate(status().success(200, 299))
+                                .validate(status().successRange(200, 299))
                                 .pipe(execute("loop")
                                         .inputVariable("accessToken", jqpath(".access_token"))
                                 )

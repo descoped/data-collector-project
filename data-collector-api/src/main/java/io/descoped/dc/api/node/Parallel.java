@@ -38,11 +38,4 @@ public interface Parallel extends Node {
      */
     List<Node> steps();
 
-    /**
-     * The node that publishes the positions.
-     *
-     * @return the node, or {@code null} if none is set
-     */
-    Publish publish();
-
 }

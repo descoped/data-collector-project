@@ -86,7 +86,7 @@ class DockerServerTest {
                 )
                 .function(get("page")
                         .url("http://example.com/feed?pos=${fromPosition}&size=10")
-                        .validate(status().success(200, 299))
+                        .validate(status().successRange(200, 299))
                         .pipe(sequence(xpath("/feed/entry"))
                                 .expected(xpath("/entry/id"))
                         )

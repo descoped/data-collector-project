@@ -9,7 +9,4 @@ public abstract class BodyPublisherProducerBuilder extends LeafNodeBuilder {
         super(type);
     }
 
-    abstract static class BodyPublisherProducerNode extends LeafNode {
-    }
-
 }

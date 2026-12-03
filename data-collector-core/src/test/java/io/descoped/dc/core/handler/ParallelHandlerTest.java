@@ -49,7 +49,7 @@ class ParallelHandlerTest {
                                 .variable("position", xpath("/entry/id"))
                                 .pipe(entryUrl == null ? addContent("${position}", "entry") : get("entry")
                                         .url(testServer.testURL(entryUrl))
-                                        .validate(status().success(200, 299)))
+                                        .validate(status().successRange(200, 299)))
                                 .pipe(publish("${position}"))));
     }
 
@@ -95,7 +95,7 @@ class ParallelHandlerTest {
                                 .variable("position", xpath("/entry/id"))
                                 .pipe(get("entry")
                                         .url(testServer.testURL("/api/does-not-exist"))
-                                        .validate(status().success(200, 299)))));
+                                        .validate(status().successRange(200, 299)))));
         Worker worker = Worker.newBuilder()
                 .specification(specification)
                 .configuration(Map.of("data.collector.http.request.napOnRetryInMillis", "1"))

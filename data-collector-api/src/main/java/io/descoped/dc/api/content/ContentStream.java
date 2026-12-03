@@ -30,23 +30,12 @@ public interface ContentStream extends AutoCloseable {
     ContentStreamProducer producer(String topic);
 
     /**
-     * A consumer of a topic, without a cursor.
+     * A consumer of a topic, from its start.
      *
      * @param topic the topic
      * @return the consumer
      */
-    default ContentStreamConsumer consumer(String topic) {
-        return consumer(topic, null);
-    }
-
-    /**
-     * A consumer of a topic.
-     *
-     * @param topic  the topic
-     * @param cursor where to start, or {@code null}
-     * @return the consumer
-     */
-    ContentStreamConsumer consumer(String topic, ContentStreamCursor cursor);
+    ContentStreamConsumer consumer(String topic);
 
     /**
      * Closes a topic's producer and forgets it.

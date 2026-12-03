@@ -270,7 +270,7 @@ class DurableStreamTest {
                     // each entry buffers its content, then fails
                     .specification(specification("1", addContent("${position}", "entry"), get("entry")
                             .url(testServer.testURL("/api/does-not-exist"))
-                            .validate(status().success(200, 299))))
+                            .validate(status().successRange(200, 299))))
                     .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory",
                             "data.collector.http.request.napOnRetryInMillis", "1"))
                     .contentStore(contentStore)

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // TODO https://en.wikipedia.org/wiki/List_of_HTTP_status_codes
 /**
@@ -315,6 +316,22 @@ public enum HttpStatus {
     }
 
     /**
+     * The status of a code, if the code is one of the known ones. A server may answer with any code, so what reports
+     * a response uses this, not {@link #valueOf(int)}.
+     *
+     * @param statusCode the code
+     * @return the status, or empty for a code that is not known
+     */
+    public static Optional<HttpStatus> find(int statusCode) {
+        for (HttpStatus value : values()) {
+            if (value.statusCode == statusCode) {
+                return Optional.of(value);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * The status of a code.
      *
      * @param statusCode the code
@@ -322,12 +339,7 @@ public enum HttpStatus {
      * @throws IllegalStateException if the code is not known
      */
     public static HttpStatus valueOf(int statusCode) {
-        for (HttpStatus value : values()) {
-            if (value.statusCode == statusCode) {
-                return value;
-            }
-        }
-        throw new IllegalStateException("HttpStatusCode is not supported: " + statusCode);
+        return find(statusCode).orElseThrow(() -> new IllegalStateException("HttpStatusCode is not supported: " + statusCode));
     }
 
     /**

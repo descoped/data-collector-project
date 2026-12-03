@@ -2,7 +2,6 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import io.descoped.dc.api.ConfigSetter;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
@@ -49,7 +48,6 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
      * @param topicName the topic's name
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationContextBuilder topic(String topicName) {
         globalState("global.topic", topicName);
         return this;
@@ -62,7 +60,6 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
      * @param value the header's value
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationContextBuilder header(String name, String value) {
         headers.put(name, value);
         return this;
@@ -75,7 +72,6 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
      * @param value the variable's value
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationContextBuilder variable(String name, Object value) {
         variables.put(name, value);
         return this;
@@ -88,7 +84,6 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
      * @param value the entry's value
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationContextBuilder globalState(Object key, Object value) {
         globalState.put(key, value);
         return this;

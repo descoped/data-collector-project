@@ -6,7 +6,6 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
-import io.descoped.dc.api.node.Publish;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -18,8 +17,7 @@ import java.util.Set;
 
 /**
  * Builds a {@link Parallel} node, which splits a page into entries with a query and, for each entry concurrently,
- * sets its variables and runs its steps, the pipes. The node also holds an optional publish node, which the engine
- * does not run: a publish step goes among the pipes.
+ * sets its variables and runs its steps, the pipes. A publish step goes among the pipes.
  */
 @JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ParallelBuilder extends NodeBuilder {
@@ -30,11 +28,8 @@ public class ParallelBuilder extends NodeBuilder {
     Map<String, QueryBuilder> variables = new LinkedHashMap<>();
     @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
-    @JsonProperty("publish")
-    PublishBuilder publishBuilder;
-
     /**
-     * Creates the builder without variables, steps or publish node.
+     * Creates the builder without variables or steps.
      *
      * @param splitBuilder the query that splits the page into entries
      */
@@ -66,17 +61,6 @@ public class ParallelBuilder extends NodeBuilder {
         return this;
     }
 
-    /**
-     * Sets the publish node, which the node holds but the engine does not run.
-     *
-     * @param publishBuilder the publish node's builder
-     * @return this builder
-     */
-    public ParallelBuilder publish(PublishBuilder publishBuilder) {
-        this.publishBuilder = publishBuilder;
-        return this;
-    }
-
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
@@ -94,9 +78,7 @@ public class ParallelBuilder extends NodeBuilder {
             stepList.add(node);
         }
 
-        PublishBuilder.PublishNode publishNode = publishBuilder == null ? null : (PublishBuilder.PublishNode) publishBuilder.build(buildContext);
-
-        return (R) new ParallelNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), splitToListQueryNode, contextVariablesMap, stepList, publishNode);
+        return (R) new ParallelNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), splitToListQueryNode, contextVariablesMap, stepList);
     }
 
     @Override
@@ -107,13 +89,12 @@ public class ParallelBuilder extends NodeBuilder {
         ParallelBuilder that = (ParallelBuilder) o;
         return Objects.equals(splitBuilder, that.splitBuilder) &&
                 Objects.equals(variables, that.variables) &&
-                Objects.equals(pipes, that.pipes) &&
-                Objects.equals(publishBuilder, that.publishBuilder);
+                Objects.equals(pipes, that.pipes);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), splitBuilder, variables, pipes, publishBuilder);
+        return Objects.hash(super.hashCode(), splitBuilder, variables, pipes);
     }
 
     @Override
@@ -122,7 +103,6 @@ public class ParallelBuilder extends NodeBuilder {
                 "splitBuilder=" + splitBuilder +
                 ", variables=" + variables +
                 ", pipes=" + pipes +
-                ", publishBuilder=" + publishBuilder +
                 '}';
     }
 
@@ -131,14 +111,12 @@ public class ParallelBuilder extends NodeBuilder {
         final QueryBuilder.QueryNode splitQueryNode;
         final Map<String, QueryBuilder.QueryNode> variables;
         final List<Node> steps;
-        final Publish publishNode;
 
-        ParallelNode(Configurations configurations, QueryBuilder.QueryNode splitQueryNode, Map<String, QueryBuilder.QueryNode> variables, List<Node> steps, Publish publishNode) {
+        ParallelNode(Configurations configurations, QueryBuilder.QueryNode splitQueryNode, Map<String, QueryBuilder.QueryNode> variables, List<Node> steps) {
             super(configurations);
             this.splitQueryNode = splitQueryNode;
             this.variables = variables;
             this.steps = steps;
-            this.publishNode = publishNode;
         }
 
         @Override
@@ -162,11 +140,6 @@ public class ParallelBuilder extends NodeBuilder {
         }
 
         @Override
-        public Publish publish() {
-            return publishNode;
-        }
-
-        @Override
         public Iterator<? extends Node> iterator() {
             return steps.iterator();
         }
@@ -178,13 +151,12 @@ public class ParallelBuilder extends NodeBuilder {
             ParallelNode that = (ParallelNode) o;
             return Objects.equals(splitQueryNode, that.splitQueryNode) &&
                     Objects.equals(variables, that.variables) &&
-                    Objects.equals(steps, that.steps) &&
-                    Objects.equals(publishNode, that.publishNode);
+                    Objects.equals(steps, that.steps);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(splitQueryNode, variables, steps, publishNode);
+            return Objects.hash(splitQueryNode, variables, steps);
         }
 
         @Override
@@ -193,7 +165,6 @@ public class ParallelBuilder extends NodeBuilder {
                     "splitQueryNode=" + splitQueryNode +
                     ", variables=" + variables +
                     ", steps=" + steps +
-                    ", publishNode=" + publishNode +
                     '}';
         }
     }

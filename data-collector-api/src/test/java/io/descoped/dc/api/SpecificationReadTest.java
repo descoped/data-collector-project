@@ -1,0 +1,89 @@
+package io.descoped.dc.api;
+
+import io.descoped.dc.api.http.HttpStatus;
+import io.descoped.dc.api.node.builder.DeleteBuilder;
+import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
+import io.descoped.dc.api.node.builder.PostBuilder;
+import io.descoped.dc.api.node.builder.PutBuilder;
+import io.descoped.dc.api.util.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static io.descoped.dc.api.Builders.delete;
+import static io.descoped.dc.api.Builders.post;
+import static io.descoped.dc.api.Builders.put;
+import static io.descoped.dc.api.Builders.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * What a specification written to JSON and read back keeps, and what reading one leaves behind (plan row 0.6: A1, A2,
+ * A7, A8).
+ */
+class SpecificationReadTest {
+
+    static final String URL = "https://api.example.test/things";
+
+    // A2: the request headers of a Post, a Put and a Delete were written and never read
+    @Test
+    void thatAPostKeepsItsRequestHeaders() {
+        PostBuilder post = post("create").url(URL).header("Accept", "application/json").header("X-Attempt", "1");
+
+        PostBuilder read = Specification.deserialize(post.serialize(), PostBuilder.class);
+
+        assertEquals(post, read);
+        assertTrue(read.serialize().contains("\"Accept\""), read.serialize());
+    }
+
+    @Test
+    void thatAPutKeepsItsRequestHeaders() {
+        PutBuilder put = put("replace").url(URL).header("If-Match", "\"v1\"");
+
+        assertEquals(put, Specification.deserialize(put.serialize(), PutBuilder.class));
+    }
+
+    @Test
+    void thatADeleteKeepsItsRequestHeaders() {
+        DeleteBuilder delete = delete("remove").url(URL).header("Authorization", "Bearer ${accessToken}");
+
+        assertEquals(delete, Specification.deserialize(delete.serialize(), DeleteBuilder.class));
+    }
+
+    // A1: every read registered a module on the mapper every parser shares, so it grew with every task
+    @Test
+    void thatReadingASpecificationLeavesTheSharedMapperAsItWas() {
+        String source = post("create").url(URL).serialize();
+        Specification.deserialize(source, PostBuilder.class);
+        Set<Object> before = Set.copyOf(JsonParser.createYamlParser().mapper().getRegisteredModuleIds());
+
+        Specification.deserialize(source, PostBuilder.class);
+        Specification.deserialize(source, PostBuilder.class);
+
+        assertEquals(before, JsonParser.createYamlParser().mapper().getRegisteredModuleIds());
+    }
+
+    // A7: two codes are a list of two codes; a range has its own name
+    @Test
+    void thatTwoCodesAreAListAndARangeHasItsOwnName() {
+        HttpStatusValidationBuilder list = status().success(204, 404);
+        HttpStatusValidationBuilder range = status().successRange(204, 404);
+
+        assertEquals(status().success(204).success(404), list);
+        HttpStatusValidationBuilder known = status();
+        HttpStatus.range(204, 404).forEach(code -> known.success(code.code()));
+        assertEquals(known, range);
+        assertTrue(HttpStatus.range(204, 404).size() > 2, "the range holds the known codes between");
+
+        assertEquals(status().fail(400).fail(500), status().fail(400, 500));
+        assertEquals(List.of(500, 501, 502, 503, 504, 505), HttpStatus.range(500, 599).stream().map(HttpStatus::code).toList());
+    }
+
+    // A8: a code that is not known has no status, and asking does not throw
+    @Test
+    void thatACodeThatIsNotKnownHasNoStatus() {
+        assertEquals(HttpStatus.valueOf(404), HttpStatus.find(404).orElseThrow());
+        assertTrue(HttpStatus.find(429).isEmpty());
+    }
+}

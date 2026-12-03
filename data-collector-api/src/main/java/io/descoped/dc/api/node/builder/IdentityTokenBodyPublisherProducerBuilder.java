@@ -9,8 +9,4 @@ public abstract class IdentityTokenBodyPublisherProducerBuilder extends BodyPubl
         super(type);
     }
 
-
-    static abstract class IdentityTokenNode extends LeafNode {
-
-    }
 }

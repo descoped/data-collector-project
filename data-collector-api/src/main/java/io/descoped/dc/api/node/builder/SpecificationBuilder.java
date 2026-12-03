@@ -2,7 +2,6 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import io.descoped.dc.api.ConfigSetter;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
@@ -46,7 +45,6 @@ public class SpecificationBuilder extends AbstractBuilder {
      * @param name            the specification's name
      * @param startFunctionId the id of the function the execution starts at
      */
-    @ConfigSetter
     public SpecificationBuilder(String specificationId, String name, String startFunctionId) {
         super(BuilderType.Specification);
         this.specificationId = specificationId;
@@ -78,7 +76,6 @@ public class SpecificationBuilder extends AbstractBuilder {
      * @param builder the configuration's builder
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationBuilder configure(ConfigurationBuilder builder) {
         configurationBuilders.add(builder);
         return this;
@@ -90,7 +87,6 @@ public class SpecificationBuilder extends AbstractBuilder {
      * @param builder the function's builder; its id must be set
      * @return this builder
      */
-    @ConfigSetter
     public SpecificationBuilder function(NodeWithIdBuilder builder) {
         nodeBuilderById.put(builder.getId(), builder);
         return this;

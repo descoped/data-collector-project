@@ -58,7 +58,7 @@ class NestedRequestBodyHandlerTest {
                                         .pipe(publish("${position}"))))
                         .function(get("event-doc")
                                 .url(testServer.testURL("/api/events/${eventId}?type=event"))
-                                .validate(status().success(200, 299))
+                                .validate(status().successRange(200, 299))
                                 .pipe(addContent("${position}", "event-doc"))))
                 .contentStore(contentStore)
                 .header("Accept", "application/json")
