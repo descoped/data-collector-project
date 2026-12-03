@@ -140,6 +140,44 @@ class CheckSpecificationsTest {
         assertEquals(dir + ": not a file" + System.lineSeparator(), run.err());
     }
 
+    // a failure of the check itself has a status of its own and shows the kind of failure only: an exception's
+    // message may hold text of the file
+    @Test
+    void thatAFailedCheckIsNotAnInvalidFile() throws IOException {
+        Path first = file("first.json", "{}");
+        Path second = file("second.json", "{}");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int status;
+        try (PrintStream outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
+             PrintStream errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+            status = CheckSpecifications.check(List.of(first.toString(), second.toString()), outStream, errStream, text -> {
+                throw new IllegalStateException("holds " + SECRET);
+            });
+        }
+
+        assertEquals(CheckSpecifications.FAILED, status);
+        assertEquals("", out.toString(StandardCharsets.UTF_8));
+        assertEquals(first + ": the check failed: java.lang.IllegalStateException" + System.lineSeparator(), err.toString(StandardCharsets.UTF_8));
+    }
+
+    // a control character of the file that a message shows is printed as text, so that a terminal does not obey it
+    // and each diagnostic stays one line
+    @Test
+    void thatAControlCharacterInAMessageIsPrintedAsText() throws IOException {
+        String escape = String.valueOf((char) 0x1b);
+        String lineSeparator = String.valueOf((char) 0x2028);
+        // written as JSON escapes: the reader makes the characters of them
+        Path wrong = file("control.json", Files.readString(Path.of(WRONG)).replace("${}", "${a \\u001b[2J\\u2028 +}"));
+
+        Run run = check(wrong.toString());
+
+        assertEquals(CheckSpecifications.INVALID, run.status());
+        assertEquals(1, run.lines().size(), run::out);
+        assertTrue(run.out().contains("\\u001b[2J\\u2028"), run::out);
+        assertFalse(run.out().contains(escape) || run.out().contains(lineSeparator), run::out);
+    }
+
     // the command as the image runs it, in a JVM of its own: an empty environment, a working directory of its own and
     // no configuration. It starts no server (it ends), writes nothing (no log file) and prints the result alone
     @Test
@@ -165,6 +203,7 @@ class CheckSpecificationsTest {
         String errors = Files.readString(err);
         assertEquals(CheckSpecifications.VALID, process.exitValue(), () -> printed + errors);
         assertEquals(VALID + ": valid" + System.lineSeparator(), printed);
+        assertEquals("", errors, "the check's log configuration was not used, or something was logged");
         try (Stream<Path> written = Files.list(work)) {
             assertEquals(List.of(), written.toList(), "the check wrote a file");
         }

@@ -451,6 +451,10 @@ Several files are checked in the order given.
 | `0` | No file has an error (a file with warnings only prints them). |
 | `1` | A file has an error diagnostic, also one that is not a readable specification (`specification.unreadable`). |
 | `2` | A wrong call: no file named, or a file that does not exist, is not a file or cannot be read. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
+| `3` | The check itself failed on a file, which is a defect of dc and not of the file. One line on standard error names the file and the kind of failure; the files after it are not checked. |
+
+A line break in a message is printed as `\n` or `\r`, and any other control character of the file as `\uXXXX`, so
+each diagnostic is one line of printable text.
 
 It starts no server, reads no configuration file and no `DC_` variable, needs no bearer token, opens no port, no topic
 and no connection, and loads no content store. It prints nothing of a file beyond what a diagnostic's message shows,

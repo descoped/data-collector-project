@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Checks specification files without a server: the image's second command, beside {@link Server}. Each file is
@@ -24,9 +25,10 @@ import java.util.Map;
  * /spec.json: valid
  * </pre>
  *
- * <p>The exit status is {@value #VALID} when no file has an error, {@value #INVALID} when one has, and
+ * <p>The exit status is {@value #VALID} when no file has an error, {@value #INVALID} when one has,
  * {@value #WRONG_CALL} for a wrong call (no file named, or a file that does not exist or cannot be read), with one
- * line on standard error and nothing on standard output. It starts no server, reads no configuration and opens no
+ * line on standard error and nothing on standard output, and {@value #FAILED} when the check itself failed. It
+ * starts no server, reads no configuration and opens no
  * port, topic or connection; what it prints of a file is what the diagnostics' messages show.
  */
 public final class CheckSpecifications {
@@ -43,10 +45,18 @@ public final class CheckSpecifications {
      * The exit status of a wrong call: no file named, or a file that does not exist or cannot be read.
      */
     public static final int WRONG_CALL = 2;
+    /**
+     * The exit status when the check itself failed on a file: a defect of dc, not of the file.
+     */
+    public static final int FAILED = 3;
 
     // the logging configuration of the check: standard error only, warnings and errors, no file. The server's
     // configuration (log4j2.xml, or the one JAVA_TOOL_OPTIONS names) writes to standard output, which holds the result
     static final String LOGGING = "log4j2-check.xml";
+
+    // the two characters outside the control range that tools read as the end of a line
+    private static final char LINE_SEPARATOR = 0x2028;
+    private static final char PARAGRAPH_SEPARATOR = 0x2029;
 
     private CheckSpecifications() {
     }
@@ -56,6 +66,7 @@ public final class CheckSpecifications {
      *
      * @param args the paths of the specification files
      */
+    @SuppressWarnings("java:S106") // a command: its result is what it prints, on the streams of the process
     public static void main(String[] args) {
         System.setProperty("log4j2.configurationFile", "classpath:" + LOGGING);
         System.exit(check(List.of(args), System.out, System.err));
@@ -68,9 +79,14 @@ public final class CheckSpecifications {
      * @param paths the paths of the specification files, as given
      * @param out   gets the result: one line for each diagnostic, or one that says that a file is valid
      * @param err   gets the usage or the reason of a wrong call
-     * @return {@value #VALID}, {@value #INVALID} or {@value #WRONG_CALL}
+     * @return {@value #VALID}, {@value #INVALID}, {@value #WRONG_CALL} or {@value #FAILED}
      */
     public static int check(List<String> paths, PrintStream out, PrintStream err) {
+        return check(paths, out, err, SpecificationBody::check);
+    }
+
+    // the same with the check to run on a file's text, so that a test can make it fail
+    static int check(List<String> paths, PrintStream out, PrintStream err, Function<String, List<Diagnostic>> check) {
         if (paths.isEmpty()) {
             err.println("Usage: CheckSpecifications <specification file>... (checks each file as PUT /tasks would,"
                     + " without running it)");
@@ -86,7 +102,15 @@ public final class CheckSpecifications {
         }
         int status = VALID;
         for (Map.Entry<String, String> file : texts.entrySet()) {
-            List<Diagnostic> diagnostics = SpecificationBody.check(file.getValue());
+            List<Diagnostic> diagnostics;
+            try {
+                diagnostics = check.apply(file.getValue());
+            } catch (RuntimeException e) {
+                // the kind of failure only: its message and stack trace may hold text of the file
+                out.flush();
+                err.println(file.getKey() + ": the check failed: " + e.getClass().getName());
+                return FAILED;
+            }
             for (String line : lines(file.getKey(), diagnostics)) {
                 out.println(line);
             }
@@ -124,16 +148,35 @@ public final class CheckSpecifications {
         }
     }
 
-    // one line for each diagnostic, or one that says the file is valid. A message may hold a line break (a query is
-    // shown whole), which is written as \n, so that each diagnostic is one line
+    // one line for each diagnostic, or one that says the file is valid
     private static List<String> lines(String path, List<Diagnostic> diagnostics) {
         if (diagnostics.isEmpty()) {
             return List.of(path + ": valid");
         }
         List<String> lines = new ArrayList<>();
         for (Diagnostic diagnostic : diagnostics) {
-            lines.add(path + ": " + diagnostic.toString().replace("\r", "\\r").replace("\n", "\\n"));
+            lines.add(path + ": " + printable(diagnostic.toString()));
         }
         return lines;
+    }
+
+    // a message shows text of the file, which may hold a line break (a query is shown whole) or a control character
+    // that a terminal obeys: a line break is written as a backslash and n or r, and any other as a backslash, u and
+    // its four hex digits, so that each diagnostic is one line of printable text
+    private static String printable(String text) {
+        StringBuilder printable = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                printable.append("\\n");
+            } else if (c == '\r') {
+                printable.append("\\r");
+            } else if (Character.isISOControl(c) || c == LINE_SEPARATOR || c == PARAGRAPH_SEPARATOR) {
+                printable.append('\\').append(String.format("u%04x", (int) c));
+            } else {
+                printable.append(c);
+            }
+        }
+        return printable.toString();
     }
 }
