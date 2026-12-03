@@ -40,14 +40,13 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 
 ### Lint and Javadoc rules
 
-- javac runs with `-Xlint:all,-classfile -Werror`. `-classfile` is off because dependencies' class files reference
-  annotation classes they do not ship. On JDK 21 and later, the profile `jdk21-lint` also turns off `this-escape`, so
-  the 2.x classes keep their constructors and stay open for subclassing. javac 17 does not know that category.
+- javac runs with `-Xlint:all,-classfile,-this-escape -Werror`. `-classfile` is off because dependencies' class files
+  reference annotation classes they do not ship. `-this-escape` is off so the 2.x classes keep their constructors and
+  stay open for subclassing.
 - No annotation processors run (`<proc>none</proc>`).
 - Javadoc runs with doclint `all` and `failOnWarnings`.
 - A module that is not yet revised lists the lint categories it still breaks in the properties `lint.exclusions` and
-  `doclint.exclusions` in its POM. A revision of the module empties them; nothing is added to them. Only categories
-  that javac 17 knows may be listed.
+  `doclint.exclusions` in its POM. A revision of the module empties them; nothing is added to them.
 - Test classes are compiled with two more lint categories off: `exports` and `missing-explicit-ctor`. Test classes are
   not API.
 
