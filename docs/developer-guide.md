@@ -272,6 +272,16 @@ the specification matches its source. As with a recording, the specification is 
   header needs a Maskinporten token with the scope `toll:declaration/clearance/feed.read`; one without stands for the
   client certificate. `TollGoldenRunTest` in data-collector-core runs both Toll examples, fresh and as a stop and a
   continue.
+- **Folkeregisteret** (`FregSimulator`, from Skatteetaten's OpenAPI of "offentlig med hjemmel" 1.6.2 and its API
+  documentation site; the Svalbard register, which has no public documentation, is served with the same shapes and is
+  regression only): 10 made-up persons with synthetic identity numbers (month plus 80, which no real person has) and
+  25 events. The event feed (`hendelser/feed?seq=`, Atom with the `ns2` prefix when the Accept header names XML,
+  else JSON), event documents, persons now and as of a document (`personer/{id}`, `personer/arkiv/{id}`, with
+  `part`), and the complete extract (`uttrekk/komplett?feedsekvensnr=`, batches of 4 from batch 0, `{}` after the
+  last). Offentlig med hjemmel takes a Maskinporten token with its scope or none (the client certificate); the
+  Svalbard register needs a token. `FregGoldenRunTest` runs the five FREG examples. The bulk examples ask for the
+  extract up to sequence number 0, which the documentation makes empty; a second run passes
+  `fromFeedSequence` to the worker, whose variable wins over the specification's.
 
 ## Using dc as a library
 

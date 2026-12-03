@@ -1,0 +1,3 @@
+position 1
+  manifest {"http-info":{"request-headers":{"accept":"application/xml"},"response-headers":{"connection":"keep-alive","content-length":"20436","content-type":"application/xml","date":"*"},"statusCode":200},"metadata":{"content-key":"page","content-length":20436,"content-type":"application/xml","correlation-id":"*","position":"1","request-duration-nano-time":"*","resource-type":"page","topic":"freg-playground-pages","url":"https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=1"}}
+  content page sha256:efffbb8e25bd2b529b686533ecd6c1bc0dffced0011c3e319cc754a5fa6fe742 20436 bytes

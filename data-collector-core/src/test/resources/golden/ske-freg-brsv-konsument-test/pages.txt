@@ -1,0 +1,3 @@
+position 1
+  manifest {"http-info":{"request-headers":{"Authorization":"****","accept":"application/xml"},"response-headers":{"connection":"keep-alive","content-length":"20368","content-type":"application/xml","date":"*"},"statusCode":200},"metadata":{"content-key":"page","content-length":20368,"content-type":"application/xml","correlation-id":"*","position":"1","request-duration-nano-time":"*","resource-type":"page","topic":"freg-brsv-konsument-test-pages","url":"https://folkeregisteret-api-konsument.sits.no/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=1"}}
+  content page sha256:f554728acb4393ae84eb6053e35606ceb7ff221a3828d87094970b6cb8a93ca5 20368 bytes
