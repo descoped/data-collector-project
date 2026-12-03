@@ -83,8 +83,9 @@ owner's notes; the work goes PR by PR.
   `UndertowApplication` reads those files.
 - **Lint.** `-Xlint:all -Werror` and Javadoc doclint `all` with warnings failing are the rule, with standing
   exceptions: `-classfile` (dependencies' class files that reference annotation classes they do not ship) and
-  `-this-escape`, so the 2.x classes keep their constructors and stay open for subclassing. No annotation processors
-  run (`-proc:none`). A module lists in `lint.exclusions` in its POM, with the reason, what it cannot change:
+  `-this-escape`, because some classes that stay open for subclassing call overridable methods from their
+  constructors (the operation and paginate builders, `BufferingContentStore`, a few server and test classes; the
+  nodes are sealed records and do not). No annotation processors run (`-proc:none`). A module lists in `lint.exclusions` in its POM, with the reason, what it cannot change:
   `requires-automatic` / `requires-transitive-automatic` for a dependency without a `module-info` (dropped when an
   upgrade gives it one) and `opens` for a package of resources only. Anything else a module still breaks is listed in
   `lint.exclusions` / `doclint.exclusions` until its revision empties it, and nothing is added.
