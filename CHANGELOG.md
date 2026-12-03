@@ -91,8 +91,9 @@ may change. Every such change is listed here.
 - **A record that may hold a secret prints no value of it:** `StringBodyPublisherProducer`,
   `JwtTokenBodyPublisherProducer`, `BodyPart`, `JwtIdentity` and `Security` print their names and ids only, as
   `FlowContext` does. `Get`, `Post`, `Put` and `Delete` print their kind and id only, not their URL, headers or
-  steps, and `AddContent` prints its position, its content key and the keys of its state, not the state's values. A
-  collection a record is not given is an empty one.
+  steps, and `AddContent` prints its position, its content key and the keys of its state, not the state's values.
+  `Specification` and the run value `SpecificationRun` print ids, names and keys only. A collection a record is not
+  given is an empty one.
 - **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
   `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
 - **The handler of a node is found by its class**, since every node is a record. Metric labels and the health field
