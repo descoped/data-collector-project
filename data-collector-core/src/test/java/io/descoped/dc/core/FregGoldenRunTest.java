@@ -177,42 +177,47 @@ class FregGoldenRunTest {
                 .toList();
     }
 
-    static List<String> extractRequests(String api, int batches, int documents) {
+    // the requests of a complete extract: the job, then each batch of up to 4 documents with the documents' lookups,
+    // then the batch that answers {}
+    static List<String> extractRequests(String api, int feedSequence, int documents) {
         List<String> requests = new ArrayList<>();
-        requests.add("GET " + api + "/uttrekk/komplett?feedsekvensnr=" + (documents == 0 ? 0 : 25));
+        requests.add("GET " + api + "/uttrekk/komplett?feedsekvensnr=" + feedSequence);
+        int batches = (documents + 3) / 4;
         for (int batch = 0; batch <= batches; batch++) {
             requests.add("GET " + api + "/uttrekk/<job>/batch/" + batch);
-            if (batch < batches) {
-                for (int document = 0; document < Math.min(4, documents - 4 * batch); document++) {
-                    requests.add("GET " + api + "/personer/arkiv/<doc>");
-                }
+            for (int document = 0; batch < batches && document < Math.min(4, documents - 4 * batch); document++) {
+                requests.add("GET " + api + "/personer/arkiv/<doc>");
             }
         }
-        return requests;
+        return requests.stream().sorted().toList();
     }
 
-    // as written, the example asks for the extract up to and including sequence number 0, which the documentation
-    // makes empty: batch 0 answers {} and the run ends, with nothing published
+    static List<String> sortedFregRequests() {
+        return fregRequests().stream().sorted().toList();
+    }
+
+    // as written, the example asks for the extract from sequence number 0: every person document valid then (none)
+    // and every later change, so all 25 documents in batches of 4, then {} ends the run (the paginate's next batch is
+    // never null; the batch with no documents ends it). The order of the requests varies, as the next batch is asked
+    // for while the documents of the last are still fetched
     @Test
     @Timeout(120)
     void bulkUttrekk() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-bulk-uttrekk", contentStore, null, Map.of());
-            assertEquals(extractRequests(OMH, 0, 0), fregRequests());
+            assertEquals(extractRequests(OMH, 0, 25), sortedFregRequests());
             assertGolden(contentStore, "freg-uttrekk-komplett", "ske-freg-bulk-uttrekk", "stream.txt");
         }
     }
 
-    // a variable given to the worker wins over the specification's context variable of the same name; up to the last
-    // event, the extract is the 10 persons' latest documents in batches of 4, 4 and 2, then {} ends the run (the
-    // paginate's next batch is never null; the batch with no documents ends it)
+    // a variable given to the worker wins over the specification's context variable of the same name; from the last
+    // event, the extract is the 10 persons' documents valid then, and no later change
     @Test
     @Timeout(120)
-    void bulkUttrekkUpToTheLastEvent() throws Exception {
+    void bulkUttrekkFromTheLastEvent() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
-            assertEquals(extractRequests(OMH, 3, 10).stream().sorted().toList(), fregRequests().stream().sorted().toList(),
-                    "the next batch is asked for while the documents of the last are still fetched, so the order varies");
+            assertEquals(extractRequests(OMH, 25, 10), sortedFregRequests());
             assertGolden(contentStore, "freg-uttrekk-komplett", "ske-freg-bulk-uttrekk", "stream-feedsekvensnr-25.txt");
         }
     }
@@ -223,18 +228,18 @@ class FregGoldenRunTest {
         try (ContentStore contentStore = store()) {
             run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of());
             assertEquals(1, Simulator.maskinporten().grants().size());
-            assertEquals(extractRequests(BRSV, 0, 0), fregRequests());
+            assertEquals(extractRequests(BRSV, 0, 25), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream.txt");
         }
     }
 
     @Test
     @Timeout(120)
-    void brsvBulkUttrekkUpToTheLastEvent() throws Exception {
+    void brsvBulkUttrekkFromTheLastEvent() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
             assertEquals(1, Simulator.maskinporten().grants().size());
-            assertEquals(extractRequests(BRSV, 3, 10).stream().sorted().toList(), fregRequests().stream().sorted().toList());
+            assertEquals(extractRequests(BRSV, 25, 10), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream-feedsekvensnr-25.txt");
         }
     }

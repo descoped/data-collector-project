@@ -55,14 +55,14 @@ final class Documents {
         return accept != null && accept.toLowerCase(Locale.ROOT).contains("xml");
     }
 
-    // whether the Accept header allows JSON or XML: absent, */*, or naming json or xml
+    // whether the Accept header is absent or names application/atom+xml, application/xml or application/json
     static boolean acceptable(HttpServerExchange exchange) {
         String accept = exchange.getRequestHeaders().getFirst(Headers.ACCEPT);
         if (accept == null || accept.isBlank()) {
             return true;
         }
         String lower = accept.toLowerCase(Locale.ROOT);
-        return lower.contains("*/*") || lower.contains("json") || lower.contains("xml");
+        return lower.contains("application/atom+xml") || lower.contains("application/xml") || lower.contains("application/json");
     }
 
     static String toJson(Object document) {

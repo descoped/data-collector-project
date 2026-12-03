@@ -67,7 +67,10 @@ class FregSimulatorTest {
         assertFalse(basis.contains("<erGjeldende>false</erGjeldende>"), "no history without the part");
         assertTrue(get(person + "?part=historikk", "Accept", XML).body().contains("<erGjeldende>false</erGjeldende>"));
         String one = get(person + "?part=kjoenn").body();
-        assertEquals("{\"kjoenn\":[{\"ajourholdstidspunkt\":\"2026-02-02T08:01+01:00\",\"erGjeldende\":true,\"kilde\":\"simulert\",\"kjoenn\":\"kvinne\"}]}", one);
+        assertTrue(one.startsWith("{\"identifikasjonsnummer\":[{"), "a property comes with identifikasjonsnummer: " + one);
+        assertTrue(one.endsWith(",\"kjoenn\":[{\"ajourholdstidspunkt\":\"2026-02-02T08:01+01:00\",\"erGjeldende\":true,\"kilde\":\"simulert\",\"kjoenn\":\"kvinne\"}]}"), one);
+        assertFalse(one.contains("\"navn\""), "only the property named");
+        assertTrue(get(person + "?part=historikk&part=navn").body().contains("Simulert-Endret"), "historikk with a property gives its history");
         assertEquals(406, get(person + "?part=nothing").statusCode());
     }
 
@@ -77,7 +80,11 @@ class FregSimulatorTest {
         String jobId = job.substring(job.indexOf("\"jobbId\":\"") + 10, job.indexOf("\",\"feilmelding\""));
         assertTrue(job.endsWith("\"feilmelding\":null}"), job);
         assertTrue(get(OMH + "/uttrekk/" + jobId + "/batch/2").body().startsWith("{\"dokumentidentifikator\":["), "a number above the last is the last");
-        assertEquals("{}", get(OMH + "/uttrekk/" + jobId + "/batch/3").body());
+        assertEquals("{}", get(OMH + "/uttrekk/" + jobId + "/batch/3").body(), "from the last event: the 10 documents valid then");
+        String all = get(OMH + "/uttrekk/komplett?feedsekvensnr=0").body();
+        String allId = all.substring(all.indexOf("\"jobbId\":\"") + 10, all.indexOf("\",\"feilmelding\""));
+        assertTrue(get(OMH + "/uttrekk/" + allId + "/batch/6").body().startsWith("{\"dokumentidentifikator\":["), "from 0: all 25 documents");
+        assertEquals("{}", get(OMH + "/uttrekk/" + allId + "/batch/7").body());
         assertEquals(410, get(OMH + "/uttrekk/00000000-0000-0000-0000-000000000000/batch/0").statusCode());
     }
 
@@ -91,6 +98,8 @@ class FregSimulatorTest {
         assertEquals(404, get(OMH + "/personer/00000000000").statusCode());
         assertEquals(404, get(OMH + "/personer/arkiv/" + "0".repeat(32)).statusCode());
         assertEquals(406, get(OMH + "/hendelser/feed?seq=1", "Accept", "text/html").statusCode());
+        assertEquals(406, get(OMH + "/hendelser/feed?seq=1", "Accept", "*/*").statusCode(), "only the three documented types");
+        assertTrue(get(OMH + "/personer/00000000000").body().startsWith("{\"kode\":\"FREG-404\",\"melding\":"));
         assertEquals(404, get("/simulated/freg/folkeregisteret/other").statusCode());
     }
 }
