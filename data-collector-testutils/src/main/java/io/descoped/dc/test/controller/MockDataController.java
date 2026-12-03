@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The test server's mock data: event lists, events and Atom feeds, as XML or JSON.
+ * The test server's mock data: event lists, events and Atom feeds, as XML or JSON, and a large JSON array.
  */
 public class MockDataController implements Controller {
 
@@ -92,6 +92,11 @@ public class MockDataController implements Controller {
         }
         if (isListResourceWithContext(exchange, "/atom")) {
             new AtomFeedResource().handle(exchange);
+            return;
+        }
+
+        if (isListResourceWithContext(exchange, "/large-array")) {
+            new LargeArrayResource().handle(exchange);
             return;
         }
 
