@@ -163,4 +163,21 @@ class BrregGoldenRunTest {
             assertGolden(contentStore, "enhetsregister", "enhetsregisteret-download", "stream.txt");
         }
     }
+
+    // without a paginate there is no resume mark: the second run asks for the whole file again, and the positions the
+    // first run committed are not written twice
+    @Test
+    void enhetsregisteretDownloadStopAndContinue() throws Exception {
+        RecordedSource.reset("brreg-download");
+        try (ContentStore contentStore = store("brreg-download")) {
+            run("enhetsregisteret-download", "brreg-download", contentStore, 11);
+            long published = StreamSnapshot.read(contentStore, "enhetsregister").lines().filter(line -> line.startsWith("position ")).count();
+            assertEquals(11, published, "the limit counts the entries: 11 are published, of 30");
+            run("enhetsregisteret-download", "brreg-download", contentStore, null);
+            assertNoMiss("brreg-download");
+            assertEquals(List.of("GET /enhetsregisteret/api/enheter/lastned", "GET /enhetsregisteret/api/enheter/lastned"),
+                    RecordedSource.requests("brreg-download"));
+            assertGolden(contentStore, "enhetsregister", "enhetsregisteret-download", "stream.txt");
+        }
+    }
 }

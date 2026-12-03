@@ -250,6 +250,14 @@ own (a GET that gets 404 twice waits after each and then goes on), since the sim
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.
 
+Pins hold behaviour the golden runs do not reach, on the code as it is, defects included; a change to the engine that
+moves one changes its pin on purpose. `ExpressionPinsTest` (api) and `ExpressionCallSitePinsTest` pin the expression
+language and where each call site uses it. `EngineShapePinsTest` pins three shapes against a made-up recording
+(`recorded/shapes`): a GET under a GET with `retryWhile` follows the rule too, one function stores the item under a
+paginate and the whole answer under a parallel entry, and a worker topic that differs from the specification's.
+`WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
+time and of the machine masked) and the `type` label values of the node metrics in one run.
+
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
 `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
