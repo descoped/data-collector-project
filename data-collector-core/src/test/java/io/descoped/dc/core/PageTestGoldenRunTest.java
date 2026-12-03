@@ -27,9 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * pages of 10, the last one starting below 25, then an empty page).
  *
  * The specification's baseURL is a placeholder (http://0.0.0.0:PORT) that its user fills in, as the server's own
- * test does. Here it is filled with a fixed origin, and the host mapping sends that origin to the test server, so the
- * manifests do not name the test server's port. (A baseURL variable given to the worker would not do: the
- * specification starts with a Paginate, which lays the specification's variables over the worker's.)
+ * test does. Here a baseURL variable given to the worker, which wins over the specification's, is a fixed origin, and
+ * the host mapping sends that origin to the test server, so the manifests do not name the test server's port.
  *
  * Only the entry stream has a golden file. A page's content holds the feed's "next" link, which names the test
  * server's own port, so the page stream is checked by its positions.
@@ -39,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @ExtendWith(TestServerExtension.class)
 class PageTestGoldenRunTest {
 
-    static final String PLACEHOLDER = "http://0.0.0.0:PORT";
     static final String ORIGIN = "http://page-test.example";
     static final Path SPECIFICATION = BrregGoldenRunTest.REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.json");
 
@@ -57,7 +55,8 @@ class PageTestGoldenRunTest {
     // one run on a given store, which stays open
     void run(ContentStore contentStore) throws IOException {
         Worker.newBuilder()
-                .specification(Specification.deserialize(Files.readString(SPECIFICATION).replace(PLACEHOLDER, ORIGIN)))
+                .specification(Specification.deserialize(Files.readString(SPECIFICATION)))
+                .variable("baseURL", ORIGIN)
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true)

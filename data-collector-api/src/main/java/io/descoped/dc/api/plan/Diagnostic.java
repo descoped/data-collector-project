@@ -10,7 +10,7 @@ import java.util.Objects;
  * of the specification that does not compile, whole. An
  * expression that nothing closes is named by its offset and not shown: what follows its <code>${</code> is the rest
  * of the field, which may be a credential. No value a run gives, and no part of a variable given to the worker, is
- * ever in a diagnostic.
+ * ever in a diagnostic: such a variable is a value, which is never compiled.
  *
  * @param severity the severity
  * @param code     a short, stable text that names the kind of finding, such as {@code execute.unknown-function}

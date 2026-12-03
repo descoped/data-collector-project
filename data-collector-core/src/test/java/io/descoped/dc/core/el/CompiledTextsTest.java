@@ -79,7 +79,7 @@ class CompiledTextsTest {
     }
 
     static CompiledTexts texts(Specification specification) {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow(), Map.of());
+        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
         assertEquals(List.of(), compiled.diagnostics());
         return compiled.texts();
     }
@@ -112,14 +112,18 @@ class CompiledTextsTest {
         assertEquals(5, texts.templateTexts().size());
     }
 
-    // only a JWT grant evaluates a variable given to the worker: without one in the plan its text is not looked at
+    // a variable given to the worker is a value, never evaluated: its text is not looked at, and the worker is built
+    // with a text that would not parse as an expression
     @Test
-    void thatAVariableGivenToTheWorkerIsNotCompiledWithoutAJwtGrant() {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification()).orElseThrow(),
-                Map.of("password", "pa${ss +}word"));
+    void thatAVariableGivenToTheWorkerIsNeverCompiled() {
+        Worker worker = Worker.newBuilder()
+                .specification(specification())
+                .variable("password", "pa${ss +}word")
+                .build();
 
-        assertEquals(List.of(), compiled.diagnostics());
-        assertEquals(5, compiled.texts().templateTexts().size());
+        CompiledTexts texts = worker.context().services().get(CompiledTexts.class);
+        assertEquals(texts(specification()).templateTexts(), texts.templateTexts());
+        assertEquals(texts(specification()).expressionTexts(), texts.expressionTexts());
     }
 
     // the threads of two runs evaluate one compiled template at once, each in its own scope; two workers of one

@@ -1,0 +1,7 @@
+[
+  {"method": "GET", "target": "/start", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
+  {"method": "GET", "target": "/start/11/22", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
+  {"method": "GET", "target": "/items-w", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
+  {"method": "GET", "target": "/first?from=0", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
+  {"method": "GET", "target": "/second?from=0", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "no-items.json"}
+]

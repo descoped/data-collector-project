@@ -185,14 +185,13 @@ a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the wh
 offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
 ids, kinds and fields, never a node's text, except the text of a wrong expression and of a query that does not
 compile, both the specification's. A variable
-given to the worker is a value the caller gave, and no part of it is shown.
+given to the worker is a value the caller gave, which is never compiled, and no part of it is shown.
 
 Two passes compile a specification. The first, `Plans.compile` (data-collector-api), expands it into the plan and
-finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan, workerVariables)`
-(data-collector-core, `io.descoped.dc.core.compile`), runs on the plan and the variables given to the worker: it
-compiles what a run needs of them, the texts the plan's steps evaluate, the specification's variables and, when the
-plan has a JWT grant, the text variables given to the worker (see the [expression language](specification-dsl.md#expression-language)),
-and the queries of the plan's steps: each jq query and regular expression into `CompiledQueries`
+finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan)` (data-collector-core,
+`io.descoped.dc.core.compile`), runs on the plan: it compiles what a run needs of it, the texts the plan's steps
+evaluate and the specification's text variables (see the
+[expression language](specification-dsl.md#expression-language)), and the queries of the plan's steps: each jq query and regular expression into `CompiledQueries`
 (`io.descoped.dc.core.query`), and each XPath expression checked; and it finds what does not compile. A
 function reached from two places is compiled at both, and a wrong text in it is reported once, at the first place.
 
@@ -202,7 +201,7 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `execute.unknown-function` | plan | an `Execute` names an id that is no function, reported once at the first address that reaches it |
 | `execute.cycle` | plan | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
 | `plan.too-large` | plan | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
-| `expression.syntax` | core | an expression of a text a step evaluates, of a variable of the specification, or of a variable given to the worker, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification or of the worker has no address, and its field is `variables[name]`; the message of a variable given to the worker, which is checked only when the plan has a JWT grant, shows no part of it |
+| `expression.syntax` | core | an expression of a text a step evaluates or of a variable of the specification is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification has no address, and its field is `variables[name]` |
 | `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
 | `query.syntax` | core | a jq query, an XPath expression or a regular expression does not compile; the field is `expression`, the range the character the library names (none for XPath, which does not say), and the message names the language and shows the query's text and the library's problem |
 | `query.template` | core | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
@@ -238,9 +237,9 @@ its message, one per line.
    [The HTTP client](developer-guide.md#the-http-client).
 5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
    It is the topic of everything the run does: the producers it opens, the committed positions it reads, the
-   variables a paginate evaluates, and what it publishes. It registers the run value, `SpecificationRun`: this
-   topic, the security, the specification's headers, variables and global state, and the variables given to the
-   worker, which the JWT grant evaluates with the specification's. The handlers read the
+   specification's variables that read the resume mark, and what it publishes. It registers the run value,
+   `SpecificationRun`: this topic, the security, the specification's headers, variables and global state, and the
+   variables given to the worker, which win over the specification's when the run starts. The handlers read the
    specification's context through it; the functions they run are the child steps of the plan.
 6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
@@ -255,14 +254,18 @@ its message, one per line.
 2. Fills the `HealthWorkerMonitor`, if one is registered in the services (the server registers one per worker).
 3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when a paginate the start function reaches
    (`NodeWalker`) adds page content, and reads what earlier runs of the topic committed.
-4. Executes the plan's root step with `Executor.execute(plan.root(), context)`.
-5. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
-6. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
+4. Evaluates the specification's variables, once, in the written order, into the context
+   (`SpecificationRun.evaluateVariables`): after the producers are opened, so a variable that reads the resume mark
+   reads what is committed. A variable given to the worker wins and is not evaluated. A failure fails the run here,
+   before any request.
+5. Executes the plan's root step with `Executor.execute(plan.root(), context)`.
+6. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
+7. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
    `FAILED` the monitor gets a thread dump and the stack trace.
-7. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
+8. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
    was set, closes the topic and the page topic (`<topic>-pages`) on the content store, and closes the content store
    if the worker made it. A store given to the builder is never closed by the worker.
-8. Calls each `WorkerObserver.finish(WorkerObservable, WorkerStatus)`, in reverse order.
+9. Calls each `WorkerObserver.finish(WorkerObservable, WorkerStatus)`, in reverse order.
 
 `Worker.terminate()` sets the `Termination` flag. The pagination loop and the parallel tasks check the flag and throw
 `TerminationException`.
@@ -280,10 +283,12 @@ its message, one per line.
 
 Each handler gets a context and returns a new one. `ExecutionContext.of(context)` copies the variables and state of a
 context and shares its services and global state; `merge(context)` copies another context's state and variables into
-it. Before a node handler runs, `AbstractNodeHandler.execute` lays the specification's context (from the run's
-`SpecificationRun`) under the input context: the specification's variables, its request headers (in the state) and
-its global state are added where the input context has none, so the input context wins. The specification is not
-written to.
+it. When the run starts, before the start function, `Worker.run` puts the specification's variables, evaluated once in
+the written order (`SpecificationRun.evaluateVariables`), into the run's first context, which every other context is
+made from; a variable given to the worker is a value, never evaluated, and wins over the specification's of the same
+name. Before a node handler runs, `AbstractNodeHandler.execute` lays the specification's context (from the run's
+`SpecificationRun`) under the input context: its request headers (in the state) and its global state are added where
+the input context has none, so the input context wins. The specification is not written to.
 
 ### Node handlers
 
@@ -319,15 +324,15 @@ position of the topic) and the functions of the `ExpressionFunctions` providers 
 Each text is compiled once per run. `ExpressionCompiler` compiles a text as a `CompiledTemplate` (the literal pieces
 and the parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text), and
 a handler asks the compiled form for what it needs: a text, a value, a position, a condition. `WorkerBuilder.build()`
-compiles every text the plan's steps evaluate, the specification's variables and the text variables given to the
-worker into `CompiledTexts`, a table keyed by the text and its form, and registers it in the run's services; the handlers read it there
+compiles every text the plan's steps evaluate and the specification's text variables into `CompiledTexts`, a table
+keyed by the text and its form, and registers it in the run's services; the handlers read it there
 (`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. The table is
 built by core's compile of the plan (`CompiledPlan`), which refuses a text with a wrong expression
 ([The plan](#the-plan)). A text the table does not hold, a text of a step run without a worker or one a step
 evaluates in a context without the run's services (the until condition a paginate checks before it fetches the next
 page), is compiled when it is evaluated and not kept. No handler compiles a value
-the run gave a variable: the JWT grant evaluates the written texts of the specification's variables and of those
-given to the worker, never their current values. How each field is evaluated is in the
+the run gave a variable or a variable given to the worker: the specification's variables are evaluated once, from
+their written texts, when the run starts, and their values are never evaluated again. How each field is evaluated is in the
 [specification DSL](specification-dsl.md#expression-language).
 
 A query's text is never a template: a value of the run reaches a jq or an XPath query through its `bindings`, a name
@@ -370,10 +375,9 @@ memory.
 ### Pagination and prefetch
 
 `paginate` repeats its targets (`iterate(execute(...))`) page by page, until an `until(...)` condition holds or a page
-is the end of the stream. `PaginateHandler` evaluates the specification's variables in a new context of the
-specification's data with the run's topic, merges them into its context (they win over the context's), then hands
-over to
-`PaginationLifecycle`, which keeps a queue of page futures and runs each page on the worker's `FixedThreadPool`.
+is the end of the stream. `PaginateHandler` puts the specification's request headers into its context's state (the
+specification's variables were evaluated when the run started), then hands over to `PaginationLifecycle`, which
+keeps a queue of page futures and runs each page on the worker's `FixedThreadPool`.
 
 `PaginationLifecycle` registers a `PositionObserver` in the context state. It is backed by `PrefetchAlgorithm`, which
 counts positions:

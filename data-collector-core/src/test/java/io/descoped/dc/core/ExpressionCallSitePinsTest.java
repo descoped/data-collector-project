@@ -41,9 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   and in publish, keeps only the value of the first ${}; a null value is the text "null" (a query's text is no
  *   longer a template: CompiledQueriesTest); a header of the specification's context is never evaluated, it is sent as written, as
  *   docs/specification-dsl.md says (the manifest records the headers as sent);
- * - two of the three rules that overlay variables (N4): at a node, the context's value wins over the specification's
- *   (join); at the start of a paginate, the specification's evaluated variables win (merge). The third, addContent
- *   joining neither, cannot be told apart from the context's value in a run: the context it sees already holds both;
+ * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
+ *   run's first context, and a value a node's context has wins over them, at every node and at the start of a
+ *   paginate too, which no longer lays the specification's variables over its context;
  * - the iteration limit read from a specification's globalState in JSON.
  */
 @ExtendWith(TestServerExtension.class)
@@ -123,9 +123,11 @@ class ExpressionCallSitePinsTest {
         assertEquals(List.of("GET /start", "GET /join/input"), RecordedSource.requests(RECORDING));
     }
 
-    // at the start of a paginate, the specification's evaluated variables win over the input variable
+    // at the start of a paginate the context wins too: the input variable of the execute, not the specification's
+    // value (before, the paginate's start laid the specification's evaluated variables over its context, and the
+    // request was /merge/spec)
     @Test
-    void thatAtAPaginateStartTheSpecificationWins() throws Exception {
+    void thatAtAPaginateStartTheContextWins() throws Exception {
         run(Specification.start("PINS", "merge", "start")
                 .configure(context().topic("pins").variable("v", "spec"))
                 .function(get("start").url("https://api.example.test/start")
@@ -138,7 +140,7 @@ class ExpressionCallSitePinsTest {
                         .url("https://api.example.test/merge/${v}")
                         .pipe(nextPage().output("next", jqpath(".next")))
                         .returnVariables("next")), null);
-        assertEquals(List.of("GET /start", "GET /merge/spec"), RecordedSource.requests(RECORDING));
+        assertEquals(List.of("GET /start", "GET /merge/input"), RecordedSource.requests(RECORDING));
     }
 
     // MAX_NUMBER_OF_ITERATIONS in a JSON specification's globalState limits the run as stopAtNumberOfIterations does:

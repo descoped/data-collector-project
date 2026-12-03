@@ -4,8 +4,6 @@ import io.descoped.dc.api.node.builder.JwtClaims;
 import io.descoped.dc.api.node.builder.PostBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.node.builder.SpecificationContextBuilder;
-import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -38,7 +36,6 @@ import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -225,13 +222,16 @@ class JwtGrantPinTest {
         assertEquals("${injected}", claims.get(1).get("issuer"));
     }
 
-    // a variable the specification declares is its declared text evaluated, also when the run has given it another
-    // value (before, the issuer was the run's value, other)
+    // a variable the specification declares is the value it was evaluated to when the run started until the run gives
+    // it another: the second grant's issuer is the execute's input, other, as at every other node (before, the grant
+    // evaluated the declared text again, and the issuer was the specification's value)
     @Test
-    void thatADeclaredVariableIsItsDeclaredTextAlsoWhenTheRunGaveItAnother() {
+    void thatADeclaredVariableIsTheValueTheRunGaveIt() {
         worker(grantThenGrant("clientId", "${'other'}"), Map.of()).build().run();
 
-        assertEquals(CLIENT_ID, grantedClaims(2).get(1).get("iss"));
+        List<Map<String, Object>> claims = grantedClaims(2);
+        assertEquals(CLIENT_ID, claims.getFirst().get("iss"));
+        assertEquals("other", claims.get(1).get("iss"));
     }
 
     // as the examples have it: the issuer and the time to live are variables the specification declares, each read
@@ -259,33 +259,25 @@ class JwtGrantPinTest {
         assertEquals(30L, lifetime(grantedClaims(1).getFirst()));
     }
 
-    // a variable given to the worker is evaluated as the specification's are, and wins over the specification's
+    // a variable given to the worker is a value: it wins over the specification's and is never evaluated, so the
+    // issuer is its text (before, the grant evaluated it, and the issuer was the configuration's value)
     @Test
-    void thatAVariableGivenToTheWorkerIsEvaluated() {
+    void thatAVariableGivenToTheWorkerIsNotEvaluated() {
         worker(specification(identityClaims("30")), Map.of("spec.worker.clientId", OTHER_CLIENT_ID))
                 .variable("clientId", "${ENV.'worker.clientId'}")
                 .build().run();
 
-        assertEquals(OTHER_CLIENT_ID, grantedClaims(1).getFirst().get("iss"));
+        assertEquals("${ENV.'worker.clientId'}", grantedClaims(1).getFirst().get("iss"));
     }
 
-    // a variable given to the worker that does not parse refuses the worker of a specification with a grant, with a
-    // diagnostic that says whose it is and shows no part of it
+    // a variable given to the worker is never compiled either: a text that would not parse as an expression does not
+    // refuse the worker, and the issuer is that text (before, the worker of a specification with a grant was refused)
     @Test
-    void thatAVariableGivenToTheWorkerThatDoesNotParseRefusesTheWorker() {
-        Worker.WorkerBuilder builder = worker(specification(identityClaims("30")), Map.of())
-                .variable("clientId", "${ENV.'worker.clientId' +}");
+    void thatAVariableGivenToTheWorkerThatWouldNotParseIsSentAsItIs() {
+        worker(specification(identityClaims("30")), Map.of())
+                .variable("clientId", "${ENV.'worker.clientId' +}")
+                .build().run();
 
-        List<Diagnostic> diagnostics = assertThrows(PlanException.class, builder::build).diagnostics();
-
-        assertEquals(1, diagnostics.size(), diagnostics::toString);
-        Diagnostic diagnostic = diagnostics.getFirst();
-        assertEquals("expression.syntax", diagnostic.code());
-        assertNull(diagnostic.address());
-        assertEquals("variables[clientId]", diagnostic.field());
-        assertEquals(new Diagnostic.Range(24, 25), diagnostic.range());
-        assertEquals("A variable given to the worker holds an expression that is not valid; its text is not shown",
-                diagnostic.message());
-        assertEquals(List.of(), Simulator.maskinporten().grants());
+        assertEquals("${ENV.'worker.clientId' +}", grantedClaims(1).getFirst().get("iss"));
     }
 }

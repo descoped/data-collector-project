@@ -65,8 +65,8 @@ final class ParsedExpression {
 
     /**
      * Evaluates the expression in a scope. The log line of a failure shows the text and the names of the variables,
-     * never a variable's value. The text is one of the specification or of a variable given to the worker, never a
-     * value the run gave.
+     * never a variable's value. The text is one of the specification, never a variable given to the worker or a value
+     * the run gave.
      *
      * @param scope the scope
      * @return the value

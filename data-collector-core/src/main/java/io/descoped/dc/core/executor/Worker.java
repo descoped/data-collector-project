@@ -255,8 +255,10 @@ public class Worker {
     }
 
     /**
-     * Runs the worker on the calling thread: tells the observers it starts, executes the start node, waits for the
-     * tasks it left running ({@link WorkerTasks}; the first that failed fails the worker), closes the topic
+     * Runs the worker on the calling thread: tells the observers it starts, evaluates the specification's variables
+     * into the context ({@link SpecificationRun#evaluateVariables(ExecutionContext)}; a failure fails the run before
+     * any request), executes the start node, waits for the tasks it left running ({@link WorkerTasks}; the first that
+     * failed fails the worker), closes the topic
      * (unless the content store is kept open) and shuts the thread pool down. Then it sets the status on the monitor
      * ({@link WorkerStatus#CANCELED} when terminated, {@link WorkerStatus#FAILED} on another failure) and tells the
      * observers, in reverse order, that it finished. A failure is rethrown, a checked exception wrapped in a
@@ -291,6 +293,11 @@ public class Worker {
             if (context.services().contains(CommittedPositions.class)) {
                 context.services().get(CommittedPositions.class).read(context.services().get(ContentStore.class), run.topic());
             }
+
+            // the specification's variables, evaluated once before the start node runs, are the variables of the
+            // run's first context, so every node sees their values; after the producers are opened, so a variable that
+            // reads the resume mark reads what is committed
+            context.variables().putAll(run.evaluateVariables(context));
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Before execute worker node", workerId);
 
@@ -604,11 +611,9 @@ public class Worker {
         }
 
         /**
-         * Sets a variable of the execution context. It wins over a variable of the specification of the same name. Its
-         * value is used as it is, except in a JWT grant, which evaluates a text value as a template for the issuer and
-         * the time to live, as it does the specification's variables. So when the specification has a JWT grant, a text
-         * value is compiled when the worker is built, and {@link #build()} refuses one that holds an expression that
-         * is not valid; the diagnostic names the variable and shows no part of its value.
+         * Sets a variable of the execution context. It is a value: it is used as it is and never evaluated, a text that
+         * holds <code>${...}</code> too, and it wins over the specification's variable of the same name for the whole
+         * run, which is then not evaluated.
          *
          * @param name  the variable's name
          * @param value the variable's value
@@ -762,12 +767,11 @@ public class Worker {
          *
          * @return the worker
          * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)},
-         *                               then {@link CompiledPlan#compile(Plan, Map)}): it has no start function, an
+         *                               then {@link CompiledPlan#compile(Plan)}): it has no start function, an
          *                               {@code Execute} names no function, functions execute each other in a cycle,
-         *                               a text of it or a variable given to the worker holds an expression that
-         *                               is not valid, or a query of it does not compile, holds a <code>${</code>
-         *                               or has a binding no variable of the run reaches; the exception carries
-         *                               the diagnostics of both
+         *                               a text of it holds an expression that is not valid, or a query of it does
+         *                               not compile, holds a <code>${</code> or has a binding no variable of the
+         *                               run reaches; the exception carries the diagnostics of both
          * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
          *                               neither a provider's nor registered ({@link #processor(Class)}), a
          *                               certificate source is set but no bundle is named, or no topic is set
@@ -797,7 +801,7 @@ public class Worker {
             // compile in either pass does not run
             Compilation compilation = Plans.compile(specification);
             Plan plan = compilation.orElseThrow();
-            CompiledPlan compiled = CompiledPlan.compile(plan, variables);
+            CompiledPlan compiled = CompiledPlan.compile(plan);
             if (compiled.hasErrors()) {
                 List<Diagnostic> diagnostics = new ArrayList<>(compilation.diagnostics());
                 diagnostics.addAll(compiled.diagnostics());
@@ -850,9 +854,10 @@ public class Worker {
                 globalState(Headers.class, headers);
             }
 
+            // a copy: the run lays the specification's evaluated variables into the context, never into the builder
             ExecutionContext executionContext = new ExecutionContext.Builder()
                     .services(services)
-                    .variables(variables)
+                    .variables(new LinkedHashMap<>(variables))
                     .globalState(globalState)
                     .state(state)
                     .build();

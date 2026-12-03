@@ -6,9 +6,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The compiled texts of one run: every text a step of the plan evaluates, every variable of the specification's
- * context, and, when the plan has a JWT grant, every text variable given to the worker, compiled once by {@link ExpressionCompiler} when the worker is
- * built ({@link io.descoped.dc.core.compile.CompiledPlan}), and shared by the threads of the run.
+ * The compiled texts of one run: every text a step of the plan evaluates and every text variable of the
+ * specification's context, compiled once by {@link ExpressionCompiler} when the worker is built
+ * ({@link io.descoped.dc.core.compile.CompiledPlan}), and shared by the threads of the run.
  * A text is kept once for each way it is compiled, as a template or as an expression, whatever step it is in. The
  * worker registers the table in the services of the run's context, and the handlers read it there
  * ({@link #of(ExecutionContext)}).
@@ -16,7 +16,7 @@ import java.util.Set;
  * A text the table does not hold is compiled when it is asked for and is not kept: every text of a step run without a
  * worker, and a text of the specification that a step evaluates in a context without the run's services (the until
  * condition a paginate checks before it fetches the next page). A handler never compiles a value the run gave a
- * variable. A query's text is not a template and is not in the table: the queries are in
+ * variable, nor a variable given to the worker. A query's text is not a template and is not in the table: the queries are in
  * {@link io.descoped.dc.core.query.CompiledQueries}.
  */
 public final class CompiledTexts {

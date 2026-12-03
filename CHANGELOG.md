@@ -53,8 +53,8 @@ may change. Every such change is listed here.
   unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
   the run's topic, the security, the specification's headers, variables and global state, and the variables given
   to the worker. The handlers read the
-  specification there. How the specification's variables, headers and global state reach a run is
-  unchanged.
+  specification there. How the specification's headers and global state reach a run is unchanged; its variables are
+  evaluated when the run starts (below).
 - **An `Execute` holds the id of its function.** The plan expands the call, so the function is the child step of the
   `Execute`'s step, and nothing looks a function up while the specification runs.
 - **The engine runs plan steps.** `WorkerBuilder.build()` compiles the specification, and the worker runs the plan's
@@ -135,7 +135,8 @@ may change. Every such change is listed here.
   service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
   the plan's steps evaluate, and the specification's variables, once, and the threads of the run share what it
   compiled. A text of a step run without a worker is compiled when it is evaluated and is not kept. How each field
-  is evaluated, and when, is unchanged. The message of a JEXL
+  is evaluated, and when, is unchanged by this; when the specification's variables are evaluated changed later
+  (below). The message of a JEXL
   exception names the Java class and line that parsed the expression, which are now in core.
 - The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
   Before, they were loaded when the first expression was evaluated.
@@ -153,19 +154,26 @@ may change. Every such change is listed here.
   did not parse failed the run when its step was reached; an empty `${}` and a `${` that nothing closed were kept as
   text in most fields and failed in the others. A text of a step run without a worker still fails when it is
   evaluated, now with an `ExpressionSyntaxException`.
-- **The JWT grant evaluates only what was declared.** For the issuer and the time to live of a `JwtIdentity`, the
-  producer evaluates the written text of each variable of the `SpecificationContext` and of each variable given to
-  the worker (`WorkerBuilder.variable`); a variable given to the worker wins over the specification's of the same
-  name, and a value that is not text, such as a number, is used as it is. Any other variable is used with its current
-  value and is never evaluated. Before, the producer took the current value of every variable of the run, also one a
+- **The JWT grant evaluates no variable.** The issuer and the time to live of a `JwtIdentity` are templates over the
+  run's variables as they are. Before, the producer took the current value of every variable of the run, also one a
   response gave, and evaluated it as a template, so text that came from outside could run as an expression, and a
-  variable that was not text failed the grant with a `ClassCastException`. A declared variable is now its written
-  text, evaluated, also when the run has given it another value. The examples' grants, which declare `clientId` and
-  the time to live as `${ENV...}`, send what they sent. When the specification has a JWT grant, a text variable given
-  to the worker is compiled when the worker is built, and one that holds a wrong expression refuses it with a
-  `PlanException`: a diagnostic with the field `variables[name]`, no address, and a message that says whose the
-  variable is and shows no part of it. Without a JWT grant nothing evaluates a variable given to the worker, and its
-  text is not looked at.
+  variable that was not text failed the grant with a `ClassCastException`. The examples' grants, which declare
+  `clientId` and the time to live as `${ENV...}`, send what they sent.
+- **The specification's variables are evaluated once, when the run starts.** Before the start function runs, the
+  worker evaluates each variable of the `SpecificationContext` in the written order: a text that holds an expression
+  becomes the value of its first `${...}`, with its type, and any other value is kept as it is. An expression reads
+  the variables written before it with their evaluated values, the variables given to the worker, `ENV`, the
+  functions and `contentStream` on the run's topic. The values are the variables of the run's first context, so every
+  node sees them. A variable that fails fails the run before any request, with an `EvaluationException` that names
+  the variable and shows no value. Before, a `Paginate` evaluated the variables each time it started, each over the
+  written texts of the others, and laid them over its context, so they replaced a value the run had given a variable
+  of the same name; every other node, a step before the first paginate too, used the written text. A paginate now
+  lays no variable over its context. A `contentStream` resume mark in a variable is read once, when the run starts.
+- **A variable given to the worker is a value** (`WorkerBuilder.variable`). It is used as it is and never evaluated,
+  also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run;
+  that variable is then not evaluated. Before, a paginate's start laid the specification's variable over it, and a JWT
+  grant evaluated it as a template; when the specification had a JWT grant, the worker refused a variable given to it
+  that held a wrong expression.
 - **A query's text is never a template; a value reaches a query through a binding.** A `JqPath` and an `XPath` have
   `bindings`: each maps a name in the query to a variable of the run, and the query reads the variable's value as
   `$name`, with its type (in jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
@@ -220,8 +228,8 @@ may change. Every such change is listed here.
 ### Fixed
 
 - **A topic given to the worker is the topic of the whole run** (`WorkerBuilder.topic`). The worker opens its
-  producers, reads the committed positions, evaluates a paginate's variables (`contentStream.lastPosition()` and the
-  others) and publishes on that topic. Before, everything a run read before its first node ran used the
+  producers, reads the committed positions, evaluates the specification's variables (`contentStream.lastPosition()`
+  and the others) and publishes on that topic. Before, everything a run read before its first node ran used the
   specification's topic, so a specification that starts with a paginate read its resume mark from the
   specification's empty topic, started over, and published every position again on the worker's topic.
 - **A `globalState` value that is not text is refused when the specification is read**, with a message that names
