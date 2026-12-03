@@ -190,7 +190,7 @@ given to the worker is a value the caller gave, which is never compiled, and no 
 Two passes compile a specification. The first, `Plans.compile` (data-collector-api), expands it into the plan and
 finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan)` (data-collector-core,
 `io.descoped.dc.core.compile`), runs on the plan: it compiles what a run needs of it, the texts the plan's steps
-evaluate and the specification's text variables (see the
+evaluate and the specification's headers and text variables (see the
 [expression language](specification-dsl.md#expression-language)), and the queries of the plan's steps: each jq query and regular expression into `CompiledQueries`
 (`io.descoped.dc.core.query`), and each XPath expression checked; and it finds what does not compile. A
 function reached from two places is compiled at both, and a wrong text in it is reported once, at the first place.
@@ -201,7 +201,7 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `execute.unknown-function` | plan | an `Execute` names an id that is no function, reported once at the first address that reaches it |
 | `execute.cycle` | plan | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
 | `plan.too-large` | plan | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
-| `expression.syntax` | core | an expression of a text a step evaluates or of a variable of the specification is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification has no address, and its field is `variables[name]` |
+| `expression.syntax` | core | an expression of a text a step evaluates or of a variable of the specification is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a header or a variable of the specification has no address, and its field is `headers[name]` or `variables[name]` |
 | `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
 | `query.syntax` | core | a jq query, an XPath expression or a regular expression does not compile; the field is `expression`, the range the character the library names (none for XPath, which does not say), and the message names the language and shows the query's text and the library's problem |
 | `query.template` | core | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
@@ -287,8 +287,9 @@ it. When the run starts, before the start function, `Worker.run` puts the specif
 the written order (`SpecificationRun.evaluateVariables`), into the run's first context, which every other context is
 made from; a variable given to the worker is a value, never evaluated, and wins over the specification's of the same
 name. Before a node handler runs, `AbstractNodeHandler.execute` lays the specification's context (from the run's
-`SpecificationRun`) under the input context: its request headers (in the state) and its global state are added where
-the input context has none, so the input context wins. The specification is not written to.
+`SpecificationRun`) under the input context: its global state is added where the input context has none, so the
+input context wins. Its request headers are not laid: an operation reads them from the `SpecificationRun` and fills
+them at each request ([Operations](#operations)). The specification is not written to.
 
 ### Node handlers
 
@@ -327,7 +328,8 @@ a handler asks the compiled form for what it needs: a text, a value, a position,
 a text dc uses (`CompiledTemplate.text`, with the field it fills) fails with an `EvaluationException` when one of its
 expressions is `null`, so a `null` never becomes the text `null`; only the log line of a paginate's condition fills a
 template with `null` as text (`CompiledTemplate.logText`). `WorkerBuilder.build()`
-compiles every text the plan's steps evaluate and the specification's text variables into `CompiledTexts`, a table
+compiles every text the plan's steps evaluate and the specification's headers and text variables into
+`CompiledTexts`, a table
 keyed by the text and its form, and registers it in the run's services; the handlers read it there
 (`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. The table is
 built by core's compile of the plan (`CompiledPlan`), which refuses a text with a wrong expression
@@ -351,9 +353,11 @@ a `ForEach`, which is evaluated in a context without the run's services, is comp
 
 `OperationHandler` is the base of `GetHandler`, `PostHandler`, `PutHandler` and `DeleteHandler`. For each request it:
 
-1. Copies the request headers of the context to the request: the headers of the specification context or, when it
-   has none, the headers given to the worker with `WorkerBuilder.header(...)`. The two sets are not merged. Then it
-   adds the node's own headers, which may hold expressions.
+1. Adds the headers of the specification context (from the run's `SpecificationRun`), each value a template filled
+   in the request's scope, or, when the specification has none, the headers given to the worker with
+   `WorkerBuilder.header(...)`, which are values and are sent as written. The two sets are not merged. Then it adds
+   the node's own headers, templates too; a header in both sets is sent with both values, the specification's
+   first. A `null` in a template fails the step before the request is sent.
 2. Evaluates the URL expressions.
 3. Sends the request with `Client.sendAsync` and waits up to `data.collector.http.request.timeout.seconds` seconds
    (default 15).
@@ -378,8 +382,8 @@ memory.
 ### Pagination and prefetch
 
 `paginate` repeats its targets (`iterate(execute(...))`) page by page, until an `until(...)` condition holds or a page
-is the end of the stream. `PaginateHandler` puts the specification's request headers into its context's state (the
-specification's variables were evaluated when the run started), then hands over to `PaginationLifecycle`, which
+is the end of the stream. `PaginateHandler` (the specification's variables were evaluated when the run started)
+hands over to `PaginationLifecycle`, which
 keeps a queue of page futures and runs each page on the worker's `FixedThreadPool`.
 
 `PaginationLifecycle` registers a `PositionObserver` in the context state. It is backed by `PrefetchAlgorithm`, which

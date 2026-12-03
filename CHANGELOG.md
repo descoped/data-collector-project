@@ -54,8 +54,8 @@ may change. Every such change is listed here.
   unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
   the run's topic, the security, the specification's headers, variables and global state, and the variables given
   to the worker. The handlers read the
-  specification there. How the specification's headers and global state reach a run is unchanged; its variables are
-  evaluated when the run starts (below).
+  specification there. How the specification's global state reaches a run is unchanged; its variables are
+  evaluated when the run starts, and its headers are templates (below).
 - **An `Execute` holds the id of its function.** The plan expands the call, so the function is the child step of the
   `Execute`'s step, and nothing looks a function up while the specification runs.
 - **The engine runs plan steps.** `WorkerBuilder.build()` compiles the specification, and the worker runs the plan's
@@ -208,6 +208,14 @@ may change. Every such change is listed here.
   request asked `...?q=null` or sent `Bearer null`. A JWT time to live written as the text `null` is no longer a
   missing time to live: it is a text that is not a number. A log line that fills a template, the one a `Paginate`
   writes when its condition holds, still shows a `null` as `null`.
+- **The specification's request headers are templates.** Each value of a header of the `SpecificationContext` is
+  filled at each request, in the request's scope, as a value of the request's own `requestHeaders` is: a variable
+  that changes gives each request its value, a header without `${...}` is sent as written, a `null` stops the step,
+  and a secret header is masked as before. A wrong expression in one refuses the specification when the worker is
+  built, with a diagnostic without an address and the field `headers[name]`. A header both the specification and the
+  request have is still sent with both values, the specification's first. The headers given to the worker
+  (`WorkerBuilder.header`) are values, sent as written, and only when the specification has none. Before, the
+  specification's headers were sent as written, and a paginate laid them into its context's state.
 
 ### Removed
 

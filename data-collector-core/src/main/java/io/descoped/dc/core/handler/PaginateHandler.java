@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Paginate;
@@ -14,7 +13,6 @@ import io.descoped.dc.core.el.CompiledTemplate;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
-import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +20,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Map;
 
 /**
- * Executes a {@code Paginate} node: lays the specification's request headers into the context's state, then fetches
- * pages one after another, prefetching the next page when the number of pending positions falls below the node's
+ * Executes a {@code Paginate} node: fetches pages one after another, prefetching the next page when the number of pending positions falls below the node's
  * threshold, until the end of the stream or the node's until condition.
  */
 public class PaginateHandler extends AbstractNodeHandler<Paginate> {
@@ -47,8 +44,6 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
      */
     @Override
     public ExecutionContext execute(ExecutionContext context) {
-        layHeaders(context);
-
         try {
             if (context.services().contains(HealthWorkerMonitor.class)) {
                 context.services().get(HealthWorkerMonitor.class).request().setPrefetchThreshold(node.threshold());
@@ -59,15 +54,6 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
-        }
-    }
-
-    // the specification's request headers in the state, over the headers the context has; the specification's
-    // variables are not laid over the context: the run's first context holds them, evaluated when the run started
-    private static void layHeaders(ExecutionContext context) {
-        SpecificationRun run = context.services().get(SpecificationRun.class);
-        if (run != null && run.headers() != null) {
-            context.state(Headers.class, run.headers());
         }
     }
 

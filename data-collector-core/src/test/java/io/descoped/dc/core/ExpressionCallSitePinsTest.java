@@ -40,8 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   a function's header and a content key replace every ${} and keep the text around it; a position, in addContent
  *   and in publish, keeps only the value of the first ${}; a null value in a template fails the step (before, it was
  *   the text "null", and the URL below had ?q=${ENV.absent} and asked /items/1-2?q=null: TemplateNullTest); a
- *   query's text is no longer a template (CompiledQueriesTest); a header of the specification's context is never evaluated, it is sent as written, as
- *   docs/specification-dsl.md says (the manifest records the headers as sent);
+ *   query's text is no longer a template (CompiledQueriesTest); a header of the specification's context is a
+ *   template too (before, it was sent as written, ${a}-${a}: SpecificationHeadersTest) (the manifest records the
+ *   headers as sent);
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
  *   run's first context, and a value a node's context has wins over them, at every node and at the start of a
  *   paginate too, which no longer lays the specification's variables over its context;
@@ -109,8 +110,8 @@ class ExpressionCallSitePinsTest {
         assertEquals(2, manifests.size());
         assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-node\":\"A-A\"")),
                 () -> "a function's header: every ${} replaced, text kept: " + manifests.getFirst());
-        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"${a}-${a}\"")),
-                () -> "a specification's header is sent as written, not evaluated: " + manifests.getFirst());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"A-A\"")),
+                () -> "a specification's header: every ${} replaced, text kept: " + manifests.getFirst());
     }
 
     // at a node the context wins: the input variable of the execute, not the specification's value

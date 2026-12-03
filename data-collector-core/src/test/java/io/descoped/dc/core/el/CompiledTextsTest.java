@@ -223,6 +223,27 @@ class CompiledTextsTest {
                 diagnostics.getFirst()::toString);
     }
 
+    // a header of the specification is a template and has no step; the same wrong header of a step is its own
+    // diagnostic, at the step's address
+    @Test
+    void thatAWrongSpecificationHeaderIsOneDiagnosticWithoutAnAddress() {
+        String wrong = "Bearer ${token +}";
+        List<Diagnostic> diagnostics = refused(Specification.start("BROKEN", "a broken header", "start")
+                .configure(context().topic("broken").header("Authorization", wrong))
+                .function(get("start").url(START_URL).header("Authorization", wrong)));
+
+        assertEquals(2, diagnostics.size(), diagnostics::toString);
+        assertEquals("start", diagnostics.getFirst().address().toString());
+        String field = "headers[Authorization]";
+        assertEquals(field, diagnostics.getFirst().field());
+        assertNull(diagnostics.get(1).address());
+        assertEquals(field, diagnostics.get(1).field());
+        assertEquals(new Diagnostic.Range(15, 16), diagnostics.get(1).range());
+        assertEquals("ERROR expression.syntax (specification) (" + field + ") [15-16]: The expression ${token +}"
+                        + " does not parse: parsing error in '+', at line 1, column 7 of the expression",
+                diagnostics.get(1).toString());
+    }
+
     @Test
     void thatAWrongEvalIsOneDiagnosticAtItsQuery() {
         List<Diagnostic> diagnostics = refused(start().function(get("start")

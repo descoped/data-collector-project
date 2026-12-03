@@ -26,7 +26,8 @@ import java.util.Set;
  *
  * @param topic           the run's topic: the worker's when it was given one, else the specification's
  * @param security        the specification's security
- * @param headers         the specification's request headers, or {@code null} when it has none
+ * @param headers         the specification's request headers, as written: templates, which an operation fills at
+ *                        each request; or {@code null} when it has none
  * @param variables       the specification's variables, unevaluated
  * @param globalState     the specification's global state
  * @param workerVariables the variables given to the worker ({@code WorkerBuilder.variable}), as they were given
@@ -125,21 +126,15 @@ public record SpecificationRun(String topic, Security security, Headers headers,
 
     /**
      * Lays the specification's context under a node's context, as every flow node but a paginate and an addContent
-     * does before it runs: the request headers in the state and a global state entry the node's context does not
-     * have are added, so the node's context wins over the specification's. The specification's variables are not
-     * laid: the run's first context holds them, evaluated ({@link #evaluateVariables(ExecutionContext)}), and every
-     * context of the run is made from it.
+     * does before it runs: a global state entry the node's context does not have is added, so the node's context wins
+     * over the specification's. The specification's variables are not laid: the run's first context holds them,
+     * evaluated ({@link #evaluateVariables(ExecutionContext)}), and every context of the run is made from it. Nor are
+     * its request headers: an operation reads them here ({@link #headers()}) and fills them at each request.
      *
      * @param context the node's context
      * @return the same context
      */
     public ExecutionContext configure(ExecutionContext context) {
-        // a context that shares the node's global state, so the join adds the state only
-        context.join(new ExecutionContext.Builder()
-                .services(context)
-                .globalState(context)
-                .state(headersState())
-                .build());
         globalState.forEach((key, value) -> {
             if (value != null) {
                 context.globalStateIfAbsent(key, () -> value);
@@ -160,13 +155,5 @@ public record SpecificationRun(String topic, Security security, Headers headers,
                 + ", headers=" + (headers == null ? Set.of() : headers.asMap().keySet())
                 + ", variables=" + variables.keySet() + ", globalState=" + globalState.keySet()
                 + ", workerVariables=" + workerVariables.keySet() + "]";
-    }
-
-    private Map<Object, Object> headersState() {
-        Map<Object, Object> state = new LinkedHashMap<>();
-        if (headers != null) {
-            state.put(Headers.class, headers);
-        }
-        return state;
     }
 }

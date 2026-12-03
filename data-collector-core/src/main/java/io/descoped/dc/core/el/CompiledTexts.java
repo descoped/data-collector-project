@@ -6,8 +6,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The compiled texts of one run: every text a step of the plan evaluates and every text variable of the
- * specification's context, compiled once by {@link ExpressionCompiler} when the worker is built
+ * The compiled texts of one run: every text a step of the plan evaluates, and every request header and every text
+ * variable of the specification's context, compiled once by {@link ExpressionCompiler} when the worker is built
  * ({@link io.descoped.dc.core.compile.CompiledPlan}), and shared by the threads of the run.
  * A text is kept once for each way it is compiled, as a template or as an expression, whatever step it is in. The
  * worker registers the table in the services of the run's context, and the handlers read it there

@@ -493,7 +493,7 @@ public class Collect {
 | Method | Effect |
 |---|---|
 | `specification(Specification)` | Runs a built specification. It is immutable, so one `Specification` can be given to many workers, also running at once. `specification(SpecificationBuilder)` builds it with `end()` first. |
-| `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. |
+| `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. The value is sent as written, never evaluated. |
 | `variable(name, value)` | A variable of the run. It is a value: used as it is and never evaluated, also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run, which is then not evaluated. |
 | `globalState(key, value)`, `state(key, value)` | Initial context values. |
 | `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the resume marks it reads, and what it publishes. |

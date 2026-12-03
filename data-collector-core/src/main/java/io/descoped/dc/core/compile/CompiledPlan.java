@@ -47,13 +47,14 @@ import java.util.regex.Pattern;
 /**
  * Core's compile of a plan: what a run needs of it, compiled once when the worker is built, and the diagnostics of
  * what in it does not compile. A run needs the table of the texts its steps evaluate ({@link CompiledTexts}): every
- * text of a step that is evaluated, each compiled the way its handler evaluates it, and the text variables of the
- * specification's context, as an expression (they are evaluated when the run starts). A variable given to the worker
+ * text of a step that is evaluated, each compiled the way its handler evaluates it, the request headers of the
+ * specification's context, as templates (they are filled at each request, as a step's headers are), and its text
+ * variables, as an expression (they are evaluated when the run starts). A variable given to the worker
  * is a value that is never evaluated, and is not looked at. A text that holds an expression that is not valid is an
  * error ({@value ExpressionCompiler#SYNTAX}, {@value ExpressionCompiler#UNTERMINATED}) at the step's address, with the
  * field (the node's record component, with the key of a map entry, as {@code headers[Accept]}) and the offsets in the
- * field's text. A variable of the specification has no step: its address is {@code null}, its field
- * {@code variables[name]}. A function reached from two places is compiled at each; a wrong text in it is reported
+ * field's text. A header or a variable of the specification has no step: its address is {@code null}, its field
+ * {@code headers[name]} or {@code variables[name]}. A function reached from two places is compiled at each; a wrong text in it is reported
  * once, at the first place.
  * <p>
  * A run needs the table of its queries too ({@link CompiledQueries}): every jq query and every regular expression of
@@ -68,7 +69,7 @@ import java.util.regex.Pattern;
  * @param texts       the compiled texts; when there is an error, without the texts that do not compile
  * @param queries     the compiled queries; when there is an error, without the queries that do not compile
  * @param diagnostics the diagnostics in the order of the plan: its steps depth first, each step's fields in the order
- *                    of the node's record components, then the specification's variables
+ *                    of the node's record components, then the specification's headers and its variables
  */
 public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Diagnostic> diagnostics) {
 
@@ -98,6 +99,8 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
     public static CompiledPlan compile(Plan plan) {
         Compiler compiler = new Compiler();
         compiler.step(plan.root(), false);
+        // the specification's request headers are templates, filled at each request as a step's headers are
+        compiler.headers(null, plan.specification().flowContext().headers());
         // a value that is not text is kept as it is when the run starts, and is not compiled
         plan.specification().flowContext().variables().forEach((name, value) -> {
             if (value instanceof String text) {
@@ -180,17 +183,23 @@ public record CompiledPlan(CompiledTexts texts, CompiledQueries queries, List<Di
             }
         }
 
-        // the URL, and the values of the request headers: the index of a value too when a header has more than one
+        // the URL, and the values of the request headers
         private void operation(PlanStep step, Operation operation) {
             template(step, "url", operation.url());
             if (operation.headers() != null) {
-                operation.headers().forEach((name, values) -> {
-                    String field = entry("headers", name);
-                    for (int i = 0; i < values.size(); i++) {
-                        template(step, values.size() == 1 ? field : field + "[" + i + "]", values.get(i));
-                    }
-                });
+                headers(step, operation.headers());
             }
+        }
+
+        // the values of request headers, a step's or, without a step, the specification's: the index of a value too
+        // when a header has more than one
+        void headers(PlanStep step, Map<String, List<String>> headers) {
+            headers.forEach((name, values) -> {
+                String field = entry("headers", name);
+                for (int i = 0; i < values.size(); i++) {
+                    template(step, values.size() == 1 ? field : field + "[" + i + "]", values.get(i));
+                }
+            });
         }
 
         // the identity's issuer and time to live, and the token
