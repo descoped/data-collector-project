@@ -2,21 +2,9 @@ package io.descoped.dc.api.node;
 
 /**
  * A node that splits the response into a list and gives the expected position of each item.
+ *
+ * @param splitToListQuery the query that splits the response into a list
+ * @param expectedQuery    the query that gives an item's position
  */
-public interface Sequence extends Node {
-
-    /**
-     * The query that splits the response into a list.
-     *
-     * @return the query
-     */
-    Query splitToListQuery();
-
-    /**
-     * The query that gives an item's position.
-     *
-     * @return the query
-     */
-    Query expectedQuery();
-
+public record Sequence(Query splitToListQuery, Query expectedQuery) implements Node {
 }

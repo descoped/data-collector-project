@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Builds a {@link Parallel} node, which splits a page into entries with a query and, for each entry concurrently,
@@ -77,7 +76,7 @@ public class ParallelBuilder extends NodeBuilder {
             stepList.add(node);
         }
 
-        return (R) new ParallelNode(splitToListQueryNode, contextVariablesMap, stepList);
+        return (R) new Parallel(splitToListQueryNode, contextVariablesMap, stepList);
     }
 
     @Override
@@ -103,62 +102,5 @@ public class ParallelBuilder extends NodeBuilder {
                 ", variables=" + variables +
                 ", pipes=" + pipes +
                 '}';
-    }
-
-    static class ParallelNode implements Parallel {
-
-        final Query splitQueryNode;
-        final Map<String, Query> variables;
-        final List<Node> steps;
-
-        ParallelNode(Query splitQueryNode, Map<String, Query> variables, List<Node> steps) {
-            this.splitQueryNode = splitQueryNode;
-            this.variables = variables;
-            this.steps = steps;
-        }
-
-        @Override
-        public Query splitQuery() {
-            return splitQueryNode;
-        }
-
-        @Override
-        public Set<String> variableNames() {
-            return variables.keySet();
-        }
-
-        @Override
-        public Query variable(String name) {
-            return variables.get(name);
-        }
-
-        @Override
-        public List<Node> steps() {
-            return steps;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            ParallelNode that = (ParallelNode) o;
-            return Objects.equals(splitQueryNode, that.splitQueryNode) &&
-                    Objects.equals(variables, that.variables) &&
-                    Objects.equals(steps, that.steps);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(splitQueryNode, variables, steps);
-        }
-
-        @Override
-        public String toString() {
-            return "ParallelNode{" +
-                    "splitQueryNode=" + splitQueryNode +
-                    ", variables=" + variables +
-                    ", steps=" + steps +
-                    '}';
-        }
     }
 }

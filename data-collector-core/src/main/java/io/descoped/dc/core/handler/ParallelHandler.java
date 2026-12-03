@@ -240,15 +240,15 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
         /*
          * Resolve variables
          */
-        node.variableNames().forEach(variableKey -> {
+        node.variables().forEach((variableKey, variableQuery) -> {
             try {
-                String value = Queries.from(input, node.variable(variableKey)).evaluateStringLiteral(pageEntryDocument);
+                String value = Queries.from(input, variableQuery).evaluateStringLiteral(pageEntryDocument);
                 input.variable(variableKey, value);
             } catch (RuntimeException e) {
-                LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, node.variable(variableKey), Masking.body(serializedItem, (String) null));
+                LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, variableQuery, Masking.body(serializedItem, (String) null));
                 throw e;
             } catch (Exception e) {
-                LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, node.variable(variableKey), Masking.body(serializedItem, (String) null));
+                LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, variableQuery, Masking.body(serializedItem, (String) null));
                 throw new ParallelException(e);
             }
         });

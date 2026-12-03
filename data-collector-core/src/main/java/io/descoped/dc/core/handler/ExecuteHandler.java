@@ -30,7 +30,7 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
         ExecutionContext executeTargetInput = ExecutionContext.of(super.execute(input));
 
         // process inputVariable
-        for (Map.Entry<String, Query> inlineVariableEntry : node.inputVariable().entrySet()) {
+        for (Map.Entry<String, Query> inlineVariableEntry : node.inputVariables().entrySet()) {
             String inputVariableName = inlineVariableEntry.getKey();
             Query inputVariableQuery = inlineVariableEntry.getValue();
 

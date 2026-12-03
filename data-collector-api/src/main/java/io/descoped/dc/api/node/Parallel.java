@@ -1,41 +1,27 @@
 package io.descoped.dc.api.node;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * A node that splits the response into a list and runs its steps for each item in parallel, then publishes the
  * positions.
+ *
+ * @param splitQuery the query that splits the response into a list
+ * @param variables  the queries of the variables set for each item, by variable name, in the order given
+ * @param steps      the steps run for each item
  */
-public interface Parallel extends Node {
+public record Parallel(Query splitQuery, Map<String, Query> variables, List<Node> steps) implements Node {
 
     /**
-     * The query that splits the response into a list.
+     * Creates the node, with unmodifiable copies of its variables and steps, in the order given.
      *
-     * @return the query
+     * @param splitQuery the query that splits the response into a list
+     * @param variables  the queries of the variables set for each item
+     * @param steps      the steps run for each item
      */
-    Query splitQuery();
-
-    /**
-     * The names of the variables set for each item.
-     *
-     * @return the names
-     */
-    Set<String> variableNames();
-
-    /**
-     * The query of a variable set for each item.
-     *
-     * @param name the variable name
-     * @return the query, or {@code null} if there is no such variable
-     */
-    Query variable(String name);
-
-    /**
-     * The steps run for each item.
-     *
-     * @return the steps
-     */
-    List<Node> steps();
-
+    public Parallel {
+        variables = NodeCollections.map(variables);
+        steps = NodeCollections.list(steps);
+    }
 }

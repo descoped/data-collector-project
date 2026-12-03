@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Builds a {@link Paginate} node, which pages through an API: for each page it runs its execute targets with its
@@ -118,7 +117,7 @@ public class PaginateBuilder extends NodeWithIdBuilder {
 
         Condition conditionNode = conditionBuilder.build(buildContext);
 
-        return (R) new PaginateNode(getId(), variables, addPageContent, positionVariable, executeNodeList, threshold, conditionNode);
+        return (R) new Paginate(getId(), variables, executeNodeList, threshold, conditionNode, addPageContent, positionVariable);
     }
 
     @Override
@@ -151,91 +150,5 @@ public class PaginateBuilder extends NodeWithIdBuilder {
                 ", positionVariable='" + positionVariable + '\'' +
                 ", id='" + id + '\'' +
                 '}';
-    }
-
-    static class PaginateNode extends FlowNodeWithId implements Paginate {
-
-        final Map<String, String> variables;
-        final boolean addPageContent;
-        final String positionVariable;
-        final List<Execute> children;
-        final int threshold;
-        final Condition conditionNode;
-
-        PaginateNode(String id, Map<String, String> variables, boolean addPageContent, String positionVariable, List<Execute> children, int threshold, Condition conditionNode) {
-            super(id);
-            this.variables = variables;
-            this.addPageContent = addPageContent;
-            this.positionVariable = positionVariable;
-            this.children = children;
-            this.threshold = threshold;
-            this.conditionNode = conditionNode;
-        }
-
-        @Override
-        public Set<String> variableNames() {
-            return variables.keySet();
-        }
-
-        @Override
-        public String variable(String name) {
-            return variables.get(name);
-        }
-
-        @Override
-        public boolean addPageContent() {
-            return addPageContent;
-        }
-
-        @Override
-        public String positionVariable() {
-            return positionVariable;
-        }
-
-        @Override
-        public List<Execute> targets() {
-            return children;
-        }
-
-        @Override
-        public int threshold() {
-            return threshold;
-        }
-
-        @Override
-        public Condition condition() {
-            return conditionNode;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            PaginateNode that = (PaginateNode) o;
-            return addPageContent == that.addPageContent &&
-                    threshold == that.threshold &&
-                    variables.equals(that.variables) &&
-                    Objects.equals(positionVariable, that.positionVariable) &&
-                    children.equals(that.children) &&
-                    Objects.equals(conditionNode, that.conditionNode);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(variables, addPageContent, positionVariable, children, threshold, conditionNode);
-        }
-
-        @Override
-        public String toString() {
-            return "PaginateNode{" +
-                    "variables=" + variables +
-                    ", addPageContent=" + addPageContent +
-                    ", positionVariable='" + positionVariable + '\'' +
-                    ", children=" + children +
-                    ", threshold=" + threshold +
-                    ", conditionNode=" + conditionNode +
-                    ", id='" + id + '\'' +
-                    '}';
-        }
     }
 }

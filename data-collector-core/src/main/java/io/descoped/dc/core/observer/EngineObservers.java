@@ -10,7 +10,6 @@ import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.core.handler.NodeKinds;
 import io.descoped.dc.core.http.URLInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +73,7 @@ public final class EngineObservers implements EngineObserver {
      * @return its type and id
      */
     public static NodeEvent nodeEvent(Base node) {
-        String type = NodeKinds.kindOf(node.getClass()).getSimpleName();
+        String type = node.getClass().getSimpleName();
         String id = switch (node) {
             case NodeWithId withId -> withId.id();
             case Identity identity -> identity.id();

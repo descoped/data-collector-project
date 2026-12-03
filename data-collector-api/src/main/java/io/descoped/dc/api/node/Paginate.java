@@ -1,61 +1,38 @@
 package io.descoped.dc.api.node;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
  * A node that pages through an API: it executes its targets page by page until its condition holds.
+ *
+ * @param id               the paginate's id, by which the specification refers to it as a function
+ * @param variables        the variables given to the targets, the values by name, in the order given: a value whose
+ *                         {@code ${...}} names a variable of the page's input is evaluated as one expression, and
+ *                         any other value is set as written where the target's input lacks the variable
+ * @param targets          the nodes executed for each page
+ * @param threshold        the prefetch threshold: the next page is fetched when fewer positions than this are pending
+ * @param condition        the condition that ends the pagination
+ * @param addPageContent   whether the content of each page is added to the content stream
+ * @param positionVariable the name of the variable that gives the position of the page content, or {@code null} if
+ *                         page content is not added
  */
-public interface Paginate extends NodeWithId {
+public record Paginate(String id, Map<String, String> variables, List<Execute> targets, int threshold,
+                       Condition condition, boolean addPageContent, String positionVariable) implements NodeWithId {
 
     /**
-     * The names of the pagination's variables.
+     * Creates the paginate, with unmodifiable copies of its variables and targets, in the order given.
      *
-     * @return the names
+     * @param id               the paginate's id
+     * @param variables        the variables given to the targets
+     * @param targets          the nodes executed for each page
+     * @param threshold        the prefetch threshold
+     * @param condition        the condition that ends the pagination
+     * @param addPageContent   whether the content of each page is added
+     * @param positionVariable the name of the variable that gives the position of the page content
      */
-    Set<String> variableNames();
-
-    /**
-     * The expression of a pagination variable.
-     *
-     * @param name the variable name
-     * @return the expression, or {@code null} if there is no such variable
-     */
-    String variable(String name);
-
-    /**
-     * Whether the content of each page is added to the content stream.
-     *
-     * @return {@code true} if the page content is added
-     */
-    boolean addPageContent();
-
-    /**
-     * The name of the variable that gives the position of the page content.
-     *
-     * @return the variable name, or {@code null} if page content is not added
-     */
-    String positionVariable();
-
-    /**
-     * The nodes executed for each page.
-     *
-     * @return the targets
-     */
-    List<Execute> targets();
-
-    /**
-     * The prefetch threshold: the next page is fetched when fewer positions than this are pending.
-     *
-     * @return the threshold
-     */
-    int threshold();
-
-    /**
-     * The condition that ends the pagination.
-     *
-     * @return the condition
-     */
-    Condition condition();
-
+    public Paginate {
+        variables = NodeCollections.map(variables);
+        targets = NodeCollections.list(targets);
+    }
 }

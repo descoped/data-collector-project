@@ -1,7 +1,6 @@
 package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.descoped.dc.api.node.NodeWithId;
 
 import java.util.Objects;
 
@@ -45,21 +44,5 @@ public abstract class NodeWithIdBuilder extends NodeBuilder {
         return "NodeWithIdBuilder{" +
                 "id='" + id + '\'' +
                 '}';
-    }
-
-    /**
-     * Base for flow node implementations that have an id.
-     */
-    public abstract static class FlowNodeWithId implements NodeWithId {
-        final String id;
-
-        FlowNodeWithId(String id) {
-            this.id = id;
-        }
-
-        @Override
-        public String id() {
-            return id;
-        }
     }
 }

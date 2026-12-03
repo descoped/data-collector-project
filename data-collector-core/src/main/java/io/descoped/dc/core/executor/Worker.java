@@ -27,7 +27,6 @@ import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
-import io.descoped.dc.core.handler.NodeKinds;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -177,7 +176,7 @@ public class Worker {
         contentStore.contentStream().producer(topic);
         AtomicBoolean addsPageContent = new AtomicBoolean();
         NodeWalker.walk(specification, descendant -> {
-            if (descendant instanceof Paginate paginate && paginate.addPageContent()) {
+            if (descendant instanceof Paginate(_, _, _, _, _, boolean addPageContent, _) && addPageContent) {
                 addsPageContent.set(true);
             }
         });
@@ -429,7 +428,7 @@ public class Worker {
 
         monitor.setSpecificationId(specificationId);
         monitor.setName(name);
-        monitor.setStartFunction(NodeKinds.kindOf(node.getClass()).getName());
+        monitor.setStartFunction(node.getClass().getName());
         monitor.setStartFunctionId(((NodeWithId) node).id());
 
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
@@ -837,8 +836,8 @@ public class Worker {
         private static Set<String> processorNames(Specification specification) {
             Set<String> names = new LinkedHashSet<>();
             NodeWalker.walk(specification, node -> {
-                if (node instanceof Process process) {
-                    names.add(process.processor());
+                if (node instanceof Process(String processor, _)) {
+                    names.add(processor);
                 }
             });
             return names;

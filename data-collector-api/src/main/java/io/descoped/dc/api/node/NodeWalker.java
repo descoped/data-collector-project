@@ -78,10 +78,10 @@ public final class NodeWalker {
         visitor.accept(node);
         switch (node) {
             case Operation operation -> nodes(operation.steps());
-            case Parallel parallel -> nodes(parallel.steps());
-            case ForEach forEach -> nodes(forEach.steps());
-            case Paginate paginate -> nodes(paginate.targets());
-            case Execute execute -> function(execute.executeId());
+            case Parallel(_, _, List<Node> steps) -> nodes(steps);
+            case ForEach(_, List<Node> steps) -> nodes(steps);
+            case Paginate(_, _, List<Execute> targets, _, _, _, _) -> nodes(targets);
+            case Execute(String executeId, _, _) -> function(executeId);
             default -> {
                 // no nodes under it
             }

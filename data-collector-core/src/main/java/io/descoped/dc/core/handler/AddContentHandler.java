@@ -30,7 +30,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
     @Override
     public ExecutionContext execute(ExecutionContext context) {
         ExpressionLanguage el = new ExpressionLanguage(context);
-        String position = (String) el.evaluateExpression(node.positionVariableExpression());
+        String position = (String) el.evaluateExpression(text(node.positionVariableExpression()));
 
         PageEntryState pageEntryState = context.state(PageEntryState.class);
 
@@ -51,7 +51,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
             throw new IllegalStateException("Unable to resolve topic!");
         }
 
-        String contentKey = node.contentKey();
+        String contentKey = text(node.contentKey());
         if (el.isExpression(contentKey)) {
             contentKey = el.evaluateExpressions(contentKey);
         }

@@ -38,7 +38,7 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
         super.execute(input);
         ExpressionLanguage el = new ExpressionLanguage(input);
 
-        String positionValue = (String) el.evaluateExpression(node.positionVariableExpression());
+        String positionValue = (String) el.evaluateExpression(text(node.positionVariableExpression()));
 
         @SuppressWarnings("unchecked") // the service is kept by its raw class
         BufferedReordering<String> bufferedReordering = input.services().get(BufferedReordering.class);

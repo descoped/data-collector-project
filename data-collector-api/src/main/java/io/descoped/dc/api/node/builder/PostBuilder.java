@@ -7,6 +7,7 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.Post;
 import io.descoped.dc.api.node.Validator;
 
@@ -134,12 +135,9 @@ public class PostBuilder extends OperationBuilder {
 
         List<Validator> validatorNodes = new ArrayList<>();
 
-        // add default http status validator if unassigned
-        if (this.validators.isEmpty()) {
-            this.validate(status().success(200));
-        }
-
-        for (LeafNodeBuilder validatorBuilder : this.validators) {
+        // the default http status validator when none is added; building does not add it to the builder
+        List<LeafNodeBuilder> validatorBuilders = validators.isEmpty() ? List.of(status().success(200)) : validators;
+        for (LeafNodeBuilder validatorBuilder : validatorBuilders) {
             Validator validator = validatorBuilder.build(buildContext);
             validatorNodes.add(validator);
         }
@@ -150,7 +148,8 @@ public class PostBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new PostBuilder.PostNode(getId(), url, requestHeaders, bodyPublisher, validatorNodes, stepNodeList, returnVariables);
+        return (R) new Post(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), bodyPublisher,
+                validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -180,85 +179,5 @@ public class PostBuilder extends OperationBuilder {
                 ", pipes=" + pipes +
                 ", returnVariables=" + returnVariables +
                 '}';
-    }
-
-    static class PostNode extends OperationNode implements Post {
-
-        final String url;
-        final Headers headers;
-        final List<Node> pipes;
-        final List<String> returnVariables;
-        final BodyPublisher bodyPublisher;
-        final List<Validator> validateResponse;
-
-        PostNode(String id, String url, Headers headers, BodyPublisher bodyPublisher, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(id);
-            this.url = url;
-            this.headers = headers;
-            this.bodyPublisher = bodyPublisher;
-            this.validateResponse = validateResponse;
-            this.pipes = pipes;
-            this.returnVariables = returnVariables;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public Headers headers() {
-            return headers;
-        }
-
-        @Override
-        public BodyPublisher bodyPublisher() {
-            return bodyPublisher;
-        }
-
-        @Override
-        public List<Validator> responseValidators() {
-            return validateResponse;
-        }
-
-        @Override
-        public List<? extends Node> steps() {
-            return pipes;
-        }
-
-        @Override
-        public List<String> returnVariables() {
-            return returnVariables;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            PostNode postNode = (PostNode) o;
-            return Objects.equals(url, postNode.url) &&
-                    Objects.equals(headers, postNode.headers) &&
-                    Objects.equals(pipes, postNode.pipes) &&
-                    Objects.equals(returnVariables, postNode.returnVariables) &&
-                    Objects.equals(bodyPublisher, postNode.bodyPublisher) &&
-                    Objects.equals(validateResponse, postNode.validateResponse);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(url, headers, pipes, returnVariables, bodyPublisher, validateResponse);
-        }
-
-        @Override
-        public String toString() {
-            return "PostNode{" +
-                    "url='" + url + '\'' +
-                    ", headers=" + headers +
-                    ", pipes=" + pipes +
-                    ", returnVariables=" + returnVariables +
-                    ", bodyPublisher=" + bodyPublisher +
-                    ", validateResponse=" + validateResponse +
-                    '}';
-        }
     }
 }

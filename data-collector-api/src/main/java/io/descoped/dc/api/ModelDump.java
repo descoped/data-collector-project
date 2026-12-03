@@ -1,6 +1,5 @@
 package io.descoped.dc.api;
 
-import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Body;
@@ -8,6 +7,7 @@ import io.descoped.dc.api.node.BodyContains;
 import io.descoped.dc.api.node.BodyPart;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.BodyPublisherProducer;
+import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Console;
 import io.descoped.dc.api.node.Delete;
 import io.descoped.dc.api.node.Eval;
@@ -25,6 +25,7 @@ import io.descoped.dc.api.node.JsonToken;
 import io.descoped.dc.api.node.JwtIdentity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 import io.descoped.dc.api.node.NextPage;
+import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Parallel;
@@ -38,6 +39,7 @@ import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.Sequence;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
 import io.descoped.dc.api.node.Template;
+import io.descoped.dc.api.node.Validator;
 import io.descoped.dc.api.node.Value;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
@@ -92,6 +94,8 @@ public final class ModelDump {
     private static final String QUERY = "query";
     private static final String EXPRESSION = "expression";
     private static final String IDENTIFIER = "identifier";
+    private static final String BODY_PUBLISHER = "bodyPublisher";
+    private static final String POSITION_VARIABLE_EXPRESSION = "positionVariableExpression";
 
     private final StringBuilder text = new StringBuilder();
     // the ids the Execute nodes of the function being dumped name, in the order they are met
@@ -209,85 +213,82 @@ public final class ModelDump {
                 nodes(depth + 1, "identities", identities);
             }
             case JwtIdentity identity -> jwtIdentity(depth, identity);
-            case Paginate paginate -> {
+            case Paginate(String id, Map<String, String> variables, List<Execute> targets, int threshold,
+                          Condition condition, boolean addPageContent, String positionVariable) -> {
                 line(depth, "Paginate");
-                property(depth + 1, "id", paginate.id());
-                Map<String, Object> variables = new LinkedHashMap<>();
-                for (String name : paginate.variableNames()) {
-                    variables.put(name, paginate.variable(name));
-                }
+                property(depth + 1, "id", id);
                 values(depth + 1, VARIABLES, variables);
-                nodes(depth + 1, "iterate", paginate.targets());
-                property(depth + 1, "threshold", paginate.threshold());
-                node(depth + 1, "until", paginate.condition());
-                property(depth + 1, "addPageContent", paginate.addPageContent());
-                property(depth + 1, "positionVariable", paginate.positionVariable());
+                nodes(depth + 1, "iterate", targets);
+                property(depth + 1, "threshold", threshold);
+                node(depth + 1, "until", condition);
+                property(depth + 1, "addPageContent", addPageContent);
+                property(depth + 1, "positionVariable", positionVariable);
             }
-            case Get get -> {
-                operation(depth, "Get", get.id(), get.url(), get.headers());
-                nodes(depth + 1, "retryWhile", get.retryWhile());
-                operationResult(depth, get.responseValidators(), get.steps(), get.returnVariables());
+            case Get(String id, Template url, Map<String, List<String>> headers, List<HttpStatusRetryWhile> retryWhile,
+                     List<Validator> responseValidators, List<Node> steps, List<String> returnVariables) -> {
+                operation(depth, "Get", id, url, headers);
+                nodes(depth + 1, "retryWhile", retryWhile);
+                operationResult(depth, responseValidators, steps, returnVariables);
             }
-            case Post post -> {
-                operation(depth, "Post", post.id(), post.url(), post.headers());
-                node(depth + 1, "bodyPublisher", post.bodyPublisher());
-                operationResult(depth, post.responseValidators(), post.steps(), post.returnVariables());
+            case Post(String id, Template url, Map<String, List<String>> headers, BodyPublisher bodyPublisher,
+                      List<Validator> responseValidators, List<Node> steps, List<String> returnVariables) -> {
+                operation(depth, "Post", id, url, headers);
+                node(depth + 1, BODY_PUBLISHER, bodyPublisher);
+                operationResult(depth, responseValidators, steps, returnVariables);
             }
-            case Put put -> {
-                operation(depth, "Put", put.id(), put.url(), put.headers());
-                node(depth + 1, "bodyPublisher", put.bodyPublisher());
-                operationResult(depth, put.responseValidators(), put.steps(), put.returnVariables());
+            case Put(String id, Template url, Map<String, List<String>> headers, BodyPublisher bodyPublisher,
+                     List<Validator> responseValidators, List<Node> steps, List<String> returnVariables) -> {
+                operation(depth, "Put", id, url, headers);
+                node(depth + 1, BODY_PUBLISHER, bodyPublisher);
+                operationResult(depth, responseValidators, steps, returnVariables);
             }
-            case Delete delete -> {
-                operation(depth, "Delete", delete.id(), delete.url(), delete.headers());
-                operationResult(depth, delete.responseValidators(), delete.steps(), delete.returnVariables());
+            case Delete(String id, Template url, Map<String, List<String>> headers, List<Validator> responseValidators,
+                        List<Node> steps, List<String> returnVariables) -> {
+                operation(depth, "Delete", id, url, headers);
+                operationResult(depth, responseValidators, steps, returnVariables);
             }
-            case Execute execute -> {
+            case Execute(String executeId, List<String> requiredInputs, Map<String, Query> inputVariables) -> {
                 line(depth, "Execute");
-                property(depth + 1, "executeId", execute.executeId());
-                property(depth + 1, "requiredInputs", execute.requiredInputs());
-                nodeMap(depth + 1, "inputVariables", execute.inputVariable());
-                executed.add(execute.executeId());
+                property(depth + 1, "executeId", executeId);
+                property(depth + 1, "requiredInputs", requiredInputs);
+                nodeMap(depth + 1, "inputVariables", inputVariables);
+                executed.add(executeId);
             }
-            case Sequence sequence -> {
+            case Sequence(Query splitToListQuery, Query expectedQuery) -> {
                 line(depth, "Sequence");
-                node(depth + 1, SPLIT_QUERY, sequence.splitToListQuery());
-                node(depth + 1, "expectedQuery", sequence.expectedQuery());
+                node(depth + 1, SPLIT_QUERY, splitToListQuery);
+                node(depth + 1, "expectedQuery", expectedQuery);
             }
-            case NextPage nextPage -> {
+            case NextPage(Map<String, Query> outputs) -> {
                 line(depth, "NextPage");
-                nodeMap(depth + 1, "outputs", nextPage.outputs());
+                nodeMap(depth + 1, "outputs", outputs);
             }
-            case Parallel parallel -> {
+            case Parallel(Query splitQuery, Map<String, Query> variables, List<Node> steps) -> {
                 line(depth, "Parallel");
-                node(depth + 1, SPLIT_QUERY, parallel.splitQuery());
-                Map<String, Object> variables = new LinkedHashMap<>();
-                for (String name : parallel.variableNames()) {
-                    variables.put(name, parallel.variable(name));
-                }
+                node(depth + 1, SPLIT_QUERY, splitQuery);
                 nodeMap(depth + 1, VARIABLES, variables);
-                nodes(depth + 1, PIPES, parallel.steps());
+                nodes(depth + 1, PIPES, steps);
             }
-            case ForEach forEach -> {
+            case ForEach(Query splitToListQuery, List<Node> steps) -> {
                 line(depth, "ForEach");
-                node(depth + 1, SPLIT_QUERY, forEach.splitToListQuery());
-                nodes(depth + 1, PIPES, forEach.steps());
+                node(depth + 1, SPLIT_QUERY, splitToListQuery);
+                nodes(depth + 1, PIPES, steps);
             }
-            case Process process -> {
+            case Process(String processor, Set<String> requiredOutputs) -> {
                 line(depth, "Process");
-                property(depth + 1, "processor", process.processor());
-                property(depth + 1, "requiredOutputs", process.requiredOutputs());
+                property(depth + 1, "processor", processor);
+                property(depth + 1, "requiredOutputs", requiredOutputs);
             }
             case Console _ -> line(depth, "Console");
-            case AddContent addContent -> {
+            case AddContent(Expression positionVariableExpression, Template contentKey, Map<String, Object> state) -> {
                 line(depth, "AddContent");
-                property(depth + 1, "positionVariableExpression", addContent.positionVariableExpression());
-                property(depth + 1, "contentKey", addContent.contentKey());
-                values(depth + 1, "state", addContent.state());
+                property(depth + 1, POSITION_VARIABLE_EXPRESSION, text(positionVariableExpression));
+                property(depth + 1, "contentKey", text(contentKey));
+                values(depth + 1, "state", state);
             }
-            case Publish publish -> {
+            case Publish(Expression positionVariableExpression) -> {
                 line(depth, "Publish");
-                property(depth + 1, "positionVariableExpression", publish.positionVariableExpression());
+                property(depth + 1, POSITION_VARIABLE_EXPRESSION, text(positionVariableExpression));
             }
             default -> part(depth, node);
         }
@@ -397,11 +398,11 @@ public final class ModelDump {
         values(depth + 1, "claims", claims == null ? null : claims.claims());
     }
 
-    private void operation(int depth, String kind, String id, String url, Headers headers) {
+    private void operation(int depth, String kind, String id, Template url, Map<String, List<String>> headers) {
         line(depth, kind);
         property(depth + 1, "id", id);
-        property(depth + 1, "url", url(url));
-        values(depth + 1, "requestHeaders", headers == null ? null : headers.asMap());
+        property(depth + 1, "url", url(text(url)));
+        values(depth + 1, "requestHeaders", headers);
     }
 
     // the URL as written, or for a log: with the value masked of every query parameter whose name is secret

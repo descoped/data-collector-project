@@ -8,6 +8,7 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Get;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.Validator;
 
 import java.util.ArrayList;
@@ -133,17 +134,14 @@ public class GetBuilder extends OperationBuilder {
         List<HttpStatusRetryWhile> retryWhileNodes = new ArrayList<>();
         List<Validator> validatorNodes = new ArrayList<>();
 
-        // add default http status validator if unassigned
-        if (this.validators.isEmpty()) {
-            this.validate(status().success(200));
-        }
-
         for (LeafNodeBuilder retryWhileBuilder : this.retryWhileList) {
             Validator retryWhile = retryWhileBuilder.build(buildContext);
             retryWhileNodes.add((HttpStatusRetryWhile) retryWhile);
         }
 
-        for (LeafNodeBuilder validatorBuilder : this.validators) {
+        // the default http status validator when none is added; building does not add it to the builder
+        List<LeafNodeBuilder> validatorBuilders = validators.isEmpty() ? List.of(status().success(200)) : validators;
+        for (LeafNodeBuilder validatorBuilder : validatorBuilders) {
             Validator validator = validatorBuilder.build(buildContext);
             validatorNodes.add(validator);
         }
@@ -154,7 +152,8 @@ public class GetBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new GetNode(getId(), url, requestHeaders, retryWhileNodes, validatorNodes, stepNodeList, returnVariables);
+        return (R) new Get(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), retryWhileNodes,
+                validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -186,84 +185,5 @@ public class GetBuilder extends OperationBuilder {
                 ", pipes=" + pipes +
                 ", returnVariables=" + returnVariables +
                 '}';
-    }
-
-    static class GetNode extends OperationNode implements Get {
-
-        final String url;
-        final Headers headers;
-        final List<HttpStatusRetryWhile> retryWhileList;
-        final List<Validator> validateResponse;
-        final List<Node> pipes;
-        final List<String> returnVariables;
-
-        GetNode(String id, String url, Headers headers, List<HttpStatusRetryWhile> retryWhileList, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(id);
-            this.url = url;
-            this.headers = headers;
-            this.retryWhileList = retryWhileList;
-            this.validateResponse = validateResponse;
-            this.pipes = pipes;
-            this.returnVariables = returnVariables;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public Headers headers() {
-            return headers;
-        }
-
-        @Override
-        public List<HttpStatusRetryWhile> retryWhile() {
-            return retryWhileList;
-        }
-
-        @Override
-        public List<Validator> responseValidators() {
-            return validateResponse;
-        }
-
-        @Override
-        public List<? extends Node> steps() {
-            return pipes;
-        }
-
-        @Override
-        public List<String> returnVariables() {
-            return returnVariables;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            GetNode getNode = (GetNode) o;
-            return Objects.equals(url, getNode.url) &&
-                    Objects.equals(headers, getNode.headers) &&
-                    Objects.equals(validateResponse, getNode.validateResponse) &&
-                    Objects.equals(pipes, getNode.pipes) &&
-                    Objects.equals(returnVariables, getNode.returnVariables);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(url, headers, validateResponse, pipes, returnVariables);
-        }
-
-        @Override
-        public String toString() {
-            return "GetNode{" +
-                    "id='" + id + '\'' +
-                    ", url='" + url + '\'' +
-                    ", headers=" + headers +
-                    ", validateResponse=" + validateResponse +
-                    ", steps=" + pipes +
-                    ", returnVariables=" + returnVariables +
-                    '}';
-        }
     }
 }

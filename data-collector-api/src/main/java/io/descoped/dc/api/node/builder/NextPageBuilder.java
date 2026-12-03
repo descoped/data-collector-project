@@ -9,7 +9,6 @@ import io.descoped.dc.api.node.Query;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * Builds a {@link NextPage} node, which reads the variables of the next page from a page's response, one query per
@@ -47,7 +46,7 @@ public class NextPageBuilder extends NodeBuilder {
         for (Map.Entry<String, QueryBuilder> entry : outputMap.entrySet()) {
             queryNodeMap.put(entry.getKey(), entry.getValue().build(buildContext));
         }
-        return (R) new NextPageNode(queryNodeMap);
+        return (R) new NextPage(queryNodeMap);
     }
 
     @Override
@@ -69,39 +68,5 @@ public class NextPageBuilder extends NodeBuilder {
         return "NextPageBuilder{" +
                 "outputMap=" + outputMap +
                 '}';
-    }
-
-    static class NextPageNode implements NextPage {
-
-        private final Map<String, Query> queryNodeMap;
-
-        NextPageNode(Map<String, Query> queryNodeMap) {
-            this.queryNodeMap = queryNodeMap;
-        }
-
-        @Override
-        public Map<String, Query> outputs() {
-            return queryNodeMap.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (x, y) -> y, LinkedHashMap::new));
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            NextPageNode that = (NextPageNode) o;
-            return Objects.equals(queryNodeMap, that.queryNodeMap);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(queryNodeMap);
-        }
-
-        @Override
-        public String toString() {
-            return "NextPageNode{" +
-                    "queryNodeMap=" + queryNodeMap +
-                    '}';
-        }
     }
 }
