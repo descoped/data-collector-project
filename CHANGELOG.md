@@ -110,9 +110,10 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - **Simulated closed sources in the test harness** (data-collector-testutils): `Simulator` serves the sources the
   examples read but tests cannot reach on `/simulated/<source>/`, with made-up data, built from each source's public
   documentation where it has one: Maskinporten's token endpoint (`MaskinportenSimulator`), which verifies a JWT grant
-  as Digdir documents it, and Toll's declaration clearance feed (`TollSimulator`). The Toll examples have golden runs
-  against it, and the 2019 capture of Toll's feed is removed from the samples. See the developer guide, *Simulated
-  sources*.
+  as Digdir documents it, Toll's declaration clearance feed (`TollSimulator`), and Skatteetaten's Folkeregisteret
+  (`FregSimulator`: the event feed, persons and the complete extract, for offentlig med hjemmel and the Svalbard
+  register). The Toll and FREG examples have golden runs against them, and the 2019 captures of Toll's feed and of
+  FREG are removed from the samples. See the developer guide, *Simulated sources*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 

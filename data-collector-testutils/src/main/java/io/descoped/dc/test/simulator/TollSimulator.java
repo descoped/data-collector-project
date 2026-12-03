@@ -4,15 +4,17 @@ import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
 import java.io.IOException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import static io.descoped.dc.test.simulator.Documents.TEXT;
+import static io.descoped.dc.test.simulator.Documents.send;
 
 /**
  * Toll's declaration clearance feed (Tvinn), {@code GET .../api/declaration/declaration-clearance-feed/atom?marker=&limit=&direction=forward}.
@@ -39,7 +41,6 @@ public final class TollSimulator implements SimulatedSource {
     static final String HOST = "https://api-test.toll.no";
     static final String FEED_PATH = "/api/declaration/declaration-clearance-feed/atom";
     static final Instant FIRST = Instant.parse("2026-01-05T08:00:00Z");
-    static final String TEXT = "text/plain";
     static final String LINK = "    <link href=\"";
 
     private final MaskinportenSimulator maskinporten;
@@ -82,9 +83,9 @@ public final class TollSimulator implements SimulatedSource {
             send(exchange, 401, TEXT, "");
             return;
         }
-        Map<String, String> parameters = parameters(query);
-        String marker = parameters.getOrDefault("marker", "last");
-        int limit = limit(parameters.getOrDefault("limit", "25"));
+        Map<String, List<String>> parameters = Documents.query(query);
+        String marker = Objects.requireNonNullElse(Documents.first(parameters, "marker"), "last");
+        int limit = limit(Objects.requireNonNullElse(Documents.first(parameters, "limit"), "25"));
         if (limit < 1) {
             send(exchange, 400, TEXT, "limit must be a positive number");
             return;
@@ -176,22 +177,5 @@ public final class TollSimulator implements SimulatedSource {
 
     static String link(String feedUrl, String marker, int limit, String direction) {
         return feedUrl + "?marker=" + marker + "&amp;limit=" + limit + "&amp;direction=" + direction;
-    }
-
-    static Map<String, String> parameters(String query) {
-        Map<String, String> parameters = new LinkedHashMap<>();
-        for (String pair : query.split("&")) {
-            int equals = pair.indexOf('=');
-            if (equals > 0) {
-                parameters.putIfAbsent(pair.substring(0, equals), URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8));
-            }
-        }
-        return parameters;
-    }
-
-    static void send(HttpServerExchange exchange, int status, String contentType, String body) {
-        exchange.setStatusCode(status);
-        exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, contentType);
-        exchange.getResponseSender().send(body, StandardCharsets.UTF_8);
     }
 }

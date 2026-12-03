@@ -153,7 +153,10 @@ public final class MaskinportenSimulator implements SimulatedSource {
             json(exchange, 200, body);
         } catch (Refusal refusal) {
             refusals.add(refusal.getMessage());
-            json(exchange, 400, Map.of("error", refusal.error, "error_description", refusal.getMessage()));
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", refusal.error);
+            body.put("error_description", refusal.getMessage());
+            json(exchange, 400, body);
         }
     }
 
