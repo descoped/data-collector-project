@@ -251,8 +251,8 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         return null;
     }
 
-    // retryWhile handling: the request is sent again while the rule matches its response (the rule's handler waits);
-    // the response the rule lets through is returned only when it passes its validators, as without retryWhile
+    // With retryWhile the request is sent again while the rule matches its response, and the rule's handler waits.
+    // The response the rule lets through is returned only when it passes its validators, as without retryWhile.
     private Response sendWhileTheRuleMatches(ExecutionContext context, Client client, Request request, int requestTimeout) {
         Response response = null;
         boolean tryAgain = true;
@@ -277,7 +277,9 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         if (retry + 1 < retryCount) {
             EngineObservers.instance().requestRetried(EngineObservers.requestEvent(request.url()), retry + 1);
         }
-        LOG.error("Request error occurred - retrying {} of {}: {}\nCause: {}", retry + 1, retryCount, Masking.url(request.url()), CommonUtils.captureStackTrace(e));
+        if (LOG.isErrorEnabled()) {
+            LOG.error("Request error occurred - retrying {} of {}: {}\nCause: {}", retry + 1, retryCount, Masking.url(request.url()), CommonUtils.captureStackTrace(e));
+        }
     }
 
     // propagate bodyHandler; a file handler receives one request's body, so a retry gets a new one of the same file

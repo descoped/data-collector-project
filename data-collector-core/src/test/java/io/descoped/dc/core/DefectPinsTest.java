@@ -277,4 +277,33 @@ class DefectPinsTest {
             assertEquals(1, finished() - finishedBefore, "and the finish");
         }
     }
+
+    // a finish observer that throws an Error does not keep the observers before it from hearing the end; the Error
+    // reaches the caller as it is
+    @Test
+    @Timeout(60)
+    void thatAFinishObserverThatThrowsAnErrorStillEndsTheRunForTheObserversBeforeIt() {
+        String recording = "defects";
+        RecordedSource.reset(recording);
+        Map<String, String> configuration = configuration(recording);
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker worker = Worker.newBuilder()
+                    .specification(Specification.start("C10-ERROR", "a finish observer that throws an Error", "list")
+                            .configure(context().topic("c10-error"))
+                            .function(get("list").url(ORIGIN + "/c5/list")))
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .workerObserver(new WorkerObserver(observable -> events.add("first start"), (observable, outcome) -> events.add("first finish " + outcome)))
+                    .workerObserver(new WorkerObserver(observable -> events.add("second start"), (observable, outcome) -> {
+                        throw new LinkageError("the second finish observer fails");
+                    }))
+                    .build();
+
+            LinkageError failure = assertThrows(LinkageError.class, worker::run);
+            assertEquals("the second finish observer fails", failure.getMessage());
+            assertEquals(List.of("first start", "second start", "first finish COMPLETED"), events, "the first observer hears the end");
+        }
+    }
 }

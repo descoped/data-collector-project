@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -202,15 +203,38 @@ public class Worker {
     }
 
     // tells the observers that started, last one first, that the run ended; one that throws does not keep the others
-    // from hearing it, and its failure is the run's when the run had none
+    // from hearing it: its exception is the run's failure when the run had none, and an Error goes on to the caller
+    // after the others have heard
     private void finishObservers(List<WorkerObserver> startedObservers, WorkerStatus workerStatus, AtomicReference<Throwable> failure) {
         WorkerObservable workerObservable = new WorkerObservable(workerId, specificationId, context);
-        for (WorkerObserver workerObserver : startedObservers.reversed()) {
-            try {
-                workerObserver.finish(workerObservable, workerStatus);
-            } catch (RuntimeException | Error e) {
-                addFailure(failure, e);
-            }
+        finishObservers(startedObservers.reversed().iterator(), workerObservable, workerStatus, failure);
+    }
+
+    private static void finishObservers(Iterator<WorkerObserver> observers, WorkerObservable workerObservable, WorkerStatus workerStatus, AtomicReference<Throwable> failure) {
+        if (!observers.hasNext()) {
+            return;
+        }
+        try {
+            observers.next().finish(workerObservable, workerStatus);
+        } catch (RuntimeException e) {
+            addFailure(failure, e);
+        } finally {
+            finishObservers(observers, workerObservable, workerStatus, failure);
+        }
+    }
+
+    // the client is the worker's own: closed when the run ends, so its threads and connections do not outlive it
+    // (half of C8); a request a server never answered is aborted. A client that fails to close does not keep the
+    // topics and the store from closing
+    private void closeClient(AtomicReference<Throwable> failure) {
+        Client client = context.services().get(Client.class);
+        if (client == null) {
+            return;
+        }
+        try {
+            client.close();
+        } catch (RuntimeException e) {
+            addFailure(failure, e);
         }
     }
 
@@ -325,17 +349,7 @@ public class Worker {
                     threadPoolIsTerminated.set(true);
                 }
 
-                // the client is the worker's own: closed when the run ends, so its threads and connections do not
-                // outlive it (half of C8); a request a server never answered is aborted
-                // a client that fails to close does not keep the topics and the store from closing
-                Client client = context.services().get(Client.class);
-                if (client != null) {
-                    try {
-                        client.close();
-                    } catch (RuntimeException e) {
-                        addFailure(failure, e);
-                    }
-                }
+                closeClient(failure);
 
                 ContentStore contentStore = context.services().get(ContentStore.class);
                 // content this run buffered and did not publish is never published by a later run (#72): after the
