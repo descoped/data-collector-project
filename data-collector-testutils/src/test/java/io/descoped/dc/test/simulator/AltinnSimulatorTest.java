@@ -29,6 +29,7 @@ class AltinnSimulatorTest {
 
     @BeforeEach
     void reset() {
+        Simulator.maskinporten().reset();
         Simulator.altinn().reset();
     }
 
@@ -46,6 +47,10 @@ class AltinnSimulatorTest {
     void thatOnlyIssuedTokensAreTaken() throws Exception {
         assertEquals(401, status(AltinnSimulator.EXCHANGE));
         assertEquals(401, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer not-from-maskinporten"));
+        Simulator.maskinporten().issue("write-only", "altinn:serviceowner/instances.write");
+        assertEquals(401, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer write-only"), "a token without instances.read");
+        Simulator.maskinporten().issue("read", AltinnSimulator.SCOPE_READ);
+        assertEquals(200, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer read"));
         assertEquals(401, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb&appId=" + AltinnSimulator.APP_ID));
         assertEquals(401, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb&appId=" + AltinnSimulator.APP_ID,
                 "Authorization", "Bearer " + AltinnSimulator.TOKEN_PREFIX + "made-up"));
@@ -61,5 +66,9 @@ class AltinnSimulatorTest {
         String instance = AltinnSimulator.partyId(0) + "/" + AltinnSimulator.guid("instance", 0);
         assertEquals(200, status(AltinnSimulator.INSTANCES_PATH + "/" + instance + "/data/" + AltinnSimulator.guid("form", 0), auth));
         assertEquals(404, status(AltinnSimulator.INSTANCES_PATH + "/" + instance + "/data/" + AltinnSimulator.guid("form", 1), auth));
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            assertEquals(405, client.send(HttpRequest.newBuilder(URI.create(testServer.testURL(BASE + AltinnSimulator.INSTANCES_PATH)))
+                    .DELETE().build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
     }
 }

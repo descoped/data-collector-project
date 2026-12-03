@@ -102,6 +102,11 @@ public final class MaskinportenSimulator implements SimulatedSource {
         usedIds.clear();
     }
 
+    // a token as if this endpoint had issued it with the scope (for tests of a source alone)
+    void issue(String token, String scope) {
+        scopeByToken.put(token, scope);
+    }
+
     /**
      * The scope of the access token in an {@code Authorization} header.
      *

@@ -61,6 +61,10 @@ public final class AltinnSimulator implements SimulatedSource {
     static final int FAILING = 9;
     static final String CREATED = "created";
     static final String TOKEN_PREFIX = "simulated-altinn-";
+    static final String BEARER = "Bearer ";
+    static final String INSTANCE = "instance";
+    static final String FORM = "form";
+    static final String ATTACHMENT = "attachment";
 
     private final MaskinportenSimulator maskinporten;
     private final List<String> requests = new CopyOnWriteArrayList<>();
@@ -113,7 +117,7 @@ public final class AltinnSimulator implements SimulatedSource {
     static Map<String, Object> dataElement(int instance, String kind, String dataType, String contentType, String filename) {
         Map<String, Object> element = new LinkedHashMap<>();
         element.put("id", guid(kind, instance));
-        element.put("instanceGuid", guid("instance", instance));
+        element.put("instanceGuid", guid(INSTANCE, instance));
         element.put("dataType", dataType);
         element.put("filename", filename);
         element.put("contentType", contentType);
@@ -126,9 +130,9 @@ public final class AltinnSimulator implements SimulatedSource {
 
     static Map<String, Object> instance(int instance) {
         List<Map<String, Object>> data = new ArrayList<>();
-        data.add(dataElement(instance, "form", "model", XML, null));
+        data.add(dataElement(instance, FORM, "model", XML, null));
         if (hasAttachment(instance)) {
-            data.add(dataElement(instance, "attachment", "vedlegg", XML, "vedlegg.xml"));
+            data.add(dataElement(instance, ATTACHMENT, "vedlegg", XML, "vedlegg.xml"));
         }
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("isArchived", true);
@@ -136,7 +140,7 @@ public final class AltinnSimulator implements SimulatedSource {
         status.put("isHardDeleted", false);
         status.put("readStatus", "Unread");
         Map<String, Object> document = new LinkedHashMap<>();
-        document.put("id", partyId(instance) + "/" + guid("instance", instance));
+        document.put("id", partyId(instance) + "/" + guid(INSTANCE, instance));
         document.put("instanceOwner", Map.of("partyId", partyId(instance)));
         document.put("appId", APP_ID);
         document.put("org", ORG);
@@ -159,11 +163,11 @@ public final class AltinnSimulator implements SimulatedSource {
     // the instance and kind of a data element, or empty when there is none
     static Optional<int[]> element(String partyId, String instanceGuid, String dataGuid) {
         for (int instance = 0; instance < INSTANCES; instance++) {
-            if (partyId(instance).equals(partyId) && guid("instance", instance).equals(instanceGuid)) {
-                if (guid("form", instance).equals(dataGuid)) {
+            if (partyId(instance).equals(partyId) && guid(INSTANCE, instance).equals(instanceGuid)) {
+                if (guid(FORM, instance).equals(dataGuid)) {
                     return Optional.of(new int[]{instance, 0});
                 }
-                if (hasAttachment(instance) && guid("attachment", instance).equals(dataGuid)) {
+                if (hasAttachment(instance) && guid(ATTACHMENT, instance).equals(dataGuid)) {
                     return Optional.of(new int[]{instance, 1});
                 }
             }
@@ -185,7 +189,7 @@ public final class AltinnSimulator implements SimulatedSource {
         } else if (!issued(authorization)) {
             send(exchange, 401, TEXT, "");
         } else if (INSTANCES_PATH.equals(path)) {
-            instances(exchange, Documents.query(query));
+            instanceList(exchange, Documents.query(query));
         } else if (path.startsWith(INSTANCES_PATH + "/")) {
             data(exchange, path.substring(INSTANCES_PATH.length() + 1).split("/"));
         } else {
@@ -200,16 +204,16 @@ public final class AltinnSimulator implements SimulatedSource {
             send(exchange, 401, TEXT, "");
             return;
         }
-        String token = TOKEN_PREFIX + sha256(authorization.substring("Bearer ".length()).trim());
+        String token = TOKEN_PREFIX + sha256(authorization.substring(BEARER.length()).trim());
         tokens.add(token);
         send(exchange, 200, TEXT, token);
     }
 
     boolean issued(String authorization) {
-        return authorization != null && authorization.startsWith("Bearer ") && tokens.contains(authorization.substring("Bearer ".length()).trim());
+        return authorization != null && authorization.startsWith(BEARER) && tokens.contains(authorization.substring(BEARER.length()).trim());
     }
 
-    static void instances(HttpServerExchange exchange, Map<String, List<String>> parameters) {
+    static void instanceList(HttpServerExchange exchange, Map<String, List<String>> parameters) {
         String org = Documents.first(parameters, "org");
         String appId = Documents.first(parameters, "appId");
         if (org == null || appId == null) {
@@ -246,7 +250,7 @@ public final class AltinnSimulator implements SimulatedSource {
         } else if (attachment && instance == FAILING) {
             send(exchange, 500, TEXT, "");
         } else {
-            send(exchange, 200, XML, content(instance, attachment ? "attachment" : "form"));
+            send(exchange, 200, XML, content(instance, attachment ? ATTACHMENT : FORM));
         }
     }
 

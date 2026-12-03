@@ -43,15 +43,6 @@ public final class Simulator {
     }
 
     /**
-     * The simulated Altinn 3 platform, to read the requests it saw.
-     *
-     * @return the source
-     */
-    public static AltinnSimulator altinn() {
-        return ALTINN;
-    }
-
-    /**
      * The simulated Folkeregisteret, to read the requests it saw.
      *
      * @return the register
@@ -67,6 +58,15 @@ public final class Simulator {
      */
     public static SiriusSimulator sirius() {
         return SIRIUS;
+    }
+
+    /**
+     * The simulated Altinn 3 platform, to read the requests it saw.
+     *
+     * @return the source
+     */
+    public static AltinnSimulator altinn() {
+        return ALTINN;
     }
 
     /**
