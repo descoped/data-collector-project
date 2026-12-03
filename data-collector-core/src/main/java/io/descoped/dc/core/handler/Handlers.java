@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  */
 public final class Handlers {
 
-    private static final Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> HANDLERS = handlers();
+    private static final Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> NODE_HANDLERS = handlers();
     private static final Map<SupportKey, Supplier<?>> SUPPORT_HANDLERS = supportHandlers();
 
     private Handlers() {
@@ -115,7 +115,7 @@ public final class Handlers {
     @SuppressWarnings("unchecked") // the handler registered for a node type is an AbstractHandler of that type
     public static <N extends Base> AbstractHandler<N> createHandlerFor(N node) {
         Class<?> nodeClass = node.getClass().getInterfaces()[0];
-        Function<Base, AbstractHandler<?>> constructor = HANDLERS.get(nodeClass);
+        Function<Base, AbstractHandler<?>> constructor = NODE_HANDLERS.get(nodeClass);
         if (constructor == null) {
             throw new IllegalStateException("No handler is registered for the node type " + nodeClass.getName());
         }
@@ -143,7 +143,7 @@ public final class Handlers {
 
     // the node types that have a handler; the test checks the table against the handler classes of this package
     static Set<Class<? extends Base>> nodeTypes() {
-        return HANDLERS.keySet();
+        return NODE_HANDLERS.keySet();
     }
 
     private record SupportKey(Class<?> nodeClass, Class<?> selectorClass) {

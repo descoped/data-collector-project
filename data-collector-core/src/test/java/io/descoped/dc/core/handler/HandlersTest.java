@@ -193,7 +193,8 @@ class HandlersTest {
         assertTrue(e.getMessage().contains(RegEx.class.getName()), e.getMessage());
     }
 
-    // the concrete AbstractHandler classes compiled into this package, read from the directory of the compiled classes
+    // the concrete AbstractHandler classes compiled into this package, read from the directory of the compiled classes:
+    // the test expects them as a directory (Surefire on target/classes), not in a jar
     static Set<Class<?>> concreteHandlerClassesOfPackage() throws IOException, URISyntaxException {
         Path classes = Path.of(Handlers.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         String packageName = Handlers.class.getPackageName();

@@ -244,7 +244,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
             try {
                 String value = Queries.from(input, node.variable(variableKey)).evaluateStringLiteral(pageEntryDocument);
                 input.variable(variableKey, value);
-            } catch (RuntimeException | Error e) {
+            } catch (RuntimeException e) {
                 LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, node.variable(variableKey), Masking.body(serializedItem, (String) null));
                 throw e;
             } catch (Exception e) {
