@@ -299,6 +299,13 @@ the specification matches its source. As with a recording, the specification is 
   (`storage/api/v1/instances?org=&appId=`: `{"count", "self", "next", "instances"}`, one page) and the data elements
   (`.../instances/{partyId}/{instanceGuid}/data/{dataGuid}`). One attachment is gone (404) and one fails (500), the
   answers the example accepts. Storage takes only a token from the exchange. `AltinnGoldenRunTest` runs the example.
+- **MOVEit Transfer** (`MoveItSimulator`, from the public reference of its REST API v1): three made-up folders, of
+  which `/Home/moveitapi` holds 23 text files. It serves the password grant (`POST api/v1/token`, for the made-up
+  user `MoveItSimulator.USERNAME` with `MoveItSimulator.PASSWORD`), the folders (`api/v1/folders`), a folder's files
+  page by page (`api/v1/folders/{id}/files?page=&perPage=&sortField=uploadStamp&sortDirection=asc`, with `paging`)
+  and a file's download (`.../files/{fileId}/download`). Every call but the grant needs its token. `MoveItGoldenRunTest`
+  runs the example, and cut and resumed: it starts again from the last page position stored and does not publish an
+  entry twice.
 
 ## Using dc as a library
 

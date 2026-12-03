@@ -22,13 +22,15 @@ public final class Simulator {
     private static final FregSimulator FREG = new FregSimulator(MASKINPORTEN);
     private static final SiriusSimulator SIRIUS = new SiriusSimulator();
     private static final AltinnSimulator ALTINN = new AltinnSimulator(MASKINPORTEN);
+    private static final MoveItSimulator MOVEIT = new MoveItSimulator();
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
             TollSimulator.NAME, TOLL,
             FregSimulator.NAME, FREG,
             SiriusSimulator.NAME, SIRIUS,
-            AltinnSimulator.NAME, ALTINN);
+            AltinnSimulator.NAME, ALTINN,
+            MoveItSimulator.NAME, MOVEIT);
 
     private Simulator() {
     }
@@ -67,6 +69,15 @@ public final class Simulator {
      */
     public static AltinnSimulator altinn() {
         return ALTINN;
+    }
+
+    /**
+     * The simulated MOVEit Transfer, to read the requests it saw.
+     *
+     * @return the source
+     */
+    public static MoveItSimulator moveIt() {
+        return MOVEIT;
     }
 
     /**
