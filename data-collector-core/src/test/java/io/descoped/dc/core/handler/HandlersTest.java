@@ -96,7 +96,7 @@ class HandlersTest {
     // one node of every type that has a handler, built as a specification builds it, with its expected handler
     static List<Case> cases() {
         // the nodes that need other nodes of the specification: an execute's target, a JWT identity
-        Paginate paginateNode = (Paginate) Specification.start("handlers", "handlers", "page-loop")
+        Specification specification = Specification.start("handlers", "handlers", "page-loop")
                 .configure(security()
                         .identity(jwt("identity", headerClaims().alg("RS256").x509CertChain("bundle"), claims().claim("foo", "bar"))))
                 .function(paginate("page-loop")
@@ -106,10 +106,10 @@ class HandlersTest {
                 .function(post("page")
                         .url(URL)
                         .data(bodyPublisher().urlEncoded(jwtToken().identityId("identity").bindTo("JWT").token("${JWT}"))))
-                .end()
-                .startFunction();
+                .end();
+        Paginate paginateNode = (Paginate) specification.startFunction();
         Execute executeNode = paginateNode.targets().getFirst();
-        JwtTokenBodyPublisherProducer jwtTokenNode = (JwtTokenBodyPublisherProducer) ((Post) executeNode.target())
+        JwtTokenBodyPublisherProducer jwtTokenNode = (JwtTokenBodyPublisherProducer) ((Post) specification.functions().get(executeNode.executeId()))
                 .bodyPublisher().getUrlEncodedData();
         BodyPublisher bodyPublisherNode = bodyPublisher().plainText("text").build();
 

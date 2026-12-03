@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Delete;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Validator;
@@ -136,7 +135,7 @@ public class DeleteBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new DeleteNode(getId(), buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), url, requestHeaders, validatorNodes, stepNodeList, returnVariables);
+        return (R) new DeleteNode(getId(), url, requestHeaders, validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -176,8 +175,8 @@ public class DeleteBuilder extends OperationBuilder {
         final List<String> returnVariables;
         private final List<Validator> validateResponse;
 
-        DeleteNode(String id, Configurations configurations, String url, Headers headers, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(configurations, id);
+        DeleteNode(String id, String url, Headers headers, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
+            super(id);
             this.url = url;
             this.headers = headers;
             this.validateResponse = validateResponse;

@@ -2,6 +2,8 @@ package io.descoped.dc.core.executor;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.ModelDump;
+import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.Termination;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
@@ -9,12 +11,10 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.NodeBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.security.BusinessSSLResource;
@@ -69,6 +69,8 @@ public class Worker {
     private final String name;
     private final List<WorkerObserver> workerObservers;
     private final Node node;
+    // what the run reads of its specification, also registered in the context's services
+    private final SpecificationRun run;
     private final ExecutionContext context;
     private final boolean keepContentStoreOpenOnWorkerCompletion;
     // the worker made its content store, so it closes it when it ends (C1)
@@ -76,29 +78,17 @@ public class Worker {
     // the page topic whose producer the worker opened, or null (C2)
     private String pageTopic;
 
-    /**
-     * Creates a worker with a new id.
-     *
-     * @param specificationId                        the specification's id
-     * @param name                                   the specification's name
-     * @param workerObservers                        the observers to tell when the worker starts and finishes; the engine
-     *                                               observers are told first when it starts, and last when it finishes
-     * @param node                                   the start node
-     * @param context                                the execution context
-     * @param keepContentStoreOpenOnWorkerCompletion whether the topic is left open when the worker ends
-     */
-    public Worker(String specificationId, String name, List<WorkerObserver> workerObservers, Node node, ExecutionContext context, boolean keepContentStoreOpenOnWorkerCompletion) {
-        this(specificationId, name, workerObservers, node, context, keepContentStoreOpenOnWorkerCompletion, false);
-    }
-
-    // closeContentStoreOnWorkerCompletion: the builder made the content store, and nobody else holds it
-    private Worker(String specificationId, String name, List<WorkerObserver> workerObservers, Node node, ExecutionContext context,
+    // a worker with a new id, made by the builder. The observers are told when the worker starts and finishes; the
+    // engine observers first when it starts, and last when it finishes. closeContentStoreOnWorkerCompletion: the
+    // builder made the content store, and nobody else holds it
+    private Worker(Specification specification, List<WorkerObserver> workerObservers, SpecificationRun run, ExecutionContext context,
                    boolean keepContentStoreOpenOnWorkerCompletion, boolean closeContentStoreOnWorkerCompletion) {
-        this.specificationId = specificationId;
-        this.name = name;
+        this.specificationId = specification.id();
+        this.name = specification.name();
         this.workerObservers = withEngineObservers(name, workerObservers);
         this.workerId = TimeOrderedIds.generate();
-        this.node = node;
+        this.node = specification.startFunction();
+        this.run = run;
         this.context = context;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
         this.closeContentStoreOnWorkerCompletion = closeContentStoreOnWorkerCompletion;
@@ -171,7 +161,7 @@ public class Worker {
 
     // the producers of the worker's topic, and of its page topic when a paginate adds page content
     private void openTopics() {
-        String topic = node.configurations().flowContext().topic();
+        String topic = run.topic();
         ContentStore contentStore = context.services().get(ContentStore.class);
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
@@ -283,8 +273,7 @@ public class Worker {
 
             // what an earlier run of the topic committed is never written again (#71)
             if (context.services().contains(CommittedPositions.class)) {
-                context.services().get(CommittedPositions.class).read(context.services().get(ContentStore.class),
-                        node.configurations().flowContext().topic());
+                context.services().get(CommittedPositions.class).read(context.services().get(ContentStore.class), run.topic());
             }
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Before execute worker node", workerId);
@@ -365,7 +354,7 @@ public class Worker {
                 // content this run buffered and did not publish is never published by a later run (#72): after the
                 // pool is terminated, so no entry of this run buffers more, and before onFinish, so a run the
                 // observers start next is not touched
-                String topic = node.configurations().flowContext().topic();
+                String topic = run.topic();
                 if (topic != null && contentStore != null && !contentStore.isClosed()) {
                     contentStore.discard(topic);
                 }
@@ -439,7 +428,7 @@ public class Worker {
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
         monitor.setThreadPoolInfo(threadPool.asThreadPoolInfo());
 
-        Security security = node.configurations().security();
+        Security security = run.security();
         if (security != null) {
             monitor.security().setSslBundleName(security.sslBundleName());
         }
@@ -463,7 +452,7 @@ public class Worker {
         if (globalRequestHeaders != null) {
             monitor.request().setHeaders(Masking.of(configurationMap).headers(globalRequestHeaders.asMap()));
         } else {
-            Headers globalConfigurationContextRequestHeaders = node.configurations().flowContext().globalContext().state(Headers.class);
+            Headers globalConfigurationContextRequestHeaders = run.headers();
             if (globalConfigurationContextRequestHeaders != null) {
                 monitor.request().setHeaders(Masking.of(configurationMap).headers(globalConfigurationContextRequestHeaders.asMap()));
             }
@@ -509,8 +498,7 @@ public class Worker {
         private static final Logger LOG = LoggerFactory.getLogger(WorkerBuilder.class);
         boolean printExecutionPlan;
         boolean printConfiguration;
-        private SpecificationBuilder specificationBuilder;
-        private NodeBuilder nodeBuilder;
+        private Specification specification;
         private ConfigurationMap configurationMap;
         private final Headers headers = new Headers();
         private final Services services = Services.create();
@@ -534,14 +522,26 @@ public class Worker {
         }
 
         /**
-         * Sets the specification to run.
+         * Sets the specification to run. A built specification is immutable: the worker never writes to it, so one
+         * specification can be given to any number of workers, also at once.
          *
-         * @param specificationBuilder the specification
+         * @param specification the specification
          * @return this builder
          */
-        public WorkerBuilder specification(SpecificationBuilder specificationBuilder) {
-            this.specificationBuilder = specificationBuilder;
+        public WorkerBuilder specification(Specification specification) {
+            this.specification = specification;
             return this;
+        }
+
+        /**
+         * Builds the specification and sets it to run, as {@link #specification(Specification)} does.
+         *
+         * @param specificationBuilder the specification's builder
+         * @return this builder
+         * @throws IllegalStateException if the specification cannot be built (see {@link SpecificationBuilder#end()})
+         */
+        public WorkerBuilder specification(SpecificationBuilder specificationBuilder) {
+            return specification(specificationBuilder.end());
         }
 
         /**
@@ -549,20 +549,8 @@ public class Worker {
          *
          * @return the specification, or {@code null} when none is set
          */
-        public SpecificationBuilder getSpecificationBuilder() {
-            return specificationBuilder;
-        }
-
-        /**
-         * Sets a node to run instead of a specification; the node builder's simple class name is used as the specification's
-         * id and name.
-         *
-         * @param nodeBuilder the node
-         * @return this builder
-         */
-        public WorkerBuilder specification(NodeBuilder nodeBuilder) {
-            this.nodeBuilder = nodeBuilder;
-            return this;
+        public Specification getSpecification() {
+            return specification;
         }
 
         /**
@@ -732,7 +720,7 @@ public class Worker {
         }
 
         /**
-         * Makes {@link #build()} log the specification.
+         * Makes {@link #build()} log the specification, as its model dump ({@link ModelDump}).
          *
          * @return this builder
          */
@@ -766,26 +754,13 @@ public class Worker {
                     configurationMap.contains("data.collector.worker.threads") ? Integer.parseInt(configurationMap.get("data.collector.worker.threads")) : -1)
             );
 
-            String specificationId;
-            String name;
-            Node targetNode;
-            if (specificationBuilder != null) {
-                specificationId = specificationBuilder.getId();
-                name = specificationBuilder.getName();
-                if (printConfiguration && LOG.isInfoEnabled()) {
-                    LOG.info("Execute specification:\n{}", specificationBuilder.serializeAsYaml());
-                }
-                targetNode = specificationBuilder.end().startFunction();
-            } else if (nodeBuilder != null) {
-                specificationId = nodeBuilder.getClass().getSimpleName();
-                name = nodeBuilder.getClass().getSimpleName();
-                if (printConfiguration && LOG.isInfoEnabled()) {
-                    LOG.info("Execute specification:\n{}", nodeBuilder.serializeAsYaml());
-                }
-                targetNode = nodeBuilder.build();
-            } else {
-                throw new IllegalStateException("Flow- or NodeBuilder is undefined!");
+            if (specification == null) {
+                throw new IllegalStateException("The specification is undefined!");
             }
+            if (printConfiguration && LOG.isInfoEnabled()) {
+                LOG.info("Execute specification:\n{}", ModelDump.dump(specification));
+            }
+            Node targetNode = specification.startFunction();
 
             if (targetNode == null) {
                 throw new IllegalStateException("Start function is incorrect!");
@@ -796,7 +771,7 @@ public class Worker {
             }
 
             if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
-                Security nodeSecurityConfig = targetNode.configurations().security();
+                Security nodeSecurityConfig = specification.security();
                 if (nodeSecurityConfig == null) {
                     throw new IllegalStateException("Found CertificateFactory, but now bundleName is defined in neither Worker or FlowBuilder");
                 }
@@ -813,15 +788,11 @@ public class Worker {
 
             configureClient();
 
-            if (topicName == null) {
-                FlowContext flowContext = targetNode.configurations().flowContext();
-                if (flowContext.topic() == null) {
-                    throw new IllegalStateException("Topic name is undefined in neither Worker, Flow- or NodeBuilder!");
-                } else {
-                    topicName = flowContext.topic();
-                }
-            }
-            globalState.put(GLOBAL_TOPIC, topicName);
+            // the worker's topic, or else the specification's, is the topic of everything the run does (C11)
+            String runTopic = topicName != null ? topicName : specification.flowContext().topic();
+            globalState.put(GLOBAL_TOPIC, runTopic);
+            SpecificationRun run = SpecificationRun.of(specification, runTopic);
+            services.register(SpecificationRun.class, run);
 
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
                 configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");
@@ -847,7 +818,7 @@ public class Worker {
                     .state(state)
                     .build();
 
-            return new Worker(specificationId, name, workerObservers, targetNode, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+            return new Worker(specification, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 
         private void configureClient() {

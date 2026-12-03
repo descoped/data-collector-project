@@ -4,6 +4,7 @@ import io.descoped.dc.api.Execution;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.core.executor.SpecificationRun;
 
 /**
  * The base of every handler: the execution of one node of a specification.
@@ -36,15 +37,19 @@ public abstract class AbstractHandler<N extends Base> implements Execution {
         return (Class<? extends Base>) node.getClass().getInterfaces()[0];
     }
 
+    // the run's topic: the worker's, or else the specification's; null for a node run without a worker
+    static String topic(ExecutionContext context) {
+        SpecificationRun run = context.services().get(SpecificationRun.class);
+        return run == null ? null : run.topic();
+    }
+
+    // lays the specification's context under the node's; a node run without a worker has no specification to read
     ExecutionContext configureContext(ExecutionContext context) {
         if (!(node instanceof Node)) {
             throw new IllegalStateException("You are not allowed to configure a context for node type: " + node);
         }
-        Node configureNode = (Node) node;
-        ExecutionContext globalContext = configureNode.configurations().flowContext().globalContext();
-        context.join(globalContext);
-
-        return context;
+        SpecificationRun run = context.services().get(SpecificationRun.class);
+        return run == null ? context : run.configure(context);
     }
 
 }

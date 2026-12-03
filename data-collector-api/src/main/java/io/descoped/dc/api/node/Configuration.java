@@ -1,7 +1,7 @@
 package io.descoped.dc.api.node;
 
 /**
- * A configuration of a specification, kept in {@link Configurations} by its type.
+ * A configuration section of a specification: its {@link FlowContext} or its {@link Security}.
  */
 public interface Configuration {
 }

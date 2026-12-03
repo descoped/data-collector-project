@@ -4,8 +4,9 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.Node;
 
 /**
- * The base of the handlers of {@code Node}s: its {@link #execute(ExecutionContext)} joins the global context of the
- * node's flow into the input context, and subclasses call it first.
+ * The base of the handlers of {@code Node}s: its {@link #execute(ExecutionContext)} lays the context of the run's
+ * specification ({@link io.descoped.dc.core.executor.SpecificationRun}) under the input context, and subclasses call
+ * it first.
  *
  * @param <T> the type of node the handler executes
  */

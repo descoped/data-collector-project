@@ -1,6 +1,7 @@
 package io.descoped.dc.server.task;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
@@ -164,8 +165,8 @@ public class WorkerService implements Service {
 
     // a server without certificates cannot run a specification that names a bundle: it fails as a bundle that is not
     // found does
-    private static void requireNoCertificateBundle(SpecificationBuilder specificationBuilder) {
-        Security security = specificationBuilder.end().startFunction().configurations().security();
+    private static void requireNoCertificateBundle(Specification specification) {
+        Security security = specification.security();
         if (security != null && security.sslBundleName() != null) {
             throw new IllegalArgumentException("Unable to resolve certificate bundle: " + security.sslBundleName()
                     + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
@@ -179,7 +180,9 @@ public class WorkerService implements Service {
                 LOG.warn("The specification '{}' is already running!", specificationBuilder.getId());
                 return null;
             }
-            String topic = specificationBuilder.end().startFunction().configurations().flowContext().topic();
+            // built once: the worker runs the same specification the checks read
+            Specification specification = specificationBuilder.end();
+            String topic = specification.flowContext().topic();
             if (workManager.isWritten(WorkManager.topics(topic))) {
                 LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specificationBuilder.getId(), topic);
                 return null;
@@ -188,7 +191,7 @@ public class WorkerService implements Service {
             Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
                     .configuration(configuration.asMap())
                     .workerObserver(workerObserver)
-                    .specification(specificationBuilder)
+                    .specification(specification)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(false);
 
@@ -202,7 +205,7 @@ public class WorkerService implements Service {
                 // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
                 String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
                 if (configuredCertBundlesPath == null) {
-                    requireNoCertificateBundle(specificationBuilder);
+                    requireNoCertificateBundle(specification);
                 } else {
                     workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
                 }

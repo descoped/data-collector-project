@@ -1,0 +1,179 @@
+package io.descoped.dc.core;
+
+import io.descoped.dc.api.ModelDump;
+import io.descoped.dc.api.Specification;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.test.recorded.RecordedSource;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.service.provider.api.ProviderConfigurator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import javax.inject.Inject;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import static io.descoped.dc.api.Builders.execute;
+import static io.descoped.dc.api.Builders.forEach;
+import static io.descoped.dc.api.Builders.get;
+import static io.descoped.dc.api.Builders.jqpath;
+import static io.descoped.dc.api.Builders.paginate;
+import static io.descoped.dc.api.Builders.whenVariableIsNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * A built specification is immutable data (plan row 1.2): one specification object runs twice in a row, and in two
+ * workers at once, each run gives the whole stream of the golden run of RecordedSourceTest, and the object's model
+ * dump is the same after the runs as before. And end() refuses what would make a run fail: an execute of a function
+ * the specification does not have, and functions that execute each other in a cycle.
+ */
+@ExtendWith(TestServerExtension.class)
+class SharedSpecificationTest {
+
+    static final String GOLDEN_TOPIC = "sample-items";
+    static final String FIRST_PAGE = "GET /api/items?page=0&size=2";
+    static final List<String> REQUESTS = List.of(FIRST_PAGE, "GET /api/items?page=1&size=2", "GET /api/items?page=2&size=2");
+    static final String ORIGIN = "https://api.example.test";
+
+    @Inject
+    TestServer testServer;
+
+    Map<String, String> configuration() {
+        return Map.of(
+                "content.stream.connector", "rawdata",
+                "rawdata.client.provider", "memory",
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, ORIGIN, RecordedSourceTest.RECORDING));
+    }
+
+    ContentStore store() {
+        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
+    }
+
+    Worker worker(Specification specification, ContentStore contentStore, String topic) {
+        return Worker.newBuilder()
+                .specification(specification)
+                .configuration(configuration())
+                .contentStore(contentStore)
+                .keepContentStoreOpenOnWorkerCompletion(true)
+                .topic(topic)
+                .build();
+    }
+
+    // what a run published to its topic and page topic is what the golden run published to sample-items: the topic
+    // name in the manifests is the only difference
+    static void assertGoldenStream(ContentStore contentStore, String topic) throws InterruptedException, IOException {
+        assertEquals(Files.readString(Path.of("src/test/resources/golden/sample-items/stream.txt")),
+                StreamSnapshot.read(contentStore, topic).replace(topic, GOLDEN_TOPIC), topic);
+        assertEquals(Files.readString(Path.of("src/test/resources/golden/sample-items/pages.txt")),
+                StreamSnapshot.read(contentStore, topic + "-pages").replace(topic, GOLDEN_TOPIC), topic + "-pages");
+    }
+
+    @Test
+    @Timeout(60)
+    void thatOneSpecificationRunsTwiceInARowAndGivesTheSameStream() throws Exception {
+        Specification specification = RecordedSourceTest.specification().end();
+        String dump = ModelDump.dump(specification);
+
+        for (String topic : List.of("shared-first", "shared-second")) {
+            RecordedSource.reset(RecordedSourceTest.RECORDING);
+            try (ContentStore contentStore = store()) {
+                worker(specification, contentStore, topic).run();
+
+                assertEquals(REQUESTS, RecordedSource.requests(RecordedSourceTest.RECORDING), topic);
+                assertGoldenStream(contentStore, topic);
+            }
+        }
+
+        assertEquals(dump, ModelDump.dump(specification), "the runs wrote nothing into the specification");
+    }
+
+    // the first page is held until both workers have asked for it, so both runs are in flight at once
+    @Test
+    @Timeout(60)
+    void thatTwoWorkersRunAtOnceFromOneSpecificationAndBothGiveTheWholeStream() throws Exception {
+        Specification specification = RecordedSourceTest.specification().end();
+        String dump = ModelDump.dump(specification);
+        RecordedSource.reset(RecordedSourceTest.RECORDING);
+        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+
+        try (ContentStore contentStore = store()) {
+            Worker first = worker(specification, contentStore, "shared-one");
+            Worker second = worker(specification, contentStore, "shared-two");
+            CompletableFuture<?> firstRun = first.runAsync();
+            CompletableFuture<?> secondRun = second.runAsync();
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) < 2) {
+                    assertTrue(System.nanoTime() < deadline, () -> "both workers ask for the first page: " + RecordedSource.requests(RecordedSourceTest.RECORDING));
+                    assertFalse(firstRun.isDone() || secondRun.isDone(), "no run ends before both have asked");
+                    TimeUnit.MILLISECONDS.sleep(10);
+                }
+            } finally {
+                RecordedSource.release(RecordedSourceTest.RECORDING);
+            }
+            CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
+
+            List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
+            for (String request : REQUESTS) {
+                assertEquals(2, Collections.frequency(requests, request), () -> "each worker asks once: " + requests);
+            }
+            assertGoldenStream(contentStore, "shared-one");
+            assertGoldenStream(contentStore, "shared-two");
+        }
+
+        assertEquals(dump, ModelDump.dump(specification), "the runs wrote nothing into the specification");
+    }
+
+    @Test
+    void thatAnExecuteOfAnUnknownFunctionIsRefused() {
+        SpecificationBuilder builder = Specification.start("UNKNOWN", "an unknown function", "list")
+                .function(get("list")
+                        .url(ORIGIN + "/list")
+                        .pipe(execute("missing")));
+
+        IllegalStateException refusal = assertThrows(IllegalStateException.class, builder::end);
+        assertTrue(refusal.getMessage().endsWith("points to an undefined node: missing"), refusal::getMessage);
+    }
+
+    // a cycle under a ForEach too, whose children the traversal does not see (A4)
+    @Test
+    void thatFunctionsThatExecuteEachOtherInACycleAreRefused() {
+        SpecificationBuilder cycle = Specification.start("CYCLE", "a cycle", "start")
+                .function(get("start")
+                        .url(ORIGIN + "/start")
+                        .pipe(execute("loop")))
+                .function(paginate("loop")
+                        .iterate(execute("page"))
+                        .until(whenVariableIsNull("next")))
+                .function(get("page")
+                        .url(ORIGIN + "/page")
+                        .pipe(forEach(jqpath(".items[]"))
+                                .pipe(execute("loop"))));
+
+        IllegalStateException refusal = assertThrows(IllegalStateException.class, cycle::end);
+        assertEquals("The functions execute each other in a cycle: loop -> page -> loop", refusal.getMessage());
+
+        SpecificationBuilder itself = Specification.start("ITSELF", "a function that executes itself", "self")
+                .function(get("self")
+                        .url(ORIGIN + "/self")
+                        .pipe(execute("self")));
+
+        IllegalStateException selfRefusal = assertThrows(IllegalStateException.class, itself::end);
+        assertEquals("The functions execute each other in a cycle: self -> self", selfRefusal.getMessage());
+    }
+}

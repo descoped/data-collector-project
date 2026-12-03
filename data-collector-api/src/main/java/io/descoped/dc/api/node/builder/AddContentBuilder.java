@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 
 import java.util.Iterator;
@@ -55,7 +54,7 @@ public class AddContentBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new AddContentNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), positionVariableExpression, contentKey, state);
+        return (R) new AddContentNode(positionVariableExpression, contentKey, state);
     }
 
     @Override
@@ -89,8 +88,7 @@ public class AddContentBuilder extends NodeBuilder {
         final String contentKey;
         final Map<String, Object> state;
 
-        AddContentNode(Configurations configurations, String positionVariableExpression, String contentKey, Map<String, Object> state) {
-            super(configurations);
+        AddContentNode(String positionVariableExpression, String contentKey, Map<String, Object> state) {
             this.positionVariableExpression = positionVariableExpression;
             this.contentKey = contentKey;
             this.state = state;

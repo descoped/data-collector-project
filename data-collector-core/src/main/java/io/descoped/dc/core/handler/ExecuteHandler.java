@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.executor.SpecificationRun;
 
 import java.util.Map;
 
@@ -58,7 +59,7 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
             }
         }
 
-        // execute node
-        return Executor.execute(node.target(), executeTargetInput);
+        // execute the function, looked up in the run's specification
+        return Executor.execute(input.services().get(SpecificationRun.class).function(node.executeId()), executeTargetInput);
     }
 }

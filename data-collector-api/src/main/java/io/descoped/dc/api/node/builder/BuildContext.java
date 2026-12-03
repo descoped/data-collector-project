@@ -1,87 +1,87 @@
 package io.descoped.dc.api.node.builder;
 
-import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.node.Security;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
- * Cache build instances during build and use instance map to lookup already created nodes.
- * E.g. the PaginateBuilder creates GetNode and put it to the nodeInstanceById Map. During build in Flow.end()
- * the GetNode instance is resolved and referenced.
+ * What a build of nodes reads and records: the function builders by id, the security whose identities a node refers
+ * to, the functions built so far, and the ids each function executes.
  * <p>
- * The BuildContext is ignored by leaf nodes unless the node instance should be cached.
+ * The context is ignored by leaf nodes, except an identity's token producer, which reads the security.
  */
 public class BuildContext {
     private final Map<String, NodeBuilder> nodeBuilderById;
-    private final Map<String, Object> nodeInstanceById;
+    private final Security security;
+    private final Map<String, Object> nodeInstanceById = new LinkedHashMap<>();
+    // the ids each function's Execute nodes name, in the order they are built, by the function's id
+    private final Map<String, List<String>> executeIdsByFunctionId = new LinkedHashMap<>();
+    private String functionId;
 
-    /**
-     * @param nodeBuilderById
-     * @param nodeInstanceById
-     */
-    private BuildContext(Map<String, NodeBuilder> nodeBuilderById, Map<String, Object> nodeInstanceById) {
+    private BuildContext(Map<String, NodeBuilder> nodeBuilderById, Security security) {
         this.nodeBuilderById = nodeBuilderById;
-        this.nodeInstanceById = nodeInstanceById;
+        this.security = security;
     }
 
-    static BuildContext fromNodeBuilderById(Map<String, NodeBuilder> nodeBuilderById) {
-        return new BuildContext(nodeBuilderById, new LinkedHashMap<>());
+    static BuildContext of(Map<String, NodeBuilder> nodeBuilderById, Security security) {
+        return new BuildContext(nodeBuilderById, security);
     }
 
     /**
-     * Creates a context without builders or node instances.
+     * Creates a context without function builders and without security.
      *
      * @return the context
      */
     public static BuildContext empty() {
-        return new BuildContext(new LinkedHashMap<>(), new LinkedHashMap<>());
+        return new BuildContext(new LinkedHashMap<>(), null);
     }
 
     /**
-     * Creates a context on the given maps, which it uses as they are, without copying them.
+     * Creates a context without function builders, with the security whose identities a node may refer to.
      *
-     * @param nodeBuilderById  the builders by node id
-     * @param nodeInstanceById the node instances already built, by id
+     * @param security the security
      * @return the context
      */
-    public static BuildContext of(Map<String, NodeBuilder> nodeBuilderById, Map<String, Object> nodeInstanceById) {
-        return new BuildContext(nodeBuilderById, nodeInstanceById);
+    public static BuildContext of(Security security) {
+        return new BuildContext(new LinkedHashMap<>(), security);
     }
 
-    Map<String, NodeBuilder> nodeBuilderById() {
-        return nodeBuilderById;
-    }
-
-    NodeBuilder getBuilder(String id) {
-        return nodeBuilderById.get(id);
+    Security security() {
+        return security;
     }
 
     boolean containsBuilder(String id) {
         return nodeBuilderById.containsKey(id);
     }
 
+    // the functions built so far, by id; the map an Execute node looks its function up in when it is traversed
     @SuppressWarnings("unchecked") // the caller names the type of the instances
     <R> Map<String, R> nodeInstanceById() {
-        return (Map<String, R>) nodeInstanceById;
-    }
-
-    @SuppressWarnings("unchecked") // the caller names the instance's type
-    <R> R getInstance(String id) {
-        return (R) nodeInstanceById.get(id);
-    }
-
-    boolean containsInstance(String id) {
-        return nodeInstanceById.containsKey(id);
+        return (Map<String, R>) Collections.unmodifiableMap(nodeInstanceById);
     }
 
     void cacheInstance(String id, Object instance) {
         nodeInstanceById.put(id, instance);
     }
 
-    @SuppressWarnings("unchecked") // the instances under a key are of the type the caller names
-    <V extends Base> V cacheInstanceIfAbsent(String key, Function<? super String, V> mappingFunction) {
-        return (V) nodeInstanceById.computeIfAbsent(key, mappingFunction);
+    // the nodes built from here on belong to this function
+    void buildingFunction(String id) {
+        functionId = id;
+        executeIdsByFunctionId.putIfAbsent(id, new ArrayList<>());
+    }
+
+    // an Execute node of the function being built names a function
+    void executes(String executeId) {
+        if (functionId != null) {
+            executeIdsByFunctionId.get(functionId).add(executeId);
+        }
+    }
+
+    Map<String, List<String>> executeIdsByFunctionId() {
+        return executeIdsByFunctionId;
     }
 }

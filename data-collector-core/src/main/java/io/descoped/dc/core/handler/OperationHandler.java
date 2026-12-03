@@ -146,7 +146,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
 
         // the page is committed when it is complete (PaginationLifecycle), so an empty page or one in flight is not (#71)
         if (addPageContent) {
-            String topicName = node.configurations().flowContext().topic();
+            String topicName = topic(input);
             if (topicName == null) {
                 throw new IllegalStateException("Unable to resolve topic!");
             }

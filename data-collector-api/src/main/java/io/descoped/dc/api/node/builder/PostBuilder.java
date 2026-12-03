@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.BodyPublisher;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Post;
 import io.descoped.dc.api.node.Validator;
@@ -152,7 +151,7 @@ public class PostBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new PostBuilder.PostNode(getId(), buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), url, requestHeaders, bodyPublisher, validatorNodes, stepNodeList, returnVariables);
+        return (R) new PostBuilder.PostNode(getId(), url, requestHeaders, bodyPublisher, validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -193,8 +192,8 @@ public class PostBuilder extends OperationBuilder {
         final BodyPublisher bodyPublisher;
         final List<Validator> validateResponse;
 
-        PostNode(String id, Configurations configurations, String url, Headers headers, BodyPublisher bodyPublisher, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(configurations, id);
+        PostNode(String id, String url, Headers headers, BodyPublisher bodyPublisher, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
+            super(id);
             this.url = url;
             this.headers = headers;
             this.bodyPublisher = bodyPublisher;

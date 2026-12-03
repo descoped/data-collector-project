@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Condition;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Paginate;
@@ -121,7 +120,7 @@ public class PaginateBuilder extends NodeWithIdBuilder {
 
         ConditionBuilder.ConditionNode conditionNode = conditionBuilder.build(buildContext);
 
-        return (R) new PaginateNode(getId(), buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), variables, addPageContent, positionVariable, executeNodeList, threshold, conditionNode);
+        return (R) new PaginateNode(getId(), variables, addPageContent, positionVariable, executeNodeList, threshold, conditionNode);
     }
 
     @Override
@@ -165,8 +164,8 @@ public class PaginateBuilder extends NodeWithIdBuilder {
         final int threshold;
         final ConditionBuilder.ConditionNode conditionNode;
 
-        PaginateNode(String id, Configurations configurations, Map<String, String> variables, boolean addPageContent, String positionVariable, List<Execute> children, int threshold, ConditionBuilder.ConditionNode conditionNode) {
-            super(configurations, id);
+        PaginateNode(String id, Map<String, String> variables, boolean addPageContent, String positionVariable, List<Execute> children, int threshold, ConditionBuilder.ConditionNode conditionNode) {
+            super(id);
             this.variables = variables;
             this.addPageContent = addPageContent;
             this.positionVariable = positionVariable;

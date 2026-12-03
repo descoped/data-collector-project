@@ -3,14 +3,12 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 
 import java.util.Objects;
 import java.util.Optional;
 
-import static io.descoped.dc.api.node.builder.SpecificationBuilder.GLOBAL_CONFIGURATION;
 
 /**
  * Builds a {@link JwtTokenBodyPublisherProducer}, which gives a request body made from a signed JWT: the engine
@@ -70,8 +68,7 @@ public class JwtIdentityTokenBodyPublisherProducerBuilder extends IdentityTokenB
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        Configurations configurations = (Configurations) buildContext.nodeInstanceById().get(GLOBAL_CONFIGURATION);
-        Optional<Identity> identity = Optional.ofNullable(configurations).stream().flatMap(conf -> conf.security().identities().stream().filter(i -> i.id().equals(identityId))).findFirst();
+        Optional<Identity> identity = Optional.ofNullable(buildContext.security()).stream().flatMap(security -> security.identities().stream().filter(i -> i.id().equals(identityId))).findFirst();
         if (identity.isEmpty()) {
             throw new IllegalStateException("Incorrect identity reference!");
         }

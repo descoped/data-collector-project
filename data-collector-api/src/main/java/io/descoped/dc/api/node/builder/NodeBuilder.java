@@ -2,7 +2,6 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.util.JsonParser;
 
@@ -14,8 +13,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
- * Base for the builders of flow nodes: the nodes of a specification's execution tree, which carry the global
- * configuration and can have children.
+ * Base for the builders of flow nodes: the nodes of a specification's execution tree, which can have children.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class NodeBuilder extends AbstractBuilder {
@@ -50,41 +48,27 @@ public abstract class NodeBuilder extends AbstractBuilder {
      */
     abstract <R extends Base> R build(BuildContext buildContext);
 
-    // see FLowBuilder.end()
     /**
-     * Builds the node with an empty {@link BuildContext} that holds a default (empty) global configuration.
+     * Builds the node on its own, outside a specification: with an empty {@link BuildContext}, so it can neither
+     * execute a function nor refer to an identity.
      *
      * @param <R> the node type the caller expects
      * @return the node
      */
     public <R extends Base> R build() {
-        BuildContext buildContext = BuildContext.empty();
-        Configurations.Builder configurationsBuilder = new Configurations.Builder();
-        Configurations configurations = configurationsBuilder.build();
-        buildContext.cacheInstance(SpecificationBuilder.GLOBAL_CONFIGURATION, configurations);
-        return build(buildContext);
+        return build(BuildContext.empty());
     }
 
     /**
-     * Base for flow node implementations: holds the global configuration and traverses the node tree depth first,
-     * in pre-order.
+     * Base for flow node implementations: traverses the node tree depth first, in pre-order.
      */
     public abstract static class FlowNode extends AbstractBaseNode implements Node {
 
-        final Configurations configurations;
-
         /**
          * Creates the node; subclasses call it.
-         *
-         * @param configurations the global configuration of the specification
          */
-        protected FlowNode(Configurations configurations) {
-            this.configurations = configurations;
-        }
-
-        @Override
-        public Configurations configurations() {
-            return configurations;
+        protected FlowNode() {
+            // no state
         }
 
         static void depthFirstPreOrderFullTraversal(int depth, Set<Node> visitedNodeIds,

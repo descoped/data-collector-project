@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.BodyPublisher;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.FormEncoding;
 import io.descoped.dc.api.node.builder.BodyPublisherBuilder;
 import io.descoped.dc.api.node.builder.BuildContext;
@@ -20,7 +19,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static io.descoped.dc.api.Builders.bodyPublisher;
@@ -35,7 +33,6 @@ import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static io.descoped.dc.api.Builders.xpath;
-import static io.descoped.dc.api.node.builder.SpecificationBuilder.GLOBAL_CONFIGURATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -60,13 +57,8 @@ public class PostTest {
         BodyPublisherBuilder bodyPublisherBuilder = bodyPublisher();
         bodyPublisherBuilder.urlEncoded(jwtToken().identityId("test").bindTo("JWT_GRANT").token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"));
 
-        Configurations.Builder configurationsBuilder = new Configurations.Builder();
         SecurityBuilder.SecurityNode securityNode = new SecurityBuilder().identity(new JwtIdentityBuilder("test", new JwtHeaderClaims(), new JwtClaims())).build();
-        configurationsBuilder.add(securityNode);
-
-        Map<String, Object> nodeInstanceById = new LinkedHashMap<>();
-        nodeInstanceById.put(GLOBAL_CONFIGURATION, configurationsBuilder.build());
-        BuildContext buildContext = BuildContext.of(new LinkedHashMap<>(), nodeInstanceById);
+        BuildContext buildContext = BuildContext.of(securityNode);
 
         BodyPublisher bodyPublisher = bodyPublisherBuilder.build(buildContext);
 

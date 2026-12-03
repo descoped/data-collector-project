@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Process;
 
@@ -82,7 +81,7 @@ public class ProcessBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new ProcessNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), processorClass, processor, requiredOutputs);
+        return (R) new ProcessNode(processorClass, processor, requiredOutputs);
     }
 
     @Override
@@ -117,8 +116,7 @@ public class ProcessBuilder extends NodeBuilder {
         final Set<String> requiredOutputs;
         private final AtomicReference<Class<? extends Processor>> resolvedProcessorClass = new AtomicReference<>();
 
-        ProcessNode(Configurations configurations, Class<? extends Processor> processorClass, String processor, Set<String> requiredOutputs) {
-            super(configurations);
+        ProcessNode(Class<? extends Processor> processorClass, String processor, Set<String> requiredOutputs) {
             this.processorClass = processorClass;
             this.processor = processor;
             this.requiredOutputs = requiredOutputs;

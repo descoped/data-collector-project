@@ -3,7 +3,6 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Publish;
 
@@ -32,7 +31,7 @@ public class PublishBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new PublishNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), positionVariableExpression);
+        return (R) new PublishNode(positionVariableExpression);
     }
 
     @Override
@@ -60,8 +59,7 @@ public class PublishBuilder extends NodeBuilder {
 
         final String positionVariableExpression;
 
-        PublishNode(Configurations configurations, String positionVariableExpression) {
-            super(configurations);
+        PublishNode(String positionVariableExpression) {
             this.positionVariableExpression = positionVariableExpression;
         }
 

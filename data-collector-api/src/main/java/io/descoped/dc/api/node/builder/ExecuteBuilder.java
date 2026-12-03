@@ -3,10 +3,8 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Node;
-import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Query;
 
 import java.util.ArrayList;
@@ -73,14 +71,9 @@ public class ExecuteBuilder extends NodeBuilder {
         if (!buildContext.containsBuilder(executeId)) {
             throw new IllegalStateException("Builder" + this.getClass() + " points to an undefined node: " + this.executeId);
         }
+        buildContext.executes(executeId);
 
-        NodeWithIdBuilder.FlowNodeWithId targetExecuteNode = (buildContext.containsInstance(executeId) ?
-                buildContext.getInstance(executeId) :
-                buildContext.getBuilder(executeId).build(buildContext));
-
-        buildContext.cacheInstanceIfAbsent(executeId, node -> targetExecuteNode);
-
-        return (R) new ExecuteNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), executeId, requiredInputs, inputVariableMap, targetExecuteNode);
+        return (R) new ExecuteNode(executeId, requiredInputs, inputVariableMap, buildContext.nodeInstanceById());
     }
 
     @Override
@@ -104,17 +97,14 @@ public class ExecuteBuilder extends NodeBuilder {
         final String executeId;
         final List<String> requiredInputs;
         final Map<String, QueryBuilder.QueryNode> inputVariables;
-        final NodeWithIdBuilder.FlowNodeWithId targetNode;
+        // the specification's functions, which the build fills; read only to traverse into the function (iterator)
+        final Map<String, Node> functions;
 
-        ExecuteNode(Configurations configurations, String executeId, List<String> requiredInputs, Map<String, QueryBuilder.QueryNode> inputVariables, NodeWithIdBuilder.FlowNodeWithId targetNode) {
-            super(configurations);
-            if (targetNode == null) {
-                throw new IllegalArgumentException("adjacent executeNode is null");
-            }
+        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, QueryBuilder.QueryNode> inputVariables, Map<String, Node> functions) {
             this.executeId = executeId;
             this.requiredInputs = requiredInputs;
             this.inputVariables = inputVariables;
-            this.targetNode = targetNode;
+            this.functions = functions;
         }
 
         @Override
@@ -133,17 +123,13 @@ public class ExecuteBuilder extends NodeBuilder {
         }
 
         @Override
-        public NodeWithId target() {
-            return targetNode;
-        }
-
-        @Override
         public Iterator<? extends Node> iterator() {
             List<Node> nodeList = createNodeList();
-            nodeList.add(targetNode);
+            nodeList.add(Objects.requireNonNull(functions.get(executeId), executeId));
             return nodeList.iterator();
         }
 
+        // within one specification, the id names one function, so the function is not compared
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
@@ -151,13 +137,12 @@ public class ExecuteBuilder extends NodeBuilder {
             ExecuteNode that = (ExecuteNode) o;
             return executeId.equals(that.executeId) &&
                     Objects.equals(requiredInputs, that.requiredInputs) &&
-                    Objects.equals(inputVariables, that.inputVariables) &&
-                    targetNode.equals(that.targetNode);
+                    Objects.equals(inputVariables, that.inputVariables);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(executeId, requiredInputs, inputVariables, targetNode);
+            return Objects.hash(executeId, requiredInputs, inputVariables);
         }
     }
 }

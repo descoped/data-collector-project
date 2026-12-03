@@ -108,13 +108,17 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 A specification is built with the DSL in `io.descoped.dc.api.Builders` and `io.descoped.dc.api.Specification`, or
 deserialized from JSON or YAML with `Specification.deserialize(String)`. `SpecificationBuilder.end()` builds a
-`Specification`: an id, a name, the configurations (`FlowContext`, `Security`) and a start function. Every node
-implements one interface from `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on) and does not change
-once it is built, with one exception: the `FlowContext` holds an `ExecutionContext`, and a run writes its global state
-into it. See [Specification DSL](specification-dsl.md) for each node.
+`Specification`: an id, a name, the context (`flowContext()`), the security (`security()`), the functions by id in
+the order they were declared (`functions()`) and the id of the function it starts at (`startFunctionId()`). Every node
+implements one interface from `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on). A built
+specification is immutable data: no run writes to it, so one `Specification` can be run any number of times, also by
+several workers at once. See [Specification DSL](specification-dsl.md) for each node.
 
-The `FlowContext` holds the specification's global context: variables, request headers and global state, among them
-`global.topic`, the topic to write to. A specification built without a context gets the topic `topic`.
+The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
+global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the
+specification's order. A specification built without a context gets the topic `topic`. An `Execute` holds the id of
+the function it runs, not the function. `end()` refuses an `Execute` of a function the specification does not have,
+and functions that execute each other in a cycle.
 
 ### Worker
 
@@ -125,11 +129,16 @@ The `FlowContext` holds the specification's global context: variables, request h
    tasks the run leaves running), the `CommittedPositions`, the counters of the parallel handler
    (`ParallelHandler.Counters`), a `BufferedReordering`, and a `FixedThreadPool` of `data.collector.worker.threads`
    threads (default: available processors + 2).
-2. Builds the start node from the `SpecificationBuilder` (or from a single `NodeBuilder`).
+2. Takes the `Specification` given to `WorkerBuilder.specification(Specification)`, or builds it from the
+   `SpecificationBuilder` given to `specification(SpecificationBuilder)`.
 3. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
    connect timeout and, when a certificate bundle is selected, its `SSLContext`. See
    [The HTTP client](developer-guide.md#the-http-client).
 4. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
+   It is the topic of everything the run does: the producers it opens, the committed positions it reads, the
+   variables a paginate evaluates, and what it publishes. It registers the run value, `SpecificationRun`: the
+   specification's functions, this topic, the security, and the specification's headers, variables and global
+   state. The handlers read the specification through it.
 5. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
@@ -159,15 +168,17 @@ The `FlowContext` holds the specification's global context: variables, request h
 
 | Part | Content |
 |---|---|
-| `services()` | A `Services` registry keyed by class, eleven in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
+| `services()` | A `Services` registry keyed by class, twelve in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
 | global state | Shared for the whole run: `global.topic`, the request `Headers` given to the worker. |
 | `variables()` | Named values that expressions read, such as `${fromPosition}`. |
 | state | Per-step values keyed by object or class: the `Response`, the `PageContext`, the `PositionObserver`. `state(key)` falls back to the global state. |
 
 Each handler gets a context and returns a new one. `ExecutionContext.of(context)` copies the variables and state of a
 context and shares its services and global state; `merge(context)` copies another context's state and variables into
-it. Before a node handler runs, `AbstractNodeHandler.execute` joins the
-specification's global context into the input context.
+it. Before a node handler runs, `AbstractNodeHandler.execute` lays the specification's context (from the run's
+`SpecificationRun`) under the input context: the specification's variables, its request headers (in the state) and
+its global state are added where the input context has none, so the input context wins. The specification is not
+written to.
 
 ### Node handlers
 
@@ -225,7 +236,9 @@ memory.
 ### Pagination and prefetch
 
 `paginate` repeats its targets (`iterate(execute(...))`) page by page, until an `until(...)` condition holds or a page
-is the end of the stream. `PaginateHandler` evaluates the global context's variables, then hands over to
+is the end of the stream. `PaginateHandler` evaluates the specification's variables in a new context of the
+specification's data with the run's topic, merges them into its context (they win over the context's), then hands
+over to
 `PaginationLifecycle`, which keeps a queue of page futures and runs each page on the worker's `FixedThreadPool`.
 
 `PaginationLifecycle` registers a `PositionObserver` in the context state. It is backed by `PrefetchAlgorithm`, which
@@ -618,7 +631,6 @@ classDiagram
     class Base
     <<interface>> Base
     class Node {
-        configurations()
         toPrintableExecutionPlan()
     }
     <<interface>> Node
@@ -683,7 +695,6 @@ classDiagram
         executeId()
         requiredInputs()
         inputVariable()
-        target()
     }
     <<interface>> Execute
     class Process {
@@ -740,7 +751,6 @@ classDiagram
     Operation --> "*" Validator : responseValidators
     Paginate --> "*" Execute : targets
     Paginate --> Condition : condition
-    Execute --> NodeWithId : target
 ```
 
 The queries, conditions, validators and request bodies:
@@ -850,6 +860,8 @@ classDiagram
 ```
 
 `JwtIdentity` extends `Identity`. `FlowContext` and `Security` extend `Configuration`, which is not a `Base`.
+`FlowContext` is plain data: `topic()`, `headers()`, `variables()` and `globalState()`. An `Execute` names its function
+by `executeId()`; the run looks the function up in the specification's `functions()`.
 
 ### DSL builders
 

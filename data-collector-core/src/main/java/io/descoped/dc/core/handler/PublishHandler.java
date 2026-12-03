@@ -44,7 +44,7 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
         BufferedReordering<String> bufferedReordering = input.services().get(BufferedReordering.class);
 
         ContentStore contentStore = input.services().get(ContentStore.class);
-        String topicName = node.configurations().flowContext().topic();
+        String topicName = topic(input);
         if (topicName == null) {
             throw new IllegalStateException("Unable to resolve topic!");
         }

@@ -46,7 +46,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
             evaluateState(el, evaluatedState);
         }
 
-        String topicName = node.configurations().flowContext().topic();
+        String topicName = topic(context);
         if (topicName == null) {
             throw new IllegalStateException("Unable to resolve topic!");
         }

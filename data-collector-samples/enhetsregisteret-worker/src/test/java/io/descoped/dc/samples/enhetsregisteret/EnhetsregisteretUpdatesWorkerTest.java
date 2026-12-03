@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Builders;
+import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
@@ -99,11 +100,12 @@ class EnhetsregisteretUpdatesWorkerTest {
                         "content.stream.connector", "rawdata",
                         "rawdata.client.provider", "memory")
                 )
-                .specification(Builders.get("onePage")
-                        .url("https://data.brreg.no/enhetsregisteret/api/enheter/?page=1&size=20")
-                        .validate(status().success(200))
-                        .pipe(console())
-                )
+                .specification(Specification.start("ONE-PAGE", "One page", "onePage")
+                        .function(Builders.get("onePage")
+                                .url("https://data.brreg.no/enhetsregisteret/api/enheter/?page=1&size=20")
+                                .validate(status().success(200))
+                                .pipe(console())
+                        ))
                 .printConfiguration()
                 .build()
                 .run();

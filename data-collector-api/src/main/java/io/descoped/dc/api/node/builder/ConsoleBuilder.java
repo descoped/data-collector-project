@@ -2,7 +2,6 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Console;
 import io.descoped.dc.api.node.Node;
 
@@ -24,7 +23,7 @@ public class ConsoleBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new ConsoleNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION));
+        return (R) new ConsoleNode();
     }
 
     @Override
@@ -34,8 +33,7 @@ public class ConsoleBuilder extends NodeBuilder {
 
     static class ConsoleNode extends FlowNode implements Console {
 
-        public ConsoleNode(Configurations configurations) {
-            super(configurations);
+        public ConsoleNode() {
         }
 
         @Override

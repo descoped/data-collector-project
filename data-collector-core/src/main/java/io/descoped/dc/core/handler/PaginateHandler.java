@@ -6,6 +6,7 @@ import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,11 +56,13 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
     }
 
     private void evaluateGlobalContext(ExecutionContext context) {
-        // copy global-context and merge services from paginate-context
-        ExecutionContext globalContext = new ExecutionContext.Builder()
-                .of(node.configurations().flowContext().globalContext())
-                .services(context)
-                .build();
+        SpecificationRun run = context.services().get(SpecificationRun.class);
+        if (run == null) {
+            // a paginate run without a worker has no specification whose variables it could evaluate
+            return;
+        }
+        // a new context of the specification's variables, headers and global state, with the run's services and topic
+        ExecutionContext globalContext = run.specificationContext(context);
 
         // evaluate expression given that there is an identifier that matches
         Map<String, Object> globalVariables = new LinkedHashMap<>(globalContext.variables());
@@ -79,8 +82,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 
         // prepare a fresh evaluated global-context
         ExecutionContext evaluatedGlobalContext = new ExecutionContext.Builder()
-                .of(node.configurations().flowContext().globalContext())
-                .services(context)
+                .of(run.specificationContext(context))
                 .variables(globalVariables)
                 .build();
 

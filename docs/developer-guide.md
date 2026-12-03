@@ -489,17 +489,17 @@ public class Collect {
 
 | Method | Effect |
 |---|---|
-| `specification(NodeBuilder)` | Runs a single node instead of a specification. The builder's simple class name is the specification id. |
+| `specification(Specification)` | Runs a built specification. It is immutable, so one `Specification` can be given to many workers, also running at once. `specification(SpecificationBuilder)` builds it with `end()` first. |
 | `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. |
 | `variable(name, value)`, `globalState(key, value)`, `state(key, value)` | Initial context values. |
-| `topic(String)` | Overrides the specification's topic. |
+| `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the resume marks it reads, and what it publishes. |
 | `contentStore(ContentStore)` | The content store to use; the worker never closes it. Without it, each `build()` creates one, logs a warning, and the worker closes that store when the run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
 | `stopAtNumberOfIterations(Integer)` | End the stream early: the count adds one for each page and each entry, and once it has reached the limit, the stream ends before the next entry. The page it ends in is not committed, so a later run writes the rest of it. Meant for tests. |
-| `printExecutionPlan()`, `printConfiguration()` | Log the execution plan, or the specification as YAML. |
+| `printExecutionPlan()`, `printConfiguration()` | Log the execution plan, or the specification as its model dump (`ModelDump`). |
 
 `run()` blocks and returns the output context. `runAsync()` returns a `CompletableFuture<ExecutionContext>`.
 `terminate()` asks a running worker to stop; the run then ends with status `CANCELED`.

@@ -3,7 +3,6 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Sequence;
 
@@ -57,7 +56,7 @@ public class SequenceBuilder extends NodeBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         QueryBuilder.QueryNode splitToListQueryNode = splitBuilder.build(buildContext);
         QueryBuilder.QueryNode splitCriteriaQueryNode = expectedBuilder.build(buildContext);
-        return (R) new SequenceNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), splitToListQueryNode, splitCriteriaQueryNode);
+        return (R) new SequenceNode(splitToListQueryNode, splitCriteriaQueryNode);
     }
 
     @Override
@@ -88,8 +87,7 @@ public class SequenceBuilder extends NodeBuilder {
         final QueryBuilder.QueryNode splitNode;
         final QueryBuilder.QueryNode expectedNode;
 
-        SequenceNode(Configurations configurations, QueryBuilder.QueryNode splitNode, QueryBuilder.QueryNode expectedNode) {
-            super(configurations);
+        SequenceNode(QueryBuilder.QueryNode splitNode, QueryBuilder.QueryNode expectedNode) {
             this.splitNode = splitNode;
             this.expectedNode = expectedNode;
         }

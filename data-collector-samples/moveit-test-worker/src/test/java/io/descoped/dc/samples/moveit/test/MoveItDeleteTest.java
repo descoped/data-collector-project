@@ -185,13 +185,14 @@ public class MoveItDeleteTest {
 
     private String authorizeAndGetAccessToken() {
         ExecutionContext authorizeContext = Worker.newBuilder()
-                .specification(post("authorize")
-                        .url("${ENV.'moveIt.server.url'}/api/v1/token")
-                        .data(bodyPublisher()
-                                .plainText("grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}")
-                        )
-                        .validate(status().success(200))
-                )
+                .specification(Specification.start("MOVEIT-AUTHORIZE", "MoveIt authorize", "authorize")
+                        .function(post("authorize")
+                                .url("${ENV.'moveIt.server.url'}/api/v1/token")
+                                .data(bodyPublisher()
+                                        .plainText("grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}")
+                                )
+                                .validate(status().success(200))
+                        ))
                 .configuration(configuration.asMap())
                 .build()
                 .run();
@@ -203,11 +204,12 @@ public class MoveItDeleteTest {
 
     private String getFolderId(Map<String, String> configMap) {
         ExecutionContext rootContext = Worker.newBuilder()
-                .specification(get("find-root-folder")
-                        .header("Authorization", "Bearer ${ENV.accessToken}")
-                        .url("${ENV.'moveIt.server.url'}/api/v1/folders")
-                        .validate(status().success(200))
-                )
+                .specification(Specification.start("MOVEIT-FIND-ROOT-FOLDER", "MoveIt find root folder", "find-root-folder")
+                        .function(get("find-root-folder")
+                                .header("Authorization", "Bearer ${ENV.accessToken}")
+                                .url("${ENV.'moveIt.server.url'}/api/v1/folders")
+                                .validate(status().success(200))
+                        ))
                 .configuration(configMap)
                 .build()
                 .run();
@@ -219,12 +221,13 @@ public class MoveItDeleteTest {
 
     Worker createUploadWorker(Map<String, String> configMap, String name, String filename, byte[] data) {
         return Worker.newBuilder()
-                .specification(post("upload-file")
-                        .header("Authorization", "Bearer ${ENV.accessToken}")
-                        .url("${ENV.'moveIt.server.url'}/api/v1/folders/${ENV.folderId}/files")
-                        .data(bodyPublisher().formPart(name, filename, data))
-                        .validate(status().success(201))
-                )
+                .specification(Specification.start("MOVEIT-UPLOAD-FILE", "MoveIt upload file", "upload-file")
+                        .function(post("upload-file")
+                                .header("Authorization", "Bearer ${ENV.accessToken}")
+                                .url("${ENV.'moveIt.server.url'}/api/v1/folders/${ENV.folderId}/files")
+                                .data(bodyPublisher().formPart(name, filename, data))
+                                .validate(status().success(201))
+                        ))
                 .configuration(configMap)
                 .build();
 

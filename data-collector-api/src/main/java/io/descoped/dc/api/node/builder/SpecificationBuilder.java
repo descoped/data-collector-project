@@ -3,16 +3,20 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.node.Configurations;
+import io.descoped.dc.api.node.Configuration;
+import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Builds a {@link Specification}: its id, name, configuration and functions (the nodes with ids), and the function
@@ -20,11 +24,6 @@ import java.util.Optional;
  */
 @JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class SpecificationBuilder extends AbstractBuilder {
-
-    /**
-     * The key of the global configuration among the node instances of a {@link BuildContext}.
-     */
-    public static final String GLOBAL_CONFIGURATION = "GLOBAL_CONFIGURATION";
 
     @JsonProperty("id")
     final String specificationId;
@@ -92,34 +91,76 @@ public class SpecificationBuilder extends AbstractBuilder {
         return this;
     }
 
-    /*
-     * see NodeBuilder.build()
-     */
     /**
-     * Builds the specification: first the configuration, then every function.
+     * Builds the specification: first the configuration sections, then every function, in the order they were added.
+     * A specification without a context gets one with the topic {@code topic}, and one without security gets an empty
+     * one. The built specification is immutable, so any number of runs can share it.
      *
      * @return the specification
+     * @throws IllegalStateException if an {@code Execute} names a function the specification does not have, or the
+     *                               functions execute each other in a cycle
      */
     public Specification end() {
-        BuildContext buildContext = BuildContext.fromNodeBuilderById(nodeBuilderById);
-
-        // add configuration leaf nodes
-        Configurations.Builder configurationsBuilder = new Configurations.Builder();
+        FlowContext flowContext = null;
+        Security security = null;
         for (ConfigurationBuilder configurationBuilder : configurationBuilders) {
-            configurationsBuilder.add(configurationBuilder.build(buildContext));
+            Configuration configuration = configurationBuilder.build(BuildContext.empty());
+            if (configuration instanceof FlowContext context) {
+                flowContext = context;
+            } else if (configuration instanceof Security securityConfiguration) {
+                security = securityConfiguration;
+            }
         }
-        Configurations configurations = configurationsBuilder.build();
-        buildContext.cacheInstance(GLOBAL_CONFIGURATION, configurations);
+        if (flowContext == null) {
+            flowContext = new SpecificationContextBuilder().topic("topic").build(BuildContext.empty());
+        }
+        if (security == null) {
+            security = new SecurityBuilder().build(BuildContext.empty());
+        }
 
-        // add child nodes recursively to buildContext.nodeInstanceById map
+        BuildContext buildContext = BuildContext.of(nodeBuilderById, security);
         for (Map.Entry<String, NodeBuilder> entry : nodeBuilderById.entrySet()) {
-            String nodeBuilderId = entry.getKey();
-            NodeBuilder nodeBuilder = entry.getValue();
-            Node nodeInstance = nodeBuilder.build(buildContext);
-            buildContext.cacheInstance(nodeBuilderId, nodeInstance);
+            buildContext.buildingFunction(entry.getKey());
+            Node function = entry.getValue().build(buildContext);
+            buildContext.cacheInstance(entry.getKey(), function);
         }
+        refuseCycle(buildContext.executeIdsByFunctionId());
 
-        return Specification.create(specificationId, name, configurations, buildContext.getInstance(startFunctionId), buildContext.nodeInstanceById());
+        return Specification.create(specificationId, name, flowContext, security, startFunctionId, buildContext.nodeInstanceById());
+    }
+
+    // a function that reaches itself through Execute nodes would run until the stack overflows
+    private static void refuseCycle(Map<String, List<String>> executeIdsByFunctionId) {
+        Set<String> done = new HashSet<>();
+        for (String functionId : executeIdsByFunctionId.keySet()) {
+            List<String> cycle = cycleFrom(functionId, executeIdsByFunctionId, new ArrayList<>(), done);
+            if (cycle != null) {
+                throw new IllegalStateException("The functions execute each other in a cycle: " + String.join(" -> ", cycle));
+            }
+        }
+    }
+
+    // depth first from a function along its Execute nodes; the cycle found, from the function it closes on, or null
+    private static List<String> cycleFrom(String functionId, Map<String, List<String>> executeIdsByFunctionId, List<String> path, Set<String> done) {
+        int index = path.indexOf(functionId);
+        if (index >= 0) {
+            List<String> cycle = new ArrayList<>(path.subList(index, path.size()));
+            cycle.add(functionId);
+            return cycle;
+        }
+        if (done.contains(functionId)) {
+            return null;
+        }
+        path.add(functionId);
+        for (String executeId : executeIdsByFunctionId.getOrDefault(functionId, List.of())) {
+            List<String> cycle = cycleFrom(executeId, executeIdsByFunctionId, path, done);
+            if (cycle != null) {
+                return cycle;
+            }
+        }
+        path.removeLast();
+        done.add(functionId);
+        return null;
     }
 
     /**
