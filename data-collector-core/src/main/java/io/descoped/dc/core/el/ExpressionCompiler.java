@@ -107,6 +107,18 @@ public final class ExpressionCompiler {
         }
     }
 
+    /**
+     * Where an expression that starts at an offset ends, as the scanner reads it: after the brace that closes it.
+     *
+     * @param text  the text
+     * @param start the offset of the expression's <code>${</code>
+     * @return the offset after its closing brace, or {@code -1} when no brace closes it
+     */
+    public static int expressionEnd(String text, int start) {
+        int close = closingBrace(text, start + START.length());
+        return close < 0 ? -1 : close + 1;
+    }
+
     // the literal pieces of a text and the expressions between them
     private static Scan scan(String text) {
         List<String> literals = new ArrayList<>();

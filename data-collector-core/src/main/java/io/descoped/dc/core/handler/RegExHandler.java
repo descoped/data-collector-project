@@ -8,19 +8,14 @@ import io.descoped.dc.api.plan.PlanStep;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Executes a {@code RegEx} query: evaluates the node's sub-query as a string literal, and returns the first match of
  * the node's regular expression in it, or {@code null}. Only string literal queries are supported.
  */
 public class RegExHandler extends AbstractQueryHandler<RegEx> {
-
-    static final Map<String, Pattern> patternCache = new ConcurrentHashMap<>();
 
     /**
      * Creates the handler of a plan step.
@@ -73,15 +68,12 @@ public class RegExHandler extends AbstractQueryHandler<RegEx> {
     @Override
     public String evaluateStringLiteral(Object data) {
         String text = (data instanceof byte[] bytes) ? new String(bytes, StandardCharsets.UTF_8) : (String) data;
-        try {
-            Pattern pattern = patternCache.computeIfAbsent(node.expression(), Pattern::compile);
-            Matcher matcher = pattern.matcher(text);
-            if (matcher.find()) {
-                return matcher.group(0);
-            }
-
-        } catch (PatternSyntaxException e) {
-            throw new QueryException("Error parsing the expression: " + node.expression(), e);
+        // compiled once for the run; compiled now, for a handler run without a worker, a wrong one throws
+        // QuerySyntaxException, a QueryException
+        Pattern pattern = queries().regex(node.expression());
+        Matcher matcher = pattern.matcher(text);
+        if (matcher.find()) {
+            return matcher.group(0);
         }
         return null;
     }

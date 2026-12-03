@@ -54,6 +54,7 @@ Specification
             "accessToken"
               JqPath
                 expression ".access_token"
+                bindings {}
       returnVariables []
     Paginate
       id "loop"
@@ -87,9 +88,11 @@ Specification
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           expectedQuery
             XPath
               expression "/entry/id"
+              bindings {}
         NextPage
           outputs
             "nextMarker"
@@ -97,15 +100,18 @@ Specification
                 query
                   XPath
                     expression "/feed/link[@rel=\"previous\"]/@href"
+                    bindings {}
                 expression "(?<=[?&]marker=)[^&]*"
         Parallel
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           variables
             "position"
               XPath
                 expression "/entry/id"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"

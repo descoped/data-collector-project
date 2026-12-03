@@ -14,9 +14,10 @@ import java.util.Set;
  * ({@link #of(ExecutionContext)}).
  * <p>
  * A text the table does not hold is compiled when it is asked for and is not kept: every text of a step run without a
- * worker, and a text of the specification that a step evaluates in a context without the run's services (the split
- * query of a {@code ForEach}, the until condition a paginate checks before it fetches the next page). A handler never
- * compiles a value the run gave a variable.
+ * worker, and a text of the specification that a step evaluates in a context without the run's services (the until
+ * condition a paginate checks before it fetches the next page). A handler never compiles a value the run gave a
+ * variable. A query's text is not a template and is not in the table: the queries are in
+ * {@link io.descoped.dc.core.query.CompiledQueries}.
  */
 public final class CompiledTexts {
 

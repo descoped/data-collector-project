@@ -166,6 +166,28 @@ may change. Every such change is listed here.
   `PlanException`: a diagnostic with the field `variables[name]`, no address, and a message that says whose the
   variable is and shows no part of it. Without a JWT grant nothing evaluates a variable given to the worker, and its
   text is not looked at.
+- **A query's text is never a template; a value reaches a query through a binding.** A `JqPath` and an `XPath` have
+  `bindings`: each maps a name in the query to a variable of the run, and the query reads the variable's value as
+  `$name`, with its type (in jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
+  `null` is `null`; in XPath a text, a number or a boolean, and no `null`). In Java it is `jqpath(text).bind(name)` or
+  `.bind(name, variable)`, the same for `xpath`; in JSON and YAML it is the property `bindings`, written only when a
+  query has one. A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message
+  that names the binding and the variable. A `${` in the text of a jq or an XPath query refuses the specification when
+  the worker is built (`query.template`), and so does a binding on the split query of a `ForEach`, or on a query under
+  it, which is evaluated without the run's variables (`query.binding-out-of-scope`), and a binding whose name a
+  query cannot read as `$name` (`query.binding-name`). Before, every `${...}` in a jq or
+  an XPath text was filled as a template with the run's variables at each evaluation, and then the query was compiled.
+  Moveit's example, whose query found the root folder with `"${rootFolder}"`, binds `rootFolder` instead and collects
+  what it collected.
+- **A query is compiled once, and a wrong one refuses the specification when the worker is built.** A jq query and a
+  regular expression are compiled once per run, when the worker is built, and the threads of the run share them; an
+  XPath expression is checked then and still compiled each time it is evaluated. A query that does not compile is a
+  diagnostic `query.syntax` at the query's step, with the field `expression`, a message that names the language and
+  shows the query and the library's problem, and the offsets where jq or the regular expression found it. Before, jq
+  and XPath compiled the query at each evaluation, regular expressions were kept in a cache that never shrank, and a
+  query that did not compile failed the run when its step was reached. A query of a step run without a worker is still
+  compiled when it is evaluated, and a jq query or a regular expression that does not compile fails there with a
+  `QuerySyntaxException`.
 
 ### Removed
 
@@ -192,6 +214,8 @@ may change. Every such change is listed here.
 - `io.descoped.dc.api.el.ExpressionLanguage`, and from data-collector-api `ELCast`, `ELConvert`, `ELContentStream`,
   `EvaluationException` (`io.descoped.dc.api.el`) and `EvaluateLastContentStreamPosition`
   (`io.descoped.dc.api.content`): they are part of the engine, in core.
+- `AbstractQueryHandler.evaluateExpression(String)`, which filled a query's text as a template, and the cache of
+  regular expressions of `RegExHandler`.
 
 ### Fixed
 

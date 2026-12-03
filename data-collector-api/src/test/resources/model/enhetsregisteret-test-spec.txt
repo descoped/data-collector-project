@@ -48,9 +48,11 @@ Specification
           splitQuery
             JqPath
               expression "._embedded.enheter[]"
+              bindings {}
           expectedQuery
             JqPath
               expression ".organisasjonsnummer"
+              bindings {}
         NextPage
           outputs
             "nextPage"
@@ -58,16 +60,19 @@ Specification
                 query
                   JqPath
                     expression ".page.number"
+                    bindings {}
                 bindToVariable "currentPageNumber"
                 expression "${cast.toLong(currentPageNumber) + 1}"
         Parallel
           splitQuery
             JqPath
               expression "._embedded.enheter[]"
+              bindings {}
           variables
             "position"
               JqPath
                 expression ".organisasjonsnummer"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"

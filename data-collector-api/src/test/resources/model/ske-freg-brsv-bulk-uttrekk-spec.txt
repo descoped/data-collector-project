@@ -55,6 +55,7 @@ Specification
             "accessToken"
               JqPath
                 expression ".access_token"
+                bindings {}
       returnVariables []
     Get
       id "create-job"
@@ -76,6 +77,7 @@ Specification
             "jobId"
               JqPath
                 expression ".jobbId"
+                bindings {}
       returnVariables []
     Paginate
       id "loop"
@@ -112,9 +114,11 @@ Specification
           splitQuery
             JqPath
               expression ".dokumentidentifikator[]"
+              bindings {}
           expectedQuery
             JqPath
               expression "."
+              bindings {}
         NextPage
           outputs
             "nextBatch"
@@ -126,10 +130,12 @@ Specification
           splitQuery
             JqPath
               expression ".dokumentidentifikator[]"
+              bindings {}
           variables
             "position"
               JqPath
                 expression "."
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -142,6 +148,7 @@ Specification
                 "personDocumentId"
                   JqPath
                     expression "."
+                    bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables ["nextBatch"]

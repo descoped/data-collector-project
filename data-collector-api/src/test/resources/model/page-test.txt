@@ -52,9 +52,11 @@ Specification
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           expectedQuery
             XPath
               expression "/entry/id"
+              bindings {}
         NextPage
           outputs
             "nextPosition"
@@ -62,15 +64,18 @@ Specification
                 query
                   XPath
                     expression "/feed/link[@rel=\"next\"]/@href"
+                    bindings {}
                 expression "(?<=[?&]position=)[^&]*"
         Parallel
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           variables
             "position"
               XPath
                 expression "/entry/id"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -83,6 +88,7 @@ Specification
                 "eventId"
                   XPath
                     expression "/entry/event-id"
+                    bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables ["nextPosition"]

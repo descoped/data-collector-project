@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * A built specification is immutable data (plan row 1.2): one specification object runs twice in a row, and in two
- * workers at once, each run gives the whole stream of the golden run of RecordedSourceTest, and the object's model
- * dump is the same after the runs as before. And end() refuses what would make a run fail: an execute of a function
+ * workers at once, also with a query bound to a variable each worker gives, each run gives the whole stream of the
+ * golden run of RecordedSourceTest, and the object's model dump is the same after the runs as before. And end() refuses what would make a run fail: an execute of a function
  * the specification does not have, and functions that execute each other in a cycle.
  */
 @ExtendWith(TestServerExtension.class)
@@ -66,13 +66,18 @@ class SharedSpecificationTest {
     }
 
     Worker worker(Specification specification, ContentStore contentStore, String topic) {
-        return Worker.newBuilder()
+        return worker(specification, contentStore, topic, Map.of());
+    }
+
+    Worker worker(Specification specification, ContentStore contentStore, String topic, Map<String, Object> variables) {
+        Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(specification)
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true)
-                .topic(topic)
-                .build();
+                .topic(topic);
+        variables.forEach(builder::variable);
+        return builder.build();
     }
 
     // what a run published to its topic and page topic is what the golden run published to sample-items: the topic
@@ -113,39 +118,61 @@ class SharedSpecificationTest {
         RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
 
         try (ContentStore contentStore = store()) {
-            Worker first = worker(specification, contentStore, "shared-one");
-            Worker second = worker(specification, contentStore, "shared-two");
-            CompletableFuture<?> firstRun = first.runAsync();
-            CompletableFuture<?> secondRun = second.runAsync();
-            try {
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-                while (Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) < 2) {
-                    assertTrue(System.nanoTime() < deadline, () -> "both workers ask for the first page: " + RecordedSource.requests(RecordedSourceTest.RECORDING));
-                    assertFalse(firstRun.isDone() || secondRun.isDone(), "no run ends before both have asked");
-                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
-                }
-                RecordedSource.release(RecordedSourceTest.RECORDING);
-                CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
-            } finally {
-                // a failed wait leaves no run going against the store this test closes
-                RecordedSource.release(RecordedSourceTest.RECORDING);
-                if (!firstRun.isDone()) {
-                    first.terminate();
-                }
-                if (!secondRun.isDone()) {
-                    second.terminate();
-                }
-            }
-
-            List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
-            for (String request : REQUESTS) {
-                assertEquals(2, Collections.frequency(requests, request), () -> "each worker asks once: " + requests);
-            }
+            runAtOnce(worker(specification, contentStore, "shared-one", Map.of()),
+                    worker(specification, contentStore, "shared-two", Map.of()));
             assertGoldenStream(contentStore, "shared-one");
             assertGoldenStream(contentStore, "shared-two");
         }
 
         assertEquals(dump, ModelDump.dump(specification), "the runs wrote nothing into the specification");
+    }
+
+    // the entries of a page are split by a query that binds a variable given to each worker, a text to one and a
+    // number to the other; each run reads its own value from the one compiled query, and both keep every entry
+    @Test
+    @Timeout(60)
+    void thatTwoWorkersEvaluateABoundQueryAtOnce() throws Exception {
+        Specification specification = RecordedSourceTest.specification(
+                jqpath(".items[] | select(.name != $skipped)").bind("skipped", "skippedName")).end();
+        RecordedSource.reset(RecordedSourceTest.RECORDING);
+        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+
+        try (ContentStore contentStore = store()) {
+            runAtOnce(worker(specification, contentStore, "bound-text", Map.<String, Object>of("skippedName", "none")),
+                    worker(specification, contentStore, "bound-number", Map.<String, Object>of("skippedName", 0L)));
+            assertGoldenStream(contentStore, "bound-text");
+            assertGoldenStream(contentStore, "bound-number");
+        }
+    }
+
+    // runs two workers at once: the held first page is released when both have asked for it; each asks once
+    static void runAtOnce(Worker first, Worker second) throws Exception {
+        CompletableFuture<?> firstRun = first.runAsync();
+        CompletableFuture<?> secondRun = second.runAsync();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) < 2) {
+                assertTrue(System.nanoTime() < deadline, () -> "both workers ask for the first page: " + RecordedSource.requests(RecordedSourceTest.RECORDING));
+                assertFalse(firstRun.isDone() || secondRun.isDone(), "no run ends before both have asked");
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+            RecordedSource.release(RecordedSourceTest.RECORDING);
+            CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
+        } finally {
+            // a failed wait leaves no run going against the store the test closes
+            RecordedSource.release(RecordedSourceTest.RECORDING);
+            if (!firstRun.isDone()) {
+                first.terminate();
+            }
+            if (!secondRun.isDone()) {
+                second.terminate();
+            }
+        }
+
+        List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
+        for (String request : REQUESTS) {
+            assertEquals(2, Collections.frequency(requests, request), () -> "each worker asks once: " + requests);
+        }
     }
 
     @Test

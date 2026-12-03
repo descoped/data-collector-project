@@ -49,9 +49,11 @@ Specification
           splitQuery
             XPath
               expression "/hendelser/hendelse"
+              bindings {}
           expectedQuery
             XPath
               expression "/hendelse/sekvensnummer"
+              bindings {}
         NextPage
           outputs
             "nextSequence"
@@ -59,16 +61,19 @@ Specification
                 query
                   XPath
                     expression "/hendelser/hendelse[last()]/sekvensnummer"
+                    bindings {}
                 bindToVariable "lastSequence"
                 expression "${cast.toLong(lastSequence) + 1}"
         Parallel
           splitQuery
             XPath
               expression "/hendelser/hendelse"
+              bindings {}
           variables
             "position"
               XPath
                 expression "/hendelse/sekvensnummer"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -81,12 +86,15 @@ Specification
                 "utkastIdentifikator"
                   XPath
                     expression "/hendelse/identifikator"
+                    bindings {}
                 "gjelderPeriode"
                   XPath
                     expression "/hendelse/gjelderPeriode"
+                    bindings {}
                 "registreringstidspunkt"
                   XPath
                     expression "/hendelse/registreringstidspunkt"
+                    bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables ["nextSequence"]
@@ -104,17 +112,20 @@ Specification
                 query
                   XPath
                     expression "/feil/kode"
+                    bindings {}
                 equalToStringLiteral "SM-001"
               BodyContains
                 query
                   XPath
                     expression "/feil/kode"
+                    bindings {}
                 equalToStringLiteral "SM-002"
             410
               BodyContains
                 query
                   XPath
                     expression "/feil/kode"
+                    bindings {}
                 equalToStringLiteral "SM-013"
           failed [400, 404, 500]
       pipes

@@ -34,6 +34,7 @@ import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -755,16 +756,18 @@ public class Worker {
 
         /**
          * Builds the worker: registers the services (configuration, termination, reordering, thread pool, the compiled
-         * texts of the specification, HTTP client, certificate factory and content store) and creates the execution
-         * context. The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
+         * texts and queries of the specification, HTTP client, certificate factory and content store) and creates the
+         * execution context. The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
          * {@code discarding} connector.
          *
          * @return the worker
          * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)},
          *                               then {@link CompiledPlan#compile(Plan, Map)}): it has no start function, an
          *                               {@code Execute} names no function, functions execute each other in a cycle,
-         *                               or a text of it or a variable given to the worker holds an expression that
-         *                               is not valid; the exception carries the diagnostics of both
+         *                               a text of it or a variable given to the worker holds an expression that
+         *                               is not valid, or a query of it does not compile, holds a <code>${</code>
+         *                               or has a binding no variable of the run reaches; the exception carries
+         *                               the diagnostics of both
          * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
          *                               neither a provider's nor registered ({@link #processor(Class)}), a
          *                               certificate source is set but no bundle is named, or no topic is set
@@ -800,8 +803,9 @@ public class Worker {
                 diagnostics.addAll(compiled.diagnostics());
                 throw new PlanException(diagnostics);
             }
-            // every text the plan evaluates, compiled once for the run
+            // every text the plan evaluates, and its jq queries and regular expressions, compiled once for the run
             services.register(CompiledTexts.class, compiled.texts());
+            services.register(CompiledQueries.class, compiled.queries());
 
             services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
 

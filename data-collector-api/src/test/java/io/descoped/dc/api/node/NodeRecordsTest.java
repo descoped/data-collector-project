@@ -87,8 +87,8 @@ class NodeRecordsTest {
 
     static List<Kind> kinds() {
         return List.of(
-                new Kind("JqPath", () -> jqpath(".a")),
-                new Kind("XPath", () -> xpath("/a")),
+                new Kind("JqPath", () -> jqpath(".a == $b").bind("b")),
+                new Kind("XPath", () -> xpath("/a[@b = $b]").bind("b", "c")),
                 new Kind("RegEx", () -> regex(xpath("/a"), "[0-9]+")),
                 new Kind("Eval", () -> eval(jqpath(".a"), "a", "${a + 1}")),
                 new Kind("Eval", () -> eval("${1}")),
@@ -204,6 +204,22 @@ class NodeRecordsTest {
         Map<String, String> headerClaims = headerClaims().alg("RS256").headerClaims();
         assertThrows(UnsupportedOperationException.class, () -> claims.put("scope", "read"));
         assertThrows(UnsupportedOperationException.class, () -> headerClaims.put("alg", "none"));
+
+        Map<String, String> jqBindings = jqpath(".a == $b").bind("b").<JqPath>build().bindings();
+        Map<String, String> xpathBindings = xpath("/a[@b = $b]").bind("b").<XPath>build().bindings();
+        assertThrows(UnsupportedOperationException.class, () -> jqBindings.put("c", "c"));
+        assertThrows(UnsupportedOperationException.class, () -> xpathBindings.put("c", "c"));
+    }
+
+    // a query's bindings keep the order they are given in, a query without any has none, and a later binding of a
+    // name replaces the first
+    @Test
+    void thatAQueryKeepsItsBindingsInOrder() {
+        JqPath jq = jqpath("[$z, $a]").bind("z").bind("a", "first").bind("z", "last").build();
+        assertEquals(List.of("z", "a"), List.copyOf(jq.bindings().keySet()));
+        assertEquals(List.of("last", "first"), List.copyOf(jq.bindings().values()));
+        assertEquals(Map.of(), jqpath(".a").<JqPath>build().bindings());
+        assertEquals(Map.of(), new XPath("/a", null).bindings());
     }
 
     @Test

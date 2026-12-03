@@ -172,8 +172,8 @@ The table lists every node type, its Java builder and where it may appear.
 | `BodyPublisher` | `bodyPublisher()` | `Post.bodyPublisher`, `Put.bodyPublisher` | `BodyPublisherHandler` |
 | `StringBodyPublisherProducer` | `bodyPublisher().plainText(String)` or `.urlEncoded(String)` | `BodyPublisher` | `StringBodyPublisherProducerHandler` |
 | `JwtIdentityTokenBodyPublisherProducer` | `jwtToken()` | `BodyPublisher` | `JwtTokenBodyPublisherProducerHandler` |
-| `QueryXPath` | `xpath(expression)` | query positions | `XPathHandler` |
-| `QueryJqPath` | `jqpath(expression)` | query positions | `JqPathHandler` |
+| `QueryXPath` | `xpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `XPathHandler` |
+| `QueryJqPath` | `jqpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `JqPathHandler` |
 | `QueryRegEx` | `regex(query, expression)` | query positions | `RegExHandler` |
 | `QueryEval` | `eval(expression)`, `eval(query, bindTo, expression)` | query positions | `EvalHandler` |
 | `QueryBody` | `body()` | query positions | `BodyHandler` |
@@ -427,8 +427,9 @@ Runs steps for each item of a list inside the current entry or response, one ite
 | `pipes` | `pipe(NodeBuilder)` | Steps run for each item, in order. |
 
 `ForEachHandler` treats the items as JSON nodes, so the split query must be `QueryJqPath`. The split query is evaluated
-without the current variables. Steps run on the calling thread, and their output is discarded: `ForEach` returns no
-variables.
+without the current variables, so a binding on it, or on a query under it, refuses the specification
+(`query.binding-out-of-scope`, see [A wrong query](#a-wrong-query)). Steps run on the calling thread, and their output
+is discarded: `ForEach` returns no variables.
 
 #### Process
 
@@ -646,17 +647,47 @@ A query reads a value or a list from a document. It is used in three ways:
 
 | JSON `type` | Fields | Split | String |
 |---|---|---|---|
-| `QueryXPath` | `expression` | yes | yes |
-| `QueryJqPath` | `expression` | yes | yes |
+| `QueryXPath` | `expression`, optional `bindings` | yes | yes |
+| `QueryJqPath` | `expression`, optional `bindings` | yes | yes |
 | `QueryRegEx` | `query`, `expression` | no | yes |
 | `QueryEval` | `expression`, optional `query` and `bindToVariable` | no | yes |
 | `QueryBody` | none | no | yes |
 | `QueryJsonToken` | none | streaming, in `Sequence` and `Parallel` | no |
 | `QueryXmlToken` | none | streaming, in `Sequence` and `Parallel` | no |
 
+A query's text is the query as it is written: it is not a template, and a `${` in the text of a `QueryXPath` or a
+`QueryJqPath` refuses the specification (`query.template`, see [A wrong query](#a-wrong-query)). A value of the run
+reaches a query through a binding. A `QueryJqPath` and a `QueryRegEx` are compiled once per run, when the worker is
+built; a `QueryXPath` is checked then and compiled each time it is evaluated, since its prefixes are those of the
+document it reads. A query that does not compile refuses the specification (`query.syntax`).
+
+#### Bindings
+
+`bindings` of a `QueryXPath` or a `QueryJqPath` maps a name in the query to the name of a variable of the run: the
+query reads the variable's value as `$name`. `bind(name)` binds the variable of the same name, `bind(name, variable)`
+one of another name; the bindings keep the order they are given in, and a query without bindings writes none. In
+moveit's specification the folder to download from is a variable of the specification, and the query that finds its id
+binds it:
+
+```java
+execute("loop").inputVariable("folderId", jqpath(".items[] | select(.path == $rootFolder) | .id").bind("rootFolder"))
+```
+
+```json
+{ "type": "QueryJqPath",
+  "expression": ".items[] | select(.path == $rootFolder) | .id",
+  "bindings": { "rootFolder": "rootFolder" } }
+```
+
+A bound value keeps its type. In jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
+`null` is `null`. In XPath a text is a string, a number a number (XPath's numbers are doubles) and a boolean a boolean;
+XPath has no `null`. Any other value is its text in both. A query whose bound variable the run has not set, and in
+XPath one whose bound variable is `null`, fails the step with a `QueryException` that names the binding and the
+variable, never a value.
+
 #### QueryXPath
 
-XPath over XML (`XPathHandler`, `XPathParser`). The `expression` is evaluated as a template first. XML is parsed with
+XPath over XML (`XPathHandler`, `XPathParser`). XML is parsed with
 namespace awareness off, and documents with a DOCTYPE declaration are rejected. In split mode each matching node becomes
 a document of its own, so a query on an entry starts at the entry's root element, for example `/entry/id`. In string
 mode an element gives its text content, an attribute or text node its value; other node types fail, and so does a
@@ -664,8 +695,7 @@ query that matches nothing.
 
 #### QueryJqPath
 
-jq over JSON (`JqPathHandler`, jackson-jq with the jq 1.6 function set). The `expression` is evaluated as a template
-first. A document given as bytes or text must be a JSON object: a top-level array fails. Use `QueryJsonToken` to split a
+jq over JSON (`JqPathHandler`, jackson-jq with the jq 1.6 function set). A document given as bytes or text must be a JSON object: a top-level array fails. Use `QueryJsonToken` to split a
 top-level array. In split mode every result is an entry; an empty object gives no entries. In string mode the first
 result is used: a number or string gives its text, `null` gives `null`, and any other type logs an error and gives
 `null`.
@@ -673,7 +703,7 @@ result is used: a number or string gives its text, `null` gives `null`, and any 
 #### QueryRegEx
 
 Applies a Java regular expression to the string result of `query` (`RegExHandler`). Returns the whole first match, or
-`null` when nothing matches. The `expression` is not evaluated as an expression.
+`null` when nothing matches. The `expression` is not evaluated as an expression, and is compiled once per run.
 
 ```json
 { "type": "QueryRegEx", "expression": "(?<=[?&]position=)[^&]*",
@@ -766,8 +796,6 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 | `Publish.positionVariableExpression` | position | each `Publish` |
 | `ConditionWhenExpressionIsTrue.identifier` | condition | each page: when it is fetched, before the next one is prefetched, and when it completes |
 | `QueryEval.expression` | text of a value, with the query's result bound to `bindToVariable` | each evaluation of the query |
-| `QueryXPath.expression`, `QueryJqPath.expression` | template, filled before the query is compiled | each evaluation of the query; under a `ForEach` without the current variables |
-| `QueryRegEx.expression` | not evaluated | |
 | `StringBodyPublisherProducer.data` | template | each request, once before its retries |
 | `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables as they are (not as the next rows evaluate them) and the signed token bound to `bindTo` | each grant request |
 | `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables with the declared ones evaluated as the next row says; a time to live that is `null` or `null` as text fails with `IllegalStateException` | each grant request |
@@ -775,12 +803,14 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 | other `JwtIdentity` claims, `audience` | not evaluated | |
 
 When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
+A query's text is not in the table: it is never evaluated as an expression, and a value reaches it through a binding
+([Bindings](#bindings)).
 
 Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
 evaluates, of the specification's variables, and, when the specification has a JWT grant, of the text variables
 given to the worker, into a table that the threads of the run share. No value a run gives a variable is ever compiled. Every text of a step run without a worker,
-and a text a step evaluates in a context without the run's table (the split query of a `ForEach`, the until condition
-a `Paginate` checks before it fetches the next page), is compiled when it is evaluated and not kept; a wrong
+and a text a step evaluates in a context without the run's table (the until condition a `Paginate` checks before it
+fetches the next page), is compiled when it is evaluated and not kept; a wrong
 expression in a step run without a worker fails there, with an `ExpressionSyntaxException`.
 
 ### A wrong expression
@@ -815,6 +845,31 @@ ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) 
 
 The message shows the expression, which is the specification's text, and never a value a run gives or any part of
 a variable given to the worker.
+
+### A wrong query
+
+`WorkerBuilder.build()` refuses a specification with a wrong query in the same way, with a `Diagnostic` for each, at
+the query's step and the field `expression` (or `bindings`):
+
+- `query.syntax`: a `QueryJqPath`, a `QueryXPath` or a `QueryRegEx` whose text does not compile. The message names the
+  language and shows the query's text, which is the specification's, and the library's problem. The offsets are those
+  of the character the library names (the end of the text when the text ended too soon); XPath does not say where, and
+  its diagnostic has none.
+- `query.template`: a `${` in the text of a `QueryJqPath` or a `QueryXPath`, with the offsets of the `${...}`. A query's
+  text is not a template; the text is not compiled, and a value is given to the query with a binding
+  ([Bindings](#bindings)). The rule has no exception: a `${` inside a string of the query is refused too.
+- `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
+  then letters, digits and underscores (jq reads `$a-b` as a subtraction).
+- `query.binding-out-of-scope`: a binding on the split query of a `ForEach`, or on a query under it, which is evaluated
+  without the run's variables, so its bindings can have no value.
+
+A query in a function reached from two places is reported once, at the first. For example, the sequence of the start
+function `start` that splits with `.items[] | select(.path == "${rootFolder}")` and expects `.id ]` is refused with
+
+```text
+ERROR query.template start#0:splitToListQuery (expression) [28-41]: A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given to a query with a binding, which the query reads as $name
+ERROR query.syntax start#0:expectedQuery (expression) [4-5]: The jq query ".id ]" does not compile: Encountered " "]" "] "" at line 1, column 5.
+```
 
 ### Variables
 

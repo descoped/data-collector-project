@@ -3,6 +3,7 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.query.QueryBindings;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -33,8 +34,9 @@ import static org.w3c.dom.Node.PROCESSING_INSTRUCTION_NODE;
 import static org.w3c.dom.Node.TEXT_NODE;
 
 /**
- * Executes an {@code XPath} query: evaluates the node's XPath expression, with its expressions evaluated first, on an
- * XML document given as a {@code Document}, bytes or a string. A list or an object result is given as documents, one
+ * Executes an {@code XPath} query: evaluates the node's XPath expression, with its bindings set to the values of the
+ * run's variables ({@link QueryBindings}), on an XML document given as a {@code Document}, bytes or a string. A list
+ * or an object result is given as documents, one
  * per node; a string literal is the text of an element, or the value of an attribute or a text node.
  */
 public class XPathHandler extends AbstractQueryHandler<XPath> {
@@ -64,8 +66,11 @@ public class XPathHandler extends AbstractQueryHandler<XPath> {
         try {
             javax.xml.xpath.XPath xpath = xpathFactory.newXPath();
             xpath.setNamespaceContext(new IgnoreNamespaceResolver(document));
+            xpath.setXPathVariableResolver(QueryBindings.xpath(node.bindings(), context().variables()));
+            // compiled for each evaluation: a compiled expression is not safe for threads, and the prefixes resolve
+            // with the document; the text was checked when the specification was compiled
             @SuppressWarnings("unchecked") // the result is of the requested return type
-            QUERY_RESULT result = (QUERY_RESULT) xpath.compile(evaluateExpression(node.expression())).evaluate(document, returnType);
+            QUERY_RESULT result = (QUERY_RESULT) xpath.compile(node.expression()).evaluate(document, returnType);
 
             if (result == null) {
                 // the document is content: it never goes into a message, which reaches logs and the health output

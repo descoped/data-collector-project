@@ -2,8 +2,13 @@ package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.Expression;
+import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.NodeWalker;
+import io.descoped.dc.api.node.RegEx;
 import io.descoped.dc.api.node.Template;
+import io.descoped.dc.api.node.XPath;
+import io.descoped.dc.api.plan.Plan;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.plan.Plans;
 import io.descoped.dc.core.compile.CompiledPlan;
 import org.apache.commons.jexl3.JexlException;
@@ -37,9 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * line and the column of the error of one that does not parse. The count of distinct expressions makes a new example, or a changed one, show up here.
  * <p>
  * The texts are those of the nodes the start function reaches ({@link NodeWalker}) and of their parts, and the
- * specification's variables and identities: each template, each expression, each text in a map and each query's text.
- * A template, a map's text and a query's text give each expression the template scanner finds in them; an expression
- * gives its first one, or its whole text when it holds none, as it is evaluated.
+ * specification's variables and identities: each template, each expression and each text in a map; a jq or an XPath
+ * query's text is not a template and holds none. A template and a map's text give each expression the template scanner
+ * finds in them; an expression gives its first one, or its whole text when it holds none, as it is evaluated.
  */
 class ExampleExpressionsTest {
 
@@ -84,7 +89,7 @@ class ExampleExpressionsTest {
     }
 
     // a new example, or a changed one, that adds or drops an expression changes the count
-    static final int DISTINCT_EXPRESSIONS = 63;
+    static final int DISTINCT_EXPRESSIONS = 62;
 
     @Test
     void thatEveryExampleExpressionParses() throws IOException {
@@ -130,14 +135,34 @@ class ExampleExpressionsTest {
         assertEquals(2, nextLine.start());
     }
 
-    // core's compile of each example's plan finds nothing wrong: every text of every step, and every variable
+    // core's compile of each example's plan finds nothing wrong: every text of every step, every query, and every
+    // variable; the table holds each jq query and each regular expression of the plan once
     @Test
     void thatEveryExampleCompilesWithNoDiagnostic() throws IOException {
         for (Path document : documents()) {
             Specification specification = Specification.deserialize(Files.readString(document)).end();
-            CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow(), Map.of());
-            assertEquals(List.of(), compiled.diagnostics(), document.getFileName().toString());
+            Plan plan = Plans.compile(specification).orElseThrow();
+            CompiledPlan compiled = CompiledPlan.compile(plan, Map.of());
+            String name = document.getFileName().toString();
+            assertEquals(List.of(), compiled.diagnostics(), name);
+            Set<String> jq = new TreeSet<>();
+            Set<String> regex = new TreeSet<>();
+            queries(plan.root(), jq, regex);
+            assertEquals(jq, new TreeSet<>(compiled.queries().jqTexts()), name);
+            assertEquals(regex, new TreeSet<>(compiled.queries().regexTexts()), name);
         }
+    }
+
+    // the jq queries and the regular expressions of a step and the steps under it
+    static void queries(PlanStep step, Set<String> jq, Set<String> regex) {
+        switch (step.node()) {
+            case JqPath(String expression, _) -> jq.add(expression);
+            case RegEx(_, String expression) -> regex.add(expression);
+            default -> {
+                // no query text of its own
+            }
+        }
+        step.children().forEach(child -> queries(child, jq, regex));
     }
 
     // the variables an expression reads, each a dotted path as JEXL gives it
@@ -155,6 +180,9 @@ class ExampleExpressionsTest {
             switch (value) {
                 case null -> {
                     // nothing to read
+                }
+                case JqPath _, XPath _ -> {
+                    // a query's text is not a template, and a binding names a variable: neither holds an expression
                 }
                 case Template(String text) -> templates.add(text);
                 case Expression(String text) -> expressions.add(text);

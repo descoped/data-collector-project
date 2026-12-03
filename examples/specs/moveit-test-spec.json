@@ -65,7 +65,10 @@
         "inputVariables" : {
           "folderId" : {
             "type" : "QueryJqPath",
-            "expression" : ".items[] | select(.path == \"${rootFolder}\") | .id"
+            "expression" : ".items[] | select(.path == $rootFolder) | .id",
+            "bindings" : {
+              "rootFolder" : "rootFolder"
+            }
           }
         }
       } ]

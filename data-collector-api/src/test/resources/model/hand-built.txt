@@ -81,6 +81,7 @@ Specification
                 query
                   JqPath
                     expression ".status"
+                    bindings {}
                 equalToStringLiteral "ok"
             201 []
             202 []
@@ -124,7 +125,9 @@ Specification
               RegEx
                 query
                   XPath
-                    expression "/a/b"
+                    expression "/a/b[@id = $id]"
+                    bindings
+                      "id" "position"
                 expression "[0-9]+"
       returnVariables ["nextPosition"]
     Put
@@ -152,6 +155,7 @@ Specification
           expectedQuery
             XPath
               expression "/entry/id"
+              bindings {}
         Parallel
           splitQuery
             XmlToken
@@ -159,6 +163,7 @@ Specification
             "id"
               XPath
                 expression "/entry/id"
+                bindings {}
           pipes
             Execute
               executeId "remove"

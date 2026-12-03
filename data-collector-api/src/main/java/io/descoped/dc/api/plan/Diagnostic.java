@@ -5,8 +5,9 @@ import java.util.Objects;
 /**
  * A finding of a compile: an error, which stops the specification from running, or a warning. It names where it is
  * by the step's address and the field, never by a node's text: a node may hold a secret, so neither the message nor
- * {@link #toString()} prints one. The one text a message shows is a wrong expression of the specification: from its
- * <code>${</code> to its closing brace, or the whole text of a field that is evaluated as one expression. An
+ * {@link #toString()} prints one. The texts a message shows are a wrong expression of the specification: from its
+ * <code>${</code> to its closing brace, or the whole text of a field that is evaluated as one expression; and a query
+ * of the specification that does not compile, whole. An
  * expression that nothing closes is named by its offset and not shown: what follows its <code>${</code> is the rest
  * of the field, which may be a credential. No value a run gives, and no part of a variable given to the worker, is
  * ever in a diagnostic.

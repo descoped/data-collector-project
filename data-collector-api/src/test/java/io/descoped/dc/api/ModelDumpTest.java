@@ -185,7 +185,7 @@ public class ModelDumpTest {
                         .pipe(execute("update")
                                 .requiredInput("position")
                                 .inputVariable("plain", eval("${position}"))
-                                .inputVariable("matched", regex(xpath("/a/b"), "[0-9]+")))
+                                .inputVariable("matched", regex(xpath("/a/b[@id = $id]").bind("id", "position"), "[0-9]+")))
                         .returnVariables("nextPosition"))
                 .function(put("update")
                         .url("${baseURL}/update/${position}")

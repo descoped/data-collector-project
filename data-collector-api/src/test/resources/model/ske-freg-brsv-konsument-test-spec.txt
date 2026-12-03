@@ -57,6 +57,7 @@ Specification
             "accessToken"
               JqPath
                 expression ".access_token"
+                bindings {}
       returnVariables []
     Paginate
       id "loop"
@@ -90,9 +91,11 @@ Specification
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           expectedQuery
             XPath
               expression "/entry/content/lagretHendelse/sekvensnummer"
+              bindings {}
         NextPage
           outputs
             "nextSequence"
@@ -100,15 +103,18 @@ Specification
                 query
                   XPath
                     expression "/feed/link[@rel=\"next\"]/@href"
+                    bindings {}
                 expression "(?<=[?&]seq=)[^&]*"
         Parallel
           splitQuery
             XPath
               expression "/feed/entry"
+              bindings {}
           variables
             "position"
               XPath
                 expression "/entry/content/lagretHendelse/sekvensnummer"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -121,6 +127,7 @@ Specification
                 "personId"
                   XPath
                     expression "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                    bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables ["nextSequence"]

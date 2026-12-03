@@ -146,7 +146,9 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
             }
 
             case QueryXPath: {
-                return new XPathBuilder(currentNode.get(EXPRESSION).textValue());
+                XPathBuilder builder = new XPathBuilder(currentNode.get(EXPRESSION).textValue());
+                bindings(currentNode, builder::bind);
+                return builder;
             }
 
             case QueryJsonToken: {
@@ -158,7 +160,9 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
             }
 
             case QueryJqPath: {
-                return new JqPathBuilder(currentNode.get(EXPRESSION).textValue());
+                JqPathBuilder builder = new JqPathBuilder(currentNode.get(EXPRESSION).textValue());
+                bindings(currentNode, builder::bind);
+                return builder;
             }
 
             case QueryRegEx: {
@@ -296,6 +300,23 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         }
 
         return builder;
+    }
+
+    // the bindings of a query, read as none when absent: each a name in the query to the name of a variable
+    private static void bindings(JsonNode currentNode, BiConsumer<String, String> bind) {
+        JsonNode bindingsNode = currentNode.get("bindings");
+        if (bindingsNode != null) {
+            if (!bindingsNode.isObject()) {
+                throw new IllegalArgumentException("The bindings of a query are an object: each a name in the query"
+                        + " and the name of a variable");
+            }
+            bindingsNode.properties().forEach(entry -> {
+                if (!entry.getValue().isTextual()) {
+                    throw new IllegalArgumentException("The variable of a query's binding is a name: " + entry.getKey());
+                }
+                bind.accept(entry.getKey(), entry.getValue().textValue());
+            });
+        }
     }
 
     private AbstractBuilder buildSecurity(int depth, DeserializationContext context, Deque<JsonNode> ancestors, JsonNode currentNode) {

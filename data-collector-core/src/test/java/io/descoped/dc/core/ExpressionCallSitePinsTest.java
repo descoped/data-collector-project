@@ -38,8 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins (plan row 0.5a) on the code as it is, run offline against the made-up recording recorded/pins:
  * - which expression method each call site uses (ExpressionPinsTest in api pins the methods themselves): the URL,
  *   a function's header and a content key replace every ${} and keep the text around it; a position, in addContent
- *   and in publish, keeps only the value of the first ${}; a JQ path is evaluated before it is compiled; a null value
- *   is the text "null"; a header of the specification's context is never evaluated, it is sent as written, as
+ *   and in publish, keeps only the value of the first ${}; a null value is the text "null" (a query's text is no
+ *   longer a template: CompiledQueriesTest); a header of the specification's context is never evaluated, it is sent as written, as
  *   docs/specification-dsl.md says (the manifest records the headers as sent);
  * - two of the three rules that overlay variables (N4): at a node, the context's value wins over the specification's
  *   (join); at the start of a paginate, the specification's evaluated variables win (merge). The third, addContent
@@ -89,13 +89,12 @@ class ExpressionCallSitePinsTest {
                         .header("x-pin", "${a}-${a}")
                         .variable("a", "A")
                         .variable("first", "1")
-                        .variable("second", "2")
-                        .variable("itemsPath", ".items[]"))
+                        .variable("second", "2"))
                 .function(get("items")
                         .url("https://api.example.test/items/${first}-${second}?q=${ENV.absent}")
                         .header("x-node", "${a}-${a}")
-                        .pipe(sequence(jqpath("${itemsPath}")).expected(jqpath(".id")))
-                        .pipe(parallel(jqpath("${itemsPath}"))
+                        .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
+                        .pipe(parallel(jqpath(".items[]"))
                                 .variable("position", jqpath(".id"))
                                 .pipe(addContent("p-${position}", "key-${a}"))
                                 .pipe(publish("p-${position}")))), "pins");

@@ -55,6 +55,7 @@ Specification
             "accessToken"
               JqPath
                 expression ".access_token"
+                bindings {}
       returnVariables []
     Get
       id "altinn-jwt-replacement-token"
@@ -107,26 +108,31 @@ Specification
           splitQuery
             JqPath
               expression ".instances[]"
+              bindings {}
           expectedQuery
             RegEx
               query
                 JqPath
                   expression ".id"
+                  bindings {}
               expression "([^\\/]+$)"
         Parallel
           splitQuery
             JqPath
               expression ".instances[]"
+              bindings {}
           variables
             "position"
               RegEx
                 query
                   JqPath
                     expression ".id"
+                    bindings {}
                 expression "([^\\/]+$)"
             "ownerPartyId"
               JqPath
                 expression ".instanceOwner.partyId"
+                bindings {}
           pipes
             AddContent
               positionVariableExpression "${position}"
@@ -139,6 +145,7 @@ Specification
               splitQuery
                 JqPath
                   expression ".data[]"
+                  bindings {}
               pipes
                 Execute
                   executeId "download-file"
@@ -147,9 +154,11 @@ Specification
                     "dataId"
                       JqPath
                         expression ".id"
+                        bindings {}
                     "instanceGuid"
                       JqPath
                         expression ".instanceGuid"
+                        bindings {}
             Publish
               positionVariableExpression "${position}"
       returnVariables []
