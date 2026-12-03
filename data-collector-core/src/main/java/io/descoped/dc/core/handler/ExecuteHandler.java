@@ -60,6 +60,10 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
         }
 
         // execute the function, looked up in the run's specification
-        return Executor.execute(input.services().get(SpecificationRun.class).function(node.executeId()), executeTargetInput);
+        SpecificationRun run = input.services().get(SpecificationRun.class);
+        if (run == null) {
+            throw new IllegalStateException("An Execute runs in a worker: the context has no specification to find the function in: " + node.executeId());
+        }
+        return Executor.execute(run.function(node.executeId()), executeTargetInput);
     }
 }

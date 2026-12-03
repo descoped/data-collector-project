@@ -134,13 +134,13 @@ public class SpecificationBuilder extends AbstractBuilder {
         Set<String> done = new HashSet<>();
         for (String functionId : executeIdsByFunctionId.keySet()) {
             List<String> cycle = cycleFrom(functionId, executeIdsByFunctionId, new ArrayList<>(), done);
-            if (cycle != null) {
+            if (!cycle.isEmpty()) {
                 throw new IllegalStateException("The functions execute each other in a cycle: " + String.join(" -> ", cycle));
             }
         }
     }
 
-    // depth first from a function along its Execute nodes; the cycle found, from the function it closes on, or null
+    // depth first from a function along its Execute nodes; the cycle found, from the function it closes on, or an empty list
     private static List<String> cycleFrom(String functionId, Map<String, List<String>> executeIdsByFunctionId, List<String> path, Set<String> done) {
         int index = path.indexOf(functionId);
         if (index >= 0) {
@@ -149,18 +149,18 @@ public class SpecificationBuilder extends AbstractBuilder {
             return cycle;
         }
         if (done.contains(functionId)) {
-            return null;
+            return List.of();
         }
         path.add(functionId);
         for (String executeId : executeIdsByFunctionId.getOrDefault(functionId, List.of())) {
             List<String> cycle = cycleFrom(executeId, executeIdsByFunctionId, path, done);
-            if (cycle != null) {
+            if (!cycle.isEmpty()) {
                 return cycle;
             }
         }
         path.removeLast();
         done.add(functionId);
-        return null;
+        return List.of();
     }
 
     /**

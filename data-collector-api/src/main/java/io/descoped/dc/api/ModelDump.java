@@ -37,11 +37,13 @@ import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.XmlToken;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.node.builder.JwtClaims;
 import io.descoped.dc.api.node.builder.JwtHeaderClaims;
 
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
@@ -87,7 +89,11 @@ public final class ModelDump {
     // the ids the Execute nodes of the function being dumped name, in the order they are met
     private final List<String> executed = new ArrayList<>();
 
-    private ModelDump() {
+    // null for the canonical text; else the values of secret names are masked
+    private final Masking masking;
+
+    private ModelDump(Masking masking) {
+        this.masking = masking;
     }
 
     /**
@@ -100,7 +106,24 @@ public final class ModelDump {
      */
     public static String dump(Specification specification) {
         Objects.requireNonNull(specification, "specification");
-        ModelDump dump = new ModelDump();
+        ModelDump dump = new ModelDump(null);
+        dump.specification(specification);
+        return dump.text.toString();
+    }
+
+    /**
+     * The text of a built specification for a log: as {@link #dump(Specification)}, with the value masked of every
+     * header, variable, global state key, content state key, claim and URL query parameter whose name is secret.
+     * A secret written into another text (a URL's path, a body) is printed as written.
+     *
+     * @param specification the specification
+     * @param masking       what decides, by its name, that a value is secret
+     * @return the text, each line ended by a line feed
+     * @throws IllegalArgumentException if the specification holds a node of a kind the dump does not know
+     */
+    public static String dump(Specification specification, Masking masking) {
+        Objects.requireNonNull(specification, "specification");
+        ModelDump dump = new ModelDump(Objects.requireNonNull(masking, "masking"));
         dump.specification(specification);
         return dump.text.toString();
     }
@@ -368,8 +391,26 @@ public final class ModelDump {
     private void operation(int depth, String kind, String id, String url, Headers headers) {
         line(depth, kind);
         property(depth + 1, "id", id);
-        property(depth + 1, "url", url);
+        property(depth + 1, "url", url(url));
         values(depth + 1, "requestHeaders", headers == null ? null : headers.asMap());
+    }
+
+    // the URL as written, or for a log: with the value masked of every query parameter whose name is secret
+    private String url(String url) {
+        int query = url == null ? -1 : url.indexOf('?');
+        if (masking == null || query < 0) {
+            return url;
+        }
+        return url.substring(0, query + 1) + Arrays.stream(url.substring(query + 1).split("&", -1))
+                .map(this::parameter)
+                .collect(Collectors.joining("&"));
+    }
+
+    private String parameter(String parameter) {
+        int equals = parameter.indexOf('=');
+        return equals >= 0 && masking.isSecret(parameter.substring(0, equals))
+                ? parameter.substring(0, equals + 1) + Masking.MASK
+                : parameter;
     }
 
     private void operationResult(int depth, List<?> validators, List<?> pipes, List<String> returnVariables) {
@@ -447,7 +488,8 @@ public final class ModelDump {
         } else {
             line(depth, name);
             for (Map.Entry<?, ?> entry : valueByKey.entrySet()) {
-                line(depth + 1, value(entry.getKey()) + " " + value(entry.getValue()));
+                boolean secret = masking != null && entry.getKey() instanceof String key && masking.isSecret(key);
+                line(depth + 1, value(entry.getKey()) + " " + value(secret ? Masking.MASK : entry.getValue()));
             }
         }
     }

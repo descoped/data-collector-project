@@ -36,7 +36,9 @@ may change. Every such change is listed here.
 - **An `Execute` holds the id of its function**, and the run looks the function up when the `Execute` runs.
 - **`SpecificationBuilder.end()` refuses functions that execute each other in a cycle**, with a message that names
   the cycle (`a -> b -> a`). Before, building such a specification ended in a `StackOverflowError`.
-- `printConfiguration()` logs the specification as its model dump, not as YAML.
+- `printConfiguration()` logs the specification as its model dump, not as YAML, with the value masked of every
+  header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
+  masking)`). Before, the log held a literal `Authorization` value as the specification gave it.
 - `BuildContext.of(Security)` gives the identities a node is built with; it replaces `BuildContext.of(Map, Map)`.
 
 ### Removed

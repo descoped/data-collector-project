@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static io.descoped.dc.api.Builders.execute;
 import static io.descoped.dc.api.Builders.forEach;
@@ -121,12 +122,20 @@ class SharedSpecificationTest {
                 while (Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) < 2) {
                     assertTrue(System.nanoTime() < deadline, () -> "both workers ask for the first page: " + RecordedSource.requests(RecordedSourceTest.RECORDING));
                     assertFalse(firstRun.isDone() || secondRun.isDone(), "no run ends before both have asked");
-                    TimeUnit.MILLISECONDS.sleep(10);
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
                 }
-            } finally {
                 RecordedSource.release(RecordedSourceTest.RECORDING);
+                CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
+            } finally {
+                // a failed wait leaves no run going against the store this test closes
+                RecordedSource.release(RecordedSourceTest.RECORDING);
+                if (!firstRun.isDone()) {
+                    first.terminate();
+                }
+                if (!secondRun.isDone()) {
+                    second.terminate();
+                }
             }
-            CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
 
             List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
             for (String request : REQUESTS) {

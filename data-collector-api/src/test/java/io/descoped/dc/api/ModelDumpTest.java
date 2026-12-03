@@ -2,6 +2,7 @@ package io.descoped.dc.api;
 
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.node.builder.XmlTokenBuilder;
+import io.descoped.dc.api.security.Masking;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -51,6 +52,7 @@ import static io.descoped.dc.api.Builders.statusCode;
 import static io.descoped.dc.api.Builders.whenExpressionIsTrue;
 import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -273,5 +275,31 @@ class ModelDumpTest {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // the dump for a log: a value is masked when its name is secret; the canonical dump prints what is written
+    @Test
+    void theDumpForALogMasksTheValuesOfSecretNames() {
+        Specification specification = Specification.start("masked", "secret names", "list")
+                .configure(context()
+                        .topic("masked")
+                        .header("Authorization", "Bearer written-in-the-specification")
+                        .header("accept", "application/json")
+                        .variable("accessToken", "written-token")
+                        .variable("pageSize", "20"))
+                .function(get("list").url("http://localhost/api/list?size=${pageSize}&api_key=written-key"))
+                .end();
+
+        String canonical = ModelDump.dump(specification);
+        assertTrue(canonical.contains("written-in-the-specification") && canonical.contains("written-token")
+                && canonical.contains("api_key=written-key"), canonical);
+
+        String masked = ModelDump.dump(specification, Masking.defaults());
+        assertFalse(masked.contains("written-in-the-specification") || masked.contains("written-token")
+                || masked.contains("written-key"), masked);
+        assertTrue(masked.contains("\"Authorization\" \"" + Masking.MASK + "\""), masked);
+        assertTrue(masked.contains("\"accessToken\" \"" + Masking.MASK + "\""), masked);
+        assertTrue(masked.contains("?size=${pageSize}&api_key=" + Masking.MASK), masked);
+        assertTrue(masked.contains("\"accept\" [\"application/json\"]") && masked.contains("\"pageSize\" \"20\""), masked);
     }
 }

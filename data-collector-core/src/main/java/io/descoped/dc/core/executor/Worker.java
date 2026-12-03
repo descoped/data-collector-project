@@ -758,7 +758,7 @@ public class Worker {
                 throw new IllegalStateException("The specification is undefined!");
             }
             if (printConfiguration && LOG.isInfoEnabled()) {
-                LOG.info("Execute specification:\n{}", ModelDump.dump(specification));
+                LOG.info("Execute specification:\n{}", ModelDump.dump(specification, Masking.of(configurationMap)));
             }
             Node targetNode = specification.startFunction();
 
