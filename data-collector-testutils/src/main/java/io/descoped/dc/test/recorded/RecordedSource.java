@@ -79,12 +79,16 @@ public final class RecordedSource {
     }
 
     /**
-     * Forgets the answers given and the requests seen, so a run starts from the first answer of each request line.
+     * Forgets the answers given and the requests seen, so a run starts from the first answer of each request line; a
+     * request that was held is answered.
      *
      * @param name the recording's name
      */
     public static void reset(String name) {
-        RECORDINGS.remove(name);
+        Recording forgotten = RECORDINGS.remove(name);
+        if (forgotten != null) {
+            forgotten.release();
+        }
     }
 
     /**
@@ -251,7 +255,9 @@ public final class RecordedSource {
             return List.copyOf(requests);
         }
 
+        // a request held by an earlier hold is answered: only one line is held at a time
         void hold(String method, String target) {
+            release();
             hold = new Hold(line(method, target), new CountDownLatch(1), new CountDownLatch(1));
         }
 

@@ -134,10 +134,13 @@ class SharedTopicPinTest {
             workerService.createOrRejectTask(quick());
             assertTrue(awaitEnd(workerService, QUICK), "the quick specification ends");
             assertEquals(List.of(SLOW), workerService.list().stream().map(task -> task.specificationId).toList(), "the slow one still runs");
-        } finally {
             RecordedSource.release(RECORDING);
+            assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
+        } finally {
+            // a failure above leaves nothing held and no task running on the shared test server
+            RecordedSource.release(RECORDING);
+            workerService.stop();
         }
-        assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
 
         ContentStore contentStore = store.getDelegate();
         Map<String, List<String>> expected = new LinkedHashMap<>();

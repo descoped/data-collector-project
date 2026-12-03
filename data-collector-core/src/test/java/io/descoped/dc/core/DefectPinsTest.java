@@ -42,6 +42,7 @@ import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,6 +149,7 @@ class DefectPinsTest {
                 thread.join(TimeUnit.SECONDS.toMillis(20));
             }
             assertFalse(thread.isAlive(), "an interrupt ends the wait");
+            assertNotNull(failure.get(), "the interrupt ends the run with a failure");
             assertInstanceOf(InterruptedException.class, failure.get().getCause());
         }
     }
@@ -192,6 +194,13 @@ class DefectPinsTest {
         }
     }
 
+    // the finishes the engine has counted for the specification C10, of every outcome
+    static double finished() {
+        return List.of("COMPLETED", "FAILED", "CANCELED").stream()
+                .mapToDouble(outcome -> MetricSamples.value("dc_worker_finished_total", new String[]{SPECIFICATION_LABEL, "status"}, new String[]{"C10", outcome}))
+                .sum();
+    }
+
     // the second observer throws at start: the first has started and is never told that the run ended, and the
     // engine's own observer, which is before both, has counted a start and no finish
     @Test
@@ -204,6 +213,7 @@ class DefectPinsTest {
         String[] label = {SPECIFICATION_LABEL};
         String[] value = {"C10"};
         double startedBefore = MetricSamples.value("dc_worker_started_total", label, value);
+        double finishedBefore = finished();
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker worker = Worker.newBuilder()
                     .specification(Specification.start("C10", "a start observer that throws", "list")
@@ -223,10 +233,7 @@ class DefectPinsTest {
             assertEquals(List.of("first start"), events, "no finish for the observer that started");
             assertEquals(List.of(), RecordedSource.requests(recording), "the specification never ran");
             assertEquals(1, MetricSamples.value("dc_worker_started_total", label, value) - startedBefore, "the engine counted the start");
-            for (String outcome : List.of("COMPLETED", "FAILED", "CANCELED")) {
-                assertEquals(0, MetricSamples.value("dc_worker_finished_total", new String[]{SPECIFICATION_LABEL, "status"}, new String[]{"C10", outcome}),
-                        "and no finish: " + outcome);
-            }
+            assertEquals(0, finished() - finishedBefore, "and no finish, however it ended");
         }
     }
 }
