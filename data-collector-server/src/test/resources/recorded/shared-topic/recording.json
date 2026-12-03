@@ -1,0 +1,5 @@
+[
+  {"method": "GET", "target": "/list/1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "list-1.json"},
+  {"method": "GET", "target": "/list/2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "list-2.json"},
+  {"method": "GET", "target": "/doc", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"}
+]

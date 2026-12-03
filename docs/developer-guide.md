@@ -220,6 +220,10 @@ A golden run runs a specification offline and compares what it published with a 
   (name to a list of values) and `body` (a file in the same folder). A request line recorded several times gets its
   answers in order, then the last one again. A request with no recorded answer, or to a recording that cannot be read,
   gets 404 and appears as `MISS ...` in `RecordedSource.requests(name)`. The request body is not matched. `RecordedSource.reset(name)` starts over.
+- **A held request:** `RecordedSource.hold(name, "GET", target)` holds the answers of one request line back,
+  `awaitHeld(name, ...)` waits until a request for it has arrived, and `release(name)` lets it be answered. So a
+  test decides what happens while that request is in flight. A request that is never released is answered after 30
+  seconds.
 - **The host** stays as the specification has it. The setting `data.collector.http.hostMapping` sends the source's
   origin to the recording: `RecordedSource.hostMapping(testServer, "https://data.brreg.no", "<name>")` gives the pair.
   The manifest keeps the URL the specification asked for.
@@ -257,6 +261,13 @@ language and where each call site uses it. `EngineShapePinsTest` pins three shap
 paginate and the whole answer under a parallel entry, and a worker topic that differs from the specification's.
 `WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
 time and of the machine masked) and the `type` label values of the node metrics in one run.
+
+Known defects are pinned the same way, each reproduced first, so the change that fixes one changes its test:
+`DefectPinsTest` (a paginate without read-ahead stops after its first page; a position without content holds back
+every position after it; a start observer that throws leaves the others without their finish), and in
+data-collector-server `DisagreeingMarksPinTest` (a lost buffer folder of the entry topic loses a page of entries, on
+the filesystem provider) and `SharedTopicPinTest` (two specifications on one topic: the first to end discards what
+the other has buffered).
 
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.

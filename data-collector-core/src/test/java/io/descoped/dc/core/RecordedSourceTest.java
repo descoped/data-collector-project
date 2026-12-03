@@ -11,12 +11,20 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.context;
@@ -32,6 +40,8 @@ import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /*
  * The harness of the golden runs: a specification with an absolute production host runs offline against a recorded
@@ -95,6 +105,28 @@ class RecordedSourceTest {
                     Path.of("src/test/resources/golden/sample-items/stream.txt"));
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "sample-items-pages"),
                     Path.of("src/test/resources/golden/sample-items/pages.txt"));
+        }
+    }
+
+    // a held request line is listed when its request arrives, and answered when the test releases it
+    @Test
+    @Timeout(60)
+    void thatAHeldRequestIsAnsweredWhenItIsReleased() throws Exception {
+        RecordedSource.reset(RECORDING);
+        String target = "/api/items?page=0&size=2";
+        RecordedSource.hold(RECORDING, "GET", target);
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            CompletableFuture<HttpResponse<String>> answer = client.sendAsync(
+                    HttpRequest.newBuilder(URI.create(RecordedSource.baseURL(testServer, RECORDING) + target)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            try {
+                assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the request has arrived");
+                assertEquals(List.of("GET " + target), RecordedSource.requests(RECORDING), "and is listed while it is held");
+                assertThrows(TimeoutException.class, () -> answer.get(300, TimeUnit.MILLISECONDS), "no answer while it is held");
+            } finally {
+                RecordedSource.release(RECORDING);
+            }
+            assertEquals(200, answer.get(20, TimeUnit.SECONDS).statusCode());
         }
     }
 }

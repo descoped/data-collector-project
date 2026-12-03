@@ -52,6 +52,7 @@ public class RecordedSourceController implements Controller {
         String query = exchange.getQueryString();
         String target = path.substring(slash) + (query == null || query.isEmpty() ? "" : "?" + query);
         RecordedSource.Answer answer = RecordedSource.recording(name).answer(exchange.getRequestMethod().toString(), target);
+        RecordedSource.recording(name).awaitRelease(exchange.getRequestMethod().toString(), target);
         if (answer == null) {
             notFound(exchange, "No recorded answer for " + exchange.getRequestMethod() + " " + target);
             return;
