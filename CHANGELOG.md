@@ -38,8 +38,9 @@ may change. Every such change is listed here.
   `/`, then `#` and the step's index path, then the field of a part, as in `loop#0/fetch-page#1:splitQuery`. The
   compile gives its findings as `Diagnostic`s (a severity, a code, the address, the field, an offset range, a message
   and an origin), and no plan when one is an error: a start function the specification does not have
-  (`specification.no-start-function`), an `execute` of an id that is no function (`execute.unknown-function`), and
-  functions that execute each other in a cycle (`execute.cycle`).
+  (`specification.no-start-function`), an `execute` of an id that is no function (`execute.unknown-function`),
+  functions that execute each other in a cycle (`execute.cycle`), and a plan of more than 100 000 steps
+  (`plan.too-large`).
 
 ### Changed
 

@@ -109,7 +109,8 @@ public record SpecificationRun(String topic, Security security, Headers headers,
     }
 
     /**
-     * The topic and the names the run value holds: the header names, the variable names and the global state keys. A header's or a variable's value may be a secret and is not printed.
+     * The topic and the names the run value holds: the header names, the variable names and the global state keys. A
+     * header's or a variable's value may be a secret and is not printed.
      *
      * @return the text for a log or a message
      */

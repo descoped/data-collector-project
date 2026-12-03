@@ -19,10 +19,10 @@ import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.Plans;
-import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.services.Services;
@@ -60,9 +60,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * Runs one specification: executes the root step of its plan, the start function, with the worker's execution context, publishes to the content
- * store, keeps the health monitor up to date and tells the observers when it starts and finishes. Made with
- * {@link #newBuilder()}.
+ * Runs one specification: executes the root step of its plan, the start function, with the worker's execution
+ * context, publishes to the content store, keeps the health monitor up to date and tells the observers when it starts
+ * and finishes. Made with {@link #newBuilder()}.
  */
 public class Worker {
 

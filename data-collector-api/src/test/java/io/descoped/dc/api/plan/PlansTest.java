@@ -161,7 +161,28 @@ class PlansTest {
         assertEquals(first.node(), second.node());
         assertEquals("loop#0/page#1.1", first.address().toString());
         assertEquals("loop#0/page#1.2", second.address().toString());
-        assertThrows(UnsupportedOperationException.class, () -> parallel.children().clear());
+        List<PlanStep> children = parallel.children();
+        assertThrows(UnsupportedOperationException.class, children::clear);
+    }
+
+    // every function executes the next one from two places, so the plan doubles at every link: 2^30 steps unbounded
+    @Test
+    void thatAPlanThatGrowsPastTheLimitIsOneDiagnosticAndNoPlan() {
+        List<Node> chain = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            Execute next = new Execute("f" + (i + 1), List.of(), Map.of());
+            chain.add(new Paginate("f" + i, Map.of(), List.of(next, next), 0, new WhenVariableIsNull("next"), false, null));
+        }
+        chain.add(new Paginate("f30", Map.of(), List.of(), 0, new WhenVariableIsNull("next"), false, null));
+
+        Compilation compilation = Plans.compile(specification("f0", functions(chain.toArray(Node[]::new))));
+
+        assertNull(compilation.plan());
+        assertEquals(1, compilation.diagnostics().size(), compilation.diagnostics().toString());
+        Diagnostic diagnostic = compilation.diagnostics().getFirst();
+        assertEquals("plan.too-large", diagnostic.code());
+        assertNull(diagnostic.address());
+        assertTrue(diagnostic.message().contains("100000"), diagnostic.message());
     }
 
     @Test

@@ -57,6 +57,13 @@ import java.util.Set;
  * ({@value #NO_START_FUNCTION}), an {@code execute} of an id that is no function ({@value #UNKNOWN_FUNCTION}), and
  * functions that execute each other in a cycle ({@value #CYCLE}, once for each cycle, with its path of ids). A function
  * the start function does not reach is not expanded.
+ * <p>
+ * Because a function is expanded at every place that executes it, a chain of functions that each execute the next
+ * from two places doubles the plan at every link. A plan of more than {@value #MAX_STEPS} steps is a fourth error
+ * ({@value #TOO_LARGE}): the expansion stops following executes there.
+ * <p>
+ * {@code SpecificationBuilder.end()} refuses an unknown function and a cycle itself, with an exception, before a
+ * specification it builds gets here; a specification made as a record is checked here only.
  */
 public final class Plans {
 
@@ -72,6 +79,14 @@ public final class Plans {
      * The code of functions that execute each other in a cycle.
      */
     public static final String CYCLE = "execute.cycle";
+    /**
+     * The code of a specification whose plan has more steps than {@link #MAX_STEPS}.
+     */
+    public static final String TOO_LARGE = "plan.too-large";
+    /**
+     * The most steps a plan may have.
+     */
+    public static final int MAX_STEPS = 100_000;
 
     private static final String EXECUTE_ID = "executeId";
     private static final String STEPS = "steps";
@@ -88,6 +103,9 @@ public final class Plans {
     private final Set<List<Object>> cyclesReported = new HashSet<>();
     // an unknown execute is reported once, at the first call path that reaches it
     private final Set<List<Object>> unknownsReported = new HashSet<>();
+    // the steps made so far; past the limit no execute is followed and the error is reported once
+    private int stepCount;
+    private boolean tooLarge;
 
     private Plans(Map<String, Node> functions) {
         this.functions = functions;
@@ -115,6 +133,7 @@ public final class Plans {
     }
 
     private PlanStep step(Base node, StepAddress address, String functionId) {
+        stepCount++;
         Children children = new Children(address, functionId);
         switch (node) {
             case Node flow -> flow(flow, children);
@@ -182,6 +201,12 @@ public final class Plans {
             report(cyclesReported, canonical(cycle),
                     Diagnostic.error(CYCLE, children.address, EXECUTE_ID,
                             "The functions execute each other in a cycle: " + String.join(" -> ", cycle)));
+        } else if (stepCount >= MAX_STEPS) {
+            if (!tooLarge) {
+                tooLarge = true;
+                diagnostics.add(Diagnostic.error(TOO_LARGE, null, null, "The plan has more than " + MAX_STEPS
+                        + " steps: a function is expanded at every place that executes it"));
+            }
         } else {
             callPath.add(id);
             children.steps.add(step(function, children.address.function(id), id));

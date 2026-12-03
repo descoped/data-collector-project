@@ -183,13 +183,17 @@ flowchart LR
 `Plans.compile(Specification)` builds the plan and returns it with its diagnostics (`Compilation`). A `Diagnostic` has
 a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the whole specification), the field, an
 offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
-ids, kinds and fields, never a node's text. The expansion finds three errors, and then gives no plan:
+ids, kinds and fields, never a node's text. The expansion finds four errors, and then gives no plan:
 
 | Code | When |
 |---|---|
 | `specification.no-start-function` | the start function is not one of the specification's functions |
 | `execute.unknown-function` | an `Execute` names an id that is no function, reported once at the first address that reaches it |
 | `execute.cycle` | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
+| `plan.too-large` | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
+
+`SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a
+specification it builds never reaches those two diagnostics; a specification made as a record does.
 
 A function the start function does not reach is not expanded. `WorkerBuilder.build()` compiles the specification;
 when the compile has an error, it throws `PlanException`, which carries the diagnostics and lists them in its
