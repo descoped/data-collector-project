@@ -26,11 +26,16 @@ class ELCastTest {
         assertNull(cast.toLong(null));
     }
 
+    // the text may be a secret, so the message says what it is not and holds no part of it
     @Test
-    void thatANumberFormatExceptionIsRethrown() {
-        assertThrows(NumberFormatException.class, () -> cast.toFloat("x"));
-        assertThrows(NumberFormatException.class, () -> cast.toDouble("x"));
-        assertThrows(NumberFormatException.class, () -> cast.toInteger("x"));
-        assertThrows(NumberFormatException.class, () -> cast.toLong("x"));
+    void thatATextThatIsNotANumberIsANumberFormatExceptionWithoutTheText() {
+        assertEquals("The text is not a number of the type Float",
+                assertThrows(NumberFormatException.class, () -> cast.toFloat("s3cr3t")).getMessage());
+        assertEquals("The text is not a number of the type Double",
+                assertThrows(NumberFormatException.class, () -> cast.toDouble("s3cr3t")).getMessage());
+        assertEquals("The text is not a number of the type Integer",
+                assertThrows(NumberFormatException.class, () -> cast.toInteger("s3cr3t")).getMessage());
+        assertEquals("The text is not a number of the type Long",
+                assertThrows(NumberFormatException.class, () -> cast.toLong("s3cr3t")).getMessage());
     }
 }

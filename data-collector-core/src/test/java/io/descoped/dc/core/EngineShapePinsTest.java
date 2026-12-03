@@ -53,8 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - N5: what addContent stores is decided by the path to it. One function gives the item when a paginate reaches it,
  *   and the whole answer when a parallel entry reaches it through an execute.
  * - C11: a worker topic that differs from the specification's is the topic of everything the run does: the producers,
- *   the committed positions, a paginate's variables and publishing (row 1.2; before it, what was read before the first
- *   node ran followed the specification's topic).
+ *   the committed positions, the specification's variables and publishing (row 1.2; before it, what was read before
+ *   the first node ran followed the specification's topic).
  */
 @ExtendWith(TestServerExtension.class)
 class EngineShapePinsTest {
@@ -272,10 +272,10 @@ class EngineShapePinsTest {
         }
     }
 
-    // the specification starts with a paginate, which evaluates the specification's variables at its start: the resume
-    // mark is read from the worker's topic, so the second run asks from the last position, and the specification's
-    // topic stays empty. Before row 1.2 (C11) the paginate read the specification's topic, which stays empty, so the
-    // second run asked from 0 again and published 1001 and 1002 a second time.
+    // the specification starts with a paginate whose variable reads the specification's, which is evaluated when the
+    // run starts: the resume mark is read from the worker's topic, so the second run asks from the last position, and
+    // the specification's topic stays empty. Before row 1.2 (C11) the paginate's start read the specification's topic,
+    // which stays empty, so the second run asked from 0 again and published 1001 and 1002 a second time.
     @Test
     @Timeout(60)
     void thatAPaginateReadsItsResumeMarkFromTheWorkersTopicAndPublishesToIt() throws Exception {

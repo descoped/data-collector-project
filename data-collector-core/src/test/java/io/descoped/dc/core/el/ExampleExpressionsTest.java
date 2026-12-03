@@ -142,7 +142,7 @@ class ExampleExpressionsTest {
         for (Path document : documents()) {
             Specification specification = Specification.deserialize(Files.readString(document)).end();
             Plan plan = Plans.compile(specification).orElseThrow();
-            CompiledPlan compiled = CompiledPlan.compile(plan, Map.of());
+            CompiledPlan compiled = CompiledPlan.compile(plan);
             String name = document.getFileName().toString();
             assertEquals(List.of(), compiled.diagnostics(), name);
             Set<String> jq = new TreeSet<>();

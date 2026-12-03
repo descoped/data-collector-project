@@ -5,6 +5,10 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Security;
+import io.descoped.dc.core.el.CompiledExpression;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.EvaluationException;
+import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -73,32 +77,67 @@ public record SpecificationRun(String topic, Security security, Headers headers,
     }
 
     /**
-     * The variables the run was given, as they were written: the specification's, in its order, and the variables
-     * given to the worker, which win over a specification's variable of the same name as they do in the context of a
-     * node; a worker's variable the specification does not have comes after the specification's.
+     * The variables of a run's first context, evaluated when the run starts. Each variable the specification declares
+     * is evaluated once, in the written order: a text that holds an expression becomes the typed value of its first
+     * expression, and a value without one, or one that is not text, is kept as it is. A variable given to the worker
+     * is a value: it is never evaluated, and it wins over the specification's variable of the same name, which is then
+     * not evaluated at all. An expression reads the specification's variables, each written earlier with its
+     * evaluated value, the variables given to the worker, {@code ENV}, the functions, and {@code contentStream} on
+     * the run's topic.
      *
-     * @return the variables, unmodifiable
+     * @param context the run's context, whose services the evaluation uses: the compiled texts, the configuration and
+     *                the content store
+     * @return the variables: the specification's in the written order, then the worker's the specification does not
+     * have
+     * @throws EvaluationException if an expression fails; the message names the variable and shows no value
      */
-    public Map<String, Object> declaredVariables() {
-        Map<String, Object> declared = new LinkedHashMap<>(variables);
-        declared.putAll(workerVariables);
-        return Collections.unmodifiableMap(declared);
+    public Map<String, Object> evaluateVariables(ExecutionContext context) {
+        Map<String, Object> evaluated = new LinkedHashMap<>(variables);
+        evaluated.putAll(workerVariables);
+        Map<Object, Object> scopeGlobalState = new LinkedHashMap<>();
+        scopeGlobalState.put(GLOBAL_TOPIC, topic);
+        ExecutionContext scopeContext = new ExecutionContext.Builder()
+                .services(context)
+                .globalState(scopeGlobalState)
+                .variables(evaluated)
+                .build();
+        CompiledTexts texts = CompiledTexts.of(context);
+        variables.forEach((name, value) -> {
+            if (!workerVariables.containsKey(name) && value instanceof String text) {
+                CompiledExpression expression = texts.expression(text);
+                if (expression.isExpression()) {
+                    evaluated.put(name, evaluate(name, expression, scopeContext));
+                }
+            }
+        });
+        return evaluated;
+    }
+
+    // a scope is made for each variable, so that it reads the values evaluated before it
+    private static Object evaluate(String name, CompiledExpression expression, ExecutionContext scopeContext) {
+        try {
+            return expression.value(ExpressionScope.of(scopeContext));
+        } catch (RuntimeException e) {
+            throw new EvaluationException("The specification's variable '" + name
+                    + "' could not be evaluated when the run started", e);
+        }
     }
 
     /**
      * Lays the specification's context under a node's context, as every flow node but a paginate and an addContent
-     * does before it runs: a variable, the request headers in the state, and a global state entry the node's context
-     * does not have are added, so the node's context wins over the specification's.
+     * does before it runs: the request headers in the state and a global state entry the node's context does not
+     * have are added, so the node's context wins over the specification's. The specification's variables are not
+     * laid: the run's first context holds them, evaluated ({@link #evaluateVariables(ExecutionContext)}), and every
+     * context of the run is made from it.
      *
      * @param context the node's context
      * @return the same context
      */
     public ExecutionContext configure(ExecutionContext context) {
-        // a context that shares the node's global state, so the join adds the variables and the state only
+        // a context that shares the node's global state, so the join adds the state only
         context.join(new ExecutionContext.Builder()
                 .services(context)
                 .globalState(context)
-                .variables(variables)
                 .state(headersState())
                 .build());
         globalState.forEach((key, value) -> {
@@ -107,25 +146,6 @@ public record SpecificationRun(String topic, Security security, Headers headers,
             }
         });
         return context;
-    }
-
-    /**
-     * A new context that holds the specification's variables, request headers and global state, with the run's
-     * services and the run's topic as {@code global.topic}: the context a paginate evaluates the specification's
-     * variables in.
-     *
-     * @param context the run's context, whose services the new one shares
-     * @return the new context
-     */
-    public ExecutionContext specificationContext(ExecutionContext context) {
-        Map<Object, Object> specificationGlobalState = new LinkedHashMap<>(globalState);
-        specificationGlobalState.put(GLOBAL_TOPIC, topic);
-        return new ExecutionContext.Builder()
-                .services(context)
-                .globalState(specificationGlobalState)
-                .variables(new LinkedHashMap<>(variables))
-                .state(headersState())
-                .build();
     }
 
     /**

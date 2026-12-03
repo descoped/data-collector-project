@@ -116,9 +116,19 @@ other. It holds:
 - **state**: internal values passed between handlers, such as the current `Response` and the current page entry.
 - **global state**: values shared by the whole run, such as `global.topic`.
 
-Flow node handlers (`AbstractNodeHandler`) first lay the `SpecificationContext` under their input: its variables, its
-headers (in the state) and its global state are added, and values already in the input win. The specification itself
-is not written to.
+When the run starts, before the start function runs, the worker evaluates the variables the `SpecificationContext`
+declares, once each, in the written order. A text that holds an expression becomes the value of its first `${...}`,
+with its type (a number stays a number); any other value, text or not, is kept as it is. An expression reads the
+variables written before it with their evaluated values (a later one reads an earlier one), the variables given to the
+worker, `ENV`, the functions and `contentStream` on the run's topic. The evaluated values are the variables of the
+run's first context, so every node sees the value, not the written text. A variable given to the worker
+(`Worker.WorkerBuilder.variable`) is a value: it is used as it is and never evaluated, and it wins over the
+specification's variable of the same name for the whole run, which is then not evaluated at all. An evaluation that
+fails fails the run before any request, with an `EvaluationException` that names the variable and shows no value.
+
+Flow node handlers (`AbstractNodeHandler`) first lay the `SpecificationContext` under their input: its headers (in the
+state) and its global state are added, and values already in the input win. The specification itself is not written
+to.
 
 An HTTP function (`Get`, `Post`, `Put`, `Delete`) makes one request, validates the response, then runs its `pipes` in
 order on the response. Each step sees the variables produced by the steps before it. If a step throws, the function
@@ -190,7 +200,7 @@ Global values for the whole specification (`SpecificationContextBuilder`).
 
 | JSON field | Java method | Description |
 |---|---|---|
-| `variables` | `variable(name, value)` | Variables available to every node. String values that contain `${...}` are evaluated once, when a `Paginate` starts (`PaginateHandler`); see [Expression language](#expression-language). |
+| `variables` | `variable(name, value)` | Variables available to every node. String values that contain `${...}` are evaluated once, when the run starts, in the written order (see [How a specification runs](#how-a-specification-runs) and [Expression language](#expression-language)). A variable given to the worker of the same name wins and is not evaluated. |
 | `globalState` | `globalState(key, value)` | Global state. The engine reads one key: `global.topic`, the name of the content stream topic. |
 | (in `globalState`) | `topic(name)` | Sets `global.topic`. |
 | `headers` | `header(name, value)` | Map of header name to a list of values. Sent with every HTTP request, before the function's own `requestHeaders`. These values are not evaluated as expressions. |
@@ -239,12 +249,10 @@ What `JwtTokenBodyPublisherProducerHandler` does:
 - It sets `iss`, `aud`, `iat` (now), `exp` (now plus `timeToLiveInSeconds`) and `jti` (a random UUID).
 - It also adds every entry of `claims` as a claim with its literal value, including `issuer`, `audience` and
   `timeToLiveInSeconds`.
-- It evaluates `issuer` and `timeToLiveInSeconds` over the context's variables, where each variable the
-  `SpecificationContext` declares or the worker was given (`Worker.WorkerBuilder.variable`) is its written text,
-  evaluated as a template; a variable given to the worker wins over the specification's of the same name. A declared
-  value that is not text, such as a number, is used as it is. Any other variable, one a response, an `Execute` input or
-  a `Paginate` gave, is used with its current value and is never evaluated, and a declared variable is its written
-  text also when the run has given it another value.
+- It fills `issuer` and `timeToLiveInSeconds` as templates over the context's variables as they are, and evaluates no
+  variable: a variable the `SpecificationContext` declares holds the value it was evaluated to when the run started,
+  until the run gives it another (a response, an `Execute` input, a `Paginate`), and a variable given to the worker is
+  its value as given.
 
 ```json
 {
@@ -282,8 +290,9 @@ Fetches pages until a condition holds, prefetching the next page while the curre
 | `addPageContent` | `addPageContent(positionVariable)` | no | When `true`, the whole response of each page request is written to the topic `<topic>-pages`. |
 | `positionVariable` | (argument of `addPageContent`) | with `addPageContent` | Variable whose value is the position of the page document. |
 
-At start, `PaginateHandler` evaluates the `SpecificationContext` variables that contain `${...}` and adds the result to
-the context. Then it fetches the first page and keeps fetching pages until one of these happens:
+At start, `PaginateHandler` puts the `SpecificationContext` headers into the context's state; it does not evaluate the
+specification's variables, which were evaluated when the run started. Then it fetches the first page and keeps fetching
+pages until one of these happens:
 
 - the `until` condition is true after a page;
 - a `Sequence` finds no entries on a page (end of stream);
@@ -785,7 +794,7 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 
 | Field | Evaluation | When |
 |---|---|---|
-| `SpecificationContext.variables` | value, only for a value whose text holds an expression; any other value, text or not, is kept as it is | each time a `Paginate` starts, over the specification's own variables only; in a JWT grant as the row of the variables of a JWT grant says; everywhere else a specification variable is used as written |
+| `SpecificationContext.variables` | value, only for a value whose text holds an expression; any other value, text or not, is kept as it is; not for a name a variable given to the worker has | once, when the run starts, in the written order, over the variables written before (evaluated), the later ones (as written) and the variables given to the worker |
 | `SpecificationContext.headers` | not evaluated | |
 | `Paginate.variables` | the text as written, set only when the target's input lacks the variable or holds `null`; then an alias: when the text holds an expression and its first `${...}` is the name of a variable of the page's input, the value of that variable with its type | each page, for each target |
 | `Get`/`Post`/`Put`/`Delete` `url` | template; a request without a URL fails with `NullPointerException` | each request, once before its retries |
@@ -797,9 +806,8 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 | `ConditionWhenExpressionIsTrue.identifier` | condition | each page: when it is fetched, before the next one is prefetched, and when it completes |
 | `QueryEval.expression` | text of a value, with the query's result bound to `bindToVariable` | each evaluation of the query |
 | `StringBodyPublisherProducer.data` | template | each request, once before its retries |
-| `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables as they are (not as the next rows evaluate them) and the signed token bound to `bindTo` | each grant request |
-| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables with the declared ones evaluated as the next row says; a time to live that is `null` or `null` as text fails with `IllegalStateException` | each grant request |
-| the variables of a JWT grant: the written texts of `SpecificationContext.variables` and of the variables given to the worker (`Worker.WorkerBuilder.variable`), which win over the specification's of the same name | template, each over the context's variables, in the written order; a value that is not text is used as it is. A variable the run gave (a response, an `Execute` input, a `Paginate`) is never evaluated | each grant request, before the claims |
+| `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables and the signed token bound to `bindTo` | each grant request |
+| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables as they are; a time to live that is `null` or `null` as text fails with `IllegalStateException` | each grant request |
 | other `JwtIdentity` claims, `audience` | not evaluated | |
 
 When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
@@ -807,8 +815,8 @@ A query's text is not in the table: it is never evaluated as an expression, and 
 ([Bindings](#bindings)).
 
 Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
-evaluates, of the specification's variables, and, when the specification has a JWT grant, of the text variables
-given to the worker, into a table that the threads of the run share. No value a run gives a variable is ever compiled. Every text of a step run without a worker,
+evaluates and of the specification's text variables into a table that the threads of the run share. No value a run
+gives a variable, and no variable given to the worker, is ever compiled. Every text of a step run without a worker,
 and a text a step evaluates in a context without the run's table (the until condition a `Paginate` checks before it
 fetches the next page), is compiled when it is evaluated and not kept; a wrong
 expression in a step run without a worker fails there, with an `ExpressionSyntaxException`.
@@ -817,23 +825,20 @@ expression in a step run without a worker fails there, with an `ExpressionSyntax
 
 A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`, as it
 does a specification whose plan does not compile ([architecture](architecture.md#the-plan)). Every `${...}` of every
-text the plan's steps evaluate, of the specification's variables, and, when the specification has a JWT grant, of the
-text variables given to the worker (nothing else evaluates one, so without a grant its text is not looked at), is
-checked, also those after the first in a
-field that uses only the first. A text without `${...}` is checked only where it is evaluated as JEXL itself: a
-position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, with
+text the plan's steps evaluate and of the specification's text variables is checked, also those after the first in a
+field that uses only the first; a variable given to the worker is a value, and its text is not looked at. A text
+without `${...}` is checked only where it is evaluated as JEXL itself: a position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, with
 
 - the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
   for one JEXL does not parse;
-- the step's address, or none for a variable of the specification or one given to the worker;
+- the step's address, or none for a variable of the specification;
 - the field: the node's record component, with the key of a map entry (`url`, `headers[Authorization]`,
   `state[key]`, `variables[name]`, `expression`, `positionVariableExpression`);
 - the offsets in the field's text of the character where JEXL found the problem (by its line and column in the
   expression), of the whole expression when the expression is empty, or from the `${` to the end of the text when
   nothing closes it;
-- a message that shows the expression and says what is wrong; for a variable given to the worker, it says whose it
-  is and shows no part of it, since it is a value the caller gave. An expression that nothing closes is named by its offset and not shown: what
-  follows its `${` is the rest of the field's text, which may be a credential.
+- a message that shows the expression and says what is wrong. An expression that nothing closes is named by its
+  offset and not shown: what follows its `${` is the rest of the field's text, which may be a credential.
 
 A function that is reached from two places is checked at both, and a wrong text in it is reported once, at the first.
 For example, a `Get` that is the start function `start` with the URL
@@ -876,7 +881,7 @@ ERROR query.syntax start#0:expectedQuery (expression) [4-5]: The jq query ".id ]
 An expression sees the variables of the current `ExecutionContext`; see [How a specification runs](#how-a-specification-runs).
 The JEXL engine runs in strict mode: a variable that is not set fails the evaluation (`EvaluationException` or a JEXL
 exception), and the error is logged with the text of the expression and the names of the current variables, never
-their values. The text is always one of the specification or of a variable given to the worker, never a value the run
+their values. The text is always one of the specification, never a variable given to the worker or a value the run
 gave a variable.
 
 ### Functions
@@ -962,7 +967,7 @@ always the last complete page.
 ### Resuming
 
 `contentStream.lastOrInitialPosition(initial)` in a `SpecificationContext` variable reads the last published position
-when the `Paginate` starts. A specification resumes from where the last run stopped by computing its first request from
+when the run starts, once: a `Paginate` that starts later in the run, or again, sees that value. A specification resumes from where the last run stopped by computing its first request from
 that value, for example `${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}` for sequence numbers, or by
 passing it to an API that returns the entries after a position. `lastOrInitialPagePosition` does the same with the page
 topic: the last complete page.

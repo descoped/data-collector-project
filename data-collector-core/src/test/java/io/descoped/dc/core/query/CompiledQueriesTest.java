@@ -84,7 +84,7 @@ class CompiledQueriesTest {
                                 .variable("short", regex(jqpath(".path"), "[a-z]+"))
                                 .variable("again", regex(xpath("/a/b"), "[a-z]+"))
                                 .pipe(publish("${position}"))))
-                .end()).orElseThrow(), Map.of());
+                .end()).orElseThrow());
 
         assertEquals(List.of(), compiled.diagnostics());
         CompiledQueries queries = compiled.queries();

@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
+import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Paginate;
@@ -18,13 +19,12 @@ import io.descoped.dc.core.health.HealthWorkerMonitor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Executes a {@code Paginate} node: evaluates the flow's global variables into the context, then fetches pages one
- * after another, prefetching the next page when the number of pending positions falls below the node's threshold, until
- * the end of the stream or the node's until condition.
+ * Executes a {@code Paginate} node: lays the specification's request headers into the context's state, then fetches
+ * pages one after another, prefetching the next page when the number of pending positions falls below the node's
+ * threshold, until the end of the stream or the node's until condition.
  */
 public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 
@@ -47,7 +47,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
      */
     @Override
     public ExecutionContext execute(ExecutionContext context) {
-        evaluateGlobalContext(context);
+        layHeaders(context);
 
         try {
             if (context.services().contains(HealthWorkerMonitor.class)) {
@@ -62,40 +62,13 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
         }
     }
 
-    private void evaluateGlobalContext(ExecutionContext context) {
+    // the specification's request headers in the state, over the headers the context has; the specification's
+    // variables are not laid over the context: the run's first context holds them, evaluated when the run started
+    private static void layHeaders(ExecutionContext context) {
         SpecificationRun run = context.services().get(SpecificationRun.class);
-        if (run == null) {
-            // a paginate run without a worker has no specification whose variables it could evaluate
-            return;
+        if (run != null && run.headers() != null) {
+            context.state(Headers.class, run.headers());
         }
-        // a new context of the specification's variables, headers and global state, with the run's services and topic
-        ExecutionContext globalContext = run.specificationContext(context);
-
-        // evaluate expression given that there is an identifier that matches
-        CompiledTexts texts = CompiledTexts.of(context);
-        Map<String, Object> globalVariables = new LinkedHashMap<>(globalContext.variables());
-        for (String variableName : globalContext.variables().keySet()) {
-            Object variableValue = globalContext.variable(variableName);
-
-            // evaluate global variable expression: the typed value of its first expression; a value without one is
-            // kept as it is
-            CompiledExpression expression = texts.expression(String.valueOf(variableValue));
-            if (expression.isExpression()) {
-                LOG.info("Evaluate global configuration variable: {} => {}", variableName, variableValue);
-            }
-            // a scope is built only for a variable that holds an expression
-            globalVariables.put(variableName, expression.isExpression()
-                    ? expression.value(ExpressionScope.of(globalContext)) : variableValue);
-        }
-
-        // prepare a fresh evaluated global-context
-        ExecutionContext evaluatedGlobalContext = new ExecutionContext.Builder()
-                .of(run.specificationContext(context))
-                .variables(globalVariables)
-                .build();
-
-        // merge global with paginate-context
-        context.merge(evaluatedGlobalContext);
     }
 
     /**
