@@ -50,7 +50,7 @@ class NodeWalkerTest {
 
     // the node's kind, with its id or the id it executes
     static String label(Node node) {
-        String kind = node.getClass().getSimpleName();
+        String kind = node.kind();
         return switch (node) {
             case NodeWithId withId -> kind + ":" + withId.id();
             case Execute(String executeId, _, _) -> kind + ":" + executeId;
