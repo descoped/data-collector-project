@@ -67,7 +67,7 @@ public class TaskController implements Controller {
 
     private void createWorkerTask(HttpServerExchange exchange) {
         // a specification is UTF-8, whatever the request says: Undertow reads a body without a charset as ISO-8859-1.
-        // Undertow calls back on the connection's I/O thread when the body was not all there at the first read (S2);
+        // Undertow calls back on the connection's I/O thread when the body was not all there at the first read;
         // parsing, compiling and building the worker may block, so they go to a worker thread
         exchange.getRequestReceiver().receiveFullString((httpServerExchange, payload) -> {
             if (httpServerExchange.isInIoThread()) {
