@@ -24,7 +24,8 @@ Prerequisites:
 
 - JDK 27. Every class file targets Java 27 (`maven.compiler.release` 27), and CI builds and tests on JDK 27.
 - Docker with Compose v2, to build and run the server image and the setups in [`examples/`](../examples/README.md).
-  The image (`data-collector-server/Dockerfile`) is Eclipse Temurin 17 on Ubuntu, for amd64 and arm64.
+  The image (`data-collector-server/Dockerfile`) is a `jlink` runtime of Eclipse Temurin 27 on distroless Debian 13,
+  for amd64 and arm64.
 
 ## Modules
 
@@ -107,9 +108,10 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 A specification is built with the DSL in `io.descoped.dc.api.Builders` and `io.descoped.dc.api.Specification`, or
 deserialized from JSON or YAML with `Specification.deserialize(String)`. `SpecificationBuilder.end()` builds a
-`Specification`: an id, a name, the configurations (`FlowContext`, `Security`) and a start function. Every node is an
-immutable object that implements one interface from `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so
-on). See [Specification DSL](specification-dsl.md) for each node.
+`Specification`: an id, a name, the configurations (`FlowContext`, `Security`) and a start function. Every node
+implements one interface from `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on) and does not change
+once it is built, with one exception: the `FlowContext` holds an `ExecutionContext`, and a run writes its global state
+into it. See [Specification DSL](specification-dsl.md) for each node.
 
 The `FlowContext` holds the specification's global context: variables, request headers and global state, among them
 `global.topic`, the topic to write to. A specification built without a context gets the topic `topic`.
@@ -119,8 +121,10 @@ The `FlowContext` holds the specification's global context: variables, request h
 `io.descoped.dc.core.executor.Worker` runs one specification. `Worker.newBuilder()` returns a `WorkerBuilder`;
 `build()` prepares the run:
 
-1. Registers the services every run needs: the `ConfigurationMap`, a `Termination` flag, a `BufferedReordering`, and a
-   `FixedThreadPool` of `data.collector.worker.threads` threads (default: available processors + 2).
+1. Registers the services every run needs: the `ConfigurationMap`, a `Termination` flag, the `WorkerTasks` (the
+   tasks the run leaves running), the `CommittedPositions`, the counters of the parallel handler
+   (`ParallelHandler.Counters`), a `BufferedReordering`, and a `FixedThreadPool` of `data.collector.worker.threads`
+   threads (default: available processors + 2).
 2. Builds the start node from the `SpecificationBuilder` (or from a single `NodeBuilder`).
 3. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
    connect timeout and, when a certificate bundle is selected, its `SSLContext`. See
@@ -155,7 +159,7 @@ The `FlowContext` holds the specification's global context: variables, request h
 
 | Part | Content |
 |---|---|
-| `services()` | A `Services` registry keyed by class: `ConfigurationMap`, `Termination`, `BufferedReordering`, `FixedThreadPool`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
+| `services()` | A `Services` registry keyed by class, eleven in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
 | global state | Shared for the whole run: `global.topic`, the request `Headers` given to the worker. |
 | `variables()` | Named values that expressions read, such as `${fromPosition}`. |
 | state | Per-step values keyed by object or class: the `Response`, the `PageContext`, the `PositionObserver`. `state(key)` falls back to the global state. |

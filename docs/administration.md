@@ -285,7 +285,7 @@ done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)).
 
 | | |
 |---|---|
-| Java runtime | Temurin 17, linked with `jlink` to the JDK modules the server and its libraries use (found by `jdeps` and by the modules' descriptors), plus `jdk.crypto.ec`, `java.instrument`, `jdk.charsets` and `jdk.localedata`. In `/opt/java`. |
+| Java runtime | Temurin 27, linked with `jlink` to the JDK modules the server and its libraries use (found by `jdeps` and by the modules' descriptors), plus `jdk.charsets` and `jdk.localedata`. The debug image adds `java.instrument` and the modules of the diagnostic tools. In `/opt/java`. |
 | Platforms | `linux/amd64`, `linux/arm64` (glibc, for the native libraries of jffi and lmdbjava) |
 | User | `dc`, uid 10001, group `dc` (gid 10001). `/opt/dc` and `/rawdata` belong to `10001:0` and the group can write them, so any `--user` in group 0 can write them. |
 | Working directory | `/opt/dc` (`DC_HOME`) |

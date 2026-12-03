@@ -7,7 +7,7 @@ and publish content. A specification is written in JSON or YAML, or built in Jav
 handling, as the 3.0 code implements them.
 
 Related documents: [architecture](architecture.md) (engine and content stream), [developer guide](developer-guide.md)
-(embedding the engine, writing handlers), [getting started](getting-started.md), [REST API](rest-api.md) (running a
+(embedding the engine, the HTTP client, content store connectors, extending the server), [getting started](getting-started.md), [REST API](rest-api.md) (running a
 specification as a task with `PUT /tasks`) and [administration](administration.md) (configuration keys, certificate
 bundles).
 
@@ -711,7 +711,7 @@ both nodes read it from there.
 ### Syntax
 
 An expression is written `${...}`. The text inside is an [Apache Commons JEXL](https://commons.apache.org/proper/commons-jexl/)
-3.2.1 expression, evaluated by `io.descoped.dc.api.el.ExpressionLanguage`. The text inside cannot contain `}`.
+3.7 expression, evaluated by `io.descoped.dc.api.el.ExpressionLanguage`. The text inside cannot contain `}`.
 
 Examples from the shipped specifications:
 
