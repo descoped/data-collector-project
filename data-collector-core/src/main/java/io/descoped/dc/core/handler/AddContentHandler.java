@@ -3,10 +3,11 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,8 +31,9 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
 
     @Override
     public ExecutionContext execute(ExecutionContext context) {
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        String position = (String) el.evaluateExpression(text(node.positionVariableExpression()));
+        CompiledTexts texts = CompiledTexts.of(context);
+        ExpressionScope scope = ExpressionScope.of(context);
+        String position = texts.expression(text(node.positionVariableExpression())).string(scope);
 
         PageEntryState pageEntryState = context.state(PageEntryState.class);
 
@@ -44,7 +46,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
         // Limitation: only save state for response-type: entry is supported
         Map<String, Object> evaluatedState = new LinkedHashMap<>();
         if (!bufferResponseBody && !node.state().isEmpty()) {
-            evaluateState(el, evaluatedState);
+            evaluateState(texts, scope, evaluatedState);
         }
 
         String topicName = topic(context);
@@ -52,10 +54,7 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
             throw new IllegalStateException("Unable to resolve topic!");
         }
 
-        String contentKey = text(node.contentKey());
-        if (el.isExpression(contentKey)) {
-            contentKey = el.evaluateExpressions(contentKey);
-        }
+        String contentKey = texts.template(text(node.contentKey())).text(scope);
 
         byte[] content = bufferResponseBody ? context.state(Response.class).body() : pageEntryState.content;
 
@@ -70,18 +69,16 @@ public class AddContentHandler extends AbstractNodeHandler<AddContent> {
         return ExecutionContext.empty();
     }
 
-    private void evaluateState(ExpressionLanguage el, Map<String, Object> evaluatedState) {
+    // a key with an expression is the value of its first expression, which must be a String; a text value is a
+    // template
+    private void evaluateState(CompiledTexts texts, ExpressionScope scope, Map<String, Object> evaluatedState) {
         for (Map.Entry<String, Object> entry : node.state().entrySet()) {
-            String key = entry.getKey();
-
-            if (el.isExpression(key)) {
-                key = (String) el.evaluateExpression(key);
-            }
+            String key = (String) texts.expression(entry.getKey()).valueOr(scope, entry.getKey());
 
             Object value = entry.getValue();
 
-            if (value instanceof String text && el.isExpression(text)) {
-                value = el.evaluateExpressions(text);
+            if (value instanceof String text) {
+                value = texts.template(text).text(scope);
             }
 
             evaluatedState.put(key, value);

@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Core</name>
-    <description>The data collector engine: executes specifications with the HTTP client, the node handlers, client certificates and metrics.</description>
+    <description>The data collector engine: executes specifications with the HTTP client, the node handlers, the expression language, client certificates and metrics.</description>
 
     <properties>
         <!-- requires-automatic: jackson-jq and the Prometheus client (client_java) are automatic modules,
@@ -74,6 +74,11 @@
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
             <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-jexl3</artifactId>
+            <version>${commons-jexl3.version}</version>
         </dependency>
         <dependency>
             <groupId>net.thisptr</groupId>

@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Expression;
@@ -10,6 +9,10 @@ import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledExpression;
+import io.descoped.dc.core.el.CompiledTemplate;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -70,19 +73,18 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
         ExecutionContext globalContext = run.specificationContext(context);
 
         // evaluate expression given that there is an identifier that matches
+        CompiledTexts texts = CompiledTexts.of(context);
         Map<String, Object> globalVariables = new LinkedHashMap<>(globalContext.variables());
         for (String variableName : globalContext.variables().keySet()) {
-            ExpressionLanguage el = new ExpressionLanguage(globalContext);
             Object variableValue = globalContext.variable(variableName);
 
-            // evaluate global variable expression
-            if (el.isExpression(String.valueOf(variableValue))) {
+            // evaluate global variable expression: the typed value of its first expression; a value without one is
+            // kept as it is
+            CompiledExpression expression = texts.expression(String.valueOf(variableValue));
+            if (expression.isExpression()) {
                 LOG.info("Evaluate global configuration variable: {} => {}", variableName, variableValue);
-                Object evalValue = el.evaluateExpression(String.valueOf(variableValue));
-                globalVariables.put(variableName, evalValue);
-            } else {
-                globalVariables.put(variableName, variableValue);
             }
+            globalVariables.put(variableName, expression.valueOr(ExpressionScope.of(globalContext), variableValue));
         }
 
         // prepare a fresh evaluated global-context
@@ -118,13 +120,12 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
             });
 
             // evaluate expression given that there is an identifier that matches
+            CompiledTexts texts = CompiledTexts.of(input);
             for (Map.Entry<String, String> variable : node.variables().entrySet()) {
                 String variableName = variable.getKey();
-                ExpressionLanguage el = new ExpressionLanguage(input);
-                String elExpr = variable.getValue();
-                if (el.isExpression(elExpr) && input.variables().containsKey(el.getExpression(elExpr))) {
-                    Object elValue = el.evaluateExpression(elExpr);
-                    targetInput.variables().put(variableName, elValue);
+                CompiledExpression alias = texts.expression(variable.getValue());
+                if (alias.isVariableOf(input.variables())) {
+                    targetInput.variables().put(variableName, alias.value(ExpressionScope.of(input)));
                 }
             }
 
@@ -159,10 +160,10 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
     }
 
     private Object evalCondition(ExecutionContext output) {
-        ExpressionLanguage el = new ExpressionLanguage(output);
         String expr = conditionText(node.condition());
-        if (el.isExpression(expr)) {
-            String result = el.evaluateExpressions(expr);
+        CompiledTemplate condition = CompiledTexts.of(output).template(expr);
+        if (condition.isExpression()) {
+            String result = condition.text(ExpressionScope.of(output));
             return String.format("Expression: [\"%s\" = %s]", expr, result);
         } else {
             return String.format("Expression: [\"%s\" = %s]", expr, output.variable(expr));

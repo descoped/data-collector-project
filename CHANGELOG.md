@@ -129,6 +129,16 @@ may change. Every such change is listed here.
   of the start function are unchanged.
 - A specification that cannot be read fails with `Error resolving node:` and the path of types and ids only. Before,
   the message held the JSON of a node, which can hold a body text, a token or a header value.
+- **Expressions are compiled once per run, by one compiler.** The JEXL engine and its sandbox are in
+  data-collector-core (`io.descoped.dc.core.el`), which exports the package to JEXL only; data-collector-api keeps the
+  service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
+  the plan's steps evaluate, and the specification's variables, once, and the threads of the run share what it
+  compiled. A text that only exists while the run goes, such as the value of a variable in a JWT grant, is compiled
+  when it is evaluated and is not kept. How each field is evaluated, and when, is unchanged: an expression that does
+  not parse still fails when its step is reached, with the same exception. The message of a JEXL exception names the
+  Java class and line that parsed the expression, which are now in core.
+- The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
+  Before, they were loaded when the first expression was evaluated.
 
 ### Removed
 
@@ -152,6 +162,9 @@ may change. Every such change is listed here.
   classes `NodeWithIdBuilder.FlowNodeWithId`, `OperationBuilder.OperationNode`, `LeafNodeBuilder.LeafNode`,
   `QueryBuilder.QueryNode` and `ConditionBuilder.ConditionNode`.
 - `Specification.create(...)`.
+- `io.descoped.dc.api.el.ExpressionLanguage`, and from data-collector-api `ELCast`, `ELConvert`, `ELContentStream`,
+  `EvaluationException` (`io.descoped.dc.api.el`) and `EvaluateLastContentStreamPosition`
+  (`io.descoped.dc.api.content`): they are part of the engine, in core.
 
 ### Fixed
 

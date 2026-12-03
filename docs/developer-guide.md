@@ -205,8 +205,9 @@ access to Skatteetaten, Altinn, Toll or MoveIt. Some read credentials from an `a
 not in the repository. The `writeTargetConsumerSpec` methods of the closed sources are generators: run one by hand to
 write its sample's specification to `examples/specs`. The brreg samples are live tests (see above), and they load the
 Enhetsregisteret specifications from `examples/specs`, the same files the golden runs replay (below). The ones in the default build run
-locally: `SimpleEnhetregisterUpdatesTest` (except its live test), `SimpleFregKomplettUttrekkTest.match404ErrorMessage`
-and `ValidateSiriusDataTest.testDbRepository`.
+locally: `SimpleEnhetregisterUpdatesTest` (except its live test), `SimpleFregKomplettUttrekkTest.match404ErrorMessage`,
+`ValidateSiriusDataTest.testDbRepository`, and `ExpressionFunctionsTest`, which registers expression functions on the
+class path as a deployment does.
 
 The other disabled tests in `data-collector-core`, `data-collector-server` and `data-collector-testutils` need
 certificate bundles, are developer tools, or name a known defect in their reason.
@@ -265,7 +266,7 @@ and its header says how to read the time and the heap. One run is the 3000-entry
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.
 
 Pins hold behaviour the golden runs do not reach, on the code as it is, defects included; a change to the engine that
-moves one changes its pin on purpose. `ExpressionPinsTest` (api) and `ExpressionCallSitePinsTest` pin the expression
+moves one changes its pin on purpose. `ExpressionPinsTest` (core) and `ExpressionCallSitePinsTest` pin the expression
 language and where each call site uses it. `EngineShapePinsTest` pins three shapes against a made-up recording
 (`recorded/shapes`): a GET under a GET with `retryWhile` follows the rule too, one function stores the item under a
 paginate and the whole answer under a parallel entry, and a worker topic that differs from the specification's.
@@ -548,6 +549,37 @@ observer, for example one that writes traces, implements `io.descoped.dc.api.obs
 the events it needs, and is registered with `provides` in its module (and `META-INF/services` on the class path).
 It must not block, since the engine calls it on its own threads.
 The metric names are listed in [Architecture](architecture.md#metrics-and-monitoring).
+
+### Expression functions
+
+A deployment gives specifications functions of its own, for example to sign a request for a service with a security
+scheme of its own, as a provider of `io.descoped.dc.api.el.ExpressionFunctions` (data-collector-api). `name()` is the
+name expressions call the functions by, as `${sign.hmac(body)}`, and the public methods of the object `functions()`
+returns can be called, beside the sandbox's allow-list (see [Specification DSL](specification-dsl.md#security-of-expressions)).
+
+```java
+public final class SigningFunctions implements ExpressionFunctions {
+    @Override
+    public String name() {
+        return "sign";
+    }
+
+    @Override
+    public Object functions() {
+        return new Signing(); // public methods only, thread-safe
+    }
+}
+```
+
+Register the provider as a service: `provides io.descoped.dc.api.el.ExpressionFunctions with ...SigningFunctions;` in
+the deployment's `module-info.java`, and its name in `META-INF/services/io.descoped.dc.api.el.ExpressionFunctions` for
+the class path. On the module path, the package of the functions' class must be exported, or opened, to
+`org.apache.commons.jexl3`, which calls the methods. The engine in data-collector-core (`uses` the service) loads the
+providers once, when the first expression is compiled, and shares the object among every expression of every worker.
+A name that is not an identifier, is taken, or is `ENV`, `cast`, `convert` or `contentStream` makes every evaluation
+fail with an error that names it, and the name hides a context variable of the same name. A test of a provider runs
+on the class path (`ExpressionFunctionsTest` in the enhetsregisteret sample): the service loader skips a provider that
+`META-INF/services` names when its class is in a named module, and a module's tests are patched into the module.
 
 ## The HTTP client
 

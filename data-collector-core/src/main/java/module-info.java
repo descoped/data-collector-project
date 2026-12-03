@@ -3,7 +3,8 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 
 /**
- * The engine of the Data Collector: the worker, the node handlers, the HTTP client, client certificates and metrics.
+ * The engine of the Data Collector: the worker, the node handlers, the expression language, the HTTP client, client
+ * certificates and metrics.
  */
 module io.descoped.dc.core {
     requires io.descoped.dynamic.config;
@@ -31,8 +32,11 @@ module io.descoped.dc.core {
 
     requires com.auth0.jwt;
 
+    requires org.apache.commons.jexl3;
+
     requires io.prometheus.metrics.core;
 
+    uses io.descoped.dc.api.el.ExpressionFunctions;
     uses io.descoped.dc.api.observer.EngineObserver;
 
     provides io.descoped.dc.api.observer.EngineObserver with io.descoped.dc.core.metrics.PrometheusEngineObserver;
@@ -51,6 +55,8 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.metrics;
     exports io.descoped.dc.core.security;
     exports io.descoped.dc.core.util;
+    // JEXL calls the built-in functions of expressions (cast, convert, contentStream) reflectively
+    exports io.descoped.dc.core.el to org.apache.commons.jexl3;
 
     // TODO API requires access to Core test scope. Added CircumventIllegalModulePackage to allow package exports and opens.
     exports io.descoped.dc.core.service;

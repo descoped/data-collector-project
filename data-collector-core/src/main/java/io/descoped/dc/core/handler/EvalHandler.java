@@ -1,11 +1,12 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Eval;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.List;
 
@@ -51,8 +52,8 @@ public class EvalHandler extends AbstractQueryHandler<Eval> {
          */
 
         ExecutionContext evalContext = ExecutionContext.of(input);
-        ExpressionLanguage el = new ExpressionLanguage(input);
-        evalContext.state(QueryState.class, new QueryState<>(queryState.type(), el));
+        // the query's data is the scope of the caller's variables, with the bound variable
+        evalContext.state(QueryState.class, new QueryState<>(queryState.type(), ExpressionScope.of(input)));
 
         return super.execute(evalContext);
     }
@@ -69,8 +70,7 @@ public class EvalHandler extends AbstractQueryHandler<Eval> {
 
     @Override
     public String evaluateStringLiteral(Object data) {
-        ExpressionLanguage el = (ExpressionLanguage) data;
-        Object value = el.evaluateExpression(text(node.expression()));
-        return (value != null ? value.toString() : null);
+        ExpressionScope scope = (ExpressionScope) data;
+        return CompiledTexts.of(context()).expression(text(node.expression())).text(scope);
     }
 }

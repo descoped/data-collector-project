@@ -3,9 +3,10 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.PositionObserver;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Publish;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -37,9 +38,8 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
     @Override
     public ExecutionContext execute(ExecutionContext input) {
         super.execute(input);
-        ExpressionLanguage el = new ExpressionLanguage(input);
-
-        String positionValue = (String) el.evaluateExpression(text(node.positionVariableExpression()));
+        String positionValue = CompiledTexts.of(input).expression(text(node.positionVariableExpression()))
+                .string(ExpressionScope.of(input));
 
         @SuppressWarnings("unchecked") // the service is kept by its raw class
         BufferedReordering<String> bufferedReordering = input.services().get(BufferedReordering.class);

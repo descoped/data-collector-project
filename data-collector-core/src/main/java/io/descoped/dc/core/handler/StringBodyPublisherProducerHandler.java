@@ -1,10 +1,11 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.Objects;
 
@@ -25,17 +26,9 @@ public class StringBodyPublisherProducerHandler extends AbstractHandler<StringBo
 
     @Override
     public ExecutionContext execute(ExecutionContext context) {
-        String text = evaluateExpression(context, Objects.requireNonNull(text(node.text()), "A string body has no text"));
+        String template = Objects.requireNonNull(text(node.text()), "A string body has no text");
+        String text = CompiledTexts.of(context).template(template).text(ExpressionScope.of(context));
         return ExecutionContext.empty().state(BodyPublisherProducer.class, text.getBytes());
-    }
-
-    private String evaluateExpression(ExecutionContext context, String text) {
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        if (el.isExpression(text)) {
-            return el.evaluateExpressions(text);
-        } else {
-            return text;
-        }
     }
 
 }

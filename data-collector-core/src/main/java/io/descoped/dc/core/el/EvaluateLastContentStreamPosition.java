@@ -1,7 +1,7 @@
-package io.descoped.dc.api.content;
+package io.descoped.dc.core.el;
 
+import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.EvaluationException;
 import io.descoped.dc.api.health.HealthResourceUtils;
 
 /**
@@ -26,7 +26,7 @@ public class EvaluateLastContentStreamPosition {
      * The last position of the topic's page topic ({@code <topic>-pages}).
      *
      * @return the position, or {@code null} if the topic has none
-     * @throws io.descoped.dc.api.el.EvaluationException if the topic is not set or the content store is absent or closed
+     * @throws EvaluationException if the topic is not set or the content store is absent or closed
      */
     public String getLastPagePosition() {
         String topic = context.state("global.topic");
@@ -38,7 +38,7 @@ public class EvaluateLastContentStreamPosition {
      * The last position of the topic.
      *
      * @return the position, or {@code null} if the topic has none
-     * @throws io.descoped.dc.api.el.EvaluationException if the topic is not set or the content store is absent or closed
+     * @throws EvaluationException if the topic is not set or the content store is absent or closed
      */
     public String getLastPosition() {
         String topic = context.state("global.topic");

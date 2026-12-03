@@ -1,9 +1,10 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.handler.state.ConditionType;
 
 /**
@@ -27,11 +28,8 @@ public class WhenExpressionIsNotTrueHandler extends AbstractHandler<WhenExpressi
 
         final String expression = text(node.expression());
 
-        ExpressionLanguage el = new ExpressionLanguage(input);
-        if (!el.isExpression(expression)) {
-            throw new IllegalStateException("Not a valid expression: " + expression);
-        }
-        boolean isTrue = (boolean) el.evaluateExpression(expression);
+        // a text without an expression is refused with an IllegalStateException
+        boolean isTrue = CompiledTexts.of(input).expression(expression).isTrue(ExpressionScope.of(input));
 
         output.state(ConditionType.UNTIL_CONDITION_RESULT, isTrue);
         return output;

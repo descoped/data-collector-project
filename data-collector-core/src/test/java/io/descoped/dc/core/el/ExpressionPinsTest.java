@@ -1,4 +1,4 @@
-package io.descoped.dc.api.el;
+package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
@@ -13,19 +13,19 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * Pin (plan row 0.5a): what the expression language does today with every shape a call site passes it, so stage 1
- * and 2 change it only on purpose. The call sites use three methods. The first tells whether a string holds an
- * expression. The second evaluates only the first expression in a string, or the whole string as JEXL when it holds
- * none. The third replaces every expression and keeps the text around it. ExpressionCallSitePinsTest in core pins
- * which call site uses which. Outcomes are as the code gives them, defects included. A cell is the type and the value,
- * the word null, or the exception type.
+ * Pin: what the expression language does with every shape a call site passes it, so it changes only on purpose. The
+ * columns are three facts of the compiled forms. The first tells whether a text holds an expression (decided when it
+ * is compiled). The second is the value of a text compiled as one expression: only its first expression, or the whole
+ * text as JEXL when it holds none. The third is a text compiled as a template, filled: every expression replaced and
+ * the text around it kept. ExpressionCallSitePinsTest pins which call site uses which. Outcomes are as the code gives
+ * them, defects included. A cell is the type and the value, the word null, or the exception type.
  *
  * The variables are a and b (the texts A and B), n (the number 5) and nothing (no value); there is no configuration
  * unless a test names one.
  */
 class ExpressionPinsTest {
 
-    static ExpressionLanguage el(Map<String, String> configuration) {
+    static ExpressionScope scope(Map<String, String> configuration) {
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("a", "A");
         variables.put("b", "B");
@@ -35,7 +35,7 @@ class ExpressionPinsTest {
         if (configuration != null) {
             context.services().register(ConfigurationMap.class, new ConfigurationMap(configuration));
         }
-        return new ExpressionLanguage(context);
+        return ExpressionScope.of(context);
     }
 
     static String outcome(Supplier<Object> supplier) {
@@ -49,7 +49,7 @@ class ExpressionPinsTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', quoteCharacter = '\'', textBlock = """
-            # input        | isExpression    | evaluateExpression                       | evaluateExpressions
+            # input        | isExpression    | expression value                         | filled template
             plain          | Boolean:false   | throws Variable                          | String:plain
             1 + 2          | Boolean:false   | Integer:3                                | String:1 + 2
             a              | Boolean:false   | String:A                                 | String:a
@@ -71,20 +71,21 @@ class ExpressionPinsTest {
             ${a            | Boolean:false   | throws Parsing                           | String:${a
             a}             | Boolean:false   | throws Parsing                           | String:a}
             """)
-    void thatAnExpressionShapeGivesTodaysOutcome(String input, String isExpression, String evaluateExpression, String evaluateExpressions) {
-        ExpressionLanguage el = el(null);
-        assertEquals(isExpression, outcome(() -> el.isExpression(input)), "isExpression");
-        assertEquals(evaluateExpression, outcome(() -> el.evaluateExpression(input)), "evaluateExpression");
-        assertEquals(evaluateExpressions, outcome(() -> el.evaluateExpressions(input)), "evaluateExpressions");
+    void thatAnExpressionShapeGivesTodaysOutcome(String input, String isExpression, String expressionValue, String filledTemplate) {
+        ExpressionScope scope = scope(null);
+        assertEquals(isExpression, outcome(() -> ExpressionCompiler.template(input).isExpression()), "isExpression of a template");
+        assertEquals(isExpression, outcome(() -> ExpressionCompiler.expression(input).isExpression()), "isExpression of an expression");
+        assertEquals(expressionValue, outcome(() -> ExpressionCompiler.expression(input).value(scope)), "expression value");
+        assertEquals(filledTemplate, outcome(() -> ExpressionCompiler.template(input).filledText(scope)), "filled template");
     }
 
     // ENV is the configuration under "spec.", without the prefix; a key it lacks, or no configuration at all (above),
     // is null, not an error
     @Test
     void thatEnvReadsTheSpecConfigurationAndAMissingKeyIsNull() {
-        ExpressionLanguage el = el(Map.of("spec.foo", "bar", "other", "x"));
-        assertEquals("String:bar", outcome(() -> el.evaluateExpression("${ENV.foo}")));
-        assertEquals("null", outcome(() -> el.evaluateExpression("${ENV.missing}")));
-        assertEquals("null", outcome(() -> el.evaluateExpression("${ENV.other}")), "a key outside spec. is not in ENV");
+        ExpressionScope scope = scope(Map.of("spec.foo", "bar", "other", "x"));
+        assertEquals("String:bar", outcome(() -> ExpressionCompiler.expression("${ENV.foo}").value(scope)));
+        assertEquals("null", outcome(() -> ExpressionCompiler.expression("${ENV.missing}").value(scope)));
+        assertEquals("null", outcome(() -> ExpressionCompiler.expression("${ENV.other}").value(scope)), "a key outside spec. is not in ENV");
     }
 }

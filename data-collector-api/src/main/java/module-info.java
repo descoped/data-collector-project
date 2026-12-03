@@ -1,6 +1,6 @@
 /**
- * The specification DSL of the Data Collector, its expression language, and the service interfaces of the engine:
- * HTTP, content stores, health and metrics.
+ * The specification DSL of the Data Collector, and the service interfaces of the engine: HTTP, content stores, health,
+ * metrics and the functions of the expression language.
  */
 module io.descoped.dc.api {
     // Types of these modules appear in this module's exported API.
@@ -8,7 +8,6 @@ module io.descoped.dc.api {
     requires transitive com.fasterxml.jackson.databind;
 
     requires org.slf4j;
-    requires org.apache.commons.jexl3;
     requires com.fasterxml.jackson.annotation;
     requires transitive com.fasterxml.jackson.dataformat.yaml;
 
@@ -17,7 +16,6 @@ module io.descoped.dc.api {
     opens io.descoped.dc.api.http to com.fasterxml.jackson.databind;
 
     uses io.descoped.dc.api.ProcessorProvider;
-    uses io.descoped.dc.api.el.ExpressionFunctions;
     uses io.descoped.dc.api.http.Client.Builder;
     uses io.descoped.dc.api.http.Request.Builder;
     uses io.descoped.dc.api.http.Response.Builder;

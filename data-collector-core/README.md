@@ -1,6 +1,6 @@
 # Data Collector Core
 
-The engine: `Worker`, the node handlers that execute a specification, the `java.net.http` client, client certificates (business SSL), Maskinporten JWT and metrics.
+The engine: `Worker`, the node handlers that execute a specification, the expression language (JEXL in a sandbox, each text compiled once per run), the `java.net.http` client, client certificates (business SSL), Maskinporten JWT and metrics.
 
 JPMS module: `io.descoped.dc.core`. Part of [Data Collector](../README.md); built and released with the whole repository.
 

@@ -1,4 +1,4 @@
-package io.descoped.dc.api.el;
+package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
@@ -18,13 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class ExpressionSandboxTest {
 
-    static ExpressionLanguage el(Map<String, Object> variables, Map<String, String> configuration) {
+    static ExpressionScope scope(Map<String, Object> variables, Map<String, String> configuration) {
         ExecutionContext context = new ExecutionContext.Builder().variables(variables).build();
         context.services().register(ConfigurationMap.class, new ConfigurationMap(configuration));
-        return new ExpressionLanguage(context);
+        return ExpressionScope.of(context);
     }
 
-    static ExpressionLanguage el() {
+    static ExpressionScope scope() {
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("position", "41");
         variables.put("name", "abc");
@@ -33,7 +33,11 @@ class ExpressionSandboxTest {
         configuration.put("spec.ssb.client.id", "client");
         configuration.put("rawdata.encryption.key", "secret-key");
         configuration.put("http.authentication.bearer.token", "token");
-        return el(variables, configuration);
+        return scope(variables, configuration);
+    }
+
+    static Object value(String text) {
+        return ExpressionCompiler.expression(text).value(scope());
     }
 
     @ParameterizedTest
@@ -50,7 +54,7 @@ class ExpressionSandboxTest {
     void thatClassesAndConstructorsCannotBeReached(String expression) {
         // the call is not made: the expression fails, or gives null as navigation through null does
         try {
-            assertNull(el().evaluateExpression(expression), expression);
+            assertNull(value(expression), expression);
         } catch (RuntimeException _) {
             // refused
         }
@@ -61,10 +65,10 @@ class ExpressionSandboxTest {
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("concurrent", new java.util.concurrent.ConcurrentHashMap<>(Map.of("a", "b")));
         variables.put("map", new LinkedHashMap<>(Map.of("a", "b")));
-        ExpressionLanguage el = el(variables, Map.of());
-        assertEquals("b", el.evaluateExpression("${map.get('a')}"));
+        ExpressionScope scope = scope(variables, Map.of());
+        assertEquals("b", ExpressionCompiler.expression("${map.get('a')}").value(scope));
         try {
-            assertNull(el.evaluateExpression("${concurrent.get('a')}"));
+            assertNull(ExpressionCompiler.expression("${concurrent.get('a')}").value(scope));
         } catch (RuntimeException _) {
             // refused
         }
@@ -72,22 +76,22 @@ class ExpressionSandboxTest {
 
     @Test
     void thatEnvHoldsOnlyTheSpecKeys() {
-        assertEquals("client", el().evaluateExpression("${ENV.'ssb.client.id'}"));
-        assertNull(el().evaluateExpression("${ENV.'rawdata.encryption.key'}"));
-        assertNull(el().evaluateExpression("${ENV.'spec.ssb.client.id'}"));
-        assertNull(el().evaluateExpression("${ENV.'http.authentication.bearer.token'}"));
+        assertEquals("client", value("${ENV.'ssb.client.id'}"));
+        assertNull(value("${ENV.'rawdata.encryption.key'}"));
+        assertNull(value("${ENV.'spec.ssb.client.id'}"));
+        assertNull(value("${ENV.'http.authentication.bearer.token'}"));
         assertEquals(Map.of("ssb.client.id", "client"),
-                ExpressionLanguage.environment(Map.of("spec.ssb.client.id", "client", "spec.", "x", "other", "y")));
+                Sandbox.environment(Map.of("spec.ssb.client.id", "client", "spec.", "x", "other", "y")));
     }
 
     @Test
     void thatWhatSpecificationsUseStillWorks() {
-        assertEquals(42L, el().evaluateExpression("${cast.toLong(position) + 1}"));
-        assertEquals(true, el().evaluateExpression("${position == '41'}"));
-        assertEquals(3, el().evaluateExpression("${name.length()}"));
-        assertEquals("ABC", el().evaluateExpression("${name.toUpperCase()}"));
-        assertEquals(2, el().evaluateExpression("${list.size()}"));
-        assertEquals("b", el().evaluateExpression("${list[1]}"));
-        assertEquals("p-41-client", el().evaluateExpressions("p-${position}-${ENV.'ssb.client.id'}"));
+        assertEquals(42L, value("${cast.toLong(position) + 1}"));
+        assertEquals(true, value("${position == '41'}"));
+        assertEquals(3, value("${name.length()}"));
+        assertEquals("ABC", value("${name.toUpperCase()}"));
+        assertEquals(2, value("${list.size()}"));
+        assertEquals("b", value("${list[1]}"));
+        assertEquals("p-41-client", ExpressionCompiler.template("p-${position}-${ENV.'ssb.client.id'}").filledText(scope()));
     }
 }

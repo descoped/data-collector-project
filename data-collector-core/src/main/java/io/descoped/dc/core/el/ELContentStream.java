@@ -1,6 +1,5 @@
-package io.descoped.dc.api.el;
+package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.content.EvaluateLastContentStreamPosition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

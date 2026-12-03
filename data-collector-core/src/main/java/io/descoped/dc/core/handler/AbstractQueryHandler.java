@@ -1,12 +1,13 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.List;
 
@@ -48,11 +49,7 @@ public abstract class AbstractQueryHandler<N extends Base> extends AbstractHandl
      * @return the expression with its expressions evaluated, or the expression itself when it has none
      */
     protected String evaluateExpression(String expression) {
-        ExpressionLanguage el = new ExpressionLanguage(context());
-        if (el.isExpression(expression)) {
-            return el.evaluateExpressions(expression);
-        }
-        return expression;
+        return CompiledTexts.of(context()).template(expression).text(ExpressionScope.of(context()));
     }
 
     @Override
