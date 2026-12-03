@@ -82,29 +82,4 @@ public class ProcessBuilder extends NodeBuilder {
         String name = processor != null ? processor : ProcessorProvider.nameOf(processorClass).orElse(processorClass.getName());
         return (R) new Process(name, requiredOutputs);
     }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        ProcessBuilder that = (ProcessBuilder) o;
-        return Objects.equals(processorClass, that.processorClass) &&
-                Objects.equals(processor, that.processor) &&
-                Objects.equals(requiredOutputs, that.requiredOutputs);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), processorClass, processor, requiredOutputs);
-    }
-
-    @Override
-    public String toString() {
-        return "ProcessBuilder{" +
-                "processorClass=" + processorClass +
-                ", processor=" + processor +
-                ", requiredOutputs=" + requiredOutputs +
-                '}';
-    }
 }

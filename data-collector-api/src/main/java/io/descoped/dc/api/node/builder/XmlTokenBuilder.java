@@ -23,9 +23,4 @@ public class XmlTokenBuilder extends QueryBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new XmlToken();
     }
-
-    @Override
-    public String toString() {
-        return "XmlTokenBuilder{}";
-    }
 }

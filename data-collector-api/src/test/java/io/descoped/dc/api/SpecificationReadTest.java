@@ -1,6 +1,10 @@
 package io.descoped.dc.api;
 
 import io.descoped.dc.api.http.HttpStatus;
+import io.descoped.dc.api.node.Delete;
+import io.descoped.dc.api.node.HttpStatusValidation;
+import io.descoped.dc.api.node.Post;
+import io.descoped.dc.api.node.Put;
 import io.descoped.dc.api.node.builder.DeleteBuilder;
 import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
 import io.descoped.dc.api.node.builder.PostBuilder;
@@ -40,7 +44,7 @@ class SpecificationReadTest {
 
         PostBuilder read = Specification.deserialize(post.serialize(), PostBuilder.class);
 
-        assertEquals(post, read);
+        assertEquals(post.<Post>build(), read.<Post>build());
         assertTrue(read.serialize().contains("\"Accept\""), read.serialize());
     }
 
@@ -48,14 +52,14 @@ class SpecificationReadTest {
     void thatAPutKeepsItsRequestHeaders() {
         PutBuilder put = put("replace").url(URL).header("If-Match", "\"v1\"");
 
-        assertEquals(put, Specification.deserialize(put.serialize(), PutBuilder.class));
+        assertEquals(put.<Put>build(), Specification.deserialize(put.serialize(), PutBuilder.class).<Put>build());
     }
 
     @Test
     void thatADeleteKeepsItsRequestHeaders() {
         DeleteBuilder delete = delete("remove").url(URL).header("Authorization", "Bearer ${accessToken}");
 
-        assertEquals(delete, Specification.deserialize(delete.serialize(), DeleteBuilder.class));
+        assertEquals(delete.<Delete>build(), Specification.deserialize(delete.serialize(), DeleteBuilder.class).<Delete>build());
     }
 
     // A1: every read registered a module on the mapper every parser shares, so it grew with every task
@@ -77,13 +81,13 @@ class SpecificationReadTest {
         HttpStatusValidationBuilder list = status().success(204, 404);
         HttpStatusValidationBuilder range = status().successRange(204, 404);
 
-        assertEquals(status().success(204).success(404), list);
+        assertEquals(status().success(204).success(404).<HttpStatusValidation>build(), list.<HttpStatusValidation>build());
         HttpStatusValidationBuilder known = status();
         HttpStatus.range(204, 404).forEach(code -> known.success(code.code()));
-        assertEquals(known, range);
+        assertEquals(known.<HttpStatusValidation>build(), range.<HttpStatusValidation>build());
         assertTrue(HttpStatus.range(204, 404).size() > 2, "the range holds the known codes between");
 
-        assertEquals(status().fail(400).fail(500), status().fail(400, 500));
+        assertEquals(status().fail(400).fail(500).<HttpStatusValidation>build(), status().fail(400, 500).<HttpStatusValidation>build());
         assertEquals(List.of(500, 501, 502, 503, 504, 505), HttpStatus.range(500, 599).stream().map(HttpStatus::code).toList());
     }
 

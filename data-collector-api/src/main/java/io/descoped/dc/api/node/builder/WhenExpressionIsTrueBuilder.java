@@ -6,8 +6,6 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link WhenExpressionIsTrue} condition, which holds when an expression evaluates to true.
  */
@@ -39,26 +37,5 @@ public class WhenExpressionIsTrueBuilder extends ConditionBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new WhenExpressionIsTrue(identifier == null ? null : new Expression(identifier));
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        WhenExpressionIsTrueBuilder that = (WhenExpressionIsTrueBuilder) o;
-        return identifier.equals(that.identifier);
-    }
-
-    @Override
-    public String toString() {
-        return "WhenExpressionIsNotTrueBuilder{" +
-                "identifier='" + identifier + '\'' +
-                '}';
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), identifier);
     }
 }

@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -190,32 +189,5 @@ public class SpecificationBuilder extends AbstractBuilder {
      */
     public String serializeAsYaml() {
         return JsonParser.createYamlParser().toPrettyJSON(this);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        SpecificationBuilder that = (SpecificationBuilder) o;
-        return specificationId.equals(that.specificationId) &&
-                name.equals(that.name) &&
-                startFunctionId.equals(that.startFunctionId) &&
-                Objects.equals(configurationBuilders, that.configurationBuilders) &&
-                Objects.equals(nodeBuilderById, that.nodeBuilderById);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), specificationId, name, startFunctionId, configurationBuilders, nodeBuilderById);
-    }
-
-    @Override
-    public String toString() {
-        return "SpecificationBuilder{" +
-                "specificationId='" + specificationId + '\'' +
-                ", name='" + name + '\'' +
-                ", startFunctionId='" + startFunctionId + '\'' +
-                '}';
     }
 }

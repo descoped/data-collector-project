@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.JqPath;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link JqPath} query, which reads values from a JSON document with a jq expression.
  */
@@ -30,27 +28,6 @@ public class JqPathBuilder extends QueryBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new JqPath(expression);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        JqPathBuilder builder = (JqPathBuilder) o;
-        return expression.equals(builder.expression);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), expression);
-    }
-
-    @Override
-    public String toString() {
-        return "JqPathBuilder{" +
-                "expression='" + expression + '\'' +
-                '}';
     }
 
 }

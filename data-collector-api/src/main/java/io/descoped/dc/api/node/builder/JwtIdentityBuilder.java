@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.JwtIdentity;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link JwtIdentity}: the header and claims of a JWT that the engine signs and sends as a grant.
  */
@@ -35,28 +33,5 @@ public class JwtIdentityBuilder extends IdentityBuilder {
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
         return (R) new JwtIdentity(id, headerClaims, claims);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        JwtIdentityBuilder that = (JwtIdentityBuilder) o;
-        return Objects.equals(headerClaims, that.headerClaims) &&
-                Objects.equals(claims, that.claims);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), headerClaims, claims);
-    }
-
-    @Override
-    public String toString() {
-        return "JwtIdentityBuilder{" +
-                "headerClaims=" + headerClaims +
-                ", claims=" + claims +
-                '}';
     }
 }

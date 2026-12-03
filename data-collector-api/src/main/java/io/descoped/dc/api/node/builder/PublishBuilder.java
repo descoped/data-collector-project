@@ -6,8 +6,6 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Publish;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link Publish} node, which publishes the content added for the positions to the content stream.
  */
@@ -31,26 +29,5 @@ public class PublishBuilder extends NodeBuilder {
     @Override
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new Publish(positionVariableExpression == null ? null : new Expression(positionVariableExpression));
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        PublishBuilder that = (PublishBuilder) o;
-        return positionVariableExpression.equals(that.positionVariableExpression);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), positionVariableExpression);
-    }
-
-    @Override
-    public String toString() {
-        return "PublishBuilder{" +
-                "positionVariableExpression='" + positionVariableExpression + '\'' +
-                '}';
     }
 }

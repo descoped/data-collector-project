@@ -3,7 +3,7 @@ package io.descoped.dc.api.node;
 /**
  * A predicate on a response.
  */
-public interface ResponsePredicate extends Leaf {
+public sealed interface ResponsePredicate extends Leaf permits BodyContains {
     /**
      * The key of the execution state that holds the predicate's result.
      */

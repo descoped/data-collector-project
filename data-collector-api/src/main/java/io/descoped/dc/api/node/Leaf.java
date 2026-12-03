@@ -3,6 +3,7 @@ package io.descoped.dc.api.node;
 /**
  * A node without children.
  */
-public interface Leaf extends Base {
+public sealed interface Leaf extends Base
+        permits Configuration, Identity, Validator, ResponsePredicate, OperationPublisher, BodyPublisherProducer {
 
 }

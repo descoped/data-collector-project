@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * An HTTP operation: a request, the validation of its response and the steps run on the response.
  */
-public interface Operation extends NodeWithId {
+public sealed interface Operation extends NodeWithId permits Get, Post, Put, Delete {
 
     /**
      * The request URL, a template: each {@code ${...}} in it is replaced by its value.

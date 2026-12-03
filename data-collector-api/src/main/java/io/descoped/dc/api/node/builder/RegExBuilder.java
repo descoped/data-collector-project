@@ -6,8 +6,6 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.RegEx;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link RegEx} query, which applies a regular expression to the string another query gives.
  */
@@ -36,28 +34,5 @@ public class RegExBuilder extends QueryBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         Query query = queryBuilder.build(buildContext);
         return (R) new RegEx(query, expression);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        RegExBuilder that = (RegExBuilder) o;
-        return queryBuilder.equals(that.queryBuilder) &&
-                expression.equals(that.expression);
-    }
-
-    @Override
-    public String toString() {
-        return "RegExBuilder{" +
-                "queryBuilder=" + queryBuilder +
-                ", expression='" + expression + '\'' +
-                '}';
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), queryBuilder, expression);
     }
 }

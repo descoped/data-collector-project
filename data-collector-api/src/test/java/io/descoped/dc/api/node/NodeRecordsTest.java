@@ -69,8 +69,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// every kind is a record: built from equal builders they are equal, they hold unmodifiable copies of their
-// collections, and building does not change the builder
+// every kind is a record: built from builders with the same settings they are equal, they hold unmodifiable copies
+// of their collections, and building does not change the builder
 class NodeRecordsTest {
 
     private static final String URL = "http://localhost/api";
@@ -133,9 +133,31 @@ class NodeRecordsTest {
             Object other = build(kind.builder().get());
             assertTrue(built.getClass().isRecord(), kind.name());
             assertEquals(kind.name(), built.getClass().getSimpleName());
+            assertEquals(kind.name(), ((Base) built).kind());
             assertEquals(built, other, kind.name());
             assertEquals(built.hashCode(), other.hashCode(), kind.name());
         }
+    }
+
+    @Test
+    void thatALeafRecordComparesEveryProperty() {
+        assertNotEquals(build(jwt("identity", headerClaims().alg("RS256"), claims().issuer("issuer"))),
+                build(jwt("other", headerClaims().alg("RS256"), claims().issuer("issuer"))));
+        assertNotEquals(build(jwt("identity", headerClaims().alg("RS256"), claims().issuer("issuer"))),
+                build(jwt("identity", headerClaims().alg("RS256"), claims().issuer("other"))));
+        assertNotEquals(build(new StringBodyPublisherProducerBuilder("a")), build(new StringBodyPublisherProducerBuilder("b")));
+        // two kinds with the same properties are not equal
+        assertNotEquals(build(xpath("/a")), build(jqpath("/a")));
+    }
+
+    // a builder is a tool that holds settings while a specification is put together: it compares by identity
+    @Test
+    void thatABuilderComparesByIdentity() {
+        GetBuilder builder = get("get").url(URL);
+        Object same = builder;
+        assertEquals(same, builder);
+        assertNotEquals(get("get").url(URL), builder);
+        assertEquals(buildFlow(get("get").url(URL)), buildFlow(builder));
     }
 
     @Test
@@ -298,6 +320,7 @@ class NodeRecordsTest {
             Node other = buildFlow(kind.builder().get());
             assertTrue(built.getClass().isRecord(), kind.name());
             assertEquals(kind.name(), built.getClass().getSimpleName());
+            assertEquals(kind.name(), built.kind());
             assertEquals(built, other, kind.name());
             assertEquals(built.hashCode(), other.hashCode(), kind.name());
         }
@@ -307,6 +330,8 @@ class NodeRecordsTest {
     void thatAFlowRecordComparesEveryProperty() {
         // the id and the retry rules count, which the node classes before the records left out
         assertNotEquals(buildFlow(get("a").url(URL)), buildFlow(get("b").url(URL)));
+        assertNotEquals(buildFlow(get("a").url(URL)), buildFlow(get("a").url(URL + "/other")));
+        assertNotEquals(buildFlow(get("a").url(URL)), buildFlow(post("a").url(URL)));
         assertNotEquals(buildFlow(get("a").url(URL)), buildFlow(get("a").url(URL).retryWhile(statusCode().is(429, TimeUnit.SECONDS, 1))));
         assertNotEquals(buildFlow(execute(TARGET).requiredInput("a")), buildFlow(execute(TARGET).requiredInput("b")));
     }
@@ -320,7 +345,7 @@ class NodeRecordsTest {
             Node second = buildFlow(builder);
             assertEquals(first, second, kind.name());
             assertEquals(before, builder.serialize(), kind.name());
-            assertEquals(kind.builder().get(), builder, kind.name());
+            assertEquals(buildFlow(kind.builder().get()), second, kind.name());
         }
     }
 

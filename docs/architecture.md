@@ -110,7 +110,7 @@ A specification is built with the DSL in `io.descoped.dc.api.Builders` and `io.d
 deserialized from JSON or YAML with `Specification.deserialize(String)`. `SpecificationBuilder.end()` builds a
 `Specification`: an id, a name, the context (`flowContext()`), the security (`security()`), the functions by id in
 the order they were declared (`functions()`) and the id of the function it starts at (`startFunctionId()`). Every node
-implements one interface from `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on). A built
+is a record of `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on). A built
 specification is immutable data: no run writes to it, so one `Specification` can be run any number of times, also by
 several workers at once. See [Specification DSL](specification-dsl.md) for each node.
 
@@ -120,8 +120,19 @@ specification's order. A specification built without a context gets the topic `t
 the function it runs, not the function. `end()` refuses an `Execute` of a function the specification does not have,
 and functions that execute each other in a cycle.
 
-A node is data: its interface has the node's properties and nothing that acts. `Base`, the supertype of every node,
-has no members. `io.descoped.dc.api.node.NodeWalker` visits the nodes a function reaches through the specification's
+A node is data: its record has the node's properties and nothing that acts. `Base`, the supertype of every node,
+has one member, `kind()`: the simple name of the node's record (`Get`, `JqPath`), which the node metrics use as their
+`type` label. The interfaces of the families (`Base`, `Node`, `NodeWithId`, `Operation`, `Leaf`, `Query`,
+`Condition`, `Validator`, and the others in the diagrams under [DSL nodes](#dsl-nodes)) are sealed: each permits
+exactly its sub-families and records, so no class outside the package is a node, and the compiler checks that a
+switch over a family (in the model dump, the walker, the paginate's condition) has a case for every kind.
+
+A new node kind is a record in `io.descoped.dc.api.node`, named in the `permits` list of its family. The compiler
+then asks for its case in `ModelDump` and, for a flow node, in `NodeWalker`. Its handler goes in the table of
+`Handlers` (core); its builder in `io.descoped.dc.api.node.builder`, with a `BuilderType` and a factory in
+`Builders`; and its JSON form in `NodeBuilderDeserializer`.
+
+`io.descoped.dc.api.node.NodeWalker` visits the nodes a function reaches through the specification's
 function table: depth first, in pre-order, it goes into the steps of a `Get`, `Post`, `Put`, `Delete`, `Parallel` and
 `ForEach`, the targets of a `Paginate`, and the function an `Execute` names, looked up by id. Each function is visited
 once, told apart by its id, so the walk ends also on functions that execute each other in a cycle. The worker walks
@@ -920,7 +931,10 @@ by `executeId()`; the run looks the function up in the specification's `function
 ### DSL builders
 
 The builders in `io.descoped.dc.api.node.builder`. `SpecificationBuilder` collects the functions by id and builds them.
-`NodeBuilderDeserializer` reads them from JSON.
+`NodeBuilderDeserializer` reads them from JSON. A builder is a mutable tool, not a value: it has no `equals`,
+`hashCode` or `toString` of its own, so it compares by identity and prints none of its settings (which hold URLs,
+header values and bodies). What a builder builds is the value: two specifications are compared by the records they
+build, or by the JSON they write.
 
 ```mermaid
 classDiagram

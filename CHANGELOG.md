@@ -50,7 +50,9 @@ may change. Every such change is listed here.
   header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
   masking)`). Before, the log held a literal `Authorization` value as the specification gave it.
 - `BuildContext.of(Security)` gives the identities a node is built with; it replaces `BuildContext.of(Map, Map)`.
-- **The node interfaces are data only.** A node has its properties and nothing that acts; `Base` has no members.
+- **The node interfaces are data only.** A node has its properties and nothing that acts. `Base` has one member,
+  `kind()`: the simple name of the node's record (`Get`, `JqPath`), which the node metrics use as their `type` label,
+  as before.
 - **A `Process` names its processor and holds no class.** `processor()` is the name of the processor's provider, or,
   for `process(Class)` with a class no provider registers, the class's qualified name (before: its simple name). The
   worker resolves every name once, when it is built, among the `ProcessorProvider`s and the classes registered with
@@ -73,9 +75,15 @@ may change. Every such change is listed here.
   builder after `build` does not reach what it built (before, a `Get`, `Post`, `Put` or `Delete` shared its request
   headers with its builder). A state value of an `AddContent` is kept as the object it was given. The interfaces `Node`, `NodeWithId`, `Operation`, `Query`, `Condition`, `Validator`,
   `ResponsePredicate`, `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration`
-  are the families of these records. `Configuration` is a `Leaf`, as the nodes built from it already were.
+  are the families of these records. `Configuration` is a `Leaf`, as the nodes built from it already were. The
+  families, `Base`, `Leaf` and `OperationPublisher` among them, are sealed: each permits exactly its records and
+  sub-families, so no class outside `io.descoped.dc.api.node` can be a node.
 - **The request headers of an operation are a map** of names to values (`Operation.headers()`), unmodifiable and in
   the order given, not a `Headers`. The handler adds them to each request it sends, evaluated as before.
+- **A builder compares by identity.** The builders in `io.descoped.dc.api.node.builder` have no `equals`,
+  `hashCode` or `toString` of their own: a builder is a tool, and what it builds is the value to compare. Before, two
+  builders with the same settings were equal, and a builder printed its settings, URLs, header values and bodies
+  among them.
 - **Building an operation does not change its builder.** A `Get`, `Post`, `Put` or `Delete` built without a validator
   gets the default one (status 200) in the node it builds; before, `build` also added it to the builder, so the
   builder, and the JSON it wrote, held it after the first build.

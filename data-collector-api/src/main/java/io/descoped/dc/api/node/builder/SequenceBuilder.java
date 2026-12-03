@@ -6,8 +6,6 @@ import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.Sequence;
 
-import java.util.Objects;
-
 /**
  * Builds a {@link Sequence} node, which determines a page's expected positions: one query splits the page into
  * entries and another reads each entry's position.
@@ -56,28 +54,5 @@ public class SequenceBuilder extends NodeBuilder {
         Query splitToListQueryNode = splitBuilder.build(buildContext);
         Query splitCriteriaQueryNode = expectedBuilder.build(buildContext);
         return (R) new Sequence(splitToListQueryNode, splitCriteriaQueryNode);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        SequenceBuilder that = (SequenceBuilder) o;
-        return splitBuilder.equals(that.splitBuilder) &&
-                expectedBuilder.equals(that.expectedBuilder);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), splitBuilder, expectedBuilder);
-    }
-
-    @Override
-    public String toString() {
-        return "SequenceBuilder{" +
-                "splitBuilder=" + splitBuilder +
-                ", expectedBuilder=" + expectedBuilder +
-                '}';
     }
 }

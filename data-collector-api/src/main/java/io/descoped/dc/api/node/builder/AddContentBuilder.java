@@ -9,7 +9,6 @@ import io.descoped.dc.api.node.Template;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds an {@link AddContent} node, which buffers content in the content store under a position and a content key,
@@ -56,30 +55,5 @@ public class AddContentBuilder extends NodeBuilder {
     <R extends Base> R build(BuildContext buildContext) {
         return (R) new AddContent(positionVariableExpression == null ? null : new Expression(positionVariableExpression),
                 contentKey == null ? null : new Template(contentKey), state);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        AddContentBuilder that = (AddContentBuilder) o;
-        return Objects.equals(positionVariableExpression, that.positionVariableExpression) &&
-                Objects.equals(contentKey, that.contentKey) &&
-                Objects.equals(state, that.state);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), positionVariableExpression, contentKey, state);
-    }
-
-    @Override
-    public String toString() {
-        return "AddContentBuilder{" +
-                "positionVariableExpression='" + positionVariableExpression + '\'' +
-                ", contentKey='" + contentKey + '\'' +
-                ", state=" + state +
-                '}';
     }
 }

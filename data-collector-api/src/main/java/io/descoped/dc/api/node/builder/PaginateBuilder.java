@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Builds a {@link Paginate} node, which pages through an API: for each page it runs its execute targets with its
@@ -118,37 +117,5 @@ public class PaginateBuilder extends NodeWithIdBuilder {
         Condition conditionNode = conditionBuilder.build(buildContext);
 
         return (R) new Paginate(getId(), variables, executeNodeList, threshold, conditionNode, addPageContent, positionVariable);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        PaginateBuilder that = (PaginateBuilder) o;
-        return threshold == that.threshold &&
-                addPageContent == that.addPageContent &&
-                variables.equals(that.variables) &&
-                children.equals(that.children) &&
-                Objects.equals(conditionBuilder, that.conditionBuilder) &&
-                Objects.equals(positionVariable, that.positionVariable);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), variables, children, threshold, conditionBuilder, addPageContent, positionVariable);
-    }
-
-    @Override
-    public String toString() {
-        return "PaginateBuilder{" +
-                "variables=" + variables +
-                ", children=" + children +
-                ", threshold=" + threshold +
-                ", conditionBuilder=" + conditionBuilder +
-                ", addPageContent=" + addPageContent +
-                ", positionVariable='" + positionVariable + '\'' +
-                ", id='" + id + '\'' +
-                '}';
     }
 }

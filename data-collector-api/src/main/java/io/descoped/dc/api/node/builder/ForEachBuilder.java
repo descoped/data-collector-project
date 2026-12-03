@@ -9,7 +9,6 @@ import io.descoped.dc.api.node.Query;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Builds a {@link ForEach} node, which splits a document into items with a query and runs its steps, the pipes, for
@@ -56,28 +55,5 @@ public class ForEachBuilder extends NodeBuilder {
         }
 
         return (R) new ForEach(splitToListQueryNode, stepNodeList);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        ForEachBuilder builder = (ForEachBuilder) o;
-        return Objects.equals(splitBuilder, builder.splitBuilder) &&
-                Objects.equals(pipes, builder.pipes);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), splitBuilder, pipes);
-    }
-
-    @Override
-    public String toString() {
-        return "ForEachBuilder{" +
-                "splitBuilder=" + splitBuilder +
-                ", pipes=" + pipes +
-                '}';
     }
 }

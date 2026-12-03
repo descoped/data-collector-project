@@ -12,7 +12,6 @@ import io.descoped.dc.api.node.FormEncoding;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Builds a {@link BodyPublisher}, the request body of a post or put: plain text, URL-encoded form data or multipart
@@ -132,33 +131,6 @@ public class BodyPublisherBuilder extends OperationPublisherBuilder {
         BodyPublisherProducer plainTextProducer = plainText == null ? null : plainText.build(buildContext);
         BodyPublisherProducer urlEncodedDataProducer = urlEncodedData == null ? null : urlEncodedData.build(buildContext);
         return (R) new BodyPublisher(encoding, plainTextProducer, urlEncodedDataProducer, parts);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        BodyPublisherBuilder that = (BodyPublisherBuilder) o;
-        return encoding == that.encoding &&
-                Objects.equals(plainText, that.plainText) &&
-                Objects.equals(urlEncodedData, that.urlEncodedData) &&
-                Objects.equals(parts, that.parts);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), encoding, plainText, urlEncodedData, parts);
-    }
-
-    @Override
-    public String toString() {
-        return "BodyPublisherBuilder{" +
-                "encoding=" + encoding +
-                ", plainText='" + plainText + '\'' +
-                ", urlEncodedData='" + urlEncodedData + '\'' +
-                ", parts=" + parts +
-                '}';
     }
 
 }

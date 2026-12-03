@@ -7,9 +7,7 @@ import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 import io.descoped.dc.api.node.Template;
 
-import java.util.Objects;
 import java.util.Optional;
-
 
 /**
  * Builds a {@link JwtTokenBodyPublisherProducer}, which gives a request body made from a signed JWT: the engine
@@ -74,30 +72,5 @@ public class JwtIdentityTokenBodyPublisherProducerBuilder extends IdentityTokenB
             throw new IllegalStateException("Incorrect identity reference!");
         }
         return (R) new JwtTokenBodyPublisherProducer(identity.get(), bindTo, token == null ? null : new Template(token));
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        JwtIdentityTokenBodyPublisherProducerBuilder builder = (JwtIdentityTokenBodyPublisherProducerBuilder) o;
-        return Objects.equals(identityId, builder.identityId) &&
-                Objects.equals(bindTo, builder.bindTo) &&
-                Objects.equals(token, builder.token);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), identityId, bindTo, token);
-    }
-
-    @Override
-    public String toString() {
-        return "JwtIdentityTokenBodyPublisherProducerBuilder{" +
-                "identityId='" + identityId + '\'' +
-                ", bindTo='" + bindTo + '\'' +
-                ", token='" + token + '\'' +
-                '}';
     }
 }

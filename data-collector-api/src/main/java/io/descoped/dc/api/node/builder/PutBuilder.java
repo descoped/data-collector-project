@@ -14,7 +14,6 @@ import io.descoped.dc.api.node.Validator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 import static io.descoped.dc.api.Builders.status;
 
@@ -150,34 +149,5 @@ public class PutBuilder extends OperationBuilder {
 
         return (R) new Put(getId(), url == null ? null : new Template(url), requestHeaders.asMap(), bodyPublisher,
                 validatorNodes, stepNodeList, returnVariables);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        if (!super.equals(o)) return false;
-        PutBuilder that = (PutBuilder) o;
-        return Objects.equals(requestHeaders, that.requestHeaders) &&
-                Objects.equals(bodyPublisherBuilder, that.bodyPublisherBuilder) &&
-                Objects.equals(validators, that.validators) &&
-                Objects.equals(pipes, that.pipes) &&
-                Objects.equals(returnVariables, that.returnVariables);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(super.hashCode(), requestHeaders, bodyPublisherBuilder, validators, pipes, returnVariables);
-    }
-
-    @Override
-    public String toString() {
-        return "PutBuilder{" +
-                "requestHeaders=" + requestHeaders +
-                ", bodyPublisherBuilder=" + bodyPublisherBuilder +
-                ", validators=" + validators +
-                ", pipes=" + pipes +
-                ", returnVariables=" + returnVariables +
-                '}';
     }
 }

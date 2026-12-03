@@ -73,7 +73,7 @@ public final class EngineObservers implements EngineObserver {
      * @return its type and id
      */
     public static NodeEvent nodeEvent(Base node) {
-        String type = node.getClass().getSimpleName();
+        String type = node.kind();
         String id = switch (node) {
             case NodeWithId withId -> withId.id();
             case Identity identity -> identity.id();
