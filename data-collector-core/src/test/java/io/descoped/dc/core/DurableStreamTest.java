@@ -120,11 +120,12 @@ class DurableStreamTest {
             }
             worker(resumeExpression, contentStore).run();
 
-            // the feed gives a whole page from any position before its end, so a run resumed in the middle of a page
-            // ends a few entries after it
+            // the feed gives a whole page of 10 from any position below its end (stopAt) and nothing from there on, and
+            // a resumed run's pages start wherever it resumed. So the last page starts somewhere in ENTRIES - 10 ..
+            // ENTRIES - 1, and the stream ends between ENTRIES - 1 (a run resumed on a multiple of 10) and ENTRIES + 8
             List<Long> entries = positions(contentStore, "durable");
             long last = entries.isEmpty() ? 0 : entries.getLast();
-            assertTrue(last >= ENTRIES, () -> "the stream reaches its end: " + difference(entries));
+            assertTrue(last >= ENTRIES - 1, () -> "the stream reaches its end: " + difference(entries));
             assertEquals(LongStream.rangeClosed(1, last).boxed().toList(), entries, () -> "every entry once, in order: " + difference(entries));
 
             List<Long> pages = positions(contentStore, "durable-pages");
@@ -133,6 +134,8 @@ class DurableStreamTest {
                 long page = pages.get(i);
                 assertTrue(page > previous, () -> "every complete page once, in order: " + previous + " then " + page);
             }
+            // the stream ends with its last complete page, so a page that lost its last entry cannot hide behind the bound
+            assertEquals(pages.getLast() + 9, last, () -> "the stream ends with its last complete page: " + difference(entries));
             assertEquals(1L, pages.getFirst());
             assertTrue(pages.getLast() <= last, () -> "no empty page: " + pages.getLast() + " after the last entry " + last);
         } finally {
@@ -208,6 +211,15 @@ class DurableStreamTest {
     @Test
     void thatARunCutByTheIterationLimitResumesAtTheLastPage() throws Exception {
         cutByTheIterationLimitAndResume("${cast.toLong(contentStream.lastOrInitialPagePosition(1))}");
+    }
+
+    // the case stopAndResume allows for: a run on a multiple of 10 ends at ENTRIES - 1, as its next page is empty
+    @Test
+    void thatARunFromAMultipleOfTenEndsOneBeforeTheFeedsEnd() throws Exception {
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", CONFIGURATION)) {
+            worker(String.valueOf(ENTRIES - 10), contentStore).run();
+            assertEquals(LongStream.rangeClosed(ENTRIES - 10, ENTRIES - 1).boxed().toList(), positions(contentStore, "durable"));
+        }
     }
 
     @Test
