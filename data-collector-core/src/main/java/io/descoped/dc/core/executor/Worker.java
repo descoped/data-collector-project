@@ -719,8 +719,8 @@ public class Worker {
         /**
          * Registers a processor's class, under its qualified name, for a specification built in Java with
          * {@code Builders.process(Class)} from a class that no {@link io.descoped.dc.api.ProcessorProvider} registers.
-         * The run finds such a class only when it is registered here; a processor that a provider registers needs no
-         * registration.
+         * The run finds such a class only when it is registered here. A class that a provider registers is found
+         * under the provider's name; registering it here has no effect.
          *
          * @param processorClass the processor's class
          * @return this builder
@@ -832,7 +832,8 @@ public class Worker {
             return new Worker(specification, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 
-        // the names the Process nodes the start function reaches give
+        // the names the Process nodes the start function reaches give; a Process in a function nothing reaches never
+        // runs, and its name is not resolved
         private static Set<String> processorNames(Specification specification) {
             Set<String> names = new LinkedHashSet<>();
             NodeWalker.walk(specification, node -> {

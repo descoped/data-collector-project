@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 import static io.descoped.dc.api.Builders.execute;
 import static io.descoped.dc.api.Builders.forEach;
@@ -41,14 +42,17 @@ class ProcessorRegistryTest {
 
     @Test
     void thatANameOfAProviderAndOfAnotherRegisteredClassIsRefused() {
-        assertThrows(IllegalStateException.class, () -> ProcessorRegistry.resolve(Set.of(Registered.class.getName()), Set.of(Registered.class),
-                name -> Optional.of(Provided.class)));
+        Set<String> names = Set.of(Registered.class.getName());
+        Set<Class<? extends Processor>> registered = Set.of(Registered.class);
+        Function<String, Optional<Class<? extends Processor>>> providers = name -> Optional.of(Provided.class);
+        assertThrows(IllegalStateException.class, () -> ProcessorRegistry.resolve(names, registered, providers));
     }
 
     @Test
     void thatANameTheRunDidNotResolveIsRefused() {
         ProcessorRegistry registry = ProcessorRegistry.resolve(Set.of(), Set.of(Registered.class));
-        assertThrows(IllegalStateException.class, () -> registry.processorClass(Registered.class.getName()));
+        String name = Registered.class.getName();
+        assertThrows(IllegalStateException.class, () -> registry.processorClass(name));
     }
 
     // the worker resolves the processors of every Process its start function reaches, also through a ForEach and an
