@@ -349,7 +349,8 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - **`No response received` has a cause**: the failure of the last attempt (an error, or the validator's refusal with
   the status). It had none, so the run's failure did not say why.
 - **The first step that fails ends its function.** The steps after a failed step used to run on what it left, and
-  only the first failure was reported. An end of stream from `Sequence` still ends the steps and marks the last page.
+  only the first failure was reported. An end of stream from `Sequence` (a page with no entries) ends the steps too,
+  and marks the last page; it is not a failure. The steps after the sequence used to run on the empty page.
 - **Every observer that started hears that the run ended.** When a start observer threw, no observer was told, the
   engine counted a start without a finish, and the server kept the specification id as running until it was restarted.
   An observer that throws at the end no longer keeps the others from hearing it.

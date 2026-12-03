@@ -194,6 +194,13 @@ public class Worker {
         }
     }
 
+    // the run's failure is the first one; a later one is suppressed under it
+    private static void addFailure(AtomicReference<Throwable> failure, Throwable e) {
+        if (!failure.compareAndSet(null, e)) {
+            failure.get().addSuppressed(e);
+        }
+    }
+
     // tells the observers that started, last one first, that the run ended; one that throws does not keep the others
     // from hearing it, and its failure is the run's when the run had none
     private void finishObservers(List<WorkerObserver> startedObservers, WorkerStatus workerStatus, AtomicReference<Throwable> failure) {
@@ -201,10 +208,8 @@ public class Worker {
         for (WorkerObserver workerObserver : startedObservers.reversed()) {
             try {
                 workerObserver.finish(workerObservable, workerStatus);
-            } catch (RuntimeException e) {
-                if (!failure.compareAndSet(null, e)) {
-                    failure.get().addSuppressed(e);
-                }
+            } catch (RuntimeException | Error e) {
+                addFailure(failure, e);
             }
         }
     }
@@ -322,9 +327,14 @@ public class Worker {
 
                 // the client is the worker's own: closed when the run ends, so its threads and connections do not
                 // outlive it (half of C8); a request a server never answered is aborted
+                // a client that fails to close does not keep the topics and the store from closing
                 Client client = context.services().get(Client.class);
                 if (client != null) {
-                    client.close();
+                    try {
+                        client.close();
+                    } catch (RuntimeException e) {
+                        addFailure(failure, e);
+                    }
                 }
 
                 ContentStore contentStore = context.services().get(ContentStore.class);

@@ -165,6 +165,28 @@ class EngineShapePinsTest {
         }
     }
 
+    // an answer with no items is the end of the stream: not a failure, and the steps after the sequence are not run
+    // on the empty answer (before row 0.6 they were)
+    @Test
+    @Timeout(60)
+    void thatAnEndOfStreamEndsTheStepsWithoutFailingTheRun() throws Exception {
+        RecordedSource.reset(RECORDING);
+        try (ContentStore contentStore = store()) {
+            run(Specification.start("SHAPES", "end of stream", "empty")
+                    .configure(context().topic("eos"))
+                    .function(get("empty")
+                            .url(ORIGIN + "/c11/items?from=1002")
+                            .validate(status().success(200))
+                            .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)))
+                            .pipe(execute("after")))
+                    .function(get("after")
+                            .url(ORIGIN + "/n5/list")
+                            .validate(status().success(200))), contentStore, null);
+
+            assertEquals(List.of("GET /c11/items?from=1002"), RecordedSource.requests(RECORDING), "the step after the sequence is not run");
+        }
+    }
+
     // the function both specifications share: a list split into entries, each stored under "entry"
     static GetBuilder list() {
         return get("list")
