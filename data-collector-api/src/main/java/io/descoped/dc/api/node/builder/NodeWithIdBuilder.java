@@ -50,7 +50,7 @@ public abstract class NodeWithIdBuilder extends NodeBuilder {
     /**
      * Base for flow node implementations that have an id.
      */
-    public abstract static class FlowNodeWithId extends FlowNode implements NodeWithId {
+    public abstract static class FlowNodeWithId implements NodeWithId {
         final String id;
 
         FlowNodeWithId(String id) {

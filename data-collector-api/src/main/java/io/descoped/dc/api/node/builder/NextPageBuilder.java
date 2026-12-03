@@ -4,10 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.NextPage;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Query;
 
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -73,7 +71,7 @@ public class NextPageBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class NextPageNode extends FlowNode implements NextPage {
+    static class NextPageNode implements NextPage {
 
         private final Map<String, QueryBuilder.QueryNode> queryNodeMap;
 
@@ -84,11 +82,6 @@ public class NextPageBuilder extends NodeBuilder {
         @Override
         public Map<String, Query> outputs() {
             return queryNodeMap.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (x, y) -> y, LinkedHashMap::new));
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
         }
 
         @Override

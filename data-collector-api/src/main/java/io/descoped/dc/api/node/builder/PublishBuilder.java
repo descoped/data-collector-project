@@ -3,10 +3,8 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Publish;
 
-import java.util.Iterator;
 import java.util.Objects;
 
 /**
@@ -55,7 +53,7 @@ public class PublishBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class PublishNode extends FlowNode implements Publish {
+    static class PublishNode implements Publish {
 
         final String positionVariableExpression;
 
@@ -66,11 +64,6 @@ public class PublishBuilder extends NodeBuilder {
         @Override
         public String positionVariableExpression() {
             return positionVariableExpression;
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
         }
 
         @Override

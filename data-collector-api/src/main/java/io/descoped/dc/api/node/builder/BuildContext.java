@@ -58,7 +58,7 @@ public class BuildContext {
         return nodeBuilderById.containsKey(id);
     }
 
-    // the functions built so far, by id; the map an Execute node looks its function up in when it is traversed
+    // the functions built so far, by id: the specification's function table
     @SuppressWarnings("unchecked") // the caller names the type of the instances
     <R> Map<String, R> nodeInstanceById() {
         return (Map<String, R>) Collections.unmodifiableMap(nodeInstanceById);

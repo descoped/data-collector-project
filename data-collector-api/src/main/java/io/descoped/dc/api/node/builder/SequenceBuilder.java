@@ -3,10 +3,8 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Sequence;
 
-import java.util.Iterator;
 import java.util.Objects;
 
 /**
@@ -82,7 +80,7 @@ public class SequenceBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class SequenceNode extends FlowNode implements Sequence {
+    static class SequenceNode implements Sequence {
 
         final QueryBuilder.QueryNode splitNode;
         final QueryBuilder.QueryNode expectedNode;
@@ -100,11 +98,6 @@ public class SequenceBuilder extends NodeBuilder {
         @Override
         public QueryBuilder.QueryNode expectedQuery() {
             return expectedNode;
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
         }
 
         @Override

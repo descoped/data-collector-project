@@ -54,7 +54,8 @@ public class WorkerService implements Service {
     private final ContentStore contentStore;
 
     /**
-     * Creates the service; the execution plan is printed when {@code data.collector.print-execution-plan} is set.
+     * Creates the service; each specification is logged as its model dump when
+     * {@code data.collector.print-execution-plan} is set.
      *
      * @param configuration the configuration
      * @param healthResourceFactory        the health resources
@@ -76,7 +77,7 @@ public class WorkerService implements Service {
      * @param healthResourceFactory        the health resources
      * @param businessSSLResourceComponent the business certificate resource
      * @param contentStoreComponent        the content store
-     * @param printExecutionPlan           whether each specification's execution plan is printed
+     * @param printExecutionPlan           whether each specification is logged as its model dump
      * @param workerLifecycleCallback      called around each worker's start and finish, or {@code null}
      */
     public WorkerService(DynamicConfiguration configuration,
@@ -196,9 +197,7 @@ public class WorkerService implements Service {
                     .keepContentStoreOpenOnWorkerCompletion(false);
 
             if (printExecutionPlan) {
-                workerBuilder
-                        .printConfiguration()
-                        .printExecutionPlan();
+                workerBuilder.printConfiguration();
             }
 
             if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {

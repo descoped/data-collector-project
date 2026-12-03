@@ -107,7 +107,6 @@ class DockerServerTest {
                         "rawdata.client.provider", "memory")
                 )
                 .specification(feedBuilder)
-                .printExecutionPlan()
                 .printConfiguration()
                 .build()
                 .run();

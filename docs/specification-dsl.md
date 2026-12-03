@@ -432,15 +432,18 @@ Runs a Java `io.descoped.dc.api.Processor` (`ProcessBuilder`, `ProcessHandler`).
 
 | JSON field | Java method | Description |
 |---|---|---|
-| `processor` | `process(String)` | The name of an `io.descoped.dc.api.ProcessorProvider`. |
+| `processor` | `process(String)`, `process(Class)` | The name of an `io.descoped.dc.api.ProcessorProvider`; in Java, from a class no provider registers, the class's qualified name. |
 | `requiredOutputs` | `output(name)` | Variables the processor is expected to return. |
 
-A specification names the processor's provider, never a class: the reader refuses `processorClass`, and no class is
+A `Process` node names its processor and holds no class: the reader refuses `processorClass`, and no class is
 loaded by a name from a specification. A provider is a service (`provides io.descoped.dc.api.ProcessorProvider with
 ...` in its `module-info.java`, and `META-INF/services`) whose `name()` and `processorClass()` register a processor on
-the server's module path or class path. The name is looked up when the step runs, so an unknown name fails the step
-(`No ProcessorProvider is named: ...`). In Java, `process(Class)` passes the class itself; such a specification is
-written as JSON only when a provider registers the class. `ProcessHandler` creates the processor with
+the server's module path or class path. In Java, `process(Class)` builds a node that names the class's provider when
+a provider registers the class, and else the class's qualified name; a run finds that name only when the class is
+registered on the worker with `WorkerBuilder.processor(Class)`. Such a specification is written as JSON only when a
+provider registers the class. The worker resolves the name of every `Process` its start function reaches once, when
+it is built, among the providers and the registered classes; a name that is neither fails the build
+(`No processor is named '...': ...`). `ProcessHandler` creates the processor with
 `ObjectCreator.newInstance`, which fills constructor parameters from the worker's services, and calls
 `process(ExecutionContext)` with the current context and response. The step fails with `A variable is missing!` when
 any of `requiredOutputs` is not among the processor's output variables; an empty list passes.

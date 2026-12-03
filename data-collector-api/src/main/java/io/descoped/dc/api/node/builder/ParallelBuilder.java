@@ -7,7 +7,6 @@ import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +104,7 @@ public class ParallelBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class ParallelNode extends FlowNode implements Parallel {
+    static class ParallelNode implements Parallel {
 
         final QueryBuilder.QueryNode splitQueryNode;
         final Map<String, QueryBuilder.QueryNode> variables;
@@ -135,11 +134,6 @@ public class ParallelBuilder extends NodeBuilder {
         @Override
         public List<Node> steps() {
             return steps;
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return steps.iterator();
         }
 
         @Override

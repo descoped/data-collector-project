@@ -124,7 +124,6 @@ class SiriusWorkerTest {
                 .buildCertificateFactory(scanDirectory)
                 //.stopAtNumberOfIterations(5)
                 .printConfiguration()
-                //.printExecutionPlan()
                 .specification(specificationBuilder)
                 .build()
                 .run();

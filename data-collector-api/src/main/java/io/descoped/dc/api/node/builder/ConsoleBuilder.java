@@ -3,9 +3,7 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Console;
-import io.descoped.dc.api.node.Node;
 
-import java.util.Iterator;
 
 /**
  * Builds a {@link Console} node; when the engine executes it, the console handler of the core logs the state.
@@ -31,20 +29,11 @@ public class ConsoleBuilder extends NodeBuilder {
         return "ConsoleBuilder{}";
     }
 
-    static class ConsoleNode extends FlowNode implements Console {
+    static class ConsoleNode implements Console {
 
         public ConsoleNode() {
         }
 
-        @Override
-        public void log() {
-            // nothing to do: ConsoleHandler (core) logs the state when the node is executed
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
-        }
 
         @Override
         public String toString() {

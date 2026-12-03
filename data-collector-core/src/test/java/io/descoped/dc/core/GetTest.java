@@ -14,6 +14,7 @@ import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.executor.ProcessorRegistry;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
 import io.descoped.dc.core.metrics.MetricSamples;
@@ -31,6 +32,7 @@ import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
@@ -92,6 +94,7 @@ class GetTest {
                                         .output("nextPosition")
                                 )
                         ))
+                .processor(ReturnNextPagePosition.class)
                 .variable("fromPosition", 1)
                 .build()
                 .run();
@@ -376,10 +379,18 @@ class GetTest {
         assertNotNull(output);
     }
 
+    // the context of a run, with ReturnNextPagePosition registered as a worker registers it, and the response
+    static ExecutionContext processInput(String body) {
+        ExecutionContext input = ExecutionContext.empty().state(Response.class,
+                new MockResponse("http://example.com", new Headers(), 200, body.getBytes()));
+        input.services().register(ProcessorRegistry.class, ProcessorRegistry.resolve(
+                Set.of(ReturnNextPagePosition.class.getName()), Set.of(ReturnNextPagePosition.class)));
+        return input;
+    }
+
     @Test
     void thatProcessorReturnsNextPagePosition() {
-        ExecutionContext input = ExecutionContext.empty().state(Response.class,
-                new MockResponse("http://example.com", new Headers(), 200, "[{\"id\": \"1\"}, {\"id\": \"2\"}]".getBytes()));
+        ExecutionContext input = processInput("[{\"id\": \"1\"}, {\"id\": \"2\"}]");
 
         ExecutionContext output = Executor.execute(process(ReturnNextPagePosition.class).output("nextPosition").build(), input);
         assertNotNull(output);
@@ -389,8 +400,7 @@ class GetTest {
 
     @Test
     void thatProcessorWithoutRequiredOutputFails() {
-        ExecutionContext input = ExecutionContext.empty().state(Response.class,
-                new MockResponse("http://example.com", new Headers(), 200, "[{\"id\": \"1\"}]".getBytes()));
+        ExecutionContext input = processInput("[{\"id\": \"1\"}]");
         Process node = process(ReturnNextPagePosition.class).output("missing").build();
 
         assertThrows(IllegalStateException.class, () -> Executor.execute(node, input));
@@ -399,8 +409,7 @@ class GetTest {
     // #57: every required output must be present, and a process without required outputs passes the check
     @Test
     void thatEveryRequiredOutputMustBePresent() {
-        ExecutionContext input = ExecutionContext.empty().state(Response.class,
-                new MockResponse("http://example.com", new Headers(), 200, "[{\"id\": \"1\"}]".getBytes()));
+        ExecutionContext input = processInput("[{\"id\": \"1\"}]");
         Process oneOfTwo = process(ReturnNextPagePosition.class).output("nextPosition").output("missing").build();
         Process none = process(ReturnNextPagePosition.class).build();
 

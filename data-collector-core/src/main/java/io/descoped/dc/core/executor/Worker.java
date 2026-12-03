@@ -3,6 +3,7 @@ package io.descoped.dc.core.executor;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.ModelDump;
+import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.Termination;
 import io.descoped.dc.api.TerminationException;
@@ -12,8 +13,10 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.NodeWalker;
 import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Paginate;
+import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.observer.WorkerEvent;
@@ -45,6 +48,8 @@ import java.util.LinkedHashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -68,6 +73,7 @@ public class Worker {
     private final String specificationId;
     private final String name;
     private final List<WorkerObserver> workerObservers;
+    private final Specification specification;
     private final Node node;
     // what the run reads of its specification, also registered in the context's services
     private final SpecificationRun run;
@@ -87,6 +93,7 @@ public class Worker {
         this.name = specification.name();
         this.workerObservers = withEngineObservers(name, workerObservers);
         this.workerId = TimeOrderedIds.generate();
+        this.specification = specification;
         this.node = specification.startFunction();
         this.run = run;
         this.context = context;
@@ -168,7 +175,7 @@ public class Worker {
         }
         contentStore.contentStream().producer(topic);
         AtomicBoolean addsPageContent = new AtomicBoolean();
-        node.traverse(0, new LinkedHashSet<>(), new ArrayList<>(), (ancestors, descendant) -> {
+        NodeWalker.walk(specification, descendant -> {
             if (descendant instanceof Paginate paginate && paginate.addPageContent()) {
                 addsPageContent.set(true);
             }
@@ -496,7 +503,6 @@ public class Worker {
     public static class WorkerBuilder {
 
         private static final Logger LOG = LoggerFactory.getLogger(WorkerBuilder.class);
-        boolean printExecutionPlan;
         boolean printConfiguration;
         private Specification specification;
         private ConfigurationMap configurationMap;
@@ -513,6 +519,7 @@ public class Worker {
         private ContentStore contentStore;
         private boolean keepContentStoreOpenOnWorkerCompletion;
         private Supplier<? extends BusinessSSLResource> businessSSLResourceSupplier;
+        private final Set<Class<? extends Processor>> processors = new LinkedHashSet<>();
 
         /**
          * Creates an empty builder.
@@ -710,12 +717,16 @@ public class Worker {
         }
 
         /**
-         * Makes {@link #build()} log the execution plan.
+         * Registers a processor's class, under its qualified name, for a specification built in Java with
+         * {@code Builders.process(Class)} from a class that no {@link io.descoped.dc.api.ProcessorProvider} registers.
+         * The run finds such a class only when it is registered here; a processor that a provider registers needs no
+         * registration.
          *
+         * @param processorClass the processor's class
          * @return this builder
          */
-        public WorkerBuilder printExecutionPlan() {
-            this.printExecutionPlan = true;
+        public WorkerBuilder processor(Class<? extends Processor> processorClass) {
+            processors.add(Objects.requireNonNull(processorClass, "processorClass"));
             return this;
         }
 
@@ -736,8 +747,10 @@ public class Worker {
          * timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
          *
          * @return the worker
-         * @throws IllegalStateException when no specification or node is set, the start node is missing, a certificate
-         *                               source is set but no bundle is named, or no topic is set
+         * @throws IllegalStateException when no specification or node is set, the start node is missing, a processor a
+         *                               {@code Process} node names is neither a provider's nor registered
+         *                               ({@link #processor(Class)}), a certificate source is set but no bundle is
+         *                               named, or no topic is set
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -766,9 +779,7 @@ public class Worker {
                 throw new IllegalStateException("Start function is incorrect!");
             }
 
-            if (printExecutionPlan && LOG.isInfoEnabled()) {
-                LOG.info("Execution plan:\n{}", targetNode.toPrintableExecutionPlan());
-            }
+            services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
 
             if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
                 Security nodeSecurityConfig = specification.security();
@@ -819,6 +830,17 @@ public class Worker {
                     .build();
 
             return new Worker(specification, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        // the names the Process nodes the start function reaches give
+        private static Set<String> processorNames(Specification specification) {
+            Set<String> names = new LinkedHashSet<>();
+            NodeWalker.walk(specification, node -> {
+                if (node instanceof Process process) {
+                    names.add(process.processor());
+                }
+            });
+            return names;
         }
 
         private void configureClient() {
