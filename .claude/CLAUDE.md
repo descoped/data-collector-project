@@ -31,7 +31,11 @@ wrong is updated in the same pull request.
 
 Until 2026-11 every module was a repository of its own; their histories were imported here with `git filter-repo`
 (old tags prefixed with the repository name, e.g. `data-collector-api/2.0.4`). 3.0.0 is the first version built from
-this repository. The plan and its order of work are in the owner's notes; the work goes PR by PR.
+this repository: the migration of 2.x to the 3.x libraries, current dependencies and JDK 27, with the behaviour of
+2.x. Its last commit on master is the tag `base-4.0.0`; it is not released. Master is 4.0.0, the modernisation: a
+specification becomes a value that is checked before it runs, a text language replaces the JSON form, one component
+owns the stream, and fetchers, query languages and runners are plugged in. The plan and its order of work are in the
+owner's notes; the work goes PR by PR.
 
 ## Invariants (never violate)
 
@@ -39,14 +43,23 @@ this repository. The plan and its order of work are in the owner's notes; the wo
   on JDK 27 only (`ci.yml`, the image). JDK 17 and JDK 28 are out of scope. Preview features are off until the first
   pull request that uses structured concurrency turns `--enable-preview` on everywhere (javac, javadoc, Surefire, the
   image); then they are used only for `StructuredTaskScope`, each use with `@SuppressWarnings("preview")`.
-- **3.0.0 keeps the behaviour of 2.x.** The migration makes dc work on the 3.x libraries, current dependencies and
-  JDK 27; it changes no feature. Where a library changed its rules, dc keeps its own: configuration is read through
+- **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the
+  modernisation is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message
+  per position, in the source's order, each position once, also after a resume; nothing after a refused publish; a
+  page in `<topic>-pages` only when it is complete) and the feature set, which the golden runs prove: what every
+  specification in `examples/specs` and `page-test.json` collects, it still collects (the `*GoldenRunTest` classes of
+  data-collector-core and their files in `src/test/resources/golden`). Not held: Java names, the names and the form
+  of a specification, configuration keys, endpoints, health and metric names, the layout of the stream. They change
+  where that makes dc simpler, never for its own sake. A pull request that moves a golden file or a pin shows the
+  difference and says why. Dropping a capability needs the owner's decision first.
+- **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
+  guides, for 2.x, for 3.0.0 or for an earlier state of 4.0.0. What a change replaces is removed in the same pull
+  request.
+- **dc's own rules where a library has others.** Configuration is read through
   `io.descoped.dc.application.server.Configurations` (every class path match, environment variables and system
   properties add keys, values are literal), the content key is derived as encryption-util 2.0.1 did, and the
   `discarding` connector is the default of a `Worker` built without a connector setting (tests and samples); the server
-  image ships `rawdata` only. A behaviour change needs the owner's decision first.
-- **3.0.0 is a clean break.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
-  guides for 2.x.
+  image ships `rawdata` only.
 - **One reactor, one version.** Every module inherits the root POM and is released with it; modules depend on each
   other with `${project.version}`, never on released 2.x versions. Dependency versions are properties in the root POM,
   not `dependencyManagement`, so the BOM manages the data collector modules only.
@@ -75,7 +88,7 @@ this repository. The plan and its order of work are in the owner's notes; the wo
   `requires-automatic` / `requires-transitive-automatic` for a dependency without a `module-info` (dropped when an
   upgrade gives it one) and `opens` for a package of resources only. Anything else a module still breaks is listed in
   `lint.exclusions` / `doclint.exclusions` until its revision empties it, and nothing is added.
-- **Undertow 2.4.x** stays the HTTP server for 3.0.0 (owner's decision, 2026-11-18).
+- **Undertow 2.4.x** stays the HTTP server (owner's decision, 2026-11-18).
 - **Security.** Specification expressions are evaluated only in a sandbox with an explicit allow-list; classes named in
   a specification are never loaded by name; every server endpoint requires authentication, and CORS and JMX are off by
   default; TLS chains are verified, never trusted by comparing certificates; topic names and positions are validated and

@@ -1,48 +1,39 @@
 # Roadmap
 
-3.x is Data Collector's line from now on. 2.x is retired: it gets no further releases, and its repositories redirect
-here. What has shipped is in the [changelog](CHANGELOG.md); this page is what comes next.
+Data Collector is being modernised. 2.x is retired: it gets no further releases, and its repositories redirect here.
+What has changed is in the [changelog](CHANGELOG.md); this page is what comes next.
 
-## 3.0.0: the migration (in progress)
+## 3.0.0: the migration (done, not released)
 
-3.0.0 makes dc fully operational again on the Descoped 3.x libraries, current dependencies and JDK 27, with the
-behaviour of 2.x.
+3.0.0 made dc fully operational again on the Descoped 3.x libraries, current dependencies and JDK 27, with the
+behaviour of 2.x: one repository and one Maven reactor, the server image in three variants for amd64 and arm64, the
+security rules of [`CLAUDE.md`](.claude/CLAUDE.md), the documentation in `docs/`, and the defects found in the 2.x
+code fixed one by one. Every example specification runs offline in the build and is compared with a recorded
+stream. Its last commit on master is the tag `base-4.0.0`. A release is the owner's decision.
 
-Done:
-- One repository and one Maven reactor; the old repositories redirect here.
-- The Descoped libraries on 3.x (rawdata-client, dynamic-configuration, secrets-client, encryption-util,
-  service-provider-api) and every other dependency at its latest version.
-- JDK 27: the build, CI and the image's runtime.
-- The server image for amd64 and arm64, running as a non-root user, in three variants (regular, distroless, debug),
-  released by `release.yml` to Docker Hub (`descoped/data-collector`).
-- Security, to the rules in [`CLAUDE.md`](.claude/CLAUDE.md): expressions in a sandbox and no class loaded by a name
-  from a specification; authentication on every endpoint, with CORS and JMX off by default; TLS chains verified;
-  topic names validated before they reach file paths; encryption that fails closed; secrets kept out of logs,
-  exception messages, health output and manifests.
-- Documentation in `docs/` and the examples in `examples/`.
-- SNAPSHOTs published from CI to `https://maven.descoped.io/`.
+## 4.0.0: the modernisation (in progress)
 
-Before the release:
-- **Correctness:** the defects found in the 2.x code while it was migrated and documented, decided one by one.
-  Examples:
-  - response validators that ignore their body checks;
-  - retry settings read from the wrong key;
-  - request headers lost when a specification is read from JSON;
-  - integrity check and recovery errors.
-- **Build:** test coverage for every module in SonarCloud.
-- **Release:** the images on Docker Hub, with the owner's go-ahead.
+dc keeps what it can do. How it is built, and how a specification is written, change; nothing is kept for
+compatibility. In this order:
 
-## After 3.0.0
+1. **A specification is a value, checked before it runs.** The model of a specification stands on its own, apart
+   from the Java builders and the engine. A wrong specification is refused with a list of what is wrong and where,
+   and can be checked without running it.
+2. **A text language for specifications.** Authors write a text file; it replaces the JSON and YAML form.
+3. **One owner of the stream.** One component per run owns the order, the resume and every write to the content
+   store, and a stalled run can be cancelled. Structured concurrency (a preview feature of JDK 27) is used here.
+4. **Sources as plug-ins.** A way to fetch and a query language are providers; HTML can be queried; tokens are
+   renewed during a run.
+5. **Runners.** The work on the entries of a page can run in spawned processes or containers; the stream is the
+   same.
+6. **Crawl.** A crawl of a site gives a deterministic stream that can be resumed.
 
-- **Structured concurrency** (a preview feature of JDK 27) for the engine and the server.
+Each step is proven the same way: every example specification still publishes the stream it published before.
 
-## Open from 2.x
+## Open
 
-Kept from the 2.x roadmap because they still apply:
-- A generic builder deserializer. `NodeBuilderDeserializer` still reads every node type in a hand-written case.
 - A task scheduler, to run a specification on a schedule. The server only runs tasks on request (`PUT /tasks`).
-- Better test coverage.
 
-Known issues listed in 2.x, not yet confirmed against 3.0:
+Known issues listed in 2.x, not yet confirmed:
 - Correlation ids are not generated correctly.
 - The last event list is not captured when an `HttpErrorException` is raised.

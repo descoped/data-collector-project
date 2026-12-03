@@ -350,7 +350,7 @@ Example while the Enhetsregisteret specification runs (abbreviated: `content-str
     "moduleName" : "io.descoped.dc.api",
     "groupId" : "io.descoped.dc",
     "artifactId" : "data-collector-api",
-    "version" : "3.0.0"
+    "version" : "4.0.0"
   } ]
 }
 ```

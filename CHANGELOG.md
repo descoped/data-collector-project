@@ -4,12 +4,18 @@ All notable changes to Data Collector are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - Unreleased
+
+The modernisation of dc. It starts from 3.0.0 (the tag `base-4.0.0`) and breaks compatibility on purpose: what dc
+can do is kept, and how a specification is written, the Java API, and names of configuration, endpoints and metrics
+may change. Every such change is listed here.
+
 ## [3.0.0] - Unreleased
 
-The first release from this repository. Until 2.x, every module was a repository of its own; they are now one Maven
-reactor with one version, and the old repositories redirect here. 3.0.0 runs dc on the Descoped 3.x libraries, current
-dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the changes the libraries force, listed under
-**Breaking**.
+Not released; its last commit on master is the tag `base-4.0.0`. The first version built from this repository. Until
+2.x, every module was a repository of its own; they are now one Maven reactor with one version, and the old
+repositories redirect here. 3.0.0 runs dc on the Descoped 3.x libraries, current dependencies and JDK 27. dc's own
+behaviour stays as in 2.x, except for the changes the libraries force, listed under **Breaking**.
 
 ### Breaking
 
