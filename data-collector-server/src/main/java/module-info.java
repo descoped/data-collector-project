@@ -39,6 +39,7 @@ module io.descoped.dc.server {
     exports io.descoped.dc.server.db;
     exports io.descoped.dc.server.integrity;
     exports io.descoped.dc.server.recovery;
+    exports io.descoped.dc.server.specification;
     exports io.descoped.dc.server.ssl;
     exports io.descoped.dc.server.task;
 }

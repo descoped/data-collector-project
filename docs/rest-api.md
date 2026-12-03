@@ -8,6 +8,7 @@ server registers, with the parameters, bodies and status codes the code gives th
 - [Routing and errors](#routing-and-errors)
 - [Submitting and running a task](#submitting-and-running-a-task)
 - [Tasks](#tasks)
+- [Specifications](#specifications)
 - [Health](#health)
 - [Ping](#ping)
 - [Metrics](#metrics)
@@ -22,6 +23,7 @@ server registers, with the parameters, bodies and status codes the code gives th
 | `PUT` | `/tasks` | Start a task from a specification | data-collector-server |
 | `GET` | `/tasks` | List running tasks | data-collector-server |
 | `DELETE` | `/tasks/{taskId}` | Cancel a running task | data-collector-server |
+| `POST` | `/specifications/validate` | Check a specification without running it | data-collector-server |
 | `GET` | `/health` | Health report | data-collector-server-base |
 | `GET` | `/health/alive` | Liveness | data-collector-server-base |
 | `GET` | `/health/ready` | Readiness | data-collector-server-base |
@@ -120,7 +122,8 @@ method and the full path itself.
 |---|---|
 | No controller has the first segment as its context path (for example `/`, `/api` or `/abc` in the image) | `404`, empty body |
 | A controller gets a method or path it does not handle | `400`, empty body |
-| An exception escapes the task, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
+| A specification sent to `PUT /tasks` is refused | `400` with the diagnostics as JSON ([PUT /tasks](#put-tasks)) |
+| An exception escapes the task, specification, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
 | An exception in the recovery controller, including a path or method it has no binding for | `400`, empty body; the error is logged |
 
 ## Submitting and running a task
@@ -142,14 +145,22 @@ sequenceDiagram
 
     C->>U: PUT /tasks (specification)
     U->>T: dispatch by first path segment
-    T->>T: Specification.deserialize(body)
+    T->>T: read the body into a specification
+    alt the body is not a readable specification
+        T-->>C: 400 Bad Request (specification.unreadable)
+    end
     T->>S: createOrRejectTask(specification)
-    S->>S: reject an empty id, lock the id, look for a running task with it
-    alt id empty, or a task with this id is running
+    S->>S: refuse a missing id, reject an empty id, lock the id, look for a running task with it
+    alt id empty, or a task with this id or on this topic is running
         S-->>T: rejected
         T-->>C: 409 Conflict
     else
-        S->>W: build (configuration, certificates, content store)
+        S->>W: build: check (compile both passes), processors, certificates, client, content store
+        alt the check finds an error, or a name the server does not have
+            W-->>S: refused, nothing started
+            S-->>T: refused with diagnostics
+            T-->>C: 400 Bad Request (diagnostics)
+        end
         S->>W: runAsync()
         S-->>T: task id
         T-->>C: 201 Created (no body)
@@ -181,20 +192,67 @@ Start a task.
 | Path parameters | none |
 | Query parameters | none |
 | Headers | none are read; `Content-Type: application/json` is customary |
-| Request body | a specification, as JSON (see [Specification DSL](specification-dsl.md)). The body is parsed with Jackson's YAML parser, so YAML is accepted too. |
-| Response body | none |
+| Request body | a specification, as JSON (see [Specification DSL](specification-dsl.md)). The body is read as UTF-8, with Jackson's YAML parser, so YAML is accepted too. |
+| Response body | none, except for a refused specification: the diagnostics, as JSON |
 
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | The specification `id` is empty, a task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. |
-| `500 Internal Server Error` | The body cannot be parsed as a specification, or the worker cannot be built from it (for example a certificate bundle that cannot be loaded). The controller does not catch these exceptions. |
-| `400 Bad Request` | The path is not exactly `/tasks`. |
+| `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at before the specification is compiled. |
+| `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
+| `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
+| `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
+
+A specification is refused for:
+
+| Code | When |
+|---|---|
+| `specification.unreadable` | The body is empty, does not parse as JSON or YAML, or is not a specification the reader can build (a node without a type or of a type dc does not know, a property it needs is missing, a property has a value of the wrong kind). The message gives the kind of problem and, when the parser says, the line and column; it never shows the body, which may hold a credential. |
+| any code of [the plan](architecture.md#the-plan) | The specification does not compile, in either pass: no start function, an `execute` of an id that is no function, a cycle, a plan that is too large, a wrong expression, a query that does not compile. This is the check of `POST /specifications/validate`. |
+| `specification.no-id` | The specification's `id` is missing, `null` or empty. |
+| `specification.no-topic` | The specification has a context that sets no topic. |
+| `process.unknown-processor` | A `Process` node names a processor that no provider on the server gives. |
+| `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
+
+The last four have no address and no field.
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks \
   -H 'content-type: application/json' \
   -d @examples/specs/enhetsregisteret-test-spec.json
+```
+
+A specification with a wrong expression in its URL and a jq query that does not compile:
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+```
+
+```json
+{
+  "diagnostics" : [ {
+    "severity" : "ERROR",
+    "code" : "expression.syntax",
+    "address" : "page",
+    "field" : "url",
+    "range" : {
+      "start" : 63,
+      "end" : 64
+    },
+    "message" : "The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression"
+  }, {
+    "severity" : "ERROR",
+    "code" : "query.syntax",
+    "address" : "page#0:splitToListQuery",
+    "field" : "expression",
+    "range" : {
+      "start" : 19,
+      "end" : 19
+    },
+    "message" : "The jq query \"._embedded.enheter[\" does not compile: Encountered \"<EOF>\" at line 1, column 19."
+  } ]
+}
 ```
 
 Every task gets the whole server configuration, its own fixed thread pool (`data.collector.worker.threads`) and an HTTP
@@ -246,6 +304,77 @@ Ask a running task to stop. The worker stops asynchronously and ends with status
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/tasks/019aa1d2-7c3e-7b41-a1f0-5c2d9e8b3f60
 ```
+
+## Specifications
+
+### POST /specifications/validate
+
+Check a specification without running it: read the body as `PUT /tasks` does, and compile it in both passes ([the
+plan](architecture.md#the-plan)), the check `PUT /tasks` runs before it starts a task. It creates no task, opens no
+topic and sends no request to a source. The body is received off the I/O thread as for `PUT /tasks`, with the same
+limits. A missing `id` (`specification.no-id`) or topic (`specification.no-topic`) is reported first, as `PUT /tasks`
+does. What only a run on this server needs is not looked at: a processor and a certificate bundle, which `PUT /tasks`
+refuses with their own codes.
+
+| | |
+|---|---|
+| Path parameters | none |
+| Query parameters | none |
+| Request body | a specification, as for `PUT /tasks` |
+| Response | `200 OK`, `Content-Type: application/json`: `{"valid":...,"diagnostics":[...]}` |
+
+| Field | Meaning |
+|---|---|
+| `valid` | `true` when no diagnostic is an error: `PUT /tasks` does not refuse the specification for a diagnostic of the check |
+| `diagnostics` | the [diagnostics](#the-diagnostic-object) of the check, in the order they were found; `[ ]` when it has none. A body that is not a readable specification gives `valid: false` and the one `specification.unreadable` diagnostic. |
+
+| Status | When |
+|---|---|
+| `200 OK` | The request was understood, whether the specification is valid or not, and whether the body is a specification or not. |
+| `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" -X POST localhost:9990/specifications/validate \
+  -H 'content-type: application/json' \
+  -d @examples/specs/enhetsregisteret-test-spec.json
+```
+
+```json
+{
+  "valid" : true,
+  "diagnostics" : [ ]
+}
+```
+
+A body that is not finished:
+
+```json
+{
+  "valid" : false,
+  "diagnostics" : [ {
+    "severity" : "ERROR",
+    "code" : "specification.unreadable",
+    "address" : null,
+    "field" : null,
+    "range" : null,
+    "message" : "The body does not parse as JSON or YAML, at line 1, column 49"
+  } ]
+}
+```
+
+### The diagnostic object
+
+`PUT /tasks` and `POST /specifications/validate` give a diagnostic as an object with these properties, all of them
+always present:
+
+| Property | Value |
+|---|---|
+| `severity` | `ERROR` (the specification does not run) or `WARNING` (it runs, but probably not as its author meant) |
+| `code` | a short, stable text that names the kind of problem, such as `expression.syntax` |
+| `address` | the address of the step, as text (`loop#0/fetch-page#1:splitQuery`, see [the plan](architecture.md#the-plan)), or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a body that is not read |
+| `field` | the field of the step: the node's property, with the key of a map entry (`url`, `headers[Accept]`, `variables[from]`), or `null` |
+| `range` | `{"start": ..., "end": ...}`, the offsets in the field's text, the end after the last character, or `null` when the diagnostic is about the whole field |
+| `message` | the message, for people. It shows a wrong expression or query of the specification, never a value, and never the text of a body that is not read. |
 
 ## Health
 

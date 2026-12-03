@@ -138,16 +138,16 @@ class SharedTopicPinTest {
         ContentStoreComponent store = ContentStoreComponent.create(testServer.getConfiguration());
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),health, null, store);
         try {
-            assertNotNull(workerService.createOrRejectTask(slow()));
+            assertNotNull(workerService.createOrRejectTask(slow().end()));
             assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the slow specification has buffered its entry and waits for its document");
 
-            assertNull(workerService.createOrRejectTask(quick()), "the topic has a writer, so the second specification is refused");
-            assertNull(workerService.createOrRejectTask(onThePageTopic()), "and so is one that would write to its page topic");
+            assertNull(workerService.createOrRejectTask(quick().end()), "the topic has a writer, so the second specification is refused");
+            assertNull(workerService.createOrRejectTask(onThePageTopic().end()), "and so is one that would write to its page topic");
             assertEquals(List.of(SLOW), workerService.list().stream().map(task -> task.specificationId).toList());
             RecordedSource.release(RECORDING);
             assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
 
-            assertNotNull(workerService.createOrRejectTask(quick()), "the topic is free again");
+            assertNotNull(workerService.createOrRejectTask(quick().end()), "the topic is free again");
             assertTrue(awaitEnd(workerService, QUICK), "the quick specification ends");
         } finally {
             // a failure above leaves nothing held and no task running on the shared test server

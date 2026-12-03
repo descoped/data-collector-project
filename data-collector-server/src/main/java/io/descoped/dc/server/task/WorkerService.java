@@ -4,10 +4,13 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
+import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
@@ -17,12 +20,15 @@ import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.specification.RefusedSpecificationException;
+import io.descoped.dc.server.specification.SpecificationBody;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -142,15 +148,22 @@ public class WorkerService implements Service {
     }
 
     /**
-     * Starts a worker for a specification, unless one runs for its id.
+     * Starts a worker for a specification, unless one runs for its id or a running one writes to its topic.
      *
-     * @param specificationBuilder the specification
-     * @return the worker's id, or {@code null} if the task was rejected
+     * @param specification the specification
+     * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
+     * writes to the topic
+     * @throws RefusedSpecificationException when the specification cannot run: it has no id or no topic, it does not
+     *                                       compile, or it names a processor or a certificate bundle the server does
+     *                                       not have; then no worker is built and no topic is opened
      */
-    public String createOrRejectTask(SpecificationBuilder specificationBuilder) {
-        if ("".equals(specificationBuilder.getId())) {
-            LOG.warn("The specification id is empty!");
-            return null;
+    public String createOrRejectTask(Specification specification) {
+        List<Diagnostic> missing = SpecificationBody.missing(specification);
+        if (!missing.isEmpty()) {
+            // with what the compile finds, so that one answer holds everything the check reports
+            List<Diagnostic> all = new ArrayList<>(missing);
+            all.addAll(SpecificationCheck.of(specification).diagnostics());
+            throw new RefusedSpecificationException(all);
         }
 
         // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
@@ -158,34 +171,36 @@ public class WorkerService implements Service {
         // task, because the two specifications have different ids
         createLock.lock();
         try {
-            return createOrReject(specificationBuilder);
+            return createOrReject(specification);
+        } catch (PlanException e) {
+            throw new RefusedSpecificationException(e.diagnostics());
+        } catch (UnresolvedNameException e) {
+            throw new RefusedSpecificationException(Diagnostic.error(e.code(), null, null, e.getMessage()));
         } finally {
             createLock.unlock();
         }
     }
 
-    // a server without certificates cannot run a specification that names a bundle: it fails as a bundle that is not
-    // found does
+    // a server without certificates cannot run a specification that names a bundle: it is refused as a bundle that is
+    // not found is
     private static void requireNoCertificateBundle(Specification specification) {
         Security security = specification.security();
         if (security != null && security.sslBundleName() != null) {
-            throw new IllegalArgumentException("Unable to resolve certificate bundle: " + security.sslBundleName()
-                    + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
+            throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE, "Unable to resolve certificate bundle: "
+                    + security.sslBundleName() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
         }
     }
 
-    private String createOrReject(SpecificationBuilder specificationBuilder) {
-        workManager.lock(specificationBuilder.getId());
+    private String createOrReject(Specification specification) {
+        workManager.lock(specification.id());
         try {
-            if (workManager.isRunning(specificationBuilder.getId())) {
-                LOG.warn("The specification '{}' is already running!", specificationBuilder.getId());
+            if (workManager.isRunning(specification.id())) {
+                LOG.warn("The specification '{}' is already running!", specification.id());
                 return null;
             }
-            // built once: the worker runs the same specification the checks read
-            Specification specification = specificationBuilder.end();
             String topic = specification.flowContext().topic();
             if (workManager.isWritten(WorkManager.topics(topic))) {
-                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specificationBuilder.getId(), topic);
+                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specification.id(), topic);
                 return null;
             }
 
@@ -215,7 +230,7 @@ public class WorkerService implements Service {
 
             return workManager.run(workerBuilder).workerId.toString();
         } finally {
-            workManager.unlock(specificationBuilder.getId());
+            workManager.unlock(specification.id());
         }
     }
 

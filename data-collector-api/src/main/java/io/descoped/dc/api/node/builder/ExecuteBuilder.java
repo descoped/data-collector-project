@@ -65,11 +65,6 @@ public class ExecuteBuilder extends NodeBuilder {
         Map<String, Query> inputVariableMap = inputVariables.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> (Query) e.getValue().build(buildContext), (x, y) -> y, LinkedHashMap::new));
 
-        if (!buildContext.containsBuilder(executeId)) {
-            throw new IllegalStateException("Builder" + this.getClass() + " points to an undefined node: " + this.executeId);
-        }
-        buildContext.executes(executeId);
-
         return (R) new Execute(executeId, requiredInputs, inputVariableMap);
     }
 }

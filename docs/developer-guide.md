@@ -509,6 +509,20 @@ public class Collect {
 `run()` blocks and returns the output context. `runAsync()` returns a `CompletableFuture<ExecutionContext>`.
 `terminate()` asks a running worker to stop; the run then ends with status `CANCELED`.
 
+`build()` refuses a specification that does not compile with a `PlanException`, which carries the diagnostics, and one
+that names a processor or a certificate bundle the worker does not have with an `UnresolvedNameException`, whose
+`code()` names which. To check a specification without building a worker, as the server's
+`POST /specifications/validate` does, call `SpecificationCheck.of(specification)`: its `diagnostics()` are those
+`build()` would refuse it with, and `hasErrors()` says whether it would. The server turns each refusal into a `400`
+answer that lists the diagnostics ([REST API](rest-api.md#put-tasks)).
+
+```java
+SpecificationCheck check = SpecificationCheck.of(specification);
+if (check.hasErrors()) {
+    check.diagnostics().forEach(diagnostic -> System.out.println(diagnostic));
+}
+```
+
 ### Worker configuration
 
 `WorkerBuilder.configuration(Map<String, String>)` sets the configuration. The worker and the handlers read these keys:

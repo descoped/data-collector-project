@@ -94,7 +94,7 @@ class NodeWalkerTest {
         assertEquals(List.of("Get:page", "Execute:shared", "Get:shared", "Console"), visited);
     }
 
-    // end() refuses a cycle, so the functions of two specifications are put together into one that has a cycle
+    // the functions of two specifications put together into one that has a cycle
     @Test
     void thatTheWalkEndsOnFunctionsThatExecuteEachOtherInACycle() {
         Specification first = Specification.start("first", "first", "a")

@@ -42,6 +42,13 @@ may change. Every such change is listed here.
   (`specification.no-start-function`), an `execute` of an id that is no function (`execute.unknown-function`),
   functions that execute each other in a cycle (`execute.cycle`), and a plan of more than 100 000 steps
   (`plan.too-large`).
+- **A check of a specification without a worker:** `SpecificationCheck.of(specification)`
+  (`io.descoped.dc.core.executor`) compiles it in both passes and gives the diagnostics and whether one is an error.
+  It builds no worker and opens no topic. `WorkerBuilder.build()` runs the same check.
+- **`POST /specifications/validate`** checks a specification without running it. The body is a specification, as
+  for `PUT /tasks`. The answer is `200` with `{"valid":...,"diagnostics":[...]}`, also for a body that is not a
+  specification. It creates no task, opens no topic and sends no request, and needs authentication as every endpoint
+  does.
 
 ### Changed
 
@@ -66,8 +73,23 @@ may change. Every such change is listed here.
 - **A specification that does not compile is refused by `WorkerBuilder.build()`** with a `PlanException`, which
   carries the diagnostics and lists them in its message, one per line. A start function the specification does not
   have is one of them; before, it was an `IllegalStateException` (`Start function is incorrect!`).
-- **`SpecificationBuilder.end()` refuses functions that execute each other in a cycle**, with a message that names
-  the cycle (`a -> b -> a`). Before, building such a specification ended in a `StackOverflowError`.
+- **An `execute` of an id that is no function, and functions that execute each other in a cycle, are refused by the
+  compile**, with the diagnostics `execute.unknown-function` and `execute.cycle` at the step's address.
+  `SpecificationBuilder.end()` builds them as written. Before, `end()` refused an unknown id with an
+  `IllegalStateException`, and a cycle ended in a `StackOverflowError`. An unknown id or a cycle in a function the
+  start function does not reach is no longer refused: it never runs.
+- **`PUT /tasks` answers a specification it refuses with `400 Bad Request` and the diagnostics**, as JSON
+  (`{"diagnostics":[...]}`, each with its severity, code, address, field, range and message), and creates no task.
+  Before, it answered `500` with no useful body. A body that is not a readable specification is one diagnostic,
+  `specification.unreadable`, whose message gives the kind of problem and the line and column, never the body. A
+  specification without an id (`specification.no-id`; also an empty one, which answered `409` before) or without a
+  topic (`specification.no-topic`), or one that
+  names a processor (`process.unknown-processor`) or a certificate bundle (`security.unknown-bundle`) the server does
+  not have, is refused the same way. `WorkerService.createOrRejectTask` takes a `Specification`, and throws a
+  `RefusedSpecificationException` with the diagnostics.
+- **A processor or a certificate bundle the worker does not have fails `WorkerBuilder.build()` with an
+  `UnresolvedNameException`**, an `IllegalStateException` whose `code()` names which. Before, an unknown bundle was an
+  `IllegalArgumentException`.
 - `printConfiguration()` logs the specification as its model dump, not as YAML, with the value masked of every
   header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
   masking)`). Before, the log held a literal `Authorization` value as the specification gave it.

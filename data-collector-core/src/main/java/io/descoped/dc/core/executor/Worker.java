@@ -20,8 +20,6 @@ import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.api.plan.Compilation;
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.Plans;
@@ -766,15 +764,18 @@ public class Worker {
          * {@code discarding} connector.
          *
          * @return the worker
-         * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)},
-         *                               then {@link CompiledPlan#compile(Plan)}): it has no start function, an
-         *                               {@code Execute} names no function, functions execute each other in a cycle,
-         *                               a text of it holds an expression that is not valid, or a query of it does
-         *                               not compile, holds a <code>${</code> or has a binding no variable of the
-         *                               run reaches; the exception carries the diagnostics of both
-         * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
-         *                               neither a provider's nor registered ({@link #processor(Class)}), a
-         *                               certificate source is set but no bundle is named, or no topic is set
+         * @throws PlanException           when the specification does not compile ({@link SpecificationCheck}:
+         *                                  first {@link Plans#compile(Specification)}, then core's compile of the
+         *                                  plan): it has no start function, an {@code Execute} names no function,
+         *                                  functions execute each other in a cycle, a text of it holds an
+         *                                  expression that is not valid, or a query of it does not compile, holds a
+         *                                  <code>${</code> or has a binding no variable of the run reaches; the
+         *                                  exception carries the diagnostics of both
+         * @throws UnresolvedNameException  when a processor a {@code Process} node names is neither a provider's nor
+         *                                  registered ({@link #processor(Class)}), or the certificate bundle the
+         *                                  specification or the builder names is not among the bundles loaded
+         * @throws IllegalStateException    when no specification is set, a certificate source is set but no bundle is
+         *                                  named, or no topic is set
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -797,16 +798,14 @@ public class Worker {
             if (printConfiguration && LOG.isInfoEnabled()) {
                 LOG.info("Execute specification:\n{}", ModelDump.dump(specification, Masking.of(configurationMap)));
             }
-            // the specification expanded from its start function, then compiled for the run; one that does not
-            // compile in either pass does not run
-            Compilation compilation = Plans.compile(specification);
-            Plan plan = compilation.orElseThrow();
-            CompiledPlan compiled = CompiledPlan.compile(plan);
-            if (compiled.hasErrors()) {
-                List<Diagnostic> diagnostics = new ArrayList<>(compilation.diagnostics());
-                diagnostics.addAll(compiled.diagnostics());
-                throw new PlanException(diagnostics);
+            // the specification expanded from its start function, then compiled for the run, by the check anyone can run
+            // without a worker; one that does not compile in either pass does not run
+            SpecificationCheck check = SpecificationCheck.of(specification);
+            if (check.hasErrors()) {
+                throw new PlanException(check.diagnostics());
             }
+            Plan plan = check.plan();
+            CompiledPlan compiled = check.compiled();
             // every text the plan evaluates, and its jq queries and regular expressions, compiled once for the run
             services.register(CompiledTexts.class, compiled.texts());
             services.register(CompiledQueries.class, compiled.queries());
@@ -893,6 +892,10 @@ public class Worker {
                 services.register(CertificateFactory.class, sslFactory);
             }
             if (sslFactory != null && sslFactoryBundleName != null) {
+                if (!sslFactory.getBundleNames().contains(sslFactoryBundleName)) {
+                    throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE,
+                            "Unable to resolve certificate bundle: " + sslFactoryBundleName);
+                }
                 CertificateContext certificateContext = sslFactory.getCertificateContext(sslFactoryBundleName);
                 clientBuilder.sslContext(certificateContext.sslContext());
                 clientBuilder.x509TrustManager(certificateContext.trustManager());

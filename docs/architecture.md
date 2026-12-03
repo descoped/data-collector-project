@@ -117,8 +117,9 @@ several workers at once. See [Specification DSL](specification-dsl.md) for each 
 The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
 global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the
 specification's order. A specification built without a context gets the topic `topic`. An `Execute` holds the id of
-the function it runs, not the function. `end()` refuses an `Execute` of a function the specification does not have,
-and functions that execute each other in a cycle.
+the function it runs, not the function. `end()` does not look up that id: an `Execute` of a function the
+specification does not have, and functions that execute each other in a cycle, are errors of the compile
+([The plan](#the-plan)).
 
 A node is data: its record has the node's properties and nothing that acts. `Base`, the supertype of every node,
 has one member, `kind()`: the simple name of the node's record (`Get`, `JqPath`), which the node metrics use as their
@@ -208,12 +209,17 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `query.binding-name` | core | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | core | a query that is evaluated without the run's variables, the split query of a `ForEach` or a query under it, has bindings; the field is `bindings` |
 
-`SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a
-specification it builds never reaches those two diagnostics; a specification made as a record does.
+A function the start function does not reach is not expanded, so an unknown function or a cycle among functions
+nothing reaches is not an error: they never run.
 
-A function the start function does not reach is not expanded. `WorkerBuilder.build()` compiles the specification in
-both passes; when one has an error, it throws `PlanException`, which carries the diagnostics of both and lists them in
-its message, one per line.
+`SpecificationCheck.of(specification)` (`io.descoped.dc.core.executor`) is the check of a specification: it compiles
+it in both passes and gives the diagnostics of both, those of the first pass first, and whether one is an error; the
+second pass runs only when the first gives a plan. It builds no worker, opens no topic, makes no HTTP client and
+resolves no processor or certificate bundle. `WorkerBuilder.build()` runs the same check; when it finds an error,
+`build()` throws `PlanException`, which carries the diagnostics and lists them in its message, one per line. So a
+specification the check accepts is never refused by `build()` for a diagnostic. The server runs the check alone for
+`POST /specifications/validate`, and answers a specification `PUT /tasks` refuses with its diagnostics (see
+[REST API](rest-api.md#put-tasks)).
 
 ### Worker
 
@@ -231,9 +237,11 @@ its message, one per line.
 3. Resolves the processors: for each `Process` node the start function reaches, the name it gives is looked up among
    the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
    (each under its qualified name). The classes are registered as a `ProcessorRegistry`, which `ProcessHandler` reads.
-   A name that is neither fails `build()`; a name is never turned into a class by loading it.
+   A name that is neither fails `build()` with an `UnresolvedNameException` (code `process.unknown-processor`); a
+   name is never turned into a class by loading it.
 4. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
-   connect timeout and, when a certificate bundle is selected, its `SSLContext`. See
+   connect timeout and, when a certificate bundle is selected, its `SSLContext`. A bundle name that is not among the
+   bundles loaded fails `build()` with an `UnresolvedNameException` (code `security.unknown-bundle`). See
    [The HTTP client](developer-guide.md#the-http-client).
 5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
    It is the topic of everything the run does: the producers it opens, the committed positions it reads, the
@@ -666,11 +674,19 @@ The server registers these classes in `META-INF/services`:
 | Controller | `TaskController` | `/tasks` |
 | Controller | `IntegrityCheckController` | `/check-integrity` |
 | Controller | `RecoveryController` | `/recovery` |
+| Controller | `SpecificationController` | `/specifications` |
 
-Tasks: `TaskController` deserializes a specification from the body of `PUT /tasks` and calls
-`WorkerService.createOrRejectTask`, on a worker thread: Undertow hands over a body that was not all there at the first
-read on the connection's I/O thread, and the controller then dispatches, because parsing, compiling and building the
-worker may block. Only one worker may run per specification id; a second is rejected with 409.
+Tasks: `TaskController` reads a specification from the body of `PUT /tasks` (`SpecificationBody`, package
+`io.descoped.dc.server.specification`) and calls `WorkerService.createOrRejectTask`, on a worker thread: Undertow
+hands over a body that was not all there at the first read on the connection's I/O thread, and the controller then
+dispatches, because parsing, compiling and building the worker may block. Only one worker may run per specification
+id; a second is rejected with 409. A specification that is refused, because the body is not a readable specification
+(`specification.unreadable`), because `build()` refuses it (`PlanException`, `UnresolvedNameException`), or because it
+has no id or no topic, reaches the controller as a `RefusedSpecificationException` with its diagnostics, and
+`DiagnosticsAnswer` writes them as the JSON of the `400` answer ([REST API](rest-api.md#put-tasks)). Neither the
+answer nor the log holds what the reader threw: a message of the YAML parser quotes the body, which may hold a
+credential. `SpecificationController` serves `POST /specifications/validate`: it reads the body the same way, runs
+`SpecificationCheck` and answers with the same diagnostic objects; it builds no worker.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer registers a

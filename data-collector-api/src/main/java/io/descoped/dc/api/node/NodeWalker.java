@@ -20,8 +20,8 @@ import java.util.function.Consumer;
  * Each function is visited once, the first time the walk reaches it; an {@code Execute} of a function already visited
  * is visited itself, and the walk does not go into the function again. Functions are told apart by their id, never by
  * the nodes' {@code equals}, so the walk ends also on functions that execute each other in a cycle (which
- * {@link io.descoped.dc.api.node.builder.SpecificationBuilder#end()} refuses). A node that is not a function is visited
- * each time the walk meets it.
+ * {@link io.descoped.dc.api.plan.Plans#compile} refuses). A node that is not a function is visited each time the walk
+ * meets it.
  */
 public final class NodeWalker {
 

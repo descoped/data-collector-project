@@ -10,12 +10,10 @@ import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Builds a {@link Specification}: its id, name, configuration and functions (the nodes with ids), and the function
@@ -96,8 +94,6 @@ public class SpecificationBuilder extends AbstractBuilder {
      * one. The built specification is immutable, so any number of runs can share it.
      *
      * @return the specification
-     * @throws IllegalStateException if an {@code Execute} names a function the specification does not have, or the
-     *                               functions execute each other in a cycle
      */
     public Specification end() {
         FlowContext flowContext = null;
@@ -117,49 +113,13 @@ public class SpecificationBuilder extends AbstractBuilder {
             security = new SecurityBuilder().build(BuildContext.empty());
         }
 
-        BuildContext buildContext = BuildContext.of(nodeBuilderById, security);
+        BuildContext buildContext = BuildContext.of(security);
         for (Map.Entry<String, NodeBuilder> entry : nodeBuilderById.entrySet()) {
-            buildContext.buildingFunction(entry.getKey());
             Node function = entry.getValue().build(buildContext);
             buildContext.cacheInstance(entry.getKey(), function);
         }
-        refuseCycle(buildContext.executeIdsByFunctionId());
 
         return new Specification(specificationId, name, flowContext, security, startFunctionId, buildContext.nodeInstanceById());
-    }
-
-    // a function that reaches itself through Execute nodes would run until the stack overflows
-    private static void refuseCycle(Map<String, List<String>> executeIdsByFunctionId) {
-        Set<String> done = new HashSet<>();
-        for (String functionId : executeIdsByFunctionId.keySet()) {
-            List<String> cycle = cycleFrom(functionId, executeIdsByFunctionId, new ArrayList<>(), done);
-            if (!cycle.isEmpty()) {
-                throw new IllegalStateException("The functions execute each other in a cycle: " + String.join(" -> ", cycle));
-            }
-        }
-    }
-
-    // depth first from a function along its Execute nodes; the cycle found, from the function it closes on, or an empty list
-    private static List<String> cycleFrom(String functionId, Map<String, List<String>> executeIdsByFunctionId, List<String> path, Set<String> done) {
-        int index = path.indexOf(functionId);
-        if (index >= 0) {
-            List<String> cycle = new ArrayList<>(path.subList(index, path.size()));
-            cycle.add(functionId);
-            return cycle;
-        }
-        if (done.contains(functionId)) {
-            return List.of();
-        }
-        path.add(functionId);
-        for (String executeId : executeIdsByFunctionId.getOrDefault(functionId, List.of())) {
-            List<String> cycle = cycleFrom(executeId, executeIdsByFunctionId, path, done);
-            if (!cycle.isEmpty()) {
-                return cycle;
-            }
-        }
-        path.removeLast();
-        done.add(functionId);
-        return List.of();
     }
 
     /**
