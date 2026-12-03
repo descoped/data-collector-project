@@ -201,7 +201,7 @@ Start a task.
 | `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at before the specification is compiled. |
 | `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
-| `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example a certificate bundle that is found but cannot be loaded, or a wrong `data.collector.http.*` value. The controller does not catch these exceptions. |
+| `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
 
 A specification is refused for:
 
@@ -212,7 +212,7 @@ A specification is refused for:
 | `specification.no-id` | The specification's `id` is missing, `null` or empty. |
 | `specification.no-topic` | The specification has a context that sets no topic. |
 | `process.unknown-processor` | A `Process` node names a processor that no provider on the server gives. |
-| `security.unknown-bundle` | The specification names a certificate bundle the server does not have, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. |
+| `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
 The last four have no address and no field.
 

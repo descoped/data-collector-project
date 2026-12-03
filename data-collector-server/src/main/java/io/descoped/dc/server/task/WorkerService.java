@@ -42,8 +42,6 @@ import java.util.function.Consumer;
  */
 public class WorkerService implements Service {
 
-
-
     private static final String CERTS_DIRECTORY = "data.collector.certs.directory";
 
     private static final Logger LOG = LoggerFactory.getLogger(WorkerService.class);
@@ -192,7 +190,6 @@ public class WorkerService implements Service {
                     + security.sslBundleName() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
         }
     }
-
 
     private String createOrReject(Specification specification) {
         workManager.lock(specification.id());
