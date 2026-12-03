@@ -6,8 +6,6 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.FlowContext;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,11 +105,7 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        Map<String, List<String>> headerCopy = new LinkedHashMap<>();
-        headers.asMap().forEach((name, values) -> headerCopy.put(name, Collections.unmodifiableList(new ArrayList<>(values))));
-        return (R) new FlowContextNode(Collections.unmodifiableMap(headerCopy),
-                Collections.unmodifiableMap(new LinkedHashMap<>(variables)),
-                Collections.unmodifiableMap(new LinkedHashMap<>(globalState)));
+        return (R) new FlowContext(headers.asMap(), variables, globalState);
     }
 
     @Override
@@ -137,67 +131,5 @@ public class SpecificationContextBuilder extends ConfigurationBuilder {
                 ", variables=" + variables +
                 ", globalState=" + globalState +
                 '}';
-    }
-
-    static class FlowContextNode extends LeafNode implements FlowContext {
-
-        private final Map<String, List<String>> headers;
-        private final Map<String, Object> variables;
-        private final Map<Object, Object> globalState;
-
-        FlowContextNode(Map<String, List<String>> headers, Map<String, Object> variables, Map<Object, Object> globalState) {
-            this.headers = headers;
-            this.variables = variables;
-            this.globalState = globalState;
-        }
-
-        @Override
-        public String topic() {
-            String topic = (String) globalState.get("global.topic");
-            if (topic == null) {
-                throw new IllegalStateException("Topic is NOT configured!");
-            }
-            return topic;
-        }
-
-        @Override
-        public Map<String, List<String>> headers() {
-            return headers;
-        }
-
-        @Override
-        public Map<String, Object> variables() {
-            return variables;
-        }
-
-        @Override
-        public Map<Object, Object> globalState() {
-            return globalState;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            FlowContextNode that = (FlowContextNode) o;
-            return Objects.equals(headers, that.headers) &&
-                    Objects.equals(variables, that.variables) &&
-                    Objects.equals(globalState, that.globalState);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(headers, variables, globalState);
-        }
-
-        // the names and keys only: a header's or variable's value may be a secret
-        @Override
-        public String toString() {
-            return "FlowContextNode{" +
-                    "headers=" + headers.keySet() +
-                    ", variables=" + variables.keySet() +
-                    ", globalState=" + globalState.keySet() +
-                    '}';
-        }
     }
 }

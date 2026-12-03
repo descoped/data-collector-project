@@ -20,30 +20,12 @@ public class BodyBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new BodyNode();
+        return (R) new Body();
     }
 
     @Override
     public String toString() {
         return "BodyBuilder{}";
-    }
-
-    class BodyNode extends QueryNode implements Body {
-
-        public BodyNode() {
-            // no state: the query returns the response body unaltered
-        }
-
-        // NOP expression - the body query returns unaltered response body
-        @Override
-        public String expression() {
-            return Void.TYPE.getName();
-        }
-
-        @Override
-        public String toString() {
-            return "BodyNode{}";
-        }
     }
 
 }

@@ -2,21 +2,9 @@ package io.descoped.dc.api.node;
 
 /**
  * A response predicate that is true when a query on the response body gives a string literal.
+ *
+ * @param query                the query on the response body
+ * @param equalToStringLiteral the string the query's result must equal
  */
-public interface BodyContains extends ResponsePredicate {
-
-    /**
-     * The query on the response body.
-     *
-     * @return the query
-     */
-    Query getQuery();
-
-    /**
-     * The string the query result must equal.
-     *
-     * @return the string
-     */
-    String getEqualToStringLiteral();
-
+public record BodyContains(Query query, String equalToStringLiteral) implements ResponsePredicate {
 }

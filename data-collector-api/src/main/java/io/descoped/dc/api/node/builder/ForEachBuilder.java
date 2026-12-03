@@ -47,7 +47,7 @@ public class ForEachBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        QueryBuilder.QueryNode splitToListQueryNode = splitBuilder.build(buildContext);
+        Query splitToListQueryNode = splitBuilder.build(buildContext);
 
         List<Node> stepNodeList = new ArrayList<>();
         for (NodeBuilder stepBuilder : pipes) {
@@ -83,10 +83,10 @@ public class ForEachBuilder extends NodeBuilder {
 
     static class ForEachNode implements ForEach {
 
-        final QueryBuilder.QueryNode splitNode;
+        final Query splitNode;
         final List<Node> stepNodeList;
 
-        public ForEachNode(QueryBuilder.QueryNode splitNode, List<Node> stepNodeList) {
+        public ForEachNode(Query splitNode, List<Node> stepNodeList) {
             this.splitNode = splitNode;
             this.stepNodeList = stepNodeList;
         }

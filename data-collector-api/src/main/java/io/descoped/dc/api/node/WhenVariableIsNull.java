@@ -1,7 +1,9 @@
 package io.descoped.dc.api.node;
 
 /**
- * A condition that holds when the variable its identifier names is absent or {@code null}.
+ * A condition that holds when the variable it names is absent or {@code null}.
+ *
+ * @param identifier the variable's name
  */
-public interface WhenVariableIsNull extends Condition {
+public record WhenVariableIsNull(String identifier) implements Condition {
 }

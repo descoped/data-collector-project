@@ -43,20 +43,20 @@ public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
 
         Flow.Publisher<ByteBuffer> byteArrayBodyPublisher;
 
-        switch (node.getEncoding()) {
+        switch (node.encoding()) {
             case TEXT_PLAIN:
-                byteArrayBodyPublisher = bytesPublisherOf(node.getPlainText(), context);
+                byteArrayBodyPublisher = bytesPublisherOf(node.plainText(), context);
                 break;
 
             case APPLICATION_X_WWW_FORM_URLENCODED:
-                requestBuilder.header("Content-Type", node.getEncoding().getMimeType());
-                byteArrayBodyPublisher = bytesPublisherOf(node.getUrlEncodedData(), context);
+                requestBuilder.header("Content-Type", node.encoding().getMimeType());
+                byteArrayBodyPublisher = bytesPublisherOf(node.urlEncodedData(), context);
                 break;
 
             case MULTIPART_FORM_DATA:
                 MultipartBodyPublisher multipartBodyPublisher = multipartBodyPublisher();
 
-                requestBuilder.header("Content-Type", node.getEncoding().getMimeType() + ";boundary=" + multipartBodyPublisher.boundary());
+                requestBuilder.header("Content-Type", node.encoding().getMimeType() + ";boundary=" + multipartBodyPublisher.boundary());
                 byteArrayBodyPublisher = multipartBodyPublisher;
                 break;
 
@@ -79,18 +79,18 @@ public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
 
     private MultipartBodyPublisher multipartBodyPublisher() {
         MultipartBodyPublisher.Builder builder = MultipartBodyPublisher.newBuilder();
-        for (BodyPart part : node.getParts()) {
+        for (BodyPart part : node.parts()) {
             if (part.isTextPart()) {
-                builder.textPart(part.name, part.value);
+                builder.textPart(part.name(), part.value());
 
             } else if (part.isFormPart()) {
-                Objects.requireNonNull(part.filename);
+                Objects.requireNonNull(part.filename());
 
-                if (part.value instanceof byte[] partBytes) {
-                    builder.formPart(part.name, part.filename, HttpRequest.BodyPublishers.ofByteArray(partBytes));
+                if (part.value() instanceof byte[] partBytes) {
+                    builder.formPart(part.name(), part.filename(), HttpRequest.BodyPublishers.ofByteArray(partBytes));
 
-                } else if (part.value instanceof String partString) {
-                    builder.formPart(part.name, part.filename, HttpRequest.BodyPublishers.ofByteArray(partString.getBytes()));
+                } else if (part.value() instanceof String partString) {
+                    builder.formPart(part.name(), part.filename(), HttpRequest.BodyPublishers.ofByteArray(partString.getBytes()));
 
                 } else {
                     throw new UnsupportedOperationException();

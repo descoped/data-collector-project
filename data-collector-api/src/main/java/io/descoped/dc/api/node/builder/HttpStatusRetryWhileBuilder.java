@@ -72,7 +72,7 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        return (R) new HttpStatusRetryWhileNode(statusCode, duration, amount);
+        return (R) new HttpStatusRetryWhile(statusCode, duration, amount);
     }
 
     @Override
@@ -98,58 +98,6 @@ public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
                 ", duration=" + duration +
                 ", amount=" + amount +
                 '}';
-    }
-
-    static class HttpStatusRetryWhileNode extends LeafNode implements HttpStatusRetryWhile {
-
-        final Integer statusCode;
-        final TimeUnit duration;
-        final Integer amount;
-
-        HttpStatusRetryWhileNode(Integer statusCode, TimeUnit duration, Integer amount) {
-            this.statusCode = statusCode;
-            this.duration = duration;
-            this.amount = amount;
-        }
-
-        @Override
-        public Integer statusCode() {
-            return statusCode;
-        }
-
-        @Override
-        public TimeUnit duration() {
-            return duration;
-        }
-
-        @Override
-        public Integer amount() {
-            return amount;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            HttpStatusRetryWhileNode that = (HttpStatusRetryWhileNode) o;
-            return statusCode.equals(that.statusCode) &&
-                    duration == that.duration &&
-                    Objects.equals(amount, that.amount);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(statusCode, duration, amount);
-        }
-
-        @Override
-        public String toString() {
-            return "HttpStatusRetryWhileNode{" +
-                    "statusCode=" + statusCode +
-                    ", duration=" + duration +
-                    ", amount=" + amount +
-                    '}';
-        }
     }
 
 }

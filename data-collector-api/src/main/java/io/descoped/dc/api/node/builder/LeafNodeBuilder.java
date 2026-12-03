@@ -2,7 +2,6 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Leaf;
 import io.descoped.dc.api.util.JsonParser;
 
 /**
@@ -43,8 +42,5 @@ public abstract class LeafNodeBuilder extends AbstractBuilder {
      */
     public <R extends Base> R build() {
         return build(BuildContext.empty());
-    }
-
-    abstract static class LeafNode implements Leaf {
     }
 }

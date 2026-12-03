@@ -63,8 +63,8 @@ public class ExecuteBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        Map<String, QueryBuilder.QueryNode> inputVariableMap = inputVariables.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, e -> (QueryBuilder.QueryNode) e.getValue().build(buildContext), (x, y) -> y, LinkedHashMap::new));
+        Map<String, Query> inputVariableMap = inputVariables.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> (Query) e.getValue().build(buildContext), (x, y) -> y, LinkedHashMap::new));
 
         if (!buildContext.containsBuilder(executeId)) {
             throw new IllegalStateException("Builder" + this.getClass() + " points to an undefined node: " + this.executeId);
@@ -94,9 +94,9 @@ public class ExecuteBuilder extends NodeBuilder {
 
         final String executeId;
         final List<String> requiredInputs;
-        final Map<String, QueryBuilder.QueryNode> inputVariables;
+        final Map<String, Query> inputVariables;
 
-        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, QueryBuilder.QueryNode> inputVariables) {
+        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, Query> inputVariables) {
             this.executeId = executeId;
             this.requiredInputs = requiredInputs;
             this.inputVariables = inputVariables;

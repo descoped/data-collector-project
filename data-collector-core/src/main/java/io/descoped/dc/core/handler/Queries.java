@@ -23,16 +23,14 @@ public class Queries {
     /**
      * The document parser registered for a query type.
      *
-     * @param queryClass the query type, or a class implementing it as its first interface
+     * @param queryClass the query type, or the class of a query node ({@link NodeKinds#kindOf(Class)})
      * @return the parser
      * @throws IllegalStateException if no parser is registered for the query type
      */
-    @SuppressWarnings("unchecked") // a query node's first interface is its query type
+    @SuppressWarnings("unchecked") // the type of a query node is a query type
     public static DocumentParserFeature parserFor(Class<? extends Query> queryClass) {
-        if (!queryClass.isInterface()) {
-            queryClass = (Class<? extends Query>) queryClass.getInterfaces()[0];
-        }
-        DocumentParserFeature parser = Handlers.createSupportHandlerFor(queryClass, DocumentParserFeature.class);
+        Class<? extends Query> queryType = (Class<? extends Query>) NodeKinds.kindOf(queryClass);
+        DocumentParserFeature parser = Handlers.createSupportHandlerFor(queryType, DocumentParserFeature.class);
         return new DocumentParserWrapper(parser);
     }
 

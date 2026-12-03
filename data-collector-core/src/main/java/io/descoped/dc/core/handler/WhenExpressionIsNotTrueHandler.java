@@ -24,7 +24,7 @@ public class WhenExpressionIsNotTrueHandler extends AbstractHandler<WhenExpressi
     public ExecutionContext execute(ExecutionContext input) {
         ExecutionContext output = ExecutionContext.empty();
 
-        final String expression = node.identifier();
+        final String expression = text(node.identifier());
 
         ExpressionLanguage el = new ExpressionLanguage(input);
         if (!el.isExpression(expression)) {

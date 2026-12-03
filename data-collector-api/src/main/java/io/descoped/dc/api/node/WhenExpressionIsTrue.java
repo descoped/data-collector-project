@@ -1,7 +1,9 @@
 package io.descoped.dc.api.node;
 
 /**
- * A condition that holds when its identifier, an expression, evaluates to {@code true}.
+ * A condition that holds when its expression evaluates to {@code true}.
+ *
+ * @param identifier the expression
  */
-public interface WhenExpressionIsTrue extends Condition {
+public record WhenExpressionIsTrue(Expression identifier) implements Condition {
 }

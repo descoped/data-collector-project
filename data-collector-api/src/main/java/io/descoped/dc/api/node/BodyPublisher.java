@@ -4,40 +4,29 @@ import java.util.List;
 
 /**
  * The body of a POST or PUT request: plain text, URL encoded data or multipart parts.
+ *
+ * @param encoding       the body's encoding, or {@code null} if no body is set
+ * @param plainText      the producer of a plain text body, or {@code null} if none is set
+ * @param urlEncodedData the producer of a URL encoded body, or {@code null} if none is set
+ * @param parts          the parts of a multipart body
  */
-public interface BodyPublisher extends OperationPublisher {
+public record BodyPublisher(FormEncoding encoding, BodyPublisherProducer plainText,
+                            BodyPublisherProducer urlEncodedData, List<BodyPart> parts) implements OperationPublisher {
 
     /**
      * The key of the execution state that holds the body publisher the node produced.
      */
-    String BODY_PUBLISHER_RESULT = "BODY_PUBLISHER_RESULT";
+    public static final String BODY_PUBLISHER_RESULT = "BODY_PUBLISHER_RESULT";
 
     /**
-     * The body's encoding.
+     * Creates the body, with an unmodifiable copy of the parts, in the order given.
      *
-     * @return the encoding, or {@code null} if no body is set
+     * @param encoding       the body's encoding
+     * @param plainText      the producer of a plain text body
+     * @param urlEncodedData the producer of a URL encoded body
+     * @param parts          the parts of a multipart body
      */
-    FormEncoding getEncoding();
-
-    /**
-     * The producer of a plain text body.
-     *
-     * @return the producer, or {@code null} if none is set
-     */
-    BodyPublisherProducer getPlainText();
-
-    /**
-     * The producer of a URL encoded body.
-     *
-     * @return the producer, or {@code null} if none is set
-     */
-    BodyPublisherProducer getUrlEncodedData();
-
-    /**
-     * The parts of a multipart body.
-     *
-     * @return the parts
-     */
-    List<BodyPart> getParts();
-
+    public BodyPublisher {
+        parts = NodeCollections.list(parts);
+    }
 }

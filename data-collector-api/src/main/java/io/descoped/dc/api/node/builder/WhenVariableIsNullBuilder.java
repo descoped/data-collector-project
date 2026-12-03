@@ -37,7 +37,7 @@ public class WhenVariableIsNullBuilder extends ConditionBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new WhenVariableIsNullNode(identifier);
+        return (R) new WhenVariableIsNull(identifier);
     }
 
     @Override
@@ -59,39 +59,5 @@ public class WhenVariableIsNullBuilder extends ConditionBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), identifier);
-    }
-
-    static class WhenVariableIsNullNode extends ConditionNode implements WhenVariableIsNull {
-
-        final String identifier;
-
-        WhenVariableIsNullNode(String identifier) {
-            this.identifier = identifier;
-        }
-
-        @Override
-        public String identifier() {
-            return identifier;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            WhenVariableIsNullNode that = (WhenVariableIsNullNode) o;
-            return identifier.equals(that.identifier);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(identifier);
-        }
-
-        @Override
-        public String toString() {
-            return "WhenVariableIsNullNode{" +
-                    "identifier='" + identifier + '\'' +
-                    '}';
-        }
     }
 }

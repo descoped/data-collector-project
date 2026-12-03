@@ -69,7 +69,7 @@ public class EvalHandler extends AbstractQueryHandler<Eval> {
     @Override
     public String evaluateStringLiteral(Object data) {
         ExpressionLanguage el = (ExpressionLanguage) data;
-        Object value = el.evaluateExpression(node.expression());
+        Object value = el.evaluateExpression(text(node.expression()));
         return (value != null ? value.toString() : null);
     }
 }

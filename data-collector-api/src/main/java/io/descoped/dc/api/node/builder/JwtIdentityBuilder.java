@@ -34,7 +34,7 @@ public class JwtIdentityBuilder extends IdentityBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        return (R) new JwtIdentityNode(id, headerClaims, claims);
+        return (R) new JwtIdentity(id, headerClaims, claims);
     }
 
     @Override
@@ -58,57 +58,5 @@ public class JwtIdentityBuilder extends IdentityBuilder {
                 "headerClaims=" + headerClaims +
                 ", claims=" + claims +
                 '}';
-    }
-
-    static class JwtIdentityNode extends LeafNode implements JwtIdentity {
-
-        private final String id;
-        private final JwtHeaderClaims headerClaims;
-        private final JwtClaims claims;
-
-        public JwtIdentityNode(String id, JwtHeaderClaims headerClaims, JwtClaims claims) {
-            this.id = id;
-            this.headerClaims = headerClaims;
-            this.claims = claims;
-        }
-
-        @Override
-        public String id() {
-            return id;
-        }
-
-        @Override
-        public JwtHeaderClaims headerClaims() {
-            return headerClaims;
-        }
-
-        @Override
-        public JwtClaims claims() {
-            return claims;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            JwtIdentityNode that = (JwtIdentityNode) o;
-            return Objects.equals(id, that.id) &&
-                    Objects.equals(headerClaims, that.headerClaims) &&
-                    Objects.equals(claims, that.claims);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(id, headerClaims, claims);
-        }
-
-        @Override
-        public String toString() {
-            return "JwtIdentityNode{" +
-                    "id='" + id + '\'' +
-                    ", headerClaims=" + headerClaims +
-                    ", claims=" + claims +
-                    '}';
-        }
     }
 }

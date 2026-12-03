@@ -78,7 +78,7 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         jwtBuilder.withAudience(jwtIdentity.claims().audience());
 
         // custom claims
-        for (Map.Entry<String, String> entry : jwtIdentity.claims().getClaims().entrySet()) {
+        for (Map.Entry<String, String> entry : jwtIdentity.claims().claims().entrySet()) {
             jwtBuilder.withClaim(entry.getKey(), entry.getValue());
         }
 
@@ -97,7 +97,7 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         ExecutionContext evalContext = ExecutionContext.of(context);
         evalContext.variable(node.bindTo(), token);
 
-        String jwtGrant = evaluateExpression(evalContext, node.token());
+        String jwtGrant = evaluateExpression(evalContext, text(node.token()));
 
         LOG.info("Produce signed JwtGrant");
         return ExecutionContext.empty().state(BodyPublisherProducer.class, jwtGrant.getBytes());

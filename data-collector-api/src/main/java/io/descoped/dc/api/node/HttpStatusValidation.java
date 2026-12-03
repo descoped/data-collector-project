@@ -7,21 +7,21 @@ import java.util.Map;
 
 /**
  * A validator of the response's status code.
+ *
+ * @param success the status codes that are a success, each with the response predicates that must hold as well
+ * @param failed  the status codes that are a failure
  */
-public interface HttpStatusValidation extends Validator {
+public record HttpStatusValidation(Map<HttpStatus, List<ResponsePredicate>> success,
+                                   List<HttpStatus> failed) implements Validator {
 
     /**
-     * The status codes that are a success, each with the response predicates that must hold as well.
+     * Creates the validator, with unmodifiable copies of the status codes, in the order given.
      *
-     * @return the status codes and their predicates
+     * @param success the status codes that are a success, each with its response predicates
+     * @param failed  the status codes that are a failure
      */
-    Map<HttpStatus, List<ResponsePredicate>> success();
-
-    /**
-     * The status codes that are a failure.
-     *
-     * @return the status codes
-     */
-    List<HttpStatus> failed();
-
+    public HttpStatusValidation {
+        success = NodeCollections.mapOfLists(success);
+        failed = NodeCollections.list(failed);
+    }
 }

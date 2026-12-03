@@ -33,6 +33,7 @@ import io.descoped.dc.api.node.RegEx;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.Sequence;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
+import io.descoped.dc.api.node.Value;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
@@ -58,10 +59,10 @@ import java.util.stream.Collectors;
 
 /**
  * A built {@link Specification} as canonical text, so two models can be compared without the JSON writer and without
- * the nodes' {@code equals} or {@code toString}. It reads the node interfaces only.
+ * the nodes' {@code equals} or {@code toString}. It reads the nodes' accessors only.
  * <p>
  * The text has one line per node and per property, indented two spaces per level. A node's line is its kind, the
- * simple name of its node interface ({@code Get}, {@code Paginate}, {@code JqPath}, ...), and its properties follow
+ * simple name of its node type ({@code Get}, {@code Paginate}, {@code JqPath}, ...), and its properties follow
  * one level deeper, in a fixed order. A property with a value is {@code name value}; a property that holds nodes is
  * {@code name} with the nodes one level deeper, or {@code name null} and {@code name []} when it has none; a map is
  * {@code name} with one line per entry, {@code key value} or {@code key} with the node below it, in the map's own
@@ -294,7 +295,7 @@ public final class ModelDump {
             }
             case WhenExpressionIsTrue condition -> {
                 line(depth, "WhenExpressionIsTrue");
-                property(depth + 1, "identifier", condition.identifier());
+                property(depth + 1, "identifier", text(condition.identifier()));
             }
             case HttpStatusValidation validation -> httpStatusValidation(depth, validation);
             case HttpStatusRetryWhile retryWhile -> {
@@ -305,40 +306,40 @@ public final class ModelDump {
             }
             case BodyContains bodyContains -> {
                 line(depth, "BodyContains");
-                node(depth + 1, QUERY, bodyContains.getQuery());
-                property(depth + 1, "equalToStringLiteral", bodyContains.getEqualToStringLiteral());
+                node(depth + 1, QUERY, bodyContains.query());
+                property(depth + 1, "equalToStringLiteral", bodyContains.equalToStringLiteral());
             }
             case BodyPublisher bodyPublisher -> {
                 line(depth, "BodyPublisher");
-                property(depth + 1, "encoding", bodyPublisher.getEncoding());
-                node(depth + 1, "plainTextData", bodyPublisher.getPlainText());
-                node(depth + 1, "urlEncodedData", bodyPublisher.getUrlEncodedData());
-                nodes(depth + 1, "partsData", bodyPublisher.getParts());
+                property(depth + 1, "encoding", bodyPublisher.encoding());
+                node(depth + 1, "plainTextData", bodyPublisher.plainText());
+                node(depth + 1, "urlEncodedData", bodyPublisher.urlEncodedData());
+                nodes(depth + 1, "partsData", bodyPublisher.parts());
             }
             case BodyPart part -> {
                 line(depth, "BodyPart");
-                property(depth + 1, "name", part.name);
-                property(depth + 1, "filename", part.filename);
-                property(depth + 1, "value", part.value);
-                property(depth + 1, "charset", part.charset);
+                property(depth + 1, "name", part.name());
+                property(depth + 1, "filename", part.filename());
+                property(depth + 1, "value", part.value());
+                property(depth + 1, "charset", part.charset());
             }
             case StringBodyPublisherProducer producer -> {
                 line(depth, "StringBodyPublisherProducer");
-                property(depth + 1, "data", producer.text());
+                property(depth + 1, "data", text(producer.text()));
             }
             case JwtTokenBodyPublisherProducer producer -> {
                 line(depth, "JwtTokenBodyPublisherProducer");
                 Identity identity = producer.identity();
                 property(depth + 1, "identityId", identity == null ? null : identity.id());
                 property(depth + 1, "bindTo", producer.bindTo());
-                property(depth + 1, "token", producer.token());
+                property(depth + 1, "token", text(producer.token()));
             }
             case Body _ -> line(depth, "Body");
             case Eval eval -> {
                 line(depth, "Eval");
                 node(depth + 1, QUERY, eval.query());
                 property(depth + 1, "bindToVariable", eval.bind());
-                property(depth + 1, EXPRESSION, eval.expression());
+                property(depth + 1, EXPRESSION, text(eval.expression()));
             }
             case XPath xpath -> {
                 line(depth, "XPath");
@@ -385,7 +386,7 @@ public final class ModelDump {
             property(depth + 2, "sslBundleName", headerClaims.sslBundleName());
         }
         JwtClaims claims = identity.claims();
-        values(depth + 1, "claims", claims == null ? null : claims.getClaims());
+        values(depth + 1, "claims", claims == null ? null : claims.claims());
     }
 
     private void operation(int depth, String kind, String id, String url, Headers headers) {
@@ -435,6 +436,11 @@ public final class ModelDump {
         List<HttpStatus> failed = validation.failed();
         line(depth + 1, "failed " + (failed == null ? "null"
                 : failed.stream().map(ModelDump::code).collect(Collectors.joining(", ", "[", "]"))));
+    }
+
+    // a template or an expression is printed as its text
+    private static String text(Value value) {
+        return value == null ? null : value.text();
     }
 
     private static String code(HttpStatus status) {

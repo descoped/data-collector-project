@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Eval;
+import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Query;
 
 import java.util.Objects;
@@ -49,8 +50,8 @@ public class EvalBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        QueryNode queryNode = queryBuilder != null ? queryBuilder.build(buildContext) : null;
-        return (R) new EvalNode(queryNode, bindToVariable, elExpression);
+        Query query = queryBuilder != null ? queryBuilder.build(buildContext) : null;
+        return (R) new Eval(query, bindToVariable, elExpression == null ? null : new Expression(elExpression));
     }
 
     @Override
@@ -76,42 +77,5 @@ public class EvalBuilder extends QueryBuilder {
                 ", bindToVariable='" + bindToVariable + '\'' +
                 ", elExpression='" + elExpression + '\'' +
                 '}';
-    }
-
-    static class EvalNode extends QueryNode implements Eval {
-
-        final Query query;
-        final String bindToVariable;
-        final String expression;
-
-        EvalNode(Query query, String bindToVariable, String expression) {
-            this.query = query;
-            this.bindToVariable = bindToVariable;
-            this.expression = expression;
-        }
-
-        @Override
-        public Query query() {
-            return query;
-        }
-
-        @Override
-        public String bind() {
-            return bindToVariable;
-        }
-
-        @Override
-        public String expression() {
-            return expression;
-        }
-
-        @Override
-        public String toString() {
-            return "EvalNode{" +
-                    "query=" + query +
-                    ", bindToVariable='" + bindToVariable + '\'' +
-                    ", expression='" + expression + '\'' +
-                    '}';
-        }
     }
 }

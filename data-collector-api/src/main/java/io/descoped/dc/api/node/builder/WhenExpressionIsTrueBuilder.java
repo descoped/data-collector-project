@@ -3,6 +3,7 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 
 import java.util.Objects;
@@ -37,7 +38,7 @@ public class WhenExpressionIsTrueBuilder extends ConditionBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new WhenExpressionIsTrueNode(identifier);
+        return (R) new WhenExpressionIsTrue(identifier == null ? null : new Expression(identifier));
     }
 
     @Override
@@ -59,39 +60,5 @@ public class WhenExpressionIsTrueBuilder extends ConditionBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), identifier);
-    }
-
-    static class WhenExpressionIsTrueNode extends ConditionNode implements WhenExpressionIsTrue {
-
-        final String identifier;
-
-        WhenExpressionIsTrueNode(String identifier) {
-            this.identifier = identifier;
-        }
-
-        @Override
-        public String identifier() {
-            return identifier;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            WhenExpressionIsTrueNode that = (WhenExpressionIsTrueNode) o;
-            return identifier.equals(that.identifier);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(identifier);
-        }
-
-        @Override
-        public String toString() {
-            return "WhenExpressionIsNotTrueNode{" +
-                    "identifier='" + identifier + '\'' +
-                    '}';
-        }
     }
 }

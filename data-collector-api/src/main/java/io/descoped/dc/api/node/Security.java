@@ -4,21 +4,20 @@ import java.util.List;
 
 /**
  * The specification's security configuration.
+ *
+ * @param sslBundleName the name of the SSL bundle (business certificate) the client uses, or {@code null} if none is
+ *                      set
+ * @param identities    the identities of the specification
  */
-public interface Security extends Configuration {
+public record Security(String sslBundleName, List<Identity> identities) implements Configuration {
 
     /**
-     * The name of the SSL bundle (business certificate) the client uses.
+     * Creates the configuration, with an unmodifiable copy of the identities, in the order given.
      *
-     * @return the bundle name, or {@code null} if none is set
+     * @param sslBundleName the name of the SSL bundle, or {@code null} for none
+     * @param identities    the identities
      */
-    String sslBundleName();
-
-    /**
-     * The identities of the specification.
-     *
-     * @return the identities
-     */
-    List<Identity> identities();
-
+    public Security {
+        identities = NodeCollections.list(identities);
+    }
 }

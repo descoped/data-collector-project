@@ -4,6 +4,7 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.FormEncoding;
+import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.BodyPublisherBuilder;
 import io.descoped.dc.api.node.builder.BuildContext;
 import io.descoped.dc.api.node.builder.JwtClaims;
@@ -49,7 +50,7 @@ public class PostTest {
         BodyPublisherBuilder builder = bodyPublisher();
         builder.urlEncoded("foo=bar&foobar=baz");
         BodyPublisher bodyPublisher = builder.build(null);
-        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.getEncoding());
+        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
     }
 
     @Test
@@ -57,12 +58,12 @@ public class PostTest {
         BodyPublisherBuilder bodyPublisherBuilder = bodyPublisher();
         bodyPublisherBuilder.urlEncoded(jwtToken().identityId("test").bindTo("JWT_GRANT").token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"));
 
-        SecurityBuilder.SecurityNode securityNode = new SecurityBuilder().identity(new JwtIdentityBuilder("test", new JwtHeaderClaims(), new JwtClaims())).build();
+        Security securityNode = new SecurityBuilder().identity(new JwtIdentityBuilder("test", new JwtHeaderClaims(), new JwtClaims())).build();
         BuildContext buildContext = BuildContext.of(securityNode);
 
         BodyPublisher bodyPublisher = bodyPublisherBuilder.build(buildContext);
 
-        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.getEncoding());
+        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
 
         LOG.trace("serialized: {}", bodyPublisherBuilder.serialize());
     }

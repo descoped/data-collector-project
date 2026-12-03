@@ -2,6 +2,8 @@ package io.descoped.dc.api.node;
 
 /**
  * A jq query on a JSON document.
+ *
+ * @param expression the jq query
  */
-public interface JqPath extends Query {
+public record JqPath(String expression) implements Query {
 }

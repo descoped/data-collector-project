@@ -25,6 +25,10 @@ may change. Every such change is listed here.
   targets of a `Paginate`, and the function an `Execute` names. Each function is visited once, known by its id.
 - **`WorkerBuilder.processor(Class)`** registers a processor's class for a specification built in Java with
   `process(Class)`.
+- **`Value`, `Template` and `Expression`** (`io.descoped.dc.api.node`) mark text that the engine evaluates. A
+  `Template` is text with `${...}` in it and gives text; an `Expression` gives a value. `Eval.expression()` and the
+  expression of `WhenExpressionIsTrue` are an `Expression`; the text of a `StringBodyPublisherProducer` and the token
+  of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged.
 
 ### Changed
 
@@ -55,6 +59,28 @@ may change. Every such change is listed here.
 - **`printConfiguration()` is the one way to log the specification.** The server's key for it is
   `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked model
   dump of each task's specification.
+- **The queries, conditions, validators, bodies, identities and configuration are records** in
+  `io.descoped.dc.api.node`, each with the name its interface had: `JqPath`, `XPath`, `RegEx`, `Eval`, `Body`,
+  `JsonToken`, `XmlToken`, `WhenVariableIsNull`, `WhenExpressionIsTrue`, `HttpStatusValidation`, `BodyContains`,
+  `HttpStatusRetryWhile`, `BodyPublisher`, `BodyPart`, `StringBodyPublisherProducer`,
+  `JwtTokenBodyPublisherProducer`, `JwtIdentity`, `Security` and `FlowContext`. The builders build them. Two nodes
+  of these kinds are equal when all their properties are equal; before, some were equal only to themselves (`Eval`,
+  `Body`, `JsonToken`, `XmlToken`, `StringBodyPublisherProducer`) and `Security` compared only its bundle name.
+  Their lists and maps are unmodifiable copies, in the order given, and may hold `null`, so a change to a builder
+  after `build` does not reach what it built. The interfaces `Query`, `Condition`, `Validator`, `ResponsePredicate`,
+  `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration` are the families of
+  these records. `Configuration` is a `Leaf`, as the nodes built from it already were.
+- **Accessors renamed:** `BodyContains.getQuery()` and `getEqualToStringLiteral()` are `query()` and
+  `equalToStringLiteral()`; `BodyPublisher.getEncoding()`, `getPlainText()`, `getUrlEncodedData()` and `getParts()`
+  are `encoding()`, `plainText()`, `urlEncodedData()` and `parts()`; the fields `name`, `filename`, `value` and
+  `charset` of `BodyPart` are the accessors `name()`, `filename()`, `value()` and `charset()`; `JwtClaims.getClaims()`
+  is `claims()`.
+- **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
+  `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
+- **The handler of a record is found by its own class** (`NodeKinds.kindOf`); the handler of a flow node is still found
+  by the first interface of its class. Metric labels and the health field of the start function are unchanged.
+- A specification that cannot be read fails with `Error resolving node:` and the path of types and ids only. Before,
+  the message held the JSON of a node, which can hold a body text, a token or a header value.
 
 ### Removed
 
@@ -71,6 +97,11 @@ may change. Every such change is listed here.
   `NodeBuilder.FlowNode`, the base class of the flow nodes that implemented the traversal.
 - `Console.log()`, which did nothing.
 - `Process.processorClass()`.
+- `Query.expression()` and `Condition.identifier()`: each record has its own properties, and `Body`, `JsonToken` and
+  `XmlToken` have none (before, their expression was the text `void`).
+- The node classes nested in the builders of the kinds that are now records (`SecurityBuilder.SecurityNode`,
+  `StringBodyPublisherProducerBuilder.StringBodyPublisherProducerNode`, and the package-private ones), and the base
+  classes `LeafNodeBuilder.LeafNode`, `QueryBuilder.QueryNode` and `ConditionBuilder.ConditionNode`.
 
 ### Fixed
 

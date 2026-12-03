@@ -110,7 +110,7 @@ class HandlersTest {
         Paginate paginateNode = (Paginate) specification.startFunction();
         Execute executeNode = paginateNode.targets().getFirst();
         JwtTokenBodyPublisherProducer jwtTokenNode = (JwtTokenBodyPublisherProducer) ((Post) specification.functions().get(executeNode.executeId()))
-                .bodyPublisher().getUrlEncodedData();
+                .bodyPublisher().urlEncodedData();
         BodyPublisher bodyPublisherNode = bodyPublisher().plainText("text").build();
 
         List<Case> cases = new ArrayList<>();
@@ -138,7 +138,7 @@ class HandlersTest {
         cases.add(new Case(Put.class, put("put").url(URL).build(), PutHandler.class));
         cases.add(new Case(RegEx.class, regex(xpath("/a"), "a").build(), RegExHandler.class));
         cases.add(new Case(Sequence.class, sequence(xpath("/a")).expected(xpath("/a/id")).build(), SequenceHandler.class));
-        cases.add(new Case(StringBodyPublisherProducer.class, bodyPublisherNode.getPlainText(), StringBodyPublisherProducerHandler.class));
+        cases.add(new Case(StringBodyPublisherProducer.class, bodyPublisherNode.plainText(), StringBodyPublisherProducerHandler.class));
         cases.add(new Case(WhenExpressionIsTrue.class, whenExpressionIsTrue("${true}").build(), WhenExpressionIsNotTrueHandler.class));
         cases.add(new Case(WhenVariableIsNull.class, whenVariableIsNull("next-position").build(), WhenVariableIsNullHandler.class));
         cases.add(new Case(XPath.class, xpath("/a").build(), XPathHandler.class));

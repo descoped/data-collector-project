@@ -3,8 +3,11 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
+import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Paginate;
+import io.descoped.dc.api.node.WhenExpressionIsTrue;
+import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -155,13 +158,22 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 
     private Object evalCondition(ExecutionContext output) {
         ExpressionLanguage el = new ExpressionLanguage(output);
-        String expr = node.condition().identifier();
-        if (el.isExpression(node.condition().identifier())) {
+        String expr = conditionText(node.condition());
+        if (el.isExpression(expr)) {
             String result = el.evaluateExpressions(expr);
             return String.format("Expression: [\"%s\" = %s]", expr, result);
         } else {
-            return String.format("Expression: [\"%s\" = %s]", expr, output.variable(node.condition().identifier()));
+            return String.format("Expression: [\"%s\" = %s]", expr, output.variable(expr));
         }
+    }
+
+    // the text of a condition: the name of its variable, or its expression
+    private static String conditionText(Condition condition) {
+        return switch (condition) {
+            case WhenVariableIsNull isNull -> isNull.identifier();
+            case WhenExpressionIsTrue isTrue -> text(isTrue.identifier());
+            default -> null;
+        };
     }
 
 }
