@@ -13,18 +13,13 @@
     <packaging>jar</packaging>
 
     <name>Data Collector API</name>
-    <description>The data collector specification DSL (builders and nodes), its expression language, and the service interfaces for HTTP, content stores and health.</description>
+    <description>The data collector specification DSL (builders and nodes) and the service interfaces for HTTP, content stores, health and expression functions.</description>
 
     <dependencies>
         <dependency>
             <groupId>io.descoped.spi</groupId>
             <artifactId>service-provider-api</artifactId>
             <version>${service-provider-api.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-jexl3</artifactId>
-            <version>${commons-jexl3.version}</version>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>

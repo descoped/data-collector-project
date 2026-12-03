@@ -1,6 +1,6 @@
 /**
- * The expression language of specifications: JEXL expressions ({@code ${...}}) evaluated in a sandbox, with the
- * built-in functions {@code cast}, {@code convert} and {@code contentStream} and the registered
- * {@link io.descoped.dc.api.el.ExpressionFunctions}.
+ * The service interface through which a deployment adds functions to the expression language of specifications:
+ * {@link io.descoped.dc.api.el.ExpressionFunctions}. The engine, which parses and evaluates expressions, is in
+ * data-collector-core.
  */
 package io.descoped.dc.api.el;

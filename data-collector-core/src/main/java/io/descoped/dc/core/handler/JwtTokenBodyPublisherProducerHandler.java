@@ -4,11 +4,12 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.JwtIdentity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import org.slf4j.Logger;
@@ -113,13 +114,10 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         }
     }
 
+    // a template: the token, the issuer and the time to live are compiled with the run; the value of a variable
+    // exists only while the run goes, so it is compiled here and not kept
     private String evaluateExpression(ExecutionContext context, String text) {
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        if (el.isExpression(text)) {
-            return el.evaluateExpressions(text);
-        } else {
-            return text;
-        }
+        return CompiledTexts.of(context).template(text).text(ExpressionScope.of(context));
     }
 
 }

@@ -36,8 +36,8 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the expression language, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces. |
-| `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
+| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
+| `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
@@ -291,10 +291,22 @@ Query nodes (`jqpath`, `xpath`, `regex`, `eval`, `body`, `jsonToken`, `xmlToken`
 `QueryFeature` with `evaluateList`, `evaluateObject` and `evaluateStringLiteral`. `Queries.parserFor(queryClass)`
 returns the `DocumentParserFeature` that serializes and deserializes a document of that query type.
 
-Expressions (`${...}`) are evaluated by `io.descoped.dc.api.el.ExpressionLanguage`, which uses Apache Commons JEXL in a
-sandbox (closed-world permissions, no `new`). An expression sees the context variables, `ENV` (the `spec.` keys of the
-configuration map, without the prefix), `cast` (`ELCast`), `convert` (`ELConvert`), `contentStream` (`ELContentStream`,
-which reads the last position of the topic) and the functions of the `ExpressionFunctions` providers.
+Expressions (`${...}`) are parsed and evaluated in data-collector-core, package `io.descoped.dc.core.el`, which the
+module exports to JEXL only. Apache Commons JEXL runs in a sandbox (closed-world permissions, no `new`). An expression
+sees a copy of the context's variables (`ExpressionScope`), `ENV` (the `spec.` keys of the configuration map, without
+the prefix), `cast` (`ELCast`), `convert` (`ELConvert`), `contentStream` (`ELContentStream`, which reads the last
+position of the topic) and the functions of the `ExpressionFunctions` providers (api, `io.descoped.dc.api.el`).
+
+Each text is compiled once per run. `ExpressionCompiler` compiles a text as a `CompiledTemplate` (the literal pieces
+and the parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text), and
+a handler asks the compiled form for what it needs: a text, a value, a position, a condition. `WorkerBuilder.build()`
+compiles every text the plan's steps evaluate, and the specification's variables, into `CompiledTexts`, a table keyed
+by the text and its form, and registers it in the run's services; the handlers read it there
+(`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. An expression
+that does not parse is kept with its failure, and its step fails when it is reached. A text the table does not hold, a
+value of a variable that the JWT grant evaluates or a text of a step run without a worker, is compiled when it is
+evaluated and not kept. How each field is evaluated is in the
+[specification DSL](specification-dsl.md#expression-language).
 
 ### Operations
 

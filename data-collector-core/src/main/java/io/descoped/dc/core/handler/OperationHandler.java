@@ -6,7 +6,6 @@ import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.content.PageDocument;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
@@ -16,6 +15,8 @@ import io.descoped.dc.api.node.Operation;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -68,23 +69,19 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
             return;
         }
 
-        ExpressionLanguage el = new ExpressionLanguage(context);
+        CompiledTexts texts = CompiledTexts.of(context);
+        ExpressionScope scope = ExpressionScope.of(context);
         for (Map.Entry<String, List<String>> headerEntry : node.headers().entrySet()) {
             String name = headerEntry.getKey();
             for (String value : headerEntry.getValue()) {
-                if (el.isExpression(value)) {
-                    String evaluatedValue = el.evaluateExpressions(value);
-                    requestBuilder.header(name, evaluatedValue);
-                } else {
-                    requestBuilder.header(name, value);
-                }
+                requestBuilder.header(name, texts.template(value).text(scope));
             }
         }
     }
 
     private String evaluatedUrl(ExecutionContext context) {
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        return el.evaluateExpressions(text(node.url()));
+        // every expression the scanner finds is evaluated, also one a header would keep as written
+        return CompiledTexts.of(context).template(text(node.url())).filledText(ExpressionScope.of(context));
     }
 
     int beforeRequest(ExecutionContext input) {

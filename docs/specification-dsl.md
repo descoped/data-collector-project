@@ -714,7 +714,8 @@ both nodes read it from there.
 ### Syntax
 
 An expression is written `${...}`. The text inside is an [Apache Commons JEXL](https://commons.apache.org/proper/commons-jexl/)
-3.7 expression, evaluated by `io.descoped.dc.api.el.ExpressionLanguage`. The text inside cannot contain `}`.
+3.7 expression, parsed and evaluated by the engine in data-collector-core (`io.descoped.dc.core.el`). The text inside
+cannot contain `}`, and a `}` right after an expression is dropped: `${id}}` gives the value of `id` alone.
 
 Examples from the shipped specifications:
 
@@ -727,43 +728,63 @@ ${ENV.'maskinporten.clientId'}
 ${nextPage > totalPages}
 ```
 
-There are two ways a field is evaluated:
+A text *holds an expression* when it has `${`, then one or more characters none of which is `}`, then `}`. Each field is
+evaluated in one of these ways:
 
-- **template** (`evaluateExpressions`): every `${...}` is replaced by the text of its result. A `null` result becomes
-  the text `null`.
-- **single** (`evaluateExpression`): the first `${...}` is evaluated and its result is returned with its type; text
-  outside it is dropped. When a field evaluated this way has no `${...}`, the whole text is evaluated as JEXL.
+- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A `null` value
+  becomes the text `null`. A text that holds no expression is used as written.
+- **template, always filled**: as a template, but the text is filled also when it holds no expression, so `${}` is
+  evaluated, and fails.
+- **value**: the first `${...}` is evaluated and its value is returned with its type; the text around it is dropped.
+  A text without `${...}` is evaluated as JEXL itself, so a bare name is a variable.
+- **position**: a value that must be a string (a number fails with `ClassCastException`).
+- **text of a value**: a value turned to text (a number gives its text); `null` stays `null`.
+- **condition**: the text must hold an expression (else `IllegalStateException: Not a valid expression`), and its value
+  must be a `Boolean` (`null` fails with `NullPointerException`).
 
-| Field | Evaluation |
-|---|---|
-| `SpecificationContext.variables` | single, when a `Paginate` starts; only values that contain `${...}` |
-| `SpecificationContext.headers` | not evaluated |
-| `Paginate.variables` | only `${name}`, as an alias of variable `name` |
-| `Get`/`Post`/`Put`/`Delete` `url` | template |
-| `requestHeaders` values | template |
-| `AddContent.positionVariableExpression` | single |
-| `AddContent.contentKey` | template |
-| `AddContent.state` | keys: single, if they contain `${...}`; string values: template |
-| `Publish.positionVariableExpression` | single |
-| `ConditionWhenExpressionIsTrue.identifier` | single; must contain `${...}` |
-| `QueryEval.expression` | single |
-| `QueryXPath.expression`, `QueryJqPath.expression` | template |
-| `QueryRegEx.expression` | not evaluated |
-| `StringBodyPublisherProducer.data` | template |
-| `JwtIdentityTokenBodyPublisherProducer.token` | template |
-| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template |
-| other `JwtIdentity` claims | not evaluated |
+| Field | Evaluation | When |
+|---|---|---|
+| `SpecificationContext.variables` | value, only for a value whose text holds an expression; any other value, text or not, is kept as it is | each time a `Paginate` starts, over the specification's own variables only; everywhere else a specification variable is used as written |
+| `SpecificationContext.headers` | not evaluated | |
+| `Paginate.variables` | the text as written, set only when the target's input lacks the variable or holds `null`; then an alias: when the text holds an expression and its first `${...}` is the name of a variable of the page's input, the value of that variable with its type | each page, for each target |
+| `Get`/`Post`/`Put`/`Delete` `url` | template, always filled | each request, once before its retries |
+| `requestHeaders` values | template | each request, once before its retries |
+| `AddContent.positionVariableExpression` | position | each `AddContent` |
+| `AddContent.contentKey` | template | each `AddContent` |
+| `AddContent.state` | keys that hold an expression: position; text values: template; other keys and values as written | each `AddContent` that stores an entry (not a response body) |
+| `Publish.positionVariableExpression` | position | each `Publish` |
+| `ConditionWhenExpressionIsTrue.identifier` | condition | each page: when it is fetched, before the next one is prefetched, and when it completes |
+| `QueryEval.expression` | text of a value, with the query's result bound to `bindToVariable` | each evaluation of the query |
+| `QueryXPath.expression`, `QueryJqPath.expression` | template, filled before the query is compiled | each evaluation of the query; under a `ForEach` without the current variables |
+| `QueryRegEx.expression` | not evaluated | |
+| `StringBodyPublisherProducer.data` | template | each request, once before its retries |
+| `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables as they are (not as the next rows evaluate them) and the signed token bound to `bindTo` | each grant request |
+| `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the variables evaluated as the next row says; a time to live that is `null` or `null` as text fails with `IllegalStateException` | each grant request |
+| every variable of the context, in a JWT grant | template: the current value of each variable, also one a response gave, must be a string (any other value fails with `ClassCastException`) | each grant request, before the claims |
+| other `JwtIdentity` claims, `audience` | not evaluated | |
+
+When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
+
+Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
+evaluates, and of the specification's variables, into a table that the threads of the run share. A text whose
+expression does not parse does not fail the build: the step that evaluates it fails when it is reached, with the
+exception it would give on evaluation (a JEXL `Parsing` exception). A text that exists only while the run goes (the
+value of a variable in a JWT grant), and every text of a step run without a worker, is compiled when it is evaluated
+and not kept. JEXL starts the message of its exceptions with the Java class and line that parsed the expression, then
+the line and column in the expression: `...@1:19 parsing error in '+'`.
 
 ### Variables
 
 An expression sees the variables of the current `ExecutionContext`; see [How a specification runs](#how-a-specification-runs).
 The JEXL engine runs in strict mode: a variable that is not set fails the evaluation (`EvaluationException` or a JEXL
-exception), and the error is logged together with all current variables.
+exception), and the error is logged with the text of the expression and the names of the current variables, never
+their values. One exception: the JWT producer evaluates the current value of each variable as a template, so a
+failure there logs that value as the text.
 
 ### Functions
 
-`ExpressionLanguage` registers four objects in every evaluation, and the functions of every
-`io.descoped.dc.api.el.ExpressionFunctions` provider under its name:
+Every evaluation binds four objects, and the functions of every `io.descoped.dc.api.el.ExpressionFunctions` provider
+under its name:
 
 | Name | Class | Members |
 |---|---|---|
@@ -790,14 +811,16 @@ is no open content store.
 A deployment adds functions of its own, for example to sign requests for a service with a security scheme of its own,
 as a provider of `ExpressionFunctions` (`provides` in its `module-info.java` and `META-INF/services`): `name()` is the
 name expressions use, and the public methods of the object `functions()` returns can be called, as
-`${sign.hmac(body)}`. The object is shared by every expression of every worker, so it must be thread-safe. A name that
-is taken, or is one of the four above, stops the expression language from loading.
+`${sign.hmac(body)}`. The providers are loaded once, when the first expression is compiled, and the object is shared by
+every expression of every worker, so it must be thread-safe. A name that is not an identifier, is taken, or is one of
+the four above makes every evaluation of an expression fail with an error that names it. See the
+[developer guide](developer-guide.md#expression-functions).
 
 ### Security of expressions
 
-Expressions run in a sandbox. `ExpressionLanguage` builds the JEXL engine (Apache Commons JEXL 3.7) with
-`cache(512)`, `strict(true)`, `silent(false)` and closed-world permissions (`JexlPermissions.create`): an expression can
-call only
+Expressions run in a sandbox. The engine (`io.descoped.dc.core.el`) builds the JEXL engine (Apache Commons JEXL 3.7)
+with `cache(512)`, `strict(true)`, `silent(false)` and closed-world permissions (`JexlPermissions.create`): an
+expression can call only
 
 - the methods of `String`, `CharSequence`, the number classes, `Boolean` and `Character` (`java.lang`), `BigInteger`
   and `BigDecimal`, and `java.util` (the collections that variables hold);

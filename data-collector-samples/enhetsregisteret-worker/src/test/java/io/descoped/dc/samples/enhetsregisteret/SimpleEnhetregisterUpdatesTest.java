@@ -2,9 +2,6 @@ package io.descoped.dc.samples.enhetsregisteret;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
@@ -23,8 +20,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -115,32 +110,6 @@ public class SimpleEnhetregisterUpdatesTest {
         QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         String updateId = jq.evaluateStringLiteral(json);
         assertEquals(9400341L, Long.valueOf(updateId));
-    }
-
-    @Test
-    void thatNullELValueIsSupported() {
-        {
-            ExecutionContext context = ExecutionContext.empty();
-            Map<String, String> map = new LinkedHashMap<>();
-            map.put("spec.updateId", null);
-            ConfigurationMap config = new ConfigurationMap(map);
-            context.services().register(ConfigurationMap.class, config);
-            ExpressionLanguage el = new ExpressionLanguage(context);
-            Object result = el.evaluateExpression("${ENV.updateId == null ? \"empty\" : ENV.updateId}");
-            System.out.printf("eval: %s%n", result);
-            assertEquals("empty", result);
-        }
-        {
-            ExecutionContext context = ExecutionContext.empty();
-            Map<String, String> map = new LinkedHashMap<>();
-            map.put("spec.updateId", "1");
-            ConfigurationMap config = new ConfigurationMap(map);
-            context.services().register(ConfigurationMap.class, config);
-            ExpressionLanguage el = new ExpressionLanguage(context);
-            Object result = el.evaluateExpression("${ENV.updateId == null ? \"empty\" : ENV.updateId}");
-            System.out.printf("eval: %s%n", result);
-            assertEquals("1", result);
-        }
     }
 
     @Test

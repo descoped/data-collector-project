@@ -30,6 +30,7 @@ import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -746,9 +747,10 @@ public class Worker {
 
 
         /**
-         * Builds the worker: registers the services (configuration, termination, reordering, thread pool, HTTP client,
-         * certificate factory and content store) and creates the execution context. The defaults are an HTTP client
-         * timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
+         * Builds the worker: registers the services (configuration, termination, reordering, thread pool, the compiled
+         * texts of the specification, HTTP client, certificate factory and content store) and creates the execution
+         * context. The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
+         * {@code discarding} connector.
          *
          * @return the worker
          * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)}):
@@ -781,6 +783,9 @@ public class Worker {
             }
             // the specification expanded from its start function; one that does not compile does not run
             Plan plan = Plans.compile(specification).orElseThrow();
+            // every text the plan evaluates, compiled once for the run; an expression that does not parse fails when
+            // its step is reached, not here
+            services.register(CompiledTexts.class, CompiledTexts.of(plan));
 
             services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
 

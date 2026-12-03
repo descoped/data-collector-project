@@ -1,4 +1,4 @@
-package io.descoped.dc.api.el;
+package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.error.ExecutionException;
 

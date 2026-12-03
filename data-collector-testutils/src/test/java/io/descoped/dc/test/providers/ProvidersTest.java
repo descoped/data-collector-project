@@ -2,8 +2,6 @@ package io.descoped.dc.test.providers;
 
 import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.ProcessorProvider;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.builder.ProcessBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
@@ -11,12 +9,12 @@ import io.descoped.dc.api.Specification;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Processors and expression functions are reached by the names their providers register, never by a class name.
+ * Processors are reached by the names their providers register, never by a class name. Expression functions are
+ * tested with their engine, in the enhetsregisteret sample (ExpressionFunctionsTest).
  */
 class ProvidersTest {
 
@@ -72,17 +70,6 @@ class ProvidersTest {
         Process node = Builders.process("no-such-provider").build();
         assertEquals("no-such-provider", node.processor());
         assertTrue(ProcessorProvider.find(node.processor()).isEmpty());
-    }
-
-    @Test
-    void thatExpressionsCallRegisteredFunctionsOnly() {
-        ExpressionLanguage el = new ExpressionLanguage(ExecutionContext.empty());
-        assertEquals("signed:x", el.evaluateExpression("${sign.hmac('x')}"));
-        try {
-            assertNull(el.evaluateExpression("${sign.getClass().getClassLoader()}"));
-        } catch (RuntimeException _) {
-            // refused
-        }
     }
 
     @Test

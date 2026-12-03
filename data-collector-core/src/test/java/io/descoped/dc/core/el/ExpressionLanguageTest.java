@@ -1,4 +1,4 @@
-package io.descoped.dc.api.el;
+package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
@@ -22,8 +22,8 @@ class ExpressionLanguageTest {
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("a", "1");
         variables.put("b", "2");
-        ExpressionLanguage el = new ExpressionLanguage(new ExecutionContext.Builder().variables(variables).build());
-        Object result = el.evaluateExpression(expr);
+        ExpressionScope scope = ExpressionScope.of(new ExecutionContext.Builder().variables(variables).build());
+        Object result = ExpressionCompiler.expression(expr).value(scope);
         System.out.printf("%s%n", result);
         assertEquals(-1, ((Number) result).intValue());
     }
@@ -35,8 +35,7 @@ class ExpressionLanguageTest {
         map.put("spec.foo.bar", "bar");
         ConfigurationMap config = new ConfigurationMap(map);
         context.services().register(ConfigurationMap.class, config);
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        Object result = el.evaluateExpression("ENV.'foo.bar'");
+        Object result = ExpressionCompiler.expression("ENV.'foo.bar'").value(ExpressionScope.of(context));
         System.out.printf("eval: %s", result);
         assertEquals("bar", result);
     }
@@ -51,9 +50,33 @@ class ExpressionLanguageTest {
         map.put("spec.datePosition", "2020-10-05T00:00:00.000Z");
         ConfigurationMap config = new ConfigurationMap(map);
         context.services().register(ConfigurationMap.class, config);
-        ExpressionLanguage el = new ExpressionLanguage(context);
-        Object result = el.evaluateExpression("${convert.utcDateToEpoc(ENV.datePosition)}");
+        Object result = ExpressionCompiler.expression("${convert.utcDateToEpoc(ENV.datePosition)}").value(ExpressionScope.of(context));
         System.out.printf("eval: %s", result);
         assertEquals(Long.valueOf(epochSecond), result);
+    }
+
+    // moved from the enhetsregisteret sample (SimpleEnhetregisterUpdatesTest), which tested the engine, not the sample
+    @Test
+    void thatNullELValueIsSupported() {
+        {
+            ExecutionContext context = ExecutionContext.empty();
+            Map<String, String> map = new LinkedHashMap<>();
+            map.put("spec.updateId", null);
+            ConfigurationMap config = new ConfigurationMap(map);
+            context.services().register(ConfigurationMap.class, config);
+            Object result = ExpressionCompiler.expression("${ENV.updateId == null ? \"empty\" : ENV.updateId}").value(ExpressionScope.of(context));
+            System.out.printf("eval: %s%n", result);
+            assertEquals("empty", result);
+        }
+        {
+            ExecutionContext context = ExecutionContext.empty();
+            Map<String, String> map = new LinkedHashMap<>();
+            map.put("spec.updateId", "1");
+            ConfigurationMap config = new ConfigurationMap(map);
+            context.services().register(ConfigurationMap.class, config);
+            Object result = ExpressionCompiler.expression("${ENV.updateId == null ? \"empty\" : ENV.updateId}").value(ExpressionScope.of(context));
+            System.out.printf("eval: %s%n", result);
+            assertEquals("1", result);
+        }
     }
 }
