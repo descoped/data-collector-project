@@ -128,7 +128,7 @@ public final class AltinnSimulator implements SimulatedSource {
         return element;
     }
 
-    static Map<String, Object> instance(int instance) {
+    static Map<String, Object> instanceOf(int instance) {
         List<Map<String, Object>> data = new ArrayList<>();
         data.add(dataElement(instance, FORM, "model", XML, null));
         if (hasAttachment(instance)) {
@@ -226,7 +226,7 @@ public final class AltinnSimulator implements SimulatedSource {
         }
         List<Map<String, Object>> instances = new ArrayList<>();
         for (int instance = 0; APP_ID.equals(appId) && instance < INSTANCES; instance++) {
-            instances.add(instance(instance));
+            instances.add(instanceOf(instance));
         }
         Map<String, Object> page = new LinkedHashMap<>();
         page.put("count", instances.size());
