@@ -21,7 +21,7 @@ public final class ServerStop {
     /**
      * The setting of how long a service waits, in seconds.
      */
-    public static final String TIMEOUT = "data.collector.worker.stop.timeoutInSeconds";
+    public static final String TIMEOUT_SETTING = "data.collector.worker.stop.timeoutInSeconds";
 
     private static final Logger LOG = LoggerFactory.getLogger(ServerStop.class);
 
@@ -37,15 +37,15 @@ public final class ServerStop {
      * @throws IllegalArgumentException when the setting is not a whole number of seconds, or is negative
      */
     public static Duration timeout(DynamicConfiguration configuration) {
-        String value = configuration.find(TIMEOUT).orElse("30");
+        String value = configuration.find(TIMEOUT_SETTING).orElse("30");
         long seconds;
         try {
             seconds = Long.parseLong(value.trim());
         } catch (NumberFormatException _) {
-            throw new IllegalArgumentException(TIMEOUT + " is not a whole number of seconds");
+            throw new IllegalArgumentException(TIMEOUT_SETTING + " is not a whole number of seconds");
         }
         if (seconds < 0) {
-            throw new IllegalArgumentException(TIMEOUT + " is negative");
+            throw new IllegalArgumentException(TIMEOUT_SETTING + " is negative");
         }
         return Duration.ofSeconds(seconds);
     }

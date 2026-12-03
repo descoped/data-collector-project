@@ -1,9 +1,8 @@
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.api.node.Security;
-import io.descoped.dc.server.ServerStop;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
@@ -15,6 +14,7 @@ import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
@@ -26,9 +26,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 
 /**
  * Runs specifications as workers, one at a time for each specification id.

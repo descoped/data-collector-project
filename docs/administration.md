@@ -207,7 +207,7 @@ stops the start.
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.worker.stop.timeoutInSeconds` | 30 | When the server stops, how long it waits for the running tasks it cancels before it closes the content store. It waits as long for the integrity checks, and as long for the recoveries, it stops. |
+| `data.collector.worker.stop.timeoutInSeconds` | 30 | When the server stops, how long it waits for the running tasks it cancels before it closes the content store. It waits as long for the integrity checks, and as long for the recoveries, it stops: up to three times the value in all. Give the container at least that long to stop (`docker stop --time`, `stop_grace_period`, `terminationGracePeriodSeconds`); Docker's default is 10 seconds. |
 
 ### Secrets in logs, messages and health
 

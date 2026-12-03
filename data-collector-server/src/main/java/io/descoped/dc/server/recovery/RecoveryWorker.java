@@ -74,12 +74,15 @@ public class RecoveryWorker {
         monitor.setSourceDatabasePath(SequenceDbHelper.topicDirectory(dbLocation, sourceTopic));
         monitor.setSourceTopic(sourceTopic);
         monitor.setTargetTopic(targetTopic);
+        boolean copied = false;
         try {
             copy(dbLocation, sourceTopic, targetTopic);
-        } catch (RuntimeException | Error e) {
+            copied = true;
+        } finally {
             // a recovery that fails says so (S6); before, its summary showed COMPLETED
-            monitor.setFailed();
-            throw e;
+            if (!copied) {
+                monitor.setFailed();
+            }
         }
     }
 

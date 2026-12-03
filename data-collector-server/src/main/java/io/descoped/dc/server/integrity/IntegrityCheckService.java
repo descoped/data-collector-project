@@ -1,14 +1,13 @@
 package io.descoped.dc.server.integrity;
 
-import java.time.Duration;
-import io.descoped.dc.server.content.TopicClaims;
-import io.descoped.dc.server.ServerStop;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.content.TopicClaims;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
 import org.slf4j.Logger;
@@ -19,10 +18,11 @@ import java.io.BufferedWriter;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -281,20 +281,20 @@ public class IntegrityCheckService implements Service {
         }
 
         try {
-            IntegrityCheckJobSummary.Summary summary = new IntegrityCheckJobSummary.Summary(reportPath, duplicatesFile(reportPath));
+            IntegrityCheckJobSummary.Summary summary = new IntegrityCheckJobSummary.Summary(reportPath, duplicatesFile(reportPath, topic));
             return JsonParser.createJsonParser().mapper().readerForUpdating(summary).readValue(Files.readString(summaryPath));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    // the report of the duplicates: the file of the report folder that is named by an id (the summary, the full
-    // summary of the topic and a recovery's tail report are not); a check removes the folder before it starts, so
-    // there is one
-    private static String duplicatesFile(Path reportPath) throws IOException {
+    // the report of the duplicates: the file of the report folder that is named by an id (the summary and a
+    // recovery's tail report are not) and is not the full summary of the topic, whose name is the topic's; a check
+    // removes the folder before it starts, so there is one
+    private static String duplicatesFile(Path reportPath, String topic) throws IOException {
         try (Stream<Path> files = Files.list(reportPath)) {
             return files.map(file -> file.getFileName().toString())
-                    .filter(name -> DUPLICATES_FILE.matcher(name).matches())
+                    .filter(name -> DUPLICATES_FILE.matcher(name).matches() && !name.equals(topic + ".json"))
                     .sorted()
                     .reduce((first, last) -> last)
                     .orElse(null);

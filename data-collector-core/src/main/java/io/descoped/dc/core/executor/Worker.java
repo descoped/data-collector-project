@@ -63,6 +63,7 @@ public class Worker {
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
+    private static final String GLOBAL_TOPIC = "global.topic";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -138,7 +139,7 @@ public class Worker {
      * @return the topic
      */
     public String topic() {
-        return context.state("global.topic");
+        return context.state(GLOBAL_TOPIC);
     }
 
     /**
@@ -453,7 +454,7 @@ public class Worker {
 
         ContentStore contentStore = context.services().get(ContentStore.class);
         if (contentStore != null) {
-            String topicName = context.state("global.topic");
+            String topicName = context.state(GLOBAL_TOPIC);
             monitor.contentStream().setTopic(topicName);
             monitor.contentStream().setMonitor(contentStore.monitor());
         }
@@ -820,7 +821,7 @@ public class Worker {
                     topicName = flowContext.topic();
                 }
             }
-            globalState.put("global.topic", topicName);
+            globalState.put(GLOBAL_TOPIC, topicName);
 
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
                 configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");

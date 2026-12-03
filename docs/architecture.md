@@ -516,6 +516,9 @@ Integrity check: `IntegrityCheckService` starts a job per topic. The job consume
 writes each message's id and position to an LMDB database (`IntegrityCheckIndex`), then reads the index in order and writes a
 JSON report of positions that occur more than once, and a summary. The database and reports live under
 `data.collector.integrityCheck.database.location` (default `lmdb` in the working directory), one directory per topic.
+A check and a recovery claim their topics (`TopicClaims`), so the two never work on one topic at once, and a target
+topic has one recovery. A running task does not claim its topic there: a check of a topic that a task is writing is
+allowed.
 
 Recovery: `RecoveryWorker` reads the first and last position of a topic from its integrity check database, copies the
 topic's messages from the `ContentStore` to a target topic on the recovery content store, publishing every 1000

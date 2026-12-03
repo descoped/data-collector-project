@@ -79,7 +79,13 @@ public class IntegrityCheckIndex implements AutoCloseable {
     public void writeSequence(UUID id, String position) {
         ByteBuffer keyBuffer = keyBufferPool.acquire();
         SequenceKey sequenceKey = new SequenceKey(id, position);
-        sequenceKey.toByteBuffer(keyBuffer);
+        try {
+            sequenceKey.toByteBuffer(keyBuffer);
+        } catch (IllegalArgumentException e) {
+            // a position the key cannot hold: the buffer goes back to the pool
+            keyBufferPool.release(keyBuffer);
+            throw e;
+        }
         ByteBuffer contentBuffer = contentBufferPool.acquire();
         contentBuffer.flip();
         if (!bufferQueue.offer(new Tuple<>(keyBuffer, contentBuffer))) {
