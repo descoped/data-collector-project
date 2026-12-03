@@ -10,6 +10,7 @@ import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
+import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import org.slf4j.Logger;
@@ -33,7 +34,9 @@ import java.util.UUID;
 /**
  * Executes a {@code JwtTokenBodyPublisherProducer} node: signs a JWT (RS256) with the key pair of the identity's SSL
  * bundle, with the certificate chain as {@code x5c} header, the identity's issuer, audience and claims, and an
- * expiry of the evaluated time-to-live. It binds the token to the node's variable and returns the evaluated token
+ * expiry of the evaluated time-to-live. The issuer and the time to live are evaluated over the context's variables, where
+ * each variable the specification declares or the worker was given is its written text, evaluated; a value the run
+ * gave a variable is never evaluated. It binds the token to the node's variable and returns the evaluated token
  * expression as bytes, the {@code BodyPublisherProducer} state.
  */
 public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTokenBodyPublisherProducer> {
@@ -51,12 +54,8 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
 
     @Override
     public ExecutionContext execute(ExecutionContext context) {
-        // evaluate variables and replace map
-        Map<String, Object> evaluatedVariablesMap = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : context.variables().entrySet()) {
-            evaluatedVariablesMap.put(entry.getKey(), evaluateExpression(context, (String) entry.getValue()));
-        }
-        ExecutionContext jwtTokenContext = new ExecutionContext.Builder().of(context).variables(evaluatedVariablesMap).build();
+        // the issuer and the time to live see the declared variables evaluated, and every other variable as it is
+        ExecutionContext jwtTokenContext = new ExecutionContext.Builder().of(context).variables(claimVariables(context)).build();
 
         // create jwt grant
         JwtIdentity jwtIdentity = (JwtIdentity) node.identity();
@@ -114,8 +113,24 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
         }
     }
 
-    // a template: the token, the issuer and the time to live are compiled with the run; the value of a variable
-    // exists only while the run goes, so it is compiled here and not kept
+    // The variables the issuer and the time to live are evaluated over: the context's variables as they are, and for
+    // each variable the specification declares or the worker was given, its written text evaluated as a template, in
+    // the written order, each over the context's variables. A value the run gave a variable (from a response, an
+    // execute's input, a paginate) may be data from outside and is never evaluated; a declared value that is not text
+    // is used as it is.
+    private Map<String, Object> claimVariables(ExecutionContext context) {
+        Map<String, Object> variables = new LinkedHashMap<>(context.variables());
+        SpecificationRun run = context.services().get(SpecificationRun.class);
+        if (run == null) {
+            // a producer run without a worker has no declared variables
+            return variables;
+        }
+        run.declaredVariables().forEach((name, declared) -> variables.put(name,
+                declared instanceof String text ? evaluateExpression(context, text) : declared));
+        return variables;
+    }
+
+    // a template: the token, the issuer, the time to live and the declared variables are compiled with the run
     private String evaluateExpression(ExecutionContext context, String text) {
         return CompiledTexts.of(context).template(text).text(ExpressionScope.of(context));
     }

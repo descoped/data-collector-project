@@ -1,7 +1,11 @@
 package io.descoped.dc.core.security;
 
 import io.descoped.dc.api.node.builder.JwtClaims;
+import io.descoped.dc.api.node.builder.PostBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.node.builder.SpecificationContextBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +29,8 @@ import java.util.UUID;
 import static io.descoped.dc.api.Builders.bodyPublisher;
 import static io.descoped.dc.api.Builders.claims;
 import static io.descoped.dc.api.Builders.context;
+import static io.descoped.dc.api.Builders.eval;
+import static io.descoped.dc.api.Builders.execute;
 import static io.descoped.dc.api.Builders.headerClaims;
 import static io.descoped.dc.api.Builders.jwt;
 import static io.descoped.dc.api.Builders.jwtToken;
@@ -31,6 +38,7 @@ import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +55,9 @@ class JwtGrantPinTest {
     static final String BUNDLE = "test-certs";
     static final String CLIENT_ID = "00000000-0000-0000-0000-000000000001";
     static final String SCOPE = "test:scope/one test:scope/two";
+    static final String OTHER_CLIENT_ID = "00000000-0000-0000-0000-000000000002";
+    static final String GRANT_URL = "https://ver2.maskinporten.no/token/v1/token";
+    static final String TOKEN = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}";
 
     static TestCertificates.Material material;
 
@@ -68,19 +79,42 @@ class JwtGrantPinTest {
     }
 
     static SpecificationBuilder specification(JwtClaims claims) {
+        return specification(context().variable("clientId", CLIENT_ID), claims);
+    }
+
+    static SpecificationBuilder specification(SpecificationContextBuilder context, JwtClaims claims) {
         return io.descoped.dc.api.Specification.start("JWT-GRANT", "JWT grant", "maskinporten-jwt-grant")
-                .configure(context()
-                        .topic("jwt-grant")
-                        .variable("clientId", CLIENT_ID))
+                .configure(context.topic("jwt-grant"))
                 .configure(security()
                         .identity(jwt("maskinporten", headerClaims().alg("RS256").x509CertChain(BUNDLE), claims)))
-                .function(post("maskinporten-jwt-grant")
-                        .url("https://ver2.maskinporten.no/token/v1/token")
-                        .data(bodyPublisher().urlEncoded(jwtToken()
-                                .identityId("maskinporten")
-                                .bindTo("JWT_GRANT")
-                                .token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}")))
-                        .validate(status().success(200)));
+                .function(grant("maskinporten-jwt-grant", "maskinporten"));
+    }
+
+    // a grant, then a second grant, which the first executes with an input variable the run gives it: the second
+    // identity's issuer is that variable
+    static SpecificationBuilder grantThenGrant(String inputVariable, String inputExpression) {
+        return io.descoped.dc.api.Specification.start("JWT-GRANT", "JWT grant", "first-grant")
+                .configure(context()
+                        .topic("jwt-grant")
+                        .variable("clientId", CLIENT_ID)
+                        .variable("clientSecret", "s3cr3t"))
+                .configure(security()
+                        .identity(jwt("maskinporten", headerClaims().alg("RS256").x509CertChain(BUNDLE), identityClaims("30")))
+                        .identity(jwt("second", headerClaims().alg("RS256").x509CertChain(BUNDLE),
+                                identityClaims("30").issuer("${" + inputVariable + "}"))))
+                .function(grant("first-grant", "maskinporten")
+                        .pipe(execute("second-grant").inputVariable(inputVariable, eval(inputExpression))))
+                .function(grant("second-grant", "second"));
+    }
+
+    static PostBuilder grant(String id, String identityId) {
+        return post(id)
+                .url(GRANT_URL)
+                .data(bodyPublisher().urlEncoded(jwtToken()
+                        .identityId(identityId)
+                        .bindTo("JWT_GRANT")
+                        .token(TOKEN)))
+                .validate(status().success(200));
     }
 
     static JwtClaims identityClaims(String timeToLiveInSeconds) {
@@ -93,15 +127,33 @@ class JwtGrantPinTest {
     }
 
     void run(JwtClaims claims) {
-        Worker.newBuilder()
-                .specification(specification(claims))
-                .configuration(Map.of(
-                        "data.collector.http.hostMapping",
-                        Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME),
-                        "data.collector.http.request.napOnRetryInMillis", "0"))
-                .buildCertificateFactory(scanDir, BUNDLE)
-                .build()
-                .run();
+        worker(specification(claims), Map.of()).build().run();
+    }
+
+    // a worker of a specification, with the simulator's host mapping and more configuration
+    Worker.WorkerBuilder worker(SpecificationBuilder specification, Map<String, String> configuration) {
+        Map<String, String> all = new LinkedHashMap<>(configuration);
+        all.put("data.collector.http.hostMapping",
+                Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME));
+        all.put("data.collector.http.request.napOnRetryInMillis", "0");
+        return Worker.newBuilder()
+                .specification(specification)
+                .configuration(all)
+                .buildCertificateFactory(scanDir, BUNDLE);
+    }
+
+    // the claims of each grant the simulator accepted; none was refused
+    static List<Map<String, Object>> grantedClaims(int grants) {
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        List<Map<String, Object>> claims = Simulator.maskinporten().grants().stream()
+                .map(MaskinportenSimulator.Grant::claims)
+                .toList();
+        assertEquals(grants, claims.size());
+        return claims;
+    }
+
+    static long lifetime(Map<String, Object> claims) {
+        return ((Number) claims.get("exp")).longValue() - ((Number) claims.get("iat")).longValue();
     }
 
     @Test
@@ -158,5 +210,82 @@ class JwtGrantPinTest {
 
         assertEquals(List.of(), Simulator.maskinporten().grants());
         assertEquals(List.of(), Simulator.maskinporten().refusals());
+    }
+
+    // a variable the run gave, here an execute's input, whose value holds ${...} as a response's could: it is not
+    // evaluated, and the issuer it fills is that text (before, every variable of the context was evaluated, and the
+    // issuer was s3cr3t, the value of clientSecret)
+    @Test
+    void thatAVariableTheRunGaveIsNotEvaluated() {
+        worker(grantThenGrant("injected", "${'${clientSecret}'}"), Map.of()).build().run();
+
+        List<Map<String, Object>> claims = grantedClaims(2);
+        assertEquals(CLIENT_ID, claims.getFirst().get("iss"));
+        assertEquals("${clientSecret}", claims.get(1).get("iss"));
+        assertEquals("${injected}", claims.get(1).get("issuer"));
+    }
+
+    // a variable the specification declares is its declared text evaluated, also when the run has given it another
+    // value (before, the issuer was the run's value, other)
+    @Test
+    void thatADeclaredVariableIsItsDeclaredTextAlsoWhenTheRunGaveItAnother() {
+        worker(grantThenGrant("clientId", "${'other'}"), Map.of()).build().run();
+
+        assertEquals(CLIENT_ID, grantedClaims(2).get(1).get("iss"));
+    }
+
+    // as the examples have it: the issuer and the time to live are variables the specification declares, each read
+    // from the configuration
+    @Test
+    void thatDeclaredEnvironmentVariablesAreEvaluated() {
+        worker(specification(context()
+                        .variable("clientId", "${ENV.'maskinporten.clientId'}")
+                        .variable("jwtGrantTimeToLiveInSeconds", "${ENV.'maskinporten.jwtGrant.expiration'}"),
+                identityClaims("${jwtGrantTimeToLiveInSeconds}")),
+                Map.of("spec.maskinporten.clientId", OTHER_CLIENT_ID, "spec.maskinporten.jwtGrant.expiration", "45"))
+                .build().run();
+
+        Map<String, Object> claims = grantedClaims(1).getFirst();
+        assertEquals(OTHER_CLIENT_ID, claims.get("iss"));
+        assertEquals(45L, lifetime(claims));
+    }
+
+    // a declared value that is not text is used as it is (before, a ClassCastException)
+    @Test
+    void thatADeclaredNumberIsATimeToLive() {
+        worker(specification(context().variable("clientId", CLIENT_ID).variable("ttl", 30), identityClaims("${ttl}")),
+                Map.of()).build().run();
+
+        assertEquals(30L, lifetime(grantedClaims(1).getFirst()));
+    }
+
+    // a variable given to the worker is evaluated as the specification's are, and wins over the specification's
+    @Test
+    void thatAVariableGivenToTheWorkerIsEvaluated() {
+        worker(specification(identityClaims("30")), Map.of("spec.worker.clientId", OTHER_CLIENT_ID))
+                .variable("clientId", "${ENV.'worker.clientId'}")
+                .build().run();
+
+        assertEquals(OTHER_CLIENT_ID, grantedClaims(1).getFirst().get("iss"));
+    }
+
+    // a variable given to the worker that does not parse refuses the worker of a specification with a grant, with a
+    // diagnostic that says whose it is and shows no part of it
+    @Test
+    void thatAVariableGivenToTheWorkerThatDoesNotParseRefusesTheWorker() {
+        Worker.WorkerBuilder builder = worker(specification(identityClaims("30")), Map.of())
+                .variable("clientId", "${ENV.'worker.clientId' +}");
+
+        List<Diagnostic> diagnostics = assertThrows(PlanException.class, builder::build).diagnostics();
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        Diagnostic diagnostic = diagnostics.getFirst();
+        assertEquals("expression.syntax", diagnostic.code());
+        assertNull(diagnostic.address());
+        assertEquals("variables[clientId]", diagnostic.field());
+        assertEquals(new Diagnostic.Range(24, 25), diagnostic.range());
+        assertEquals("A variable given to the worker holds an expression that is not valid; its text is not shown",
+                diagnostic.message());
+        assertEquals(List.of(), Simulator.maskinporten().grants());
     }
 }

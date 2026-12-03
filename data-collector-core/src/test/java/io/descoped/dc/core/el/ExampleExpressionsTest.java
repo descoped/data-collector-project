@@ -135,7 +135,7 @@ class ExampleExpressionsTest {
     void thatEveryExampleCompilesWithNoDiagnostic() throws IOException {
         for (Path document : documents()) {
             Specification specification = Specification.deserialize(Files.readString(document)).end();
-            CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
+            CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow(), Map.of());
             assertEquals(List.of(), compiled.diagnostics(), document.getFileName().toString());
         }
     }

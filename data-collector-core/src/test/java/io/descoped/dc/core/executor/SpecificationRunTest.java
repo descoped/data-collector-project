@@ -3,6 +3,8 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.Specification;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static io.descoped.dc.api.Builders.context;
 import static io.descoped.dc.api.Builders.get;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,10 +23,12 @@ class SpecificationRunTest {
                 .function(get("list").url("http://localhost/list?api_key=k3y"))
                 .end();
 
-        String text = SpecificationRun.of(specification, "run-topic").toString();
+        String text = SpecificationRun.of(specification, "run-topic", Map.of("apiKey", "w0rk3r")).toString();
 
         assertTrue(text.contains("run-topic") && text.contains("Authorization")
-                && text.contains("password") && text.contains("global.topic"), text);
-        assertFalse(text.contains("s3cr3t") || text.contains("pa55word") || text.contains("k3y"), text);
+                && text.contains("password") && text.contains("global.topic")
+                && text.contains("apiKey"), text);
+        assertFalse(text.contains("s3cr3t") || text.contains("pa55word") || text.contains("k3y")
+                || text.contains("w0rk3r"), text);
     }
 }

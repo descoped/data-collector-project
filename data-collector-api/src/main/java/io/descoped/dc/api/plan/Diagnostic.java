@@ -8,7 +8,8 @@ import java.util.Objects;
  * {@link #toString()} prints one. The one text a message shows is a wrong expression of the specification: from its
  * <code>${</code> to its closing brace, or the whole text of a field that is evaluated as one expression. An
  * expression that nothing closes is named by its offset and not shown: what follows its <code>${</code> is the rest
- * of the field, which may be a credential. No value a run gives is ever in a diagnostic.
+ * of the field, which may be a credential. No value a run gives, and no part of a variable given to the worker, is
+ * ever in a diagnostic.
  *
  * @param severity the severity
  * @param code     a short, stable text that names the kind of finding, such as {@code execute.unknown-function}

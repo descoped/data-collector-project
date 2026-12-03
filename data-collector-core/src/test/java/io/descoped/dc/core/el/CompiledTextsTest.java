@@ -79,7 +79,7 @@ class CompiledTextsTest {
     }
 
     static CompiledTexts texts(Specification specification) {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
+        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow(), Map.of());
         assertEquals(List.of(), compiled.diagnostics());
         return compiled.texts();
     }
@@ -107,9 +107,19 @@ class CompiledTextsTest {
 
         assertSame(texts.template(URL), texts.template(URL));
         assertSame(texts.expression("${position}"), texts.expression("${position}"));
-        // a text the table does not hold, such as the value of a variable, is compiled each time and not kept
+        // a text the table does not hold is compiled each time and not kept
         assertNotSame(texts.template("${pageSize}-x"), texts.template("${pageSize}-x"));
         assertEquals(8, texts.templateTexts().size());
+    }
+
+    // only a JWT grant evaluates a variable given to the worker: without one in the plan its text is not looked at
+    @Test
+    void thatAVariableGivenToTheWorkerIsNotCompiledWithoutAJwtGrant() {
+        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification()).orElseThrow(),
+                Map.of("password", "pa${ss +}word"));
+
+        assertEquals(List.of(), compiled.diagnostics());
+        assertEquals(8, compiled.texts().templateTexts().size());
     }
 
     // the threads of two runs evaluate one compiled template at once, each in its own scope; two workers of one

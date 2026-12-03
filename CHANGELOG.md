@@ -51,7 +51,8 @@ may change. Every such change is listed here.
 - **A built specification is immutable.** A run writes nothing into it, so one `Specification` can be run many times,
   also by several workers at once. `FlowContext` is plain data: `headers()`, `variables()` and `globalState()` are
   unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
-  the run's topic, the security, and the specification's headers, variables and global state. The handlers read the
+  the run's topic, the security, the specification's headers, variables and global state, and the variables given
+  to the worker. The handlers read the
   specification there. How the specification's variables, headers and global state reach a run is
   unchanged.
 - **An `Execute` holds the id of its function.** The plan expands the call, so the function is the child step of the
@@ -133,8 +134,8 @@ may change. Every such change is listed here.
   data-collector-core (`io.descoped.dc.core.el`), which exports the package to JEXL only; data-collector-api keeps the
   service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
   the plan's steps evaluate, and the specification's variables, once, and the threads of the run share what it
-  compiled. A text that only exists while the run goes, such as the value of a variable in a JWT grant, is compiled
-  when it is evaluated and is not kept. How each field is evaluated, and when, is unchanged. The message of a JEXL
+  compiled. A text of a step run without a worker is compiled when it is evaluated and is not kept. How each field
+  is evaluated, and when, is unchanged. The message of a JEXL
   exception names the Java class and line that parsed the expression, which are now in core.
 - The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
   Before, they were loaded when the first expression was evaluated.
@@ -150,9 +151,21 @@ may change. Every such change is listed here.
   `url` or `headers[Authorization]`), the offsets of the problem in the field's text, and shows the expression. A
   function reached from two places reports a wrong text once. Before, the worker was built, and an expression that
   did not parse failed the run when its step was reached; an empty `${}` and a `${` that nothing closed were kept as
-  text in most fields and failed in the others. A text that exists only while the run goes, such as the value of a
-  variable in a JWT grant, and a text of a step run without a worker, still fail when they are evaluated, now with an
-  `ExpressionSyntaxException`.
+  text in most fields and failed in the others. A text of a step run without a worker still fails when it is
+  evaluated, now with an `ExpressionSyntaxException`.
+- **The JWT grant evaluates only what was declared.** For the issuer and the time to live of a `JwtIdentity`, the
+  producer evaluates the written text of each variable of the `SpecificationContext` and of each variable given to
+  the worker (`WorkerBuilder.variable`); a variable given to the worker wins over the specification's of the same
+  name, and a value that is not text, such as a number, is used as it is. Any other variable is used with its current
+  value and is never evaluated. Before, the producer took the current value of every variable of the run, also one a
+  response gave, and evaluated it as a template, so text that came from outside could run as an expression, and a
+  variable that was not text failed the grant with a `ClassCastException`. A declared variable is now its written
+  text, evaluated, also when the run has given it another value. The examples' grants, which declare `clientId` and
+  the time to live as `${ENV...}`, send what they sent. When the specification has a JWT grant, a text variable given
+  to the worker is compiled when the worker is built, and one that holds a wrong expression refuses it with a
+  `PlanException`: a diagnostic with the field `variables[name]`, no address, and a message that says whose the
+  variable is and shows no part of it. Without a JWT grant nothing evaluates a variable given to the worker, and its
+  text is not looked at.
 
 ### Removed
 
