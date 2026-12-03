@@ -21,12 +21,14 @@ public final class Simulator {
     private static final TollSimulator TOLL = new TollSimulator(MASKINPORTEN);
     private static final FregSimulator FREG = new FregSimulator(MASKINPORTEN);
     private static final SiriusSimulator SIRIUS = new SiriusSimulator();
+    private static final AltinnSimulator ALTINN = new AltinnSimulator(MASKINPORTEN);
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
             TollSimulator.NAME, TOLL,
             FregSimulator.NAME, FREG,
-            SiriusSimulator.NAME, SIRIUS);
+            SiriusSimulator.NAME, SIRIUS,
+            AltinnSimulator.NAME, ALTINN);
 
     private Simulator() {
     }
@@ -56,6 +58,15 @@ public final class Simulator {
      */
     public static SiriusSimulator sirius() {
         return SIRIUS;
+    }
+
+    /**
+     * The simulated Altinn 3 platform, to read the requests it saw.
+     *
+     * @return the source
+     */
+    public static AltinnSimulator altinn() {
+        return ALTINN;
     }
 
     /**
