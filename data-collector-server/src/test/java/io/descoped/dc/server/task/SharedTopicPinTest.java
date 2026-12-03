@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.context;
@@ -93,13 +94,13 @@ class SharedTopicPinTest {
                                 .pipe(publish(POSITION_EXPRESSION))));
     }
 
-    static boolean awaitEnd(WorkerService workerService, String specificationId) throws InterruptedException {
+    static boolean awaitEnd(WorkerService workerService, String specificationId) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (workerService.list().stream().anyMatch(task -> task.specificationId.equals(specificationId))) {
             if (System.nanoTime() > deadline) {
                 return false;
             }
-            TimeUnit.MILLISECONDS.sleep(20);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
         }
         return true;
     }

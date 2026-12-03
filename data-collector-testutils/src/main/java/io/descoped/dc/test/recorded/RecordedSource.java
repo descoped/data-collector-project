@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
@@ -183,7 +184,7 @@ public final class RecordedSource {
         private final Map<String, List<Exchange>> exchanges;
         private final Map<String, Integer> served = new LinkedHashMap<>();
         private final List<String> requests = new ArrayList<>();
-        private volatile Hold hold;
+        private final AtomicReference<Hold> hold = new AtomicReference<>();
 
         private Recording(String name, Map<String, List<Exchange>> exchanges) {
             this.name = name;
@@ -257,17 +258,19 @@ public final class RecordedSource {
 
         // a request held by an earlier hold is answered: only one line is held at a time
         void hold(String method, String target) {
-            release();
-            hold = new Hold(line(method, target), new CountDownLatch(1), new CountDownLatch(1));
+            Hold earlier = hold.getAndSet(new Hold(line(method, target), new CountDownLatch(1), new CountDownLatch(1)));
+            if (earlier != null) {
+                earlier.released().countDown();
+            }
         }
 
         boolean awaitHeld(long timeout, TimeUnit unit) throws InterruptedException {
-            Hold held = hold;
+            Hold held = hold.get();
             return held != null && held.arrived().await(timeout, unit);
         }
 
         void release() {
-            Hold held = hold;
+            Hold held = hold.get();
             if (held != null) {
                 held.released().countDown();
             }
@@ -275,7 +278,7 @@ public final class RecordedSource {
 
         // waits when the request line is held; called after answer(), so the request is listed while it waits
         void awaitRelease(String method, String target) throws InterruptedException {
-            Hold held = hold;
+            Hold held = hold.get();
             if (held != null && held.line().equals(line(method, target))) {
                 held.arrived().countDown();
                 if (!held.released().await(HOLD_SECONDS, TimeUnit.SECONDS)) {

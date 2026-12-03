@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.context;
@@ -133,7 +134,7 @@ class DefectPinsTest {
             try {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                 while (positions(contentStore, "c3").size() < 2 && System.nanoTime() < deadline) {
-                    TimeUnit.MILLISECONDS.sleep(50);
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
                 }
                 assertEquals(List.of("position 1001", "position 1002"), positions(contentStore, "c3"), "the first page is published");
 
