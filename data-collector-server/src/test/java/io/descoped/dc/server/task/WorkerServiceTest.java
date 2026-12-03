@@ -2,8 +2,10 @@ package io.descoped.dc.server.task;
 
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -14,6 +16,7 @@ import javax.inject.Inject;
 
 import java.util.function.BiFunction;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.addContent;
@@ -87,8 +90,8 @@ class WorkerServiceTest {
                 ContentStoreComponent.create(testServer.getConfiguration()));
 
         SpecificationBuilder specificationBuilder = specificationBuilderSupplier.apply(testServer.testURL(""), "");
-        String workerId = workerService.createOrRejectTask(specificationBuilder);
-        workerService.createOrRejectTask(specificationBuilder);
+        String workerId = workerService.createOrRejectTask(specificationBuilder.end());
+        workerService.createOrRejectTask(specificationBuilder.end());
 
         Thread.sleep(500);
         workerService.cancelTask(workerId);
@@ -106,7 +109,7 @@ class WorkerServiceTest {
 
         SpecificationBuilder specificationBuilder = specificationBuilderSupplier.apply(testServer.testURL(""), "&failWithStatusCode=404&failAt=1005");
         try {
-            workerService.createOrRejectTask(specificationBuilder);
+            workerService.createOrRejectTask(specificationBuilder.end());
 
             Thread.sleep(3000);
         } finally {
@@ -133,14 +136,17 @@ class WorkerServiceTest {
                 HealthResourceFactory.create(),
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
-        SpecificationBuilder specificationBuilder = Specification.start("S8", "names a bundle", "list")
+        Specification specification = Specification.start("S8", "names a bundle", "list")
                 .configure(context().topic("s8"))
                 .configure(security().sslBundleName("a-bundle"))
-                .function(get("list").url(testServer.testURL("/api/events?position=1&pageSize=1")));
+                .function(get("list").url(testServer.testURL("/api/events?position=1&pageSize=1")))
+                .end();
 
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> workerService.createOrRejectTask(specificationBuilder));
+        RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification));
 
-        assertTrue(refused.getMessage().contains("a-bundle") && refused.getMessage().contains("data.collector.certs.directory"), refused.getMessage());
+        Diagnostic diagnostic = refused.diagnostics().getFirst();
+        assertEquals("security.unknown-bundle", diagnostic.code());
+        assertTrue(diagnostic.message().contains("a-bundle") && diagnostic.message().contains("data.collector.certs.directory"), diagnostic.message());
         assertTrue(workerService.list().isEmpty());
     }
 }

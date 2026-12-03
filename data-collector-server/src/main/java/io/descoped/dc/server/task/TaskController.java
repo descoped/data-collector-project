@@ -1,16 +1,17 @@
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
-import io.undertow.server.HttpHandler;
+import io.descoped.dc.server.specification.DiagnosticsAnswer;
+import io.descoped.dc.server.specification.RefusedSpecificationException;
+import io.descoped.dc.server.specification.SpecificationBody;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Deque;
 import java.util.LinkedList;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Set;
 public class TaskController implements Controller {
 
     private static final String TASKS = "/tasks";
+    private static final Logger LOG = LoggerFactory.getLogger(TaskController.class);
 
     private final WorkerService workerService;
 
@@ -66,23 +68,19 @@ public class TaskController implements Controller {
 
 
     private void createWorkerTask(HttpServerExchange exchange) {
-        // a specification is UTF-8, whatever the request says: Undertow reads a body without a charset as ISO-8859-1.
-        // Undertow calls back on the connection's I/O thread when the body was not all there at the first read;
-        // parsing, compiling and building the worker may block, so they go to a worker thread
-        exchange.getRequestReceiver().receiveFullString((httpServerExchange, payload) -> {
-            if (httpServerExchange.isInIoThread()) {
-                httpServerExchange.dispatch((HttpHandler) dispatched -> createWorkerTask(dispatched, payload));
-                return;
-            }
-            createWorkerTask(httpServerExchange, payload);
-        }, StandardCharsets.UTF_8);
+        SpecificationBody.receive(exchange, this::createWorkerTask);
     }
 
-    private void createWorkerTask(HttpServerExchange exchange, String payload) {
-        SpecificationBuilder specificationBuilder = Specification.deserialize(payload);
-        String workerId = workerService.createOrRejectTask(specificationBuilder);
-        int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
-        exchange.setStatusCode(statusCode);
+    // a specification that is refused creates no task: the answer lists why
+    private void createWorkerTask(HttpServerExchange exchange, String body) {
+        try {
+            String workerId = workerService.createOrRejectTask(SpecificationBody.read(body));
+            int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
+            exchange.setStatusCode(statusCode);
+        } catch (RefusedSpecificationException e) {
+            LOG.info("{}", e.getMessage());
+            DiagnosticsAnswer.refused(exchange, e.diagnostics());
+        }
     }
 
 

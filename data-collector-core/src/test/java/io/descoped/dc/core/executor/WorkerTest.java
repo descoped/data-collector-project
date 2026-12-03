@@ -106,7 +106,6 @@ class WorkerTest {
     }
 
     // the builder compiles the specification: one that does not compile is refused with the compile's diagnostics.
-    // The specification is made as a record, because SpecificationBuilder.end() refuses an unknown execute itself
     @Test
     void thatBuilderRefusesASpecificationThatDoesNotCompile() {
         Specification built = specification("/api/events?position=1&pageSize=1").end();

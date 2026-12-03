@@ -189,7 +189,7 @@ class WorkerServiceLifecycleTest {
     @ParameterizedTest
     @MethodSource("specificationBuilderProvider")
     void testSpecificationWorkerLifecycle(Task task) throws InterruptedException {
-        task.workerService.createOrRejectTask(task.specificationBuilder);
+        task.workerService.createOrRejectTask(task.specificationBuilder.end());
 
         int n = 0;
         if (task.waitForCompletion) {

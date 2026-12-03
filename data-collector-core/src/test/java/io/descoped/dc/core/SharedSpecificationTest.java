@@ -5,6 +5,8 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
@@ -40,8 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * A built specification is immutable data (plan row 1.2): one specification object runs twice in a row, and in two
  * workers at once, also with a query bound to a variable each worker gives, each run gives the whole stream of the
- * golden run of RecordedSourceTest, and the object's model dump is the same after the runs as before. And end() refuses what would make a run fail: an execute of a function
- * the specification does not have, and functions that execute each other in a cycle.
+ * golden run of RecordedSourceTest, and the object's model dump is the same after the runs as before. And the worker refuses what would make a run fail:
+ * an execute of a function the specification does not have, and functions that execute each other in a cycle.
  */
 @ExtendWith(TestServerExtension.class)
 class SharedSpecificationTest {
@@ -181,9 +183,17 @@ class SharedSpecificationTest {
                 .function(get("list")
                         .url(ORIGIN + "/list")
                         .pipe(execute("missing")));
+        Worker.WorkerBuilder worker = Worker.newBuilder().specification(builder.end());
 
-        IllegalStateException refusal = assertThrows(IllegalStateException.class, builder::end);
-        assertTrue(refusal.getMessage().endsWith("points to an undefined node: missing"), refusal::getMessage);
+        PlanException refusal = assertThrows(PlanException.class, worker::build);
+        assertEquals(List.of("execute.unknown-function list#0 (executeId)"), codes(refusal));
+    }
+
+    // each diagnostic's code, address and field
+    static List<String> codes(PlanException refusal) {
+        return refusal.diagnostics().stream()
+                .map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " (" + diagnostic.field() + ")")
+                .toList();
     }
 
     // a cycle under a ForEach too, whose children the traversal does not see (A4)
@@ -201,15 +211,22 @@ class SharedSpecificationTest {
                         .pipe(forEach(jqpath(".items[]"))
                                 .pipe(execute("loop"))));
 
-        IllegalStateException refusal = assertThrows(IllegalStateException.class, cycle::end);
-        assertEquals("The functions execute each other in a cycle: loop -> page -> loop", refusal.getMessage());
+        Worker.WorkerBuilder worker = Worker.newBuilder().specification(cycle.end());
+
+        PlanException refusal = assertThrows(PlanException.class, worker::build);
+        assertEquals(List.of("The functions execute each other in a cycle: loop -> page -> loop"), messages(refusal));
 
         SpecificationBuilder itself = Specification.start("ITSELF", "a function that executes itself", "self")
                 .function(get("self")
                         .url(ORIGIN + "/self")
                         .pipe(execute("self")));
+        Worker.WorkerBuilder selfWorker = Worker.newBuilder().specification(itself.end());
 
-        IllegalStateException selfRefusal = assertThrows(IllegalStateException.class, itself::end);
-        assertEquals("The functions execute each other in a cycle: self -> self", selfRefusal.getMessage());
+        PlanException selfRefusal = assertThrows(PlanException.class, selfWorker::build);
+        assertEquals(List.of("The functions execute each other in a cycle: self -> self"), messages(selfRefusal));
+    }
+
+    static List<String> messages(PlanException refusal) {
+        return refusal.diagnostics().stream().map(Diagnostic::message).toList();
     }
 }

@@ -2,11 +2,14 @@ package io.descoped.dc.server.task;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.application.controller.DispatchController;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.security.AuthenticationHandler;
 import io.descoped.dc.application.spi.Authenticator;
+import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.specification.SpecificationController;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.undertow.Undertow;
@@ -17,13 +20,24 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -93,12 +107,69 @@ class TaskControllerTest {
         assertFalse(ioThreads.contains(creatingThread.get()), "the task is created on " + creatingThread.get().getName());
     }
 
+    // a specification that is refused, for a wrong expression or because it cannot be read, and one that is only
+    // validated, create no task and do not touch the content store: no topic is opened
+    @Test
+    @Timeout(60)
+    void thatARefusedOrValidatedSpecificationStartsNothing() throws Exception {
+        List<String> storeCalls = new CopyOnWriteArrayList<>();
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(), HealthResourceFactory.create(), null,
+                recordingContentStore(testServer.getConfiguration(), storeCalls));
+        NavigableMap<String, Controller> controllers = new TreeMap<>(Map.of(
+                "/tasks", new TaskController(workerService),
+                "/specifications", new SpecificationController()));
+        Undertow server = Undertow.builder()
+                .addHttpListener(0, "localhost")
+                .setHandler(new AuthenticationHandler(passing(new CountDownLatch(1)), new DispatchController(controllers)))
+                .build();
+        server.start();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String base = "http://localhost:" + ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
+            String wrongExpression = Specification.start("refused", "a wrong expression", "list")
+                    .configure(context().topic("refused"))
+                    .function(get("list").url("http://localhost/list?from=${}"))
+                    .serialize();
+
+            assertEquals(400, send(client, "PUT", base + "/tasks", wrongExpression).statusCode());
+            assertEquals(400, send(client, "PUT", base + "/tasks", "{ not a specification").statusCode());
+            assertEquals(200, send(client, "POST", base + "/specifications/validate", wrongExpression).statusCode());
+
+            assertTrue(workerService.list().isEmpty(), "no task is created");
+            assertEquals(List.of(), storeCalls, "the content store is not touched, so no topic is opened");
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static HttpResponse<String> send(HttpClient client, String method, String uri, String body)
+            throws IOException, InterruptedException {
+        return client.send(HttpRequest.newBuilder(URI.create(uri)).method(method, HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    // a content store component whose store records every call made to it, and does nothing
+    @SuppressWarnings("try") // Component.close() is declared to throw Exception
+    private static ContentStoreComponent recordingContentStore(DynamicConfiguration configuration, List<String> calls) {
+        ContentStore recording = (ContentStore) Proxy.newProxyInstance(ContentStore.class.getClassLoader(),
+                new Class<?>[]{ContentStore.class}, (proxy, method, args) -> {
+                    calls.add(method.getName());
+                    return null;
+                });
+        return new ContentStoreComponent(configuration) {
+            @Override
+            @SuppressWarnings("unchecked") // the caller names the delegate's type
+            public <R> R getDelegate() {
+                return (R) recording;
+            }
+        };
+    }
+
     // a service that records the thread a task is created on, and refuses the task
     private static WorkerService recordingWorkerService(DynamicConfiguration configuration, AtomicReference<Thread> creatingThread,
                                                         CountDownLatch created) {
         return new WorkerService(configuration, HealthResourceFactory.create(), null, ContentStoreComponent.create(configuration)) {
             @Override
-            public String createOrRejectTask(SpecificationBuilder specificationBuilder) {
+            public String createOrRejectTask(Specification specification) {
                 creatingThread.set(Thread.currentThread());
                 created.countDown();
                 return null;

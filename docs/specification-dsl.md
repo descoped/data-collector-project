@@ -61,13 +61,14 @@ In Java, `Specification.start(id, name, startFunctionId)` returns a `Specificati
 |---|---|
 | `configure(ConfigurationBuilder)` | Adds a configuration node (`context()` or `security()`). |
 | `function(NodeWithIdBuilder)` | Adds a function, keyed by its id. |
-| `end()` | Builds the `Specification`: configuration nodes first, then every function. An `Execute` that points to an id not in `functions` fails here, and so do functions that execute each other in a cycle (`The functions execute each other in a cycle: a -> b -> a`). The built `Specification` is immutable: a run never writes to it, so one object can be run many times, also by several workers at once. |
+| `end()` | Builds the `Specification`: configuration nodes first, then every function. An `Execute` that points to an id not in `functions`, and functions that execute each other in a cycle, are built as written; the compile refuses them when the start function reaches them (`execute.unknown-function`, `execute.cycle`, see [the plan](architecture.md#the-plan)). The built `Specification` is immutable: a run never writes to it, so one object can be run many times, also by several workers at once. |
 | `get(String id)` | Returns the builder of a function. |
 | `serialize()` / `serializeAsYaml()` | See [Serialization](#serialization). |
 
 When a specification has no `SpecificationContext`, `end()` adds one with topic `topic`, and adds an empty
 `Security`. When a `SpecificationContext` is present but sets no topic, and the worker sets none either
-(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`. A topic given to the worker
+(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`; the server refuses such a
+specification with the diagnostic `specification.no-topic` ([REST API](rest-api.md#put-tasks)). A topic given to the worker
 replaces the specification's for the whole run: the run reads its resume marks from it and publishes to it.
 
 ## Serialization
@@ -81,7 +82,9 @@ replaces the specification's for the whole run: the run reads its resume marks f
 | Write | `NodeBuilder.serialize()`, `LeafNodeBuilder.serialize()` | Pretty-printed JSON of a single node. |
 | Write | `NodeBuilder.serializeAsYaml()` | YAML of a single node. |
 
-The server reads the body of `PUT /tasks` with `Specification.deserialize` (`TaskController`). The test
+The server reads the body of `PUT /tasks` and of `POST /specifications/validate` with `Specification.deserialize`
+and `end()` (`SpecificationBody`); a body it cannot read is refused with the diagnostic `specification.unreadable`,
+whose message never shows the body ([REST API](rest-api.md#put-tasks)). The test
 `ExampleSpecificationsTest` reads and builds every file in `examples/specs` and the server's `page-test.json` the same
 way.
 
@@ -460,7 +463,8 @@ a provider registers the class, and else the class's qualified name; a run finds
 registered on the worker with `WorkerBuilder.processor(Class)`. Such a specification is written as JSON only when a
 provider registers the class. The worker resolves the name of every `Process` its start function reaches once, when
 it is built, among the providers and the registered classes; a name that is neither fails the build
-(`No processor is named '...': ...`). `ProcessHandler` creates the processor with
+(`No processor is named '...': ...`, an `UnresolvedNameException` with the code `process.unknown-processor`, which the
+server answers with that diagnostic). `ProcessHandler` creates the processor with
 `ObjectCreator.newInstance`, which fills constructor parameters from the worker's services, and calls
 `process(ExecutionContext)` with the current context and response. The step fails with `A variable is missing!` when
 any of `requiredOutputs` is not among the processor's output variables; an empty list passes.
@@ -834,7 +838,9 @@ expression in a step run without a worker fails there, with an `ExpressionSyntax
 ### A wrong expression
 
 A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`, as it
-does a specification whose plan does not compile ([architecture](architecture.md#the-plan)). Every `${...}` of every
+does a specification whose plan does not compile ([architecture](architecture.md#the-plan)); the server answers
+`PUT /tasks` with the diagnostics, and `POST /specifications/validate` gives them without running anything
+([REST API](rest-api.md#post-specificationsvalidate)). Every `${...}` of every
 text the plan's steps evaluate and of the specification's headers and text variables is checked, also those after
 the first in a field that uses only the first; a variable or a header given to the worker is a value, and its text is
 not looked at. A text

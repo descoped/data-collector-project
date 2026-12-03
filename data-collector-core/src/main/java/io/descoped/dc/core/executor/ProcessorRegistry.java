@@ -33,8 +33,8 @@ public final class ProcessorRegistry {
      * @param names      the names to resolve
      * @param registered the classes registered on the worker, each under its qualified name
      * @return the registry
-     * @throws IllegalStateException if a name is neither a provider's nor a registered class's, or names more than
-     *                               one processor
+     * @throws UnresolvedNameException if a name is neither a provider's nor a registered class's
+     * @throws IllegalStateException   if a name names more than one processor
      */
     public static ProcessorRegistry resolve(Collection<String> names, Collection<Class<? extends Processor>> registered) {
         return resolve(names, registered, ProcessorProvider::find);
@@ -59,7 +59,7 @@ public final class ProcessorRegistry {
             }
             Class<? extends Processor> processorClass = provided != null ? provided : registeredClass;
             if (processorClass == null) {
-                throw new IllegalStateException(unknown(name));
+                throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_PROCESSOR, unknown(name));
             }
             classByName.put(name, processorClass);
         }

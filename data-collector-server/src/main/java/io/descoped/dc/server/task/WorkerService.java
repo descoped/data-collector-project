@@ -4,10 +4,12 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
+import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
@@ -17,6 +19,7 @@ import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +38,16 @@ import java.util.function.Consumer;
  * Runs specifications as workers, one at a time for each specification id.
  */
 public class WorkerService implements Service {
+
+    /**
+     * The code of the diagnostic of a specification without an id.
+     */
+    public static final String NO_ID = "specification.no-id";
+
+    /**
+     * The code of the diagnostic of a specification whose context sets no topic.
+     */
+    public static final String NO_TOPIC = "specification.no-topic";
 
     private static final String CERTS_DIRECTORY = "data.collector.certs.directory";
 
@@ -142,13 +155,20 @@ public class WorkerService implements Service {
     }
 
     /**
-     * Starts a worker for a specification, unless one runs for its id.
+     * Starts a worker for a specification, unless one runs for its id or a running one writes to its topic.
      *
-     * @param specificationBuilder the specification
-     * @return the worker's id, or {@code null} if the task was rejected
+     * @param specification the specification
+     * @return the worker's id, or {@code null} if the task was rejected: the id is empty, a task with the id runs, or
+     * a running task writes to the topic
+     * @throws RefusedSpecificationException when the specification cannot run: it has no id or no topic, it does not
+     *                                       compile, or it names a processor or a certificate bundle the server does
+     *                                       not have; then no worker is built and no topic is opened
      */
-    public String createOrRejectTask(SpecificationBuilder specificationBuilder) {
-        if ("".equals(specificationBuilder.getId())) {
+    public String createOrRejectTask(Specification specification) {
+        if (specification.id() == null) {
+            throw new RefusedSpecificationException(Diagnostic.error(NO_ID, null, null, "The specification has no id"));
+        }
+        if ("".equals(specification.id())) {
             LOG.warn("The specification id is empty!");
             return null;
         }
@@ -158,34 +178,45 @@ public class WorkerService implements Service {
         // task, because the two specifications have different ids
         createLock.lock();
         try {
-            return createOrReject(specificationBuilder);
+            return createOrReject(specification);
+        } catch (PlanException e) {
+            throw new RefusedSpecificationException(e.diagnostics());
+        } catch (UnresolvedNameException e) {
+            throw new RefusedSpecificationException(Diagnostic.error(e.code(), null, null, e.getMessage()));
         } finally {
             createLock.unlock();
         }
     }
 
-    // a server without certificates cannot run a specification that names a bundle: it fails as a bundle that is not
-    // found does
+    // a server without certificates cannot run a specification that names a bundle: it is refused as a bundle that is
+    // not found is
     private static void requireNoCertificateBundle(Specification specification) {
         Security security = specification.security();
         if (security != null && security.sslBundleName() != null) {
-            throw new IllegalArgumentException("Unable to resolve certificate bundle: " + security.sslBundleName()
-                    + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
+            throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE, "Unable to resolve certificate bundle: "
+                    + security.sslBundleName() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
         }
     }
 
-    private String createOrReject(SpecificationBuilder specificationBuilder) {
-        workManager.lock(specificationBuilder.getId());
+    // the topic of the specification's context, which a specification read from JSON may leave out
+    private static String topic(Specification specification) {
         try {
-            if (workManager.isRunning(specificationBuilder.getId())) {
-                LOG.warn("The specification '{}' is already running!", specificationBuilder.getId());
+            return specification.flowContext().topic();
+        } catch (IllegalStateException e) {
+            throw new RefusedSpecificationException(Diagnostic.error(NO_TOPIC, null, null, e.getMessage()));
+        }
+    }
+
+    private String createOrReject(Specification specification) {
+        workManager.lock(specification.id());
+        try {
+            if (workManager.isRunning(specification.id())) {
+                LOG.warn("The specification '{}' is already running!", specification.id());
                 return null;
             }
-            // built once: the worker runs the same specification the checks read
-            Specification specification = specificationBuilder.end();
-            String topic = specification.flowContext().topic();
+            String topic = topic(specification);
             if (workManager.isWritten(WorkManager.topics(topic))) {
-                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specificationBuilder.getId(), topic);
+                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specification.id(), topic);
                 return null;
             }
 
@@ -215,7 +246,7 @@ public class WorkerService implements Service {
 
             return workManager.run(workerBuilder).workerId.toString();
         } finally {
-            workManager.unlock(specificationBuilder.getId());
+            workManager.unlock(specification.id());
         }
     }
 
