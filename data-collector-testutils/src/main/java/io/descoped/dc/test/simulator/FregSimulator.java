@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +28,8 @@ import static io.descoped.dc.test.simulator.Documents.send;
 /**
  * Skatteetaten's Folkeregisteret (FREG), built from its public documentation: the OpenAPI of "Folkeregisteret
  * offentlig med hjemmel" 1.6.2 (SwaggerHub {@code skatteetaten/Folkeregisteret_Offentlig_med_hjemmel}) and
- * {@code skatteetaten.github.io/folkeregisteret-api-dokumentasjon} (the event list, lookup and extract pages). Two
+ * {@code skatteetaten.github.io/folkeregisteret-api-dokumentasjon} (the pages on the event list, lookup, data
+ * minimising, extract and endpoints, which settle what the OpenAPI leaves open). Two
  * rights packages: offentlig med hjemmel under {@value #OMH}, and the Svalbard register (BRSV) under {@value #BRSV},
  * which is not publicly documented and is served with the same shapes (regression only).
  *
@@ -40,13 +42,18 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * it) when the Accept header names XML, else as a JSON list. Links {@code self}, {@code first} ({@code seq=0}) and,
  * on a page with entries, {@code next} ({@code seq=} the last + 1); past the end, a page with neither entries nor
  * {@code next}.</li>
- * <li>{@code GET /hendelser/{id}}: the event document ({@code dokumentForHendelse}); 404 for an unknown id.</li>
+ * <li>{@code GET /hendelser/{id}}: the event document ({@code dokumentForHendelse}), whose {@code egenskapshendelse}
+ * is a list of the changed properties, each with its value, {@code entitet} and {@code entitetsendring}; 404 for an
+ * unknown id.</li>
  * <li>{@code GET /personer/{id}} and {@code GET /personer/arkiv/{documentId}}: the person now, or as of the document
- * ({@code folkeregisterperson}); {@code part} chooses the information ({@code person-basis} by default, the groups
- * {@code historikk}, {@code identitetsgrunnlag-utvidet}, {@code relasjon-utvidet}, or a top-level property);
- * 404 for an unknown person or document, 406 for an unknown part.</li>
- * <li>{@code GET /uttrekk/komplett?feedsekvensnr=}: a job for every person up to and including that sequence
- * number (a higher one is lowered to the last), {@code {"jobbId", "feilmelding"}}; the job is finished at once.
+ * ({@code folkeregisterperson}). {@code part} chooses the information, as the data minimising page says: without a
+ * property or group, and with {@code person-basis}, the basis set; a top-level property adds itself and
+ * {@code identifikasjonsnummer}; {@code identitetsgrunnlag-utvidet} and {@code relasjon-utvidet} add their properties,
+ * which the made-up persons do not have; {@code historikk} gives the earlier values of what is returned too. 404 for
+ * an unknown person or document, 406 for an unknown part.</li>
+ * <li>{@code GET /uttrekk/komplett?feedsekvensnr=}: a job for "every person document valid at the sequence number,
+ * and every later change" (the extract page; a number above the last is lowered to the last), so 0 is the whole
+ * register, {@code {"jobbId", "feilmelding"}}; the job is finished at once.
  * {@code GET /uttrekk/{jobbId}/batch/{n}}: from batch 0, {@code {"dokumentidentifikator": [...]}} with the person
  * documents, {@value #BATCH_SIZE} to a batch (the size is not documented), and {@code {}} after the last; 410 for an
  * unknown job.</li>
@@ -54,7 +61,9 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * Authentication: the Svalbard register needs a Maskinporten token with {@value #SCOPE_BRSV}. Offentlig med hjemmel
  * takes a token with {@value #SCOPE_OMH}, or no {@code Authorization} header, which stands for the client certificate
  * the older specifications use. An unknown token gets 401, a token without the scope 403. An Accept header that names
- * neither JSON nor XML gets 406. Error bodies are {@code {"melding": ...}}: the documentation's error shapes disagree.
+ * none of {@code application/atom+xml}, {@code application/xml} and {@code application/json} gets 406. Errors are
+ * {@code {"kode", "melding"}} as the event list page documents; its only code is {@code FREG-001} (a failure of the
+ * service), so the others are made up as {@code FREG-<status>}.
  * Links name {@value #HOST}, whatever host the request reached, so the answers do not depend on the test server.
  * The state (requests, jobs) is shared by every test in the JVM, which is safe while test classes run one at a time.
  */
@@ -96,6 +105,11 @@ public final class FregSimulator implements SimulatedSource {
     static final String ADDRESS = "bostedsadresse";
     static final String MARITAL_STATUS = "sivilstand";
     static final String IDENTITY = "identitetsgrunnlag";
+    static final List<String> BASIS = List.of(IDENTIFICATION_NUMBER, IDENTITY, STATUS, "doedsfall", MARITAL_STATUS,
+            BIRTH, "statsborgerskap", GENDER, NAME_PROPERTY, ADDRESS, "oppholdsadresse", "deltBosted", "postadresse",
+            "postadresseIUtlandet", "adressebeskyttelse", "kontaktinformasjonForDoedsbo");
+    static final List<String> IDENTITY_BASIS_PROPERTIES = List.of("falskIdentitet", "legitimasjonsdokument", "utenlandskPersonidentifikasjon");
+    static final List<String> RELATION_PROPERTIES = List.of("familierelasjon", "foreldreansvar", "vergemaalEllerFremtidsfullmakt");
     static final String UPDATED = "ajourholdstidspunkt";
     static final String EVENT = "hendelse";
     static final String MESSAGE = "melding";
@@ -193,13 +207,28 @@ public final class FregSimulator implements SimulatedSource {
                 UPDATED, time(sequence));
     }
 
+    // the event document: egenskapshendelse lists the changed property with its new value (the event list page)
     static Map<String, Object> eventDocumentOf(int sequence) {
+        int person = person(sequence);
+        String type = type(sequence);
+        String entity = entity(type);
+        Map<String, Object> change = new LinkedHashMap<>();
+        Map<String, Object> value = switch (type) {
+            case NAME_CHANGED -> nameOf(person, count(person, type, sequence));
+            case MOVED -> addressOf(person, count(person, type, sequence));
+            case MARITAL_STATUS_CHANGED -> maritalStatusOf(count(person, type, sequence));
+            default -> ordered("foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk");
+        };
+        Map<String, Object> property = ordered("gyldighetstidspunkt", time(sequence), "kilde", "simulert");
+        property.putAll(value);
+        change.put(entity, property);
+        change.put("entitet", entity);
+        change.put("entitetsendring", "registrereNy");
         Map<String, Object> event = ordered(
-                "folkeregisteridentifikator", personId(person(sequence)),
-                "hendelsestype", type(sequence),
+                "folkeregisteridentifikator", personId(person),
+                "hendelsestype", type,
                 UPDATED, time(sequence),
-                "egenskapshendelse", ordered("entitet", entity(type(sequence)),
-                        "entitetsendring", sequence <= PERSONS ? "registrereNy" : "korrigere"));
+                "egenskapshendelse", List.of(change));
         return ordered("dokumentidentifikator", eventDocument(sequence), "skjemaversjon", "1.0", EVENT, event);
     }
 
@@ -224,65 +253,108 @@ public final class FregSimulator implements SimulatedSource {
         return last;
     }
 
+    // the complete extract from a sequence number: the person documents valid at it (each person's last before or at
+    // it), then every later one, in order of the events that made them
+    static List<String> extract(int from) {
+        List<String> documents = new ArrayList<>();
+        for (int person = 0; person < PERSONS; person++) {
+            int last = lastEventOf(person, from);
+            if (last > 0) {
+                documents.add(personDocument(last));
+            }
+        }
+        for (int sequence = from + 1; sequence <= EVENTS; sequence++) {
+            documents.add(personDocument(sequence));
+        }
+        return documents;
+    }
+
     static Map<String, Object> property(int sequence, boolean current, Map<String, Object> values) {
         Map<String, Object> property = ordered(UPDATED, time(sequence), "erGjeldende", current, "kilde", "simulert");
         property.putAll(values);
         return property;
     }
 
-    // which information the parts ask for: the basis (person-basis or historikk), a group, or a property
+    // Which properties the parts ask for, as the data minimising page says. The basis set comes with person-basis, and
+    // when no property or group is named. A named property comes with the identity number. Each extended group
+    // brings its own properties.
     record Selection(List<String> parts) {
 
         boolean history() {
             return parts.contains(HISTORY);
         }
 
-        boolean basis() {
-            return history() || parts.contains(PERSON_BASIS);
-        }
-
-        boolean basisOr(String... names) {
-            return basis() || List.of(names).stream().anyMatch(parts::contains);
-        }
-
-        boolean historyOr(String... names) {
-            return history() || List.of(names).stream().anyMatch(parts::contains);
+        Set<String> properties() {
+            Set<String> properties = new LinkedHashSet<>();
+            boolean named = false;
+            for (String part : parts) {
+                if (PROPERTIES.contains(part)) {
+                    properties.add(IDENTIFICATION_NUMBER);
+                    properties.add(part);
+                    named = true;
+                } else if (IDENTITY_BASIS.equals(part)) {
+                    properties.addAll(IDENTITY_BASIS_PROPERTIES);
+                    named = true;
+                } else if (RELATIONS.equals(part)) {
+                    properties.addAll(RELATION_PROPERTIES);
+                    named = true;
+                }
+            }
+            if (parts.contains(PERSON_BASIS) || !named) {
+                properties.addAll(BASIS);
+            }
+            return properties;
         }
     }
 
-    static void put(Map<String, Object> document, boolean wanted, String name, Supplier<Object> value) {
-        if (wanted) {
-            document.put(name, value.get());
-        }
-    }
-
-    // the person as of the sequence number, with the information the parts ask for
+    // the person as of the sequence number, with the properties the parts ask for, in the basis set's order; a
+    // property the made-up person does not have is left out
     static Map<String, Object> personDocument(int person, int asOf, List<String> parts) {
         Selection selection = new Selection(parts);
-        boolean history = selection.history();
-        int created = person + 1;
+        Set<String> wanted = selection.properties();
+        Map<String, Supplier<Object>> values = values(person, asOf, selection.history());
         Map<String, Object> document = new LinkedHashMap<>();
-        put(document, selection.basisOr(IDENTIFICATION_NUMBER), IDENTIFICATION_NUMBER, () -> List.of(property(created, true, ordered(
-                "foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk"))));
-        put(document, selection.basisOr(STATUS), STATUS, () -> List.of(property(created, true, ordered(STATUS, "bosatt"))));
-        put(document, selection.basisOr(GENDER), GENDER, () -> List.of(property(created, true, ordered(GENDER, person % 2 == 0 ? "kvinne" : "mann"))));
-        put(document, selection.basisOr(BIRTH), BIRTH, () -> List.of(property(created, true, ordered(
-                "foedselsdato", String.format("1990-01-%02d", person + 1), "foedselsaar", "1990"))));
-        put(document, selection.basisOr(NAME_PROPERTY), NAME_PROPERTY, () -> versions(person, NAME_CHANGED, asOf, history,
-                version -> ordered("fornavn", GIVEN_NAMES.get(person), "etternavn", version == 0 ? "Simulert" : "Simulert-Endret" + version)));
-        put(document, selection.basisOr(ADDRESS), ADDRESS, () -> versions(person, MOVED, asOf, history,
-                version -> ordered("vegadresse", ordered(
-                        "kommunenummer", "0301",
-                        "adressenavn", "Simuleringsveien",
-                        "adressenummer", ordered("husnummer", String.valueOf(1 + version + 10 * person)),
-                        "poststed", ordered("poststedsnavn", "OSLO", "postnummer", "0001")))));
-        put(document, selection.basisOr(RELATIONS, MARITAL_STATUS), MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history,
-                version -> ordered(MARITAL_STATUS, version % 2 == 0 ? "ugift" : "gift")));
-        put(document, selection.historyOr(IDENTITY_BASIS, IDENTITY), IDENTITY,
-                () -> List.of(property(created, true, ordered(STATUS, "ikkeKontrollert"))));
-        put(document, selection.historyOr(BIRTH_IN_NORWAY), BIRTH_IN_NORWAY,
-                () -> List.of(property(created, true, ordered("foedekommuneINorge", "0301"))));
+        values.forEach((name, value) -> {
+            if (wanted.contains(name)) {
+                document.put(name, value.get());
+            }
+        });
         return document;
+    }
+
+    // the properties the made-up person has, in the order the basis set names them, and foedselINorge (not in the
+    // basis set) last
+    static Map<String, Supplier<Object>> values(int person, int asOf, boolean history) {
+        int created = person + 1;
+        Map<String, Supplier<Object>> values = new LinkedHashMap<>();
+        values.put(IDENTIFICATION_NUMBER, () -> List.of(property(created, true, ordered(
+                "foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk"))));
+        values.put(IDENTITY, () -> List.of(property(created, true, ordered("identitetsgrunnlagstatus", "ikkeKontrollert"))));
+        values.put(STATUS, () -> List.of(property(created, true, ordered(STATUS, "bosatt"))));
+        values.put(MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history, FregSimulator::maritalStatusOf));
+        values.put(BIRTH, () -> List.of(property(created, true, ordered(
+                "foedselsdato", String.format("1990-01-%02d", person + 1), "foedselsaar", "1990"))));
+        values.put(GENDER, () -> List.of(property(created, true, ordered(GENDER, person % 2 == 0 ? "kvinne" : "mann"))));
+        values.put(NAME_PROPERTY, () -> versions(person, NAME_CHANGED, asOf, history, version -> nameOf(person, version)));
+        values.put(ADDRESS, () -> versions(person, MOVED, asOf, history, version -> addressOf(person, version)));
+        values.put(BIRTH_IN_NORWAY, () -> List.of(property(created, true, ordered("foedekommuneINorge", "0301"))));
+        return values;
+    }
+
+    static Map<String, Object> nameOf(int person, int version) {
+        return ordered("fornavn", GIVEN_NAMES.get(person), "etternavn", version == 0 ? "Simulert" : "Simulert-Endret" + version);
+    }
+
+    static Map<String, Object> addressOf(int person, int version) {
+        return ordered("vegadresse", ordered(
+                "kommunenummer", "0301",
+                "adressenavn", "Simuleringsveien",
+                "adressenummer", ordered("husnummer", String.valueOf(1 + version + 10 * person)),
+                "poststed", ordered("poststedsnavn", "OSLO", "postnummer", "0001")));
+    }
+
+    static Map<String, Object> maritalStatusOf(int version) {
+        return ordered(MARITAL_STATUS, version % 2 == 0 ? "ugift" : "gift");
     }
 
     interface Version {
@@ -452,21 +524,21 @@ public final class FregSimulator implements SimulatedSource {
     }
 
     void createJob(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
-        Long upTo = number(Documents.first(parameters, "feedsekvensnr"));
-        if (upTo == null) {
+        Long from = number(Documents.first(parameters, "feedsekvensnr"));
+        if (from == null) {
             error(exchange, 400, BAD_PARAMETER);
             return;
         }
-        int capped = Math.clamp(upTo, 0, EVENTS);
+        int capped = Math.clamp(from, 0, EVENTS);
         String job = UUID.nameUUIDFromBytes(("freg-job-" + base + "-" + capped).getBytes(StandardCharsets.UTF_8)).toString();
         jobs.put(job, capped);
         send(exchange, 200, JSON, Documents.toJson(ordered("jobbId", job, "feilmelding", null)));
     }
 
     void batch(HttpServerExchange exchange, String job, String number) {
-        Integer upTo = jobs.get(job);
+        Integer from = jobs.get(job);
         Long batch = number(number);
-        if (upTo == null) {
+        if (from == null) {
             error(exchange, 410, "Jobb med jobbid eller batch med batch id eksisterer ikke");
             return;
         }
@@ -474,19 +546,13 @@ public final class FregSimulator implements SimulatedSource {
             error(exchange, 400, BAD_PARAMETER);
             return;
         }
-        List<String> documents = new ArrayList<>();
-        for (int person = 0; person < PERSONS; person++) {
-            int last = lastEventOf(person, upTo);
-            if (last > 0) {
-                documents.add(personDocument(last));
-            }
-        }
-        long from = batch * BATCH_SIZE;
-        if (from >= documents.size()) {
+        List<String> documents = extract(from);
+        long first = batch * BATCH_SIZE;
+        if (first >= documents.size()) {
             send(exchange, 200, JSON, "{}");
             return;
         }
-        int start = (int) from;
+        int start = (int) first;
         List<String> slice = documents.subList(start, Math.min(documents.size(), start + BATCH_SIZE));
         send(exchange, 200, JSON, Documents.toJson(ordered("dokumentidentifikator", slice)));
     }
@@ -538,6 +604,6 @@ public final class FregSimulator implements SimulatedSource {
     }
 
     static void error(HttpServerExchange exchange, int status, String message) {
-        send(exchange, status, JSON, Documents.toJson(ordered(MESSAGE, message)));
+        send(exchange, status, JSON, Documents.toJson(ordered("kode", status == 500 ? "FREG-001" : "FREG-" + status, MESSAGE, message)));
     }
 }
