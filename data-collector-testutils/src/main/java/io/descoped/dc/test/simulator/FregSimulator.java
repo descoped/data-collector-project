@@ -184,7 +184,7 @@ public final class FregSimulator implements SimulatedSource {
         return map;
     }
 
-    static Map<String, Object> event(int sequence) {
+    static Map<String, Object> eventOf(int sequence) {
         return ordered(
                 "folkeregisteridentifikator", personId(person(sequence)),
                 "hendelsetype", type(sequence),
@@ -408,7 +408,7 @@ public final class FregSimulator implements SimulatedSource {
         if (Documents.wantsXml(exchange)) {
             send(exchange, 200, XML, feed(base, seq, page));
         } else {
-            send(exchange, 200, JSON, Documents.toJson(page.stream().map(s -> ordered("sekvensnummer", s, EVENT, event(s))).toList()));
+            send(exchange, 200, JSON, Documents.toJson(page.stream().map(s -> ordered("sekvensnummer", s, EVENT, eventOf(s))).toList()));
         }
     }
 
@@ -518,7 +518,7 @@ public final class FregSimulator implements SimulatedSource {
             xml.append("        <id>tag:skatteetaten.no,2026-02-02:").append(EVENT_NAMESPACE).append(':').append(sequence).append("</id>\n");
             xml.append("        <updated>").append(time(sequence)).append("</updated>\n");
             xml.append("        <content type=\"application/xml\">");
-            Documents.element(xml, "lagretHendelse", null, "ns2", ordered("sekvensnummer", sequence, EVENT, event(sequence)));
+            Documents.element(xml, "lagretHendelse", null, "ns2", ordered("sekvensnummer", sequence, EVENT, eventOf(sequence)));
             xml.append("</content>\n    </entry>\n");
         }
         xml.append("</feed>\n");
