@@ -72,11 +72,30 @@ jobs:
       # each started with the filesystem example until it is ready: a Dockerfile or a runtime that misses a module is
       # found here, not at a release. The example writes rawdata under /target, which the container's user (10001)
       # must be able to write. Every endpoint requires the bearer token, which the run makes for itself.
+      # Before it is started, each image checks two specification files with its second command (/opt/dc/check.args):
+      # a valid example, which must print its valid line and end with 0, and one with a wrong expression, which must
+      # print the expression's diagnostic and end with 1. Each prints one line, standard error included.
       - name: Images
         run: |
           token="$(openssl rand -hex 32)"
+          # check <target> <file> <status> <pattern>: the check of the file in the image ends with the status, and
+          # prints one line, which matches the pattern
+          check() {
+            local output status=0
+            output="$(docker run --rm --volume "$PWD/$2:/spec.json:ro" --entrypoint java "data-collector:$1" \
+              @/opt/dc/check.args /spec.json 2>&1)" || status=$?
+            if [ "$status" != "$3" ] || [[ "$output" == *$'\n'* ]] || [[ "$output" != $4 ]]; then
+              echo "$output"
+              echo "::error::The check of $2 in the $1 image ended with $status and printed the above, not $3 and $4"
+              exit 1
+            fi
+            echo "The $1 image checks $2: $output"
+          }
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
+            check "$target" examples/specs/enhetsregisteret-test-spec.json 0 '/spec.json: valid'
+            check "$target" data-collector-server/src/test/resources/check/wrong-expression.json 1 \
+              '/spec.json: ERROR expression.syntax list (url) \[*\]: *'
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 \
               --env "DC_http.authentication.bearer.token=$token" \

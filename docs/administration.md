@@ -291,7 +291,7 @@ done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)).
 | Working directory | `/opt/dc` (`DC_HOME`) |
 | Ports | `9990` (HTTP, `http.port`), `9992` (JMX, only when turned on) |
 | Volumes | `/conf` (configuration files), `/certs` (certificate bundles). `/rawdata` exists and is writable but is not a declared volume, and no key the code reads points at it by default. |
-| Entrypoint | `java @/opt/dc/java.args` (`docker/java.args`). `java` is the process of the container, so `docker stop` reaches it. |
+| Entrypoint | `java @/opt/dc/java.args` (`docker/java.args`). `java` is the process of the container, so `docker stop` reaches it. The image's second command checks specification files: `--entrypoint java` with `@/opt/dc/check.args` (see [Checking a specification file](#checking-a-specification-file)). |
 | Health check | none in the image; whoever runs it asks `/health/ready` (see [REST API](rest-api.md)) |
 
 Every base image is named by its digest, and Renovate moves the digests; the Temurin version is raised by hand with
@@ -304,6 +304,7 @@ Files in the image:
 | `/opt/dc/lib` | jars on the module path |
 | `/opt/dc/classpath` | jars on the class path |
 | `/opt/dc/java.args` | the arguments of `java` (below) |
+| `/opt/dc/check.args` | the arguments of `java` for the check of specification files (see [Checking a specification file](#checking-a-specification-file)) |
 | `/opt/dc/log4j2-logstash.xml` | the JSON log configuration (see [Logging](#logging)) |
 | `/opt/dc/application.log` | the log file of the default log configuration, written at run time |
 | `/opt/dc/lmdb` | the default location of the integrity check indexes, written at run time |
@@ -345,6 +346,19 @@ services these modules `use`; every other jar moves to the class path directory.
 No Java agent is loaded: the engine reports to its observers itself (see
 [Architecture: metrics and monitoring](architecture.md#metrics-and-monitoring)).
 
+`/opt/dc/check.args` runs the check of specification files with the same module path, class path and modules, so it
+resolves the same modules as the server:
+
+```text
+--add-modules ALL-MODULE-PATH
+--module-path /opt/dc/lib
+--class-path /opt/dc/classpath/*
+--module io.descoped.dc.server/io.descoped.dc.server.CheckSpecifications
+```
+
+It leaves out what only a run needs: what lmdbjava and jffi are allowed, which the check never loads, core's access
+to the class path, and the attach listener of `jcmd`.
+
 ### Building
 
 From the root of the repository (`package` copies the server's runtime dependencies to
@@ -361,7 +375,8 @@ docker build -t data-collector:debug --target debug data-collector-server
 `-dev` targets of `examples/` use. `data-collector-server/run-dev.sh` runs it with JMX remote on port 9992 of this
 machine only, and mounts `./certs` on `/opt/dc/certs`.
 
-CI builds the three images on every build and starts each until it is ready; it pushes none.
+CI builds the three images on every build, checks a valid and a wrong specification file in each (see
+[Checking a specification file](#checking-a-specification-file)), and starts each until it is ready; it pushes none.
 
 ### Releasing
 
@@ -410,6 +425,38 @@ container's writable layer, `emptyDir` or `tmpfs`, a crash or a replaced instanc
 not uploaded yet. Even on durable storage, a host crash can lose up to `avro-file.sync.interval` bytes per topic (see
 [Content store](#content-store)).
 
+### Checking a specification file
+
+The image checks specification files without starting a server: each file is read as `PUT /tasks` reads its body and
+checked as `POST /specifications/validate` checks it (see [REST API](rest-api.md#post-specificationsvalidate)). The
+command is `java` with `/opt/dc/check.args` and the paths of the files in the container, so it works in all three
+variants, the distroless one too, which has no shell:
+
+```sh
+docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java \
+  descoped/data-collector:MAJOR.MINOR.PATCH @/opt/dc/check.args /spec.json
+```
+
+It prints one line on standard output for each diagnostic, the file's path first, or one line that says the file is
+valid when it has none. A line break in a diagnostic's message is written as `\n`, so each diagnostic is one line.
+Several files are checked in the order given.
+
+```text
+/spec.json: valid
+/wrong.json: ERROR expression.syntax list (url) [27-30]: The expression ${} is empty
+```
+
+| Exit status | When |
+|---|---|
+| `0` | No file has an error (a file with warnings only prints them). |
+| `1` | A file has an error diagnostic, also one that is not a readable specification (`specification.unreadable`). |
+| `2` | A wrong call: no file named, or a file that does not exist, is not a file or cannot be read. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
+
+It starts no server, reads no configuration file and no `DC_` variable, needs no bearer token, opens no port, no topic
+and no connection, and loads no content store. It prints nothing of a file beyond what a diagnostic's message shows,
+as the endpoint does. Its log goes to standard error, warnings and errors only, whatever `JAVA_TOOL_OPTIONS` names as
+the log configuration (see [Logging](#logging)).
+
 ## Running without Docker
 
 `data-collector-server/build-and-run.sh` builds the server, copies the server jar into `target/dependency`, splits the
@@ -446,6 +493,10 @@ To select a configuration file, set the log4j2 system property in `JAVA_TOOL_OPT
 ```sh
 docker run -e 'JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/opt/dc/log4j2-logstash.xml' -p 9990:9990 data-collector:dev
 ```
+
+The check of specification files (see [Checking a specification file](#checking-a-specification-file)) uses
+`log4j2-check.xml` in the server jar instead, whatever the system property says: warnings and errors, on standard
+error only, and no file. Its standard output holds its result.
 
 `Server.main` also reads `LOGBACK_CONFIGURATION_FILE` and sets the system property `log4j.configurationFile` from it.
 log4j2 is initialised before that, by the static logger of `Server`, and reads that property only when it initialises,

@@ -16,6 +16,15 @@
 # certificates in /certs, and writes rawdata under /rawdata with the filesystem provider. Options of the JVM, system
 # properties (-Dhttp.proxyHost=..., -Dlog4j2.configurationFile=...) included, are given in JAVA_TOOL_OPTIONS.
 #
+# The image has a second command, which checks specification files as PUT /tasks would and runs nothing: no server, no
+# configuration, no port, no topic. Its arguments are in /opt/dc/check.args, and it is called with java, so that it
+# works in the distroless image too, which has no shell:
+#
+#   docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java data-collector @/opt/dc/check.args /spec.json
+#
+# It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
+# configuration JAVA_TOOL_OPTIONS names.
+#
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. The bases are Google's distroless
 # images of Debian 13 (glibc, which the native libraries of jffi and lmdbjava need; CA certificates, time zones). Every
 # image the build starts from is named by its digest, so a build of the same commit starts from the same images;
@@ -42,12 +51,15 @@ FROM eclipse-temurin:27_35-jdk-resolute@sha256:11fb95031e5720b9f6efc684658fde4f3
 
 COPY target/dependency/ /dc/lib/
 COPY target/data-collector-*.jar /dc/lib/
-COPY docker/SplitModulePath.java docker/java.args /build/
+COPY docker/SplitModulePath.java docker/java.args docker/check.args /build/
 
 # jdeps writes its warnings before the list of modules, its last line. pipefail and the test make a failure of jdeps
 # stop the build with its own message.
 # java.args allows what lmdbjava's libraries do and JDK 27 warns about: jffi (class path) loads its native library,
 # and lmdbjava calls sun.misc.Unsafe's memory-access methods.
+# check.args has the server's module path, class path and modules, so the check resolves the same module graph as the
+# server, and runs the check's main class. It leaves out what only the server's run needs: what lmdbjava's libraries
+# are allowed (the check never loads them), core's access to the class path, and the attach listener for jcmd.
 SHELL ["/bin/bash", "-c"]
 RUN set -o pipefail \
     && mkdir /classes \
@@ -59,7 +71,7 @@ RUN set -o pipefail \
     && echo "jdeps: ${modules}" \
     && [ -n "${modules}" ] \
     && java /build/SplitModulePath.java /dc/lib /dc/classpath io.descoped.dc.server \
-    && cp /build/java.args /dc/java.args \
+    && cp /build/java.args /build/check.args /dc/ \
     && jdk="$(java --list-modules | sed 's/@.*//')" \
     && required="$(for jar in /dc/lib/*.jar; do jar --describe-module --file "${jar}"; done \
             | awk '$1 == "requires" {print $2}' | sort -u | command grep -x -F "${jdk}" | paste -s -d, -)" \
@@ -83,7 +95,8 @@ RUN echo 'dc:x:10001:10001:dc:/opt/dc:/sbin/nologin' >> /users/passwd \
     && mkdir -p /dirs/rawdata /dirs/conf /dirs/certs \
     && chmod 775 /dirs/rawdata
 
-# dc: the jars, the arguments of java, the logstash configuration of log4j2, and the users.
+# dc: the jars, the arguments of java (of the server and of the check), the logstash configuration of log4j2, and the
+# users.
 FROM scratch AS app
 
 COPY --from=runtime /users/passwd /users/group /etc/

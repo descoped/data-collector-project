@@ -1,0 +1,139 @@
+package io.descoped.dc.server;
+
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.server.specification.SpecificationBody;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Checks specification files without a server: the image's second command, beside {@link Server}. Each file is
+ * checked as {@code POST /specifications/validate} checks a body ({@link SpecificationBody#check(String)}), and each
+ * diagnostic is printed as one line on standard output, the file's path first:
+ *
+ * <pre>
+ * /spec.json: ERROR expression.syntax start (url) [45-46]: ...
+ * /spec.json: valid
+ * </pre>
+ *
+ * <p>The exit status is {@value #VALID} when no file has an error, {@value #INVALID} when one has, and
+ * {@value #WRONG_CALL} for a wrong call (no file named, or a file that does not exist or cannot be read), with one
+ * line on standard error and nothing on standard output. It starts no server, reads no configuration and opens no
+ * port, topic or connection; what it prints of a file is what the diagnostics' messages show.
+ */
+public final class CheckSpecifications {
+
+    /**
+     * The exit status when no file has an error.
+     */
+    public static final int VALID = 0;
+    /**
+     * The exit status when a file has an error, also one that is not a readable specification.
+     */
+    public static final int INVALID = 1;
+    /**
+     * The exit status of a wrong call: no file named, or a file that does not exist or cannot be read.
+     */
+    public static final int WRONG_CALL = 2;
+
+    // the logging configuration of the check: standard error only, warnings and errors, no file. The server's
+    // configuration (log4j2.xml, or the one JAVA_TOOL_OPTIONS names) writes to standard output, which holds the result
+    static final String LOGGING = "log4j2-check.xml";
+
+    private CheckSpecifications() {
+    }
+
+    /**
+     * Checks the files and exits with the status of {@link #check(List, PrintStream, PrintStream)}.
+     *
+     * @param args the paths of the specification files
+     */
+    public static void main(String[] args) {
+        System.setProperty("log4j2.configurationFile", "classpath:" + LOGGING);
+        System.exit(check(List.of(args), System.out, System.err));
+    }
+
+    /**
+     * Checks the files: reads each one, as UTF-8, and prints its diagnostics, or that it is valid. No file is
+     * checked when one cannot be read.
+     *
+     * @param paths the paths of the specification files, as given
+     * @param out   gets the result: one line for each diagnostic, or one that says that a file is valid
+     * @param err   gets the usage or the reason of a wrong call
+     * @return {@value #VALID}, {@value #INVALID} or {@value #WRONG_CALL}
+     */
+    public static int check(List<String> paths, PrintStream out, PrintStream err) {
+        if (paths.isEmpty()) {
+            err.println("Usage: CheckSpecifications <specification file>... (checks each file as PUT /tasks would,"
+                    + " without running it)");
+            return WRONG_CALL;
+        }
+        Map<String, String> texts = new LinkedHashMap<>();
+        for (String path : paths) {
+            String text = read(path, err);
+            if (text == null) {
+                return WRONG_CALL;
+            }
+            texts.put(path, text);
+        }
+        int status = VALID;
+        for (Map.Entry<String, String> file : texts.entrySet()) {
+            List<Diagnostic> diagnostics = SpecificationBody.check(file.getValue());
+            for (String line : lines(file.getKey(), diagnostics)) {
+                out.println(line);
+            }
+            if (diagnostics.stream().anyMatch(Diagnostic::isError)) {
+                status = INVALID;
+            }
+        }
+        out.flush();
+        return status;
+    }
+
+    // the file's text, or null after the reason is printed: the reason names the path, never the content. A byte
+    // that is not UTF-8 is read as U+FFFD, as the server reads a body
+    private static String read(String path, PrintStream err) {
+        Path file;
+        try {
+            file = Path.of(path);
+        } catch (InvalidPathException e) {
+            err.println(path + ": not a valid path");
+            return null;
+        }
+        if (!Files.exists(file)) {
+            err.println(path + ": no such file");
+            return null;
+        }
+        if (!Files.isRegularFile(file)) {
+            err.println(path + ": not a file");
+            return null;
+        }
+        try {
+            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        } catch (IOException | SecurityException e) {
+            err.println(path + ": cannot be read");
+            return null;
+        }
+    }
+
+    // one line for each diagnostic, or one that says the file is valid. A message may hold a line break (a query is
+    // shown whole), which is written as \n, so that each diagnostic is one line
+    private static List<String> lines(String path, List<Diagnostic> diagnostics) {
+        if (diagnostics.isEmpty()) {
+            return List.of(path + ": valid");
+        }
+        List<String> lines = new ArrayList<>();
+        for (Diagnostic diagnostic : diagnostics) {
+            lines.add(path + ": " + diagnostic.toString().replace("\r", "\\r").replace("\n", "\\n"));
+        }
+        return lines;
+    }
+}
