@@ -807,8 +807,9 @@ gives `null`. `ENV` holds only the `spec.` keys, so secrets and dc's own setting
 
 A position identifies one published item, for example an event id or a sequence number. dc writes content to the
 content store under a position, and publishes positions to the topic named by `global.topic`. The content store
-provider is chosen with `content.stream.connector` (`discarding`, the engine's default, or `rawdata`, which the
-server's `application-defaults.properties` sets); see [architecture](architecture.md).
+provider is chosen with `content.stream.connector` (`discarding`, the default of a `Worker` built without the setting,
+or `rawdata`, which the server's `application-defaults.properties` sets and the only one in the server image); see
+[architecture](architecture.md).
 
 ### The position chain
 

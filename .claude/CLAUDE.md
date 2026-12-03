@@ -15,7 +15,7 @@ specifications as tasks over HTTP. One Maven reactor, group `io.descoped.dc`, ow
 | `data-collector-bom` | n/a | BOM of the published modules |
 | `data-collector-api` | `io.descoped.dc.api` | the specification DSL (`Builders`, `node`, `node.builder`), the expression language (JEXL), and the service interfaces for HTTP, content stores (`ContentStoreInitializer`) and health |
 | `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
-| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | content store provider `discarding`, the engine's default: keeps the last published position in memory and drops the content |
+| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | content store provider `discarding`: behaves as `rawdata` does and drops the content |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | content store provider `rawdata`: content to rawdata-client topics, optionally encrypted |
 | `data-collector-server-base` | `io.descoped.dc.application` | the Undertow application: service discovery, routing, CORS, health, Prometheus metrics |
 | `data-collector-server` | `io.descoped.dc.server` | the server: tasks (`PUT /tasks`), integrity check (LMDB) and recovery of topics |
@@ -43,7 +43,8 @@ this repository. The plan and its order of work are in the owner's notes; the wo
   JDK 27; it changes no feature. Where a library changed its rules, dc keeps its own: configuration is read through
   `io.descoped.dc.application.server.Configurations` (every class path match, environment variables and system
   properties add keys, values are literal), the content key is derived as encryption-util 2.0.1 did, and the
-  `discarding` connector is the engine's default. A behaviour change needs the owner's decision first.
+  `discarding` connector is the default of a `Worker` built without a connector setting (tests and samples); the server
+  image ships `rawdata` only. A behaviour change needs the owner's decision first.
 - **3.0.0 is a clean break.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides for 2.x.
 - **One reactor, one version.** Every module inherits the root POM and is released with it; modules depend on each
@@ -54,6 +55,11 @@ this repository. The plan and its order of work are in the owner's notes; the wo
   needs service-provider-api 3 under the JPMS module name 2 used). Renovate groups their majors. Their providers
   (rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `dynamic-configuration`,
   `google-secret-manager`) are `runtime` dependencies, never `requires`d: the API modules declare `uses`.
+- **Content stores behave the same.** Every content store provider's tests extend `ContentStoreContract`
+  (data-collector-testutils) and pass. A difference a caller can see is either in the by-design table of
+  `docs/architecture.md` (*Content store connectors*) or a defect; a provider gets no limit or feature of its own.
+  What stores do the same way is in `BufferingContentStore` (data-collector-api), which both connectors extend. The
+  limits and the topic name rule are dc's (`ContentStoreLimits`, `ContentTopics`) and equal rawdata-client's.
 - **Ids are UUIDv7** (`io.descoped.dc.api.ids.TimeOrderedIds`), as rawdata-client 3 gives messages. They are ordered
   with `TimeOrderedIds.ORDER` (unsigned), never `UUID.compareTo`.
 - **JPMS.** Every module except testutils is a named module. A module whose exported API exposes another module's types

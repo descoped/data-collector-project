@@ -6,6 +6,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.spi.RawdataLimits;
@@ -24,6 +25,9 @@ public class RawdataClientContentStream implements ContentStream {
     private final RawdataClient client;
     private final Function<byte[], byte[]> tryEncryptContent;
     private final RawdataLimits limits;
+    // the last position this stream has written to each topic: known when the write returns, and kept when the
+    // topic's producer closes, so the answer never goes back to what the client could see before an upload
+    private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamProducer> producerMap = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -68,6 +72,12 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
+        // what this store has published to the topic is its last position at once, in every provider; the client
+        // shows it only once it is visible, which on disk or in a bucket is after an upload
+        String published = lastPositions.get(ContentTopics.requireValid(topic));
+        if (published != null) {
+            return published;
+        }
         RawdataMessage message = client.lastMessage(topic);
         return message != null ? message.position() : null;
     }
@@ -86,7 +96,8 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits));
+        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits,
+                lastPositions::put));
     }
 
     @Override

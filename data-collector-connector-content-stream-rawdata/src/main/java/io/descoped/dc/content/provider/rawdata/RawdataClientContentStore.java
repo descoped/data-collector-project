@@ -1,13 +1,8 @@
 package io.descoped.dc.content.provider.rawdata;
 
-import io.descoped.dc.api.content.ContentStateKey;
-import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.BufferingContentStore;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
-import io.descoped.dc.api.content.ContentStreamBuffer;
-import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.content.HttpRequestInfo;
-import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.encryption.client.Algorithm;
 import io.descoped.encryption.client.EncryptionClient;
 import io.descoped.rawdata.api.RawdataClient;
@@ -21,31 +16,19 @@ import javax.crypto.spec.PBEKeySpec;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The content store {@code rawdata}: it buffers each position's documents and publishes them as one rawdata message,
- * encrypted when a key and a salt are given.
+ * encrypted when a key and a salt are given. What it does as every content store does is in
+ * {@link BufferingContentStore}.
  */
-public class RawdataClientContentStore implements ContentStore {
+public class RawdataClientContentStore extends BufferingContentStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(RawdataClientContentStore.class);
 
-    private final HealthContentStreamMonitor monitor;
     private final RawdataClientContentStream contentStream;
     private final EncryptionClient encryptionClient;
     private final SecretKey secretKey;
-    private final Map<ContentStateKey, ContentStreamBuffer.Builder> contentBuffers = new ConcurrentHashMap<>();
-    private final Map<String, Lock> lockByTopic = new ConcurrentHashMap<>();
-    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
      * Creates the store for a client with the default limits ({@link RawdataLimits#DEFAULT}); content is encrypted
@@ -75,18 +58,16 @@ public class RawdataClientContentStore implements ContentStore {
      *                                  clear when encryption was meant
      */
     public RawdataClientContentStore(RawdataClient client, final char[] encryptionKey, final byte[] encryptionSalt, RawdataLimits limits) {
-        this.encryptionClient = new EncryptionClient(Algorithm.AES256);
-
         boolean hasKey = encryptionKey != null && encryptionKey.length > 0;
         boolean hasSalt = encryptionSalt != null && encryptionSalt.length > 0;
         if (hasKey != hasSalt) {
             throw new IllegalArgumentException("Encryption needs both a key and a salt");
         }
+        super(new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes()));
+        this.encryptionClient = new EncryptionClient(Algorithm.AES256);
         this.secretKey = hasKey ? deriveKey(encryptionClient, encryptionKey, encryptionSalt) : null;
 
         this.contentStream = new RawdataClientContentStream(client, this::tryEncryptContent, limits);
-        this.monitor = new HealthContentStreamMonitor(this::isClosed, this::activePositionCount, this::activeBufferCount);
-
     }
 
     private byte[] tryEncryptContent(byte[] content) {
@@ -96,25 +77,14 @@ public class RawdataClientContentStore implements ContentStore {
         return content;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return the content encrypted, when the store has a key; the content otherwise
+     */
     @Override
-    public void lock(String topic) {
-        Lock lock = topicLock(topic);
-        try {
-            lock.lockInterruptibly();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new RuntimeException(e);
-        }
-    }
-
-    private Lock topicLock(String topic) {
-        return lockByTopic.computeIfAbsent(topic, t -> new ReentrantLock());
-    }
-
-    @Override
-    public void unlock(String topic) {
-        Lock lock = lockByTopic.get(topic);
-        lock.unlock();
+    protected byte[] stored(byte[] content) {
+        return tryEncryptContent(content);
     }
 
     @Override
@@ -123,161 +93,12 @@ public class RawdataClientContentStore implements ContentStore {
     }
 
     @Override
-    public String lastPosition(String topic) {
-        return contentStream.lastPosition(topic);
-    }
-
-    @Override
-    public Set<String> contentKeys(String topic, String position) {
-        ContentStreamBuffer.Builder builder = contentBuffers.get(new ContentStateKey(topic, position));
-        return (builder == null ? new HashSet<>() : builder.keys());
-    }
-
-    @Override
-    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
-        long past = System.currentTimeMillis();
-        String paginationDocumentTopic = topic + "-pages";
-        ContentStreamProducer producer = contentStream.producer(paginationDocumentTopic);
-        ContentStreamBuffer.Builder bufferBuilder = producer.builder();
-
-        bufferBuilder.position(position);
-
-        MetadataContent manifest = getMetadataContent(paginationDocumentTopic, position, contentKey, content, MetadataContent.ResourceType.PAGE, httpRequestInfo, new LinkedHashMap<>());
-
-        content = tryEncryptContent(content);
-
-        bufferBuilder.buffer(contentKey, content, manifest);
-        producer.produce(bufferBuilder);
-
-        producer.publish(position);
-
-        monitor.incrementPaginationDocumentCount();
-        monitor.addPaginationDocumentSize(content.length);
-        monitor.updateLastPaginationDocumentWriteDuration(System.currentTimeMillis() - past);
-    }
-
-    @Override
-    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        long past = System.currentTimeMillis();
-        ContentStreamProducer producer = contentStream.producer(topic);
-        ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position), contentBuilder -> producer.builder());
-        MetadataContent manifest = getMetadataContent(topic, position, contentKey, content, MetadataContent.ResourceType.ENTRY, httpRequestInfo, state);
-
-        content = tryEncryptContent(content);
-
-        bufferBuilder.position(position).buffer(contentKey, content, manifest);
-
-        monitor.incrementEntryBufferCount();
-        monitor.addEntryBufferSize(content.length);
-        monitor.updateLastEntryBufferWriteDuration(System.currentTimeMillis() - past);
-    }
-
-    @Override
-    public void bufferDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
-        long past = System.currentTimeMillis();
-        ContentStreamProducer producer = contentStream.producer(topic);
-        ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position), contentBuilder -> producer.builder());
-        MetadataContent manifest = getMetadataContent(topic, position, contentKey, content, MetadataContent.ResourceType.DOCUMENT, httpRequestInfo, new LinkedHashMap<>());
-
-        content = tryEncryptContent(content);
-
-        bufferBuilder.position(position).buffer(contentKey, content, manifest);
-
-        monitor.incrementDocumentBufferCount();
-        monitor.addDocumentBufferSize(content.length);
-        monitor.updateLastDocumentBufferWriteDuration(System.currentTimeMillis() - past);
-    }
-
-    @Override
-    public void publish(String topic, String... positions) {
-        long past = System.currentTimeMillis();
-        ContentStreamProducer producer = contentStream.producer(topic);
-        for (String position : positions) {
-            ContentStateKey contentStateKey = new ContentStateKey(topic, position);
-            ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(contentStateKey, contentBuilder -> producer.builder());
-
-            producer.produce(bufferBuilder);
-            monitor.addPublishedBufferCount(bufferBuilder.keys().size() - 1); // subtract manifest buffer
-            monitor.updateLastPublishedBufferCount(bufferBuilder.keys().size() - 1);
-            contentBuffers.remove(contentStateKey);
-        }
-        producer.publish(positions);
-
-        monitor.updateLastSeen();
-        monitor.addPublishedPositionCount(positions.length);
-        monitor.updateLastPublishedPositionWriteDuration(System.currentTimeMillis() - past);
-    }
-
-    @Override
-    public void discard(String topic, String... positions) {
-        for (String position : positions) {
-            contentBuffers.remove(new ContentStateKey(topic, position));
-        }
-    }
-
-    @Override
-    public void discard(String topic) {
-        contentBuffers.keySet().removeIf(key -> key.topic().equals(topic));
-    }
-
-    @Override
-    public HealthContentStreamMonitor monitor() {
-        return monitor;
-    }
-
-    MetadataContent getMetadataContent(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType, HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        return new MetadataContent.Builder()
-                .resourceType(resourceType)
-                .correlationId(httpRequestInfo.getCorrelationIds())
-                .url(httpRequestInfo.getUrl())
-                .statusCode(httpRequestInfo.getStatusCode())
-                .topic(topic)
-                .position(position)
-                .contentKey(contentKey)
-                .contentType(httpRequestInfo.getResponseHeaders().firstValue("content-type").orElseGet(() -> "application/octet-stream"))
-                .contentLength(content.length)
-                .requestDurationNanoTime(httpRequestInfo.getRequestDurationNanoSeconds())
-                .requestHeaders(httpRequestInfo.getRequestHeaders())
-                .responseHeaders(httpRequestInfo.getResponseHeaders())
-                .state(state)
-                .build();
-    }
-
-    @Override
-    public boolean isClosed() {
-        return closed.get();
-    }
-
-    @Override
-    public void closeTopic(String topic) {
-        // not interruptibly: a stopped worker closes its topic in its finally, maybe on an interrupted thread, and
-        // closing uploads what the producer holds (rawdata-client 3.2 closes on an interrupted thread). The worker's
-        // pool has been shut down and its threads interrupted before, so a publish that holds the lock ends soon
-        Lock lock = topicLock(topic);
-        lock.lock();
-        try {
-            contentStream.closeAndRemoveProducer(topic);
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            contentStream.close();
+        boolean open = !isClosed();
+        super.close();
+        if (open) {
             LOG.debug("Closed content stream!");
         }
-    }
-
-    Integer activePositionCount() {
-        return contentBuffers.keySet().size();
-    }
-
-    Integer activeBufferCount() {
-        AtomicInteger bufferCount = new AtomicInteger();
-        contentBuffers.values().forEach(bufferBuilder -> bufferCount.addAndGet(bufferBuilder.keys().size()));
-        return bufferCount.get();
     }
 
     /*

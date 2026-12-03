@@ -64,7 +64,7 @@ Import `data-collector-bom` to align their versions.
 |---|---|---|
 | [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The specification DSL, the expression language, and the service interfaces |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, node handlers, HTTP client, client certificates, Maskinporten JWT, metrics |
-| [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the engine's default: keeps the last position, drops the content |
+| [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
