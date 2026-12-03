@@ -104,7 +104,7 @@ public class PostTest {
                                 )
                         )
                 )
-                .configuration(Map.of("ns_username", "user", "ns_password", "pass"))
+                .configuration(Map.of("spec.ns_username", "user", "spec.ns_password", "pass"))
                 .build()
                 .run();
         assertNotNull(output);

@@ -1,6 +1,6 @@
 [
   {"method": "GET", "target": "/start", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
-  {"method": "GET", "target": "/items/1-2?q=null", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
+  {"method": "GET", "target": "/items/1-2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
   {"method": "GET", "target": "/join/input", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
   {"method": "GET", "target": "/join/spec", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
   {"method": "GET", "target": "/merge/input", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "last.json"},

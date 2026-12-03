@@ -18,6 +18,7 @@ import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
@@ -25,14 +26,15 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The base of the handlers of HTTP operations: it sends the request with the context's and the node's headers to the
- * evaluated URL, retries on errors, validates the response, adds the page to the content store when the paginate
- * handler asks for it, and executes the node's steps on the response.
+ * The base of the handlers of HTTP operations: it sends the request with the specification's headers (or, when it has
+ * none, the worker's) and the node's headers to the evaluated URL, retries on errors, validates the response, adds the
+ * page to the content store when the paginate handler asks for it, and executes the node's steps on the response.
  *
  * @param <T> the type of operation node the handler executes
  */
@@ -56,32 +58,43 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         super(step);
     }
 
+    // the specification's headers, each a template filled in the request's scope as a node's header is; when the
+    // specification has none, the headers given to the worker (the global state's), which are values, as they were
+    // given: the two sets are not merged
     static void copyInputHeadersToRequestBuilder(ExecutionContext input, Request.Builder requestBuilder) {
-        // todo fails here because there is a headers in both globalState and state, where state is read and contains an empty map
-        Headers globalHeaders = input.state(Headers.class);
-        if (globalHeaders != null) {
-            globalHeaders.asMap().forEach((name, values) -> values.forEach(value -> requestBuilder.header(name, value)));
+        SpecificationRun run = input.services().get(SpecificationRun.class);
+        if (run != null && run.headers() != null) {
+            fillHeaders(run.headers().asMap(), "the specification's headers", input, requestBuilder);
+            return;
+        }
+        Headers workerHeaders = input.state(Headers.class);
+        if (workerHeaders != null) {
+            workerHeaders.asMap().forEach((name, values) -> values.forEach(value -> requestBuilder.header(name, value)));
         }
     }
 
     static void copyNodeHeadersToRequestBuilder(Operation node, ExecutionContext context, Request.Builder requestBuilder) {
-        if (node.headers() == null) {
-            return;
+        if (node.headers() != null) {
+            fillHeaders(node.headers(), "headers", context, requestBuilder);
         }
+    }
 
+    // each value a template; the field a null names is the header's, as field[name]
+    private static void fillHeaders(Map<String, List<String>> headers, String field, ExecutionContext context,
+                                    Request.Builder requestBuilder) {
         CompiledTexts texts = CompiledTexts.of(context);
         ExpressionScope scope = ExpressionScope.of(context);
-        for (Map.Entry<String, List<String>> headerEntry : node.headers().entrySet()) {
+        for (Map.Entry<String, List<String>> headerEntry : headers.entrySet()) {
             String name = headerEntry.getKey();
             for (String value : headerEntry.getValue()) {
-                requestBuilder.header(name, texts.template(value).text(scope));
+                requestBuilder.header(name, texts.template(value).text(scope, field + "[" + name + "]"));
             }
         }
     }
 
     private String evaluatedUrl(ExecutionContext context) {
-        // every expression the scanner finds is evaluated, also one a header would keep as written
-        return CompiledTexts.of(context).template(text(node.url())).filledText(ExpressionScope.of(context));
+        String url = Objects.requireNonNull(text(node.url()), "The request has no URL");
+        return CompiledTexts.of(context).template(url).text(ExpressionScope.of(context), "url");
     }
 
     int beforeRequest(ExecutionContext input) {

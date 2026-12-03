@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * columns are three facts of the compiled forms. The first tells whether a text holds an expression (decided when it
  * is compiled). The second is the value of a text compiled as one expression: only its first expression, or the whole
  * text as JEXL when it holds none. The third is a text compiled as a template, filled: every expression replaced and
- * the text around it kept. ExpressionCallSitePinsTest pins which call site uses which. Outcomes are as the code gives
+ * the text around it kept, and an expression whose value is null fails (before, a null became the text null, so
+ * ${nothing} gave null and x${nothing}y gave xnully). ExpressionCallSitePinsTest pins which call site uses which. Outcomes are as the code gives
  * them, defects included. A cell is the type and the value, the word null, or the exception type; a text that holds an
  * expression that is not valid does not compile, so each of its cells is the compiler's ExpressionSyntaxException.
  *
@@ -28,6 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * unless a test names one.
  */
 class ExpressionPinsTest {
+
+    // the field a filled template names when an expression of it is null
+    static final String FIELD = "url";
 
     static ExpressionScope scope(Map<String, String> configuration) {
         Map<String, Object> variables = new LinkedHashMap<>();
@@ -71,11 +75,11 @@ class ExpressionPinsTest {
             ${n}           | Boolean:true    | Integer:5                                | String:5
             ${n + 1}       | Boolean:true    | Integer:6                                | String:6
             x${n}y         | Boolean:true    | Integer:5                                | String:x5y
-            ${nothing}     | Boolean:true    | null                                     | String:null
-            x${nothing}y   | Boolean:true    | null                                     | String:xnully
+            ${nothing}     | Boolean:true    | null                                     | throws EvaluationException
+            x${nothing}y   | Boolean:true    | null                                     | throws EvaluationException
             ${missing}     | Boolean:true    | throws Variable                          | throws Variable
             x${missing}y   | Boolean:true    | throws Variable                          | throws Variable
-            ${ENV.foo}     | Boolean:true    | null                                     | String:null
+            ${ENV.foo}     | Boolean:true    | null                                     | throws EvaluationException
             $a             | Boolean:false   | throws Variable                          | String:$a
             a}             | Boolean:false   | throws Parsing                           | String:a}
             ${}            | throws ExpressionSyntaxException | throws ExpressionSyntaxException | throws ExpressionSyntaxException
@@ -91,7 +95,7 @@ class ExpressionPinsTest {
         assertEquals(isExpression, outcome(() -> ExpressionCompiler.template(input).isExpression()), "isExpression of a template");
         assertEquals(isExpression, outcome(() -> ExpressionCompiler.expression(input).isExpression()), "isExpression of an expression");
         assertEquals(expressionValue, outcome(() -> ExpressionCompiler.expression(input).value(scope)), "expression value");
-        assertEquals(filledTemplate, outcome(() -> ExpressionCompiler.template(input).filledText(scope)), "filled template");
+        assertEquals(filledTemplate, outcome(() -> ExpressionCompiler.template(input).text(scope, FIELD)), "filled template");
     }
 
     // a brace in a string quoted with ' does not count either, and \' escapes the quote; the table above quotes with '
@@ -101,7 +105,7 @@ class ExpressionPinsTest {
         assertEquals("Integer:1", outcome(() -> ExpressionCompiler.expression("${ {'a':1}.a }").value(scope)));
         assertEquals("Integer:2", outcome(() -> ExpressionCompiler.expression("${a == '}' ? 1 : 2}").value(scope)));
         assertEquals("String:'}", outcome(() -> ExpressionCompiler.expression("${'\\'}'}").value(scope)));
-        assertEquals("String:x}}", outcome(() -> ExpressionCompiler.template("x${'}'}}").filledText(scope)));
+        assertEquals("String:x}}", outcome(() -> ExpressionCompiler.template("x${'}'}}").text(scope, FIELD)));
         assertEquals("throws ExpressionSyntaxException", outcome(() -> ExpressionCompiler.template("${a == '}")));
     }
 
@@ -110,7 +114,24 @@ class ExpressionPinsTest {
     void thatABraceInABacktickStringDoesNotEndTheExpression() {
         ExpressionScope scope = scope(null);
         assertEquals("String:}", outcome(() -> ExpressionCompiler.expression("${`}`}").value(scope)));
-        assertEquals("String:x{}", outcome(() -> ExpressionCompiler.template("x${`{`}}").filledText(scope)));
+        assertEquals("String:x{}", outcome(() -> ExpressionCompiler.template("x${`{`}}").text(scope, FIELD)));
+    }
+
+    // a null in a template fails with a message that names the field and shows the expression, and no value of the
+    // text, also not the value of an expression before it; a log line shows the null as the text null
+    @Test
+    void thatANullInATemplateNamesTheFieldAndTheExpression() {
+        ExpressionScope scope = scope(Map.of("spec.token", "s3cr3t"));
+        CompiledTemplate template = ExpressionCompiler.template("Bearer ${ENV.token} ${nothing}");
+
+        EvaluationException failure = assertThrows(EvaluationException.class, () -> template.text(scope, "headers[Authorization]"));
+
+        assertEquals("The expression ${nothing} in headers[Authorization] is null: a null cannot be written into a text",
+                failure.getMessage());
+        assertFalse(failure.getMessage().contains("s3cr3t"));
+        assertEquals("Bearer s3cr3t null", template.logText(scope));
+        assertEquals("plain", ExpressionCompiler.template("plain").text(scope, FIELD), "a text without an expression");
+        assertEquals("null", outcome(() -> ExpressionCompiler.template(null).text(scope, FIELD)), "a template without a text");
     }
 
     // what a text that does not compile reports: its code, the offsets of the problem in the text, and a message that

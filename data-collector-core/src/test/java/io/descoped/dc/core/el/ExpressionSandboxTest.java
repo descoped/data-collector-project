@@ -92,6 +92,6 @@ class ExpressionSandboxTest {
         assertEquals("ABC", value("${name.toUpperCase()}"));
         assertEquals(2, value("${list.size()}"));
         assertEquals("b", value("${list[1]}"));
-        assertEquals("p-41-client", ExpressionCompiler.template("p-${position}-${ENV.'ssb.client.id'}").filledText(scope()));
+        assertEquals("p-41-client", ExpressionCompiler.template("p-${position}-${ENV.'ssb.client.id'}").text(scope(), "url"));
     }
 }

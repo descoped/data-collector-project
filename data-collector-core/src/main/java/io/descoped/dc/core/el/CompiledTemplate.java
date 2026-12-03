@@ -1,7 +1,6 @@
 package io.descoped.dc.core.el;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * A text compiled as a template: its literal pieces and the expressions between them, each parsed once. A template is
@@ -30,36 +29,53 @@ public final class CompiledTemplate {
     }
 
     /**
-     * The text with each expression replaced by its value, and the text around it kept; a {@code null} value is the
-     * text {@code null}. A text that holds no expression ({@link #isExpression()}) is given as it is, also
-     * {@code null}.
+     * The text with each expression replaced by its value, and the text around it kept: a text dc uses, such as a
+     * request's URL, a header's value, a body or a content key. A text that holds no expression
+     * ({@link #isExpression()}) is given as it is, also {@code null}. An expression whose value is {@code null}
+     * fails: a {@code null} is never written into the text.
      *
      * @param scope the scope
-     * @return the text
-     * @throws RuntimeException the exception of the first expression that fails, in the order of the text
+     * @param field what the text is, named in the failure of a {@code null}: the field of the step, such as
+     *              {@code url} or {@code headers[Accept]}
+     * @return the text; {@code null} for a template without a text
+     * @throws EvaluationException if the value of an expression is {@code null}; the message names the field and
+     *                             shows the expression, which is the specification's text, never a value
+     * @throws RuntimeException    the exception of the first expression that fails, in the order of the text
      */
-    public String text(ExpressionScope scope) {
-        return isExpression() ? filledText(scope) : text;
+    public String text(ExpressionScope scope, String field) {
+        if (!isExpression()) {
+            return text;
+        }
+        StringBuilder filled = new StringBuilder();
+        for (int i = 0; i < expressions.size(); i++) {
+            ParsedExpression expression = expressions.get(i);
+            Object value = expression.evaluate(scope);
+            if (value == null) {
+                throw new EvaluationException("The expression ${" + expression.expression() + "} in " + field
+                        + " is null: a null cannot be written into a text");
+            }
+            filled.append(literals.get(i)).append(value);
+        }
+        return filled.append(literals.getLast()).toString();
     }
 
     /**
-     * The text with each expression replaced by its value, and the text around it kept, as
-     * {@link #text(ExpressionScope)} gives it; a template without a text fails.
+     * The text for a log line: filled as {@link #text(ExpressionScope, String)} fills it, except that a {@code null}
+     * value is the text {@code null}, so that the log line never fails. Nothing but a log line reads it.
      *
      * @param scope the scope
-     * @return the text
-     * @throws NullPointerException if the template has no text (a request without a URL)
-     * @throws RuntimeException     the exception of the first expression that fails, in the order of the text
+     * @return the text; {@code null} for a template without a text
+     * @throws RuntimeException the exception of the first expression that fails, in the order of the text
      */
-    public String filledText(ExpressionScope scope) {
-        Objects.requireNonNull(text, "The template has no text");
+    public String logText(ExpressionScope scope) {
+        if (!isExpression()) {
+            return text;
+        }
         StringBuilder filled = new StringBuilder();
         for (int i = 0; i < expressions.size(); i++) {
-            filled.append(literals.get(i));
-            filled.append(expressions.get(i).evaluate(scope));
+            filled.append(literals.get(i)).append(expressions.get(i).evaluate(scope));
         }
-        filled.append(literals.getLast());
-        return filled.toString();
+        return filled.append(literals.getLast()).toString();
     }
 
     // the parsed expressions, in the order of the text

@@ -38,9 +38,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins (plan row 0.5a) on the code as it is, run offline against the made-up recording recorded/pins:
  * - which expression method each call site uses (ExpressionPinsTest in api pins the methods themselves): the URL,
  *   a function's header and a content key replace every ${} and keep the text around it; a position, in addContent
- *   and in publish, keeps only the value of the first ${}; a null value is the text "null" (a query's text is no
- *   longer a template: CompiledQueriesTest); a header of the specification's context is never evaluated, it is sent as written, as
- *   docs/specification-dsl.md says (the manifest records the headers as sent);
+ *   and in publish, keeps only the value of the first ${}; a null value in a template fails the step (before, it was
+ *   the text "null", and the URL below had ?q=${ENV.absent} and asked /items/1-2?q=null: TemplateNullTest); a
+ *   query's text is no longer a template (CompiledQueriesTest); a header of the specification's context is a
+ *   template too (before, it was sent as written, ${a}-${a}: SpecificationHeadersTest) (the manifest records the
+ *   headers as sent);
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
  *   run's first context, and a value a node's context has wins over them, at every node and at the start of a
  *   paginate too, which no longer lays the specification's variables over its context;
@@ -91,7 +93,7 @@ class ExpressionCallSitePinsTest {
                         .variable("first", "1")
                         .variable("second", "2"))
                 .function(get("items")
-                        .url("https://api.example.test/items/${first}-${second}?q=${ENV.absent}")
+                        .url("https://api.example.test/items/${first}-${second}")
                         .header("x-node", "${a}-${a}")
                         .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
                         .pipe(parallel(jqpath(".items[]"))
@@ -99,8 +101,8 @@ class ExpressionCallSitePinsTest {
                                 .pipe(addContent("p-${position}", "key-${a}"))
                                 .pipe(publish("p-${position}")))), "pins");
 
-        assertEquals(List.of("GET /items/1-2?q=null"), RecordedSource.requests(RECORDING),
-                "the URL: every ${} replaced, a null value as the text null");
+        assertEquals(List.of("GET /items/1-2"), RecordedSource.requests(RECORDING),
+                "the URL: every ${} replaced");
         assertEquals(List.of("position 1001", "position 1002"), lines(snapshot, "position "),
                 "addContent and publish: the value of the first ${} only, the p- dropped");
         assertEquals(2, lines(snapshot, "  content key-A ").size(), "the content key: every ${} replaced, text kept");
@@ -108,8 +110,8 @@ class ExpressionCallSitePinsTest {
         assertEquals(2, manifests.size());
         assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-node\":\"A-A\"")),
                 () -> "a function's header: every ${} replaced, text kept: " + manifests.getFirst());
-        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"${a}-${a}\"")),
-                () -> "a specification's header is sent as written, not evaluated: " + manifests.getFirst());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"A-A\"")),
+                () -> "a specification's header: every ${} replaced, text kept: " + manifests.getFirst());
     }
 
     // at a node the context wins: the input variable of the execute, not the specification's value
