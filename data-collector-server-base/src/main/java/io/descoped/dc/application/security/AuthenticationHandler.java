@@ -30,7 +30,8 @@ public class AuthenticationHandler implements HttpHandler {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        // an authenticator may block (a key set, an introspection call), so it runs on a worker thread
+        // an authenticator may block (a key set, an introspection call), so it runs on a worker thread; the
+        // controllers after it run on that thread too, and may block
         if (exchange.isInIoThread()) {
             exchange.dispatch(this);
             return;

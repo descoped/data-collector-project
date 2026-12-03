@@ -439,8 +439,8 @@ a `DynamicConfiguration`:
 
 1. Registers the Prometheus JVM and process metrics (`JvmMetrics`), unless `prometheus.defaultExports.disabled` is
    `true`.
-2. Creates the `MetricsResourceFactory` and `HealthResourceFactory`. Both scan the packages under `io.descoped.dc`
-   with ClassGraph for implementations of `MetricsResource` and `HealthResource`.
+2. Sets the start time of the application metrics and creates the `HealthResourceFactory`, which scans the packages
+   under `io.descoped.dc` with ClassGraph for implementations of `HealthResource`.
 3. Discovers and creates the components, services and controllers, in that order. Discovery reads every
    `META-INF/services/<interface name>` resource with ClassGraph and loads each listed class with `Class.forName`; it
    does not use `ServiceLoader`, and no `provides` clause is needed.
@@ -454,15 +454,14 @@ The three extension points are in `io.descoped.dc.application.spi`:
 | Interface | Methods | Created with | Lifecycle |
 |---|---|---|---|
 | `Component` | `initialize()`, `isOpen()`, `getDelegate()`, `close()` | the `DynamicConfiguration`, the `BusinessSSLResourceSupplier`, earlier components | `initialize()` at creation, `close()` at `stop()` |
-| `Service` | `isEnabled()`, `start()`, `stop()` | the above, plus `MetricsResourceFactory` and `HealthResourceFactory` | only enabled services are kept; `start()` at `start()`, `stop()` at `stop()` |
+| `Service` | `isEnabled()`, `start()`, `stop()` | the above, plus the `HealthResourceFactory` | only enabled services are kept; `start()` at `start()`, `stop()` at `stop()` |
 | `Controller` | `contextPath()`, `allowedMethods()`, and Undertow's `handleRequest(HttpServerExchange)` | the above, plus the enabled services | handles requests under its context path |
 
 Each class is created by `io.descoped.dc.api.services.ObjectCreator`: it picks the first public constructor whose
 parameter types are all registered. See [Extending the server](developer-guide.md#extending-the-server).
 
-Routing (`DispatchController`): a path that starts with `/ping` answers 200. Otherwise the dispatcher takes the first
-path segment and passes the request to the controller with the greatest context path that sorts at or before
-`/<segment>`. With no such controller it answers 400. The controllers do their own method and path matching.
+Routing (`DispatchController`): `/ping` answers 200. Otherwise the dispatcher takes the first path segment and
+passes the request to the controller whose context path is `/<segment>`. With no such controller it answers 404. The controllers do their own method and path matching.
 
 Authentication (`AuthenticationHandler`): every request is passed to the authenticator on a worker thread; a request
 it refuses gets `401` with the authenticator's `WWW-Authenticate` challenge. The built-in `BearerTokenAuthenticator`
@@ -512,7 +511,7 @@ The server registers these classes in `META-INF/services`:
 Tasks: `TaskController` deserializes a specification from the body of `PUT /tasks` and calls
 `WorkerService.createOrRejectTask`. Only one worker may run per specification id; a second is rejected with 409.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
-either the certificate directory `data.collector.certs.directory` (default: the working directory) or the Google Secret
+either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer registers a
 `HealthWorkerResource` for the worker; on finish, it moves it to the worker history. `DELETE /tasks/<id>` terminates the
 worker.
@@ -521,6 +520,9 @@ Integrity check: `IntegrityCheckService` starts a job per topic. The job consume
 writes each message's id and position to an LMDB database (`IntegrityCheckIndex`), then reads the index in order and writes a
 JSON report of positions that occur more than once, and a summary. The database and reports live under
 `data.collector.integrityCheck.database.location` (default `lmdb` in the working directory), one directory per topic.
+A check and a recovery claim their topics (`TopicClaims`), so the two never work on one topic at once, and a target
+topic has one recovery. A running task does not claim its topic there: a check of a topic that a task is writing is
+allowed.
 
 Recovery: `RecoveryWorker` reads the first and last position of a topic from its integrity check database, copies the
 topic's messages from the `ContentStore` to a target topic on the recovery content store, publishing every 1000
@@ -574,7 +576,7 @@ modules they recorded nothing (#25), and 3.0.0 has no agent.
 | `dc_pagination_page` | counter | `node` | Pages completed, by the paginate node's id |
 | `dc_parallel_entry` | counter | | Entries fanned out by parallel nodes |
 | `dc_application_since` | gauge | | Start time of the application, in epoch milliseconds |
-| `dc_application_uptime` | gauge | | Set only by `MetricsApplicationResource.trackUptime()`, which no main code calls, so it stays 0 |
+| `dc_application_uptime` | gauge | | Time since the start of the application, in milliseconds; a callback gauge, read at each scrape |
 
 `location` is the scheme, host and (when not 80 or 443) port of the request URL. The Prometheus client (client_java
 1.x) adds `_total` to counter names in the text format, and `_bucket`, `_count` and `_sum` to histograms. The

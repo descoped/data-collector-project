@@ -24,7 +24,6 @@ module io.descoped.dc.api {
 
     exports io.descoped.dc.api;
     exports io.descoped.dc.api.context;
-    exports io.descoped.dc.api.metrics;
     exports io.descoped.dc.api.health;
     exports io.descoped.dc.api.node;
     exports io.descoped.dc.api.node.builder;

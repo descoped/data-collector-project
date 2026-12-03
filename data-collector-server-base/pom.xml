@@ -16,7 +16,7 @@
     <description>The Undertow application of the data collector server: service discovery, routing, CORS, health and Prometheus metrics.</description>
 
     <properties>
-        <!-- Undertow, the Prometheus client (client_java) and FreeMarker are automatic modules: javac warns on every
+        <!-- Undertow and the Prometheus client (client_java) are automatic modules: javac warns on every
              requires of them, which this module cannot change. -->
         <lint.exclusions>,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
     </properties>
@@ -53,11 +53,6 @@
             <groupId>io.undertow</groupId>
             <artifactId>undertow-core</artifactId>
             <version>${undertow.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.freemarker</groupId>
-            <artifactId>freemarker</artifactId>
-            <version>${freemarker.version}</version>
         </dependency>
         <dependency>
             <groupId>io.prometheus</groupId>

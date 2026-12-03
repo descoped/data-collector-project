@@ -3,7 +3,6 @@ package io.descoped.dc.server.task;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.application.health.HealthResourceFactory;
-import io.descoped.dc.application.metrics.MetricsResourceFactory;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
@@ -15,6 +14,8 @@ import javax.inject.Inject;
 
 import java.util.function.BiFunction;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.context;
 import static io.descoped.dc.api.Builders.execute;
@@ -81,7 +82,6 @@ class WorkerServiceTest {
     @Test
     void testWorkerService() throws InterruptedException {
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),
-                MetricsResourceFactory.create(),
                 HealthResourceFactory.create(),
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
@@ -100,7 +100,6 @@ class WorkerServiceTest {
     @Test
     void testWorkerServiceWithFailAt() throws InterruptedException {
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),
-                MetricsResourceFactory.create(),
                 HealthResourceFactory.create(),
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
@@ -123,5 +122,25 @@ class WorkerServiceTest {
     @Test
     void testServiceReady() {
         client.get("/health/ready").expect200Ok();
+    }
+
+    // S8: the server scans for certificate bundles only in the directory it is given. Before, a server without one
+    // walked its whole working directory for every task. A specification that names a bundle is refused then
+    @Test
+    void thatAServerWithoutACertificateDirectoryRefusesASpecificationThatNamesABundle() {
+        assertTrue(testServer.getConfiguration().find("data.collector.certs.directory").isEmpty(), "the test server has no certificate directory");
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(),
+                HealthResourceFactory.create(),
+                null,
+                ContentStoreComponent.create(testServer.getConfiguration()));
+        SpecificationBuilder specificationBuilder = Specification.start("S8", "names a bundle", "list")
+                .configure(context().topic("s8"))
+                .configure(security().sslBundleName("a-bundle"))
+                .function(get("list").url(testServer.testURL("/api/events?position=1&pageSize=1")));
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> workerService.createOrRejectTask(specificationBuilder));
+
+        assertTrue(refused.getMessage().contains("a-bundle") && refused.getMessage().contains("data.collector.certs.directory"), refused.getMessage());
+        assertTrue(workerService.list().isEmpty());
     }
 }

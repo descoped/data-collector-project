@@ -6,7 +6,6 @@ import io.descoped.dc.application.health.HealthApplicationMonitor;
 import io.descoped.dc.application.health.HealthApplicationResource;
 import io.descoped.dc.application.health.HealthConfigResource;
 import io.descoped.dc.application.health.HealthResourceFactory;
-import io.descoped.dc.application.metrics.MetricsResourceFactory;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -100,7 +99,7 @@ class WorkerServiceLifecycleTest {
         HealthApplicationMonitor applicationMonitor = healthResourceFactory.getHealthResource(HealthApplicationResource.class).getMonitor();
         applicationMonitor.setServerStatus(HealthApplicationMonitor.ServerStatus.RUNNING);
 
-        WorkerService workerService = new WorkerService(testServer.getConfiguration(), MetricsResourceFactory.create(), healthResourceFactory,
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(),healthResourceFactory,
                 null, ContentStoreComponent.create(testServer.getConfiguration()), false, WorkerServiceLifecycleTest::workerLifecycleCallback);
 
         if (false) {

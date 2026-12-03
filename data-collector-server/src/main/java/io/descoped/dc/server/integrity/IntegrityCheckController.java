@@ -52,11 +52,6 @@ public class IntegrityCheckController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        if (exchange.isInIoThread()) {
-            exchange.dispatch(this);
-            return;
-        }
-
         if ("put".equalsIgnoreCase(exchange.getRequestMethod().toString()) && exchange.getRequestPath().startsWith(contextPath())) {
             createJob(exchange);
             return;

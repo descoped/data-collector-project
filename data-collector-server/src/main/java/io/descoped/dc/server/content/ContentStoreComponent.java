@@ -17,6 +17,7 @@ public class ContentStoreComponent implements Component {
 
     private final DynamicConfiguration configuration;
     private final AtomicBoolean closed = new AtomicBoolean(true);
+    private final TopicClaims topicClaims = new TopicClaims();
     private ContentStore contentStore;
 
     /**
@@ -59,6 +60,15 @@ public class ContentStoreComponent implements Component {
     public <R> R getDelegate() {
         Objects.requireNonNull(contentStore);
         return (R) contentStore;
+    }
+
+    /**
+     * The topics of the store that an integrity check or a recovery works on.
+     *
+     * @return the claims
+     */
+    public TopicClaims topicClaims() {
+        return topicClaims;
     }
 
     @Override

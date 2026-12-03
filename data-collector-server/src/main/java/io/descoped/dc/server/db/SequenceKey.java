@@ -13,6 +13,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  */
 public class SequenceKey implements Comparable<SequenceKey> {
 
+    private static final int LENGTH_BYTES = Short.BYTES;
+    private static final int ID_BYTES = 2 * Long.BYTES;
+
     private final UUID id;
     private final String position;
 
@@ -53,7 +56,7 @@ public class SequenceKey implements Comparable<SequenceKey> {
      */
     public static SequenceKey fromByteBuffer(ByteBuffer keyBuffer) {
         Objects.requireNonNull(keyBuffer);
-        int positionLength = keyBuffer.get();
+        int positionLength = Short.toUnsignedInt(keyBuffer.getShort());
         byte[] positionBytes = new byte[positionLength];
         keyBuffer.get(positionBytes);
         long idMostSignificantBits = keyBuffer.getLong();
@@ -72,7 +75,12 @@ public class SequenceKey implements Comparable<SequenceKey> {
     public ByteBuffer toByteBuffer(ByteBuffer allocatedBuffer) {
         Objects.requireNonNull(allocatedBuffer);
         byte[] key = position.getBytes(UTF_8);
-        allocatedBuffer.put((byte) key.length);
+        // the length is two bytes, unsigned; as one signed byte, a position over 127 bytes was read back as garbage (S5)
+        if (LENGTH_BYTES + key.length + ID_BYTES > allocatedBuffer.remaining()) {
+            throw new IllegalArgumentException("The integrity check index holds a position of at most "
+                    + (allocatedBuffer.remaining() - LENGTH_BYTES - ID_BYTES) + " bytes in UTF-8: " + key.length);
+        }
+        allocatedBuffer.putShort((short) key.length);
         allocatedBuffer.put(key);
         allocatedBuffer.putLong(id.getMostSignificantBits());
         allocatedBuffer.putLong(id.getLeastSignificantBits());

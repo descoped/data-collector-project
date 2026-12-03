@@ -9,6 +9,7 @@ import io.descoped.dc.application.spi.Controller;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Deque;
 import java.util.LinkedList;
 import java.util.List;
@@ -44,11 +45,6 @@ public class TaskController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        if (exchange.isInIoThread()) {
-            exchange.dispatch(this);
-            return;
-        }
-
         if ("put".equalsIgnoreCase(exchange.getRequestMethod().toString()) && TASKS.equals(exchange.getRequestPath())) {
             createWorkerTask(exchange);
             return;
@@ -69,12 +65,13 @@ public class TaskController implements Controller {
 
 
     private void createWorkerTask(HttpServerExchange exchange) {
+        // a specification is UTF-8, whatever the request says: Undertow reads a body without a charset as ISO-8859-1
         exchange.getRequestReceiver().receiveFullString((httpServerExchange, payload) -> {
             SpecificationBuilder specificationBuilder = Specification.deserialize(payload);
             String workerId = workerService.createOrRejectTask(specificationBuilder);
             int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
             exchange.setStatusCode(statusCode);
-        });
+        }, StandardCharsets.UTF_8);
     }
 
 

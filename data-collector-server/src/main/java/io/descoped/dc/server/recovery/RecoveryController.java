@@ -61,11 +61,6 @@ public class RecoveryController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        if (exchange.isInIoThread()) {
-            exchange.dispatch(this);
-            return;
-        }
-
         try {
             PathHandler handler = dispatcher.dispatch(
                     exchange.getRequestPath(),

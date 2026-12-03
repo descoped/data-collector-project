@@ -63,8 +63,11 @@ this repository. The plan and its order of work are in the owner's notes; the wo
 - **Ids are UUIDv7** (`io.descoped.dc.api.ids.TimeOrderedIds`), as rawdata-client 3 gives messages. They are ordered
   with `TimeOrderedIds.ORDER` (unsigned), never `UUID.compareTo`.
 - **JPMS.** Every module except testutils is a named module. A module whose exported API exposes another module's types
-  `requires transitive` it. No `requires` a module does not use. Services are registered with `provides` in
-  `module-info.java` and in `META-INF/services`.
+  `requires transitive` it. No `requires` a module does not use, except one that only puts a module in the module
+  graph, with the reason beside it. Services loaded with `ServiceLoader` are registered with `provides` in
+  `module-info.java` and in `META-INF/services`. The application's `Controller`, `Component` and `Service` classes
+  take constructor arguments, which `provides` does not allow: they are listed in `META-INF/services` only, and
+  `UndertowApplication` reads those files.
 - **Lint.** `-Xlint:all -Werror` and Javadoc doclint `all` with warnings failing are the rule, with standing
   exceptions: `-classfile` (dependencies' class files that reference annotation classes they do not ship) and
   `-this-escape`, so the 2.x classes keep their constructors and stay open for subclassing. No annotation processors

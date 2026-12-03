@@ -3,6 +3,7 @@
  */
 module io.descoped.dc.server {
 
+    // lmdbjava is an automatic module and uses sun.misc.Unsafe: it cannot require the module itself
     requires jdk.unsupported;
 
     requires io.descoped.service.provider.api;
@@ -10,18 +11,17 @@ module io.descoped.dc.server {
     requires transitive io.descoped.dc.api;
     requires transitive io.descoped.dc.core;
     requires transitive io.descoped.dc.application;
+    // no class of it is used: this puts the content store provider `rawdata` in the module graph, which
+    // ProviderConfigurator does not do
     requires io.descoped.dc.content.rawdata;
     requires io.descoped.rawdata.api;
     // The rawdata and secrets providers are runtime dependencies: their API modules declare `uses`, so the
     // providers resolve on the module path without being required.
 
     requires org.slf4j;
-    requires jul.to.slf4j;
     requires com.fasterxml.jackson.databind;
-    requires io.github.classgraph;
     requires org.apache.tika.core;
 
-    requires java.net.http;
     requires transitive undertow.core;
 
     requires transitive lmdbjava;

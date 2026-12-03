@@ -231,6 +231,12 @@ public class IntegrityCheckJobSummary {
         @JsonIgnore
         public final String reportId;
 
+        // a summary read from its file: Jackson sets the properties, the report is where the file is
+        Summary(Path reportPath, String reportId) {
+            this.reportPath = reportPath;
+            this.reportId = reportId;
+        }
+
         /**
          * Creates the summary.
          *

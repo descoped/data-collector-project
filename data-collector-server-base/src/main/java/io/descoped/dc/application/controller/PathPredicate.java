@@ -37,9 +37,13 @@ class PathPredicate implements Comparable<PathPredicate> {
 
     @Override
     public int compareTo(PathPredicate that) {
+        // by index, then method, then path element: an ordering that agrees with equals
         int indexCompare = this.index.compareTo(that.index);
+        if (indexCompare != 0) {
+            return indexCompare;
+        }
         int methodCompare = this.method.compareTo(that.method);
-        return Integer.compare(indexCompare, methodCompare);
+        return methodCompare != 0 ? methodCompare : this.pathElement.compareTo(that.pathElement);
     }
 
     @Override

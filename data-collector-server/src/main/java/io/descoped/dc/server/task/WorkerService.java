@@ -2,10 +2,9 @@ package io.descoped.dc.server.task;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.application.health.HealthResourceFactory;
-import io.descoped.dc.application.metrics.MetricsResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
 import io.descoped.dc.core.executor.Worker;
@@ -15,18 +14,20 @@ import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
@@ -34,16 +35,17 @@ import java.util.function.Consumer;
  */
 public class WorkerService implements Service {
 
+    private static final String CERTS_DIRECTORY = "data.collector.certs.directory";
+
     private static final Logger LOG = LoggerFactory.getLogger(WorkerService.class);
 
     // how long stop() waits for the workers it cancels
-    static final String STOP_TIMEOUT = "data.collector.worker.stop.timeoutInSeconds";
 
     private final DynamicConfiguration configuration;
     private final Duration stopTimeout;
-    private final MetricsResourceFactory metricsResourceFactory;
     private final HealthResourceFactory healthResourceFactory;
     private final WorkManager workManager = new WorkManager();
+    private final Lock createLock = new ReentrantLock();
     private final BusinessSSLResourceComponent businessSSLResourceComponent;
     private final boolean printExecutionPlan;
     private final WorkerObserver workerObserver;
@@ -54,17 +56,15 @@ public class WorkerService implements Service {
      * Creates the service; the execution plan is printed when {@code data.collector.print-execution-plan} is set.
      *
      * @param configuration the configuration
-     * @param metricsResourceFactory       the metrics resources
      * @param healthResourceFactory        the health resources
      * @param businessSSLResourceComponent the business certificate resource
      * @param contentStoreComponent        the content store
      */
     public WorkerService(DynamicConfiguration configuration,
-                         MetricsResourceFactory metricsResourceFactory,
                          HealthResourceFactory healthResourceFactory,
                          BusinessSSLResourceComponent businessSSLResourceComponent,
                          ContentStoreComponent contentStoreComponent) {
-        this(configuration, metricsResourceFactory, healthResourceFactory, businessSSLResourceComponent, contentStoreComponent,
+        this(configuration, healthResourceFactory, businessSSLResourceComponent, contentStoreComponent,
                 Boolean.parseBoolean(configuration.find("data.collector.print-execution-plan").orElse(null)), null);
     }
 
@@ -72,7 +72,6 @@ public class WorkerService implements Service {
      * Creates the service.
      *
      * @param configuration                the configuration
-     * @param metricsResourceFactory       the metrics resources
      * @param healthResourceFactory        the health resources
      * @param businessSSLResourceComponent the business certificate resource
      * @param contentStoreComponent        the content store
@@ -80,15 +79,13 @@ public class WorkerService implements Service {
      * @param workerLifecycleCallback      called around each worker's start and finish, or {@code null}
      */
     public WorkerService(DynamicConfiguration configuration,
-                         MetricsResourceFactory metricsResourceFactory,
                          HealthResourceFactory healthResourceFactory,
                          BusinessSSLResourceComponent businessSSLResourceComponent,
                          ContentStoreComponent contentStoreComponent,
                          boolean printExecutionPlan,
                          Consumer<WorkerLifecycleCallback> workerLifecycleCallback) {
         this.configuration = configuration;
-        this.stopTimeout = stopTimeout(configuration);
-        this.metricsResourceFactory = metricsResourceFactory;
+        this.stopTimeout = ServerStop.timeout(configuration);
         this.healthResourceFactory = healthResourceFactory;
         this.businessSSLResourceComponent = businessSSLResourceComponent;
         this.printExecutionPlan = printExecutionPlan;
@@ -154,10 +151,37 @@ public class WorkerService implements Service {
             return null;
         }
 
+        // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
+        // running one writes to is refused, as a second run of the same specification is (K2). One lock for every
+        // task, because the two specifications have different ids
+        createLock.lock();
+        try {
+            return createOrReject(specificationBuilder);
+        } finally {
+            createLock.unlock();
+        }
+    }
+
+    // a server without certificates cannot run a specification that names a bundle: it fails as a bundle that is not
+    // found does
+    private static void requireNoCertificateBundle(SpecificationBuilder specificationBuilder) {
+        Security security = specificationBuilder.end().startFunction().configurations().security();
+        if (security != null && security.sslBundleName() != null) {
+            throw new IllegalArgumentException("Unable to resolve certificate bundle: " + security.sslBundleName()
+                    + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
+        }
+    }
+
+    private String createOrReject(SpecificationBuilder specificationBuilder) {
         workManager.lock(specificationBuilder.getId());
         try {
             if (workManager.isRunning(specificationBuilder.getId())) {
                 LOG.warn("The specification '{}' is already running!", specificationBuilder.getId());
+                return null;
+            }
+            String topic = specificationBuilder.end().startFunction().configurations().flowContext().topic();
+            if (workManager.isWritten(WorkManager.topics(topic))) {
+                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specificationBuilder.getId(), topic);
                 return null;
             }
 
@@ -175,9 +199,13 @@ public class WorkerService implements Service {
             }
 
             if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {
-                String configuredCertBundlesPath = configuration.find("data.collector.certs.directory").orElse(null);
-                Path certBundlesPath = configuredCertBundlesPath == null ? CommonUtils.currentPath() : Paths.get(configuredCertBundlesPath);
-                workerBuilder.buildCertificateFactory(certBundlesPath);
+                // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
+                String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
+                if (configuredCertBundlesPath == null) {
+                    requireNoCertificateBundle(specificationBuilder);
+                } else {
+                    workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
+                }
             } else {
                 BusinessSSLResourceSupplier businessSSLBundleSupplier = businessSSLResourceComponent.getDelegate();
                 workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
@@ -232,20 +260,5 @@ public class WorkerService implements Service {
     @Override
     public void stop() {
         workManager.cancel(stopTimeout);
-    }
-
-    // read at start-up, so a value that is not a number of seconds fails then, not when the server stops (#45)
-    static Duration stopTimeout(DynamicConfiguration configuration) {
-        String value = configuration.find(STOP_TIMEOUT).orElse("30");
-        long seconds;
-        try {
-            seconds = Long.parseLong(value.trim());
-        } catch (NumberFormatException _) {
-            throw new IllegalArgumentException(STOP_TIMEOUT + " is not a whole number of seconds");
-        }
-        if (seconds < 0) {
-            throw new IllegalArgumentException(STOP_TIMEOUT + " is negative");
-        }
-        return Duration.ofSeconds(seconds);
     }
 }

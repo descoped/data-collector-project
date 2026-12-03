@@ -43,11 +43,6 @@ public class HealthController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) throws Exception {
-        if (exchange.isInIoThread()) {
-            exchange.dispatch(this);
-            return;
-        }
-
         if ("get".equalsIgnoreCase(exchange.getRequestMethod().toString())) {
             if ("/health".equals(exchange.getRequestPath())) {
                 dealWithHealthInfo(exchange);

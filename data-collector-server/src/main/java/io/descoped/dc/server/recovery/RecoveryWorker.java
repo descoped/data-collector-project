@@ -74,6 +74,19 @@ public class RecoveryWorker {
         monitor.setSourceDatabasePath(SequenceDbHelper.topicDirectory(dbLocation, sourceTopic));
         monitor.setSourceTopic(sourceTopic);
         monitor.setTargetTopic(targetTopic);
+        boolean copied = false;
+        try {
+            copy(dbLocation, sourceTopic, targetTopic);
+            copied = true;
+        } finally {
+            // a recovery that fails says so (S6); before, its summary showed COMPLETED
+            if (!copied) {
+                monitor.setFailed();
+            }
+        }
+    }
+
+    private void copy(Path dbLocation, String sourceTopic, String targetTopic) {
         try (LmdbEnvironment lmdbEnvironment = new LmdbEnvironment(configuration, dbLocation, sourceTopic)) {
             Dbi<ByteBuffer> sequenceDb = lmdbEnvironment.open();
             SequenceDbHelper sequenceDbHelper = new SequenceDbHelper(lmdbEnvironment, sequenceDb);

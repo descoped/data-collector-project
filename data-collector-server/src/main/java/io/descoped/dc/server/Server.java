@@ -25,7 +25,6 @@ public class Server {
 
     private static final Logger LOG = LoggerFactory.getLogger(Server.class);
 
-    private static final ConfigurationOverride configurationOverride = ConfigurationOverride.NONE;
 
     /**
      * Starts the server.
@@ -49,21 +48,6 @@ public class Server {
                 .source(Configurations.propertiesResource("/conf/application-defaults.properties"))
                 .source(Configurations.propertiesResource("/conf/application.properties"))
                 .source(Configurations.propertiesResource("/conf/application-override.properties"));
-        /*
-         * pre-req: `docker-compose up` in this repo
-         */
-        if (configurationOverride == ConfigurationOverride.DEBUG_USING_POSTGRES) {
-            configurationBuilder.source(Configurations.propertiesResource("application-integration.properties"));
-        }
-
-        /*
-         * pre-req: refer to examples folder and configure gcs
-         */
-        if (configurationOverride == ConfigurationOverride.DEBUG_USING_GCS) {
-            configurationBuilder.source(Configurations.values(IntegrationTestProfile.loadApplicationPropertiesFromConsumerSpecificationProfile("gcs",
-                    "data.collector.certs.directory", "gcs.service-account.key-file", "local-temp-folder")));
-        }
-
         configurationBuilder
                 .source(Configurations.environment("DC_"))
                 .source(Configurations.systemProperties());
@@ -110,11 +94,5 @@ public class Server {
                 Thread.currentThread().interrupt();
             }
         }
-    }
-
-    enum ConfigurationOverride {
-        NONE,
-        DEBUG_USING_POSTGRES,
-        DEBUG_USING_GCS;
     }
 }
