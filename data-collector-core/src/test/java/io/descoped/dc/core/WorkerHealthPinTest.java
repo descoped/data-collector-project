@@ -15,6 +15,7 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
@@ -28,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /*
  * Pins of what one run reports (plan row 0.5b), before row 4.1 makes the health output an observer of the engine's
@@ -78,6 +80,7 @@ class WorkerHealthPinTest {
     }
 
     @Test
+    @Timeout(60)
     void thatARunReportsThisHealthJsonAndTheseNodeTypes() throws Exception {
         RecordedSource.reset(RecordedSourceTest.RECORDING);
         Map<String, String> configuration = Map.of(
@@ -85,6 +88,7 @@ class WorkerHealthPinTest {
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", RecordedSourceTest.RECORDING));
         AtomicReference<HealthWorkerResource> health = new AtomicReference<>();
+        // the metrics are the JVM's: this holds while test classes run one after another and no other worker runs
         Map<String, Double> before = nodeDurationCounts();
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker.newBuilder()
@@ -101,13 +105,14 @@ class WorkerHealthPinTest {
                     .run();
         }
 
+        assertNotNull(health.get(), "the start observer registered the monitor");
         TreeMap<String, String> leaves = new TreeMap<>();
         leaves("", JsonParser.createJsonParser().mapper().valueToTree(health.get().resource()), leaves);
         StringBuilder text = new StringBuilder();
         leaves.forEach((path, value) -> text.append(path).append(" = ").append(value).append('\n'));
         StreamSnapshot.assertGolden(text.toString(), GOLDEN);
 
-        // the metrics are the JVM's, so the run's types are those whose count rose
+        // the run's types are those whose count rose
         Map<String, Double> after = nodeDurationCounts();
         List<String> types = after.keySet().stream()
                 .filter(type -> after.get(type) > before.getOrDefault(type, 0d))
