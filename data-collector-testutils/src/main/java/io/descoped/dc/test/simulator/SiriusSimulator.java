@@ -202,8 +202,8 @@ public final class SiriusSimulator implements SimulatedSource {
     }
 
     static void eventList(HttpServerExchange exchange, Map<String, List<String>> parameters) {
-        Long from = FregSimulator.number(Documents.first(parameters, "fraSekvensnummer"));
-        Long count = FregSimulator.number(Documents.first(parameters, "antall"));
+        Long from = Documents.number(Documents.first(parameters, "fraSekvensnummer"));
+        Long count = Documents.number(Documents.first(parameters, "antall"));
         if (from == null) {
             error(exchange, 400, "FA-001", "fraSekvensnummer mangler");
         } else if (from <= 0) {
