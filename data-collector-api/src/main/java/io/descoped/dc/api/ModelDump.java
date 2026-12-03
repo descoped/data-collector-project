@@ -78,6 +78,12 @@ import java.util.stream.Collectors;
 public final class ModelDump {
 
     private static final String INDENT = "  ";
+    // property names that several kinds have
+    private static final String VARIABLES = "variables";
+    private static final String SPLIT_QUERY = "splitQuery";
+    private static final String PIPES = "pipes";
+    private static final String QUERY = "query";
+    private static final String EXPRESSION = "expression";
 
     private final StringBuilder text = new StringBuilder();
     // the ids the Execute nodes of the function being dumped name, in the order they are met
@@ -113,16 +119,8 @@ public final class ModelDump {
         functions(specification.nodeById, startFunctionId);
     }
 
-    // the function table also holds the global configuration, under its own key: only the nodes with an id are read
     private void functions(Map<String, ?> nodeById, String startFunctionId) {
-        Map<String, NodeWithId> functionById = new LinkedHashMap<>();
-        if (nodeById != null) {
-            for (Map.Entry<String, ?> entry : nodeById.entrySet()) {
-                if (entry.getValue() instanceof NodeWithId function) {
-                    functionById.put(entry.getKey(), function);
-                }
-            }
-        }
+        Map<String, NodeWithId> functionById = functionsOf(nodeById);
         if (functionById.isEmpty()) {
             line(1, "functions []");
             return;
@@ -136,16 +134,7 @@ public final class ModelDump {
         }
         TreeSet<String> unreached = new TreeSet<>(functionById.keySet());
         int next = 0;
-        while (true) {
-            if (next == order.size()) {
-                unreached.removeAll(seen);
-                if (unreached.isEmpty()) {
-                    break;
-                }
-                String first = unreached.first();
-                order.add(first);
-                seen.add(first);
-            }
+        while (next < order.size() || addFirstUnreached(order, seen, unreached)) {
             String id = order.get(next++);
             executed.clear();
             node(2, functionById.get(id));
@@ -155,6 +144,31 @@ public final class ModelDump {
                 }
             }
         }
+    }
+
+    // the function table also holds the global configuration, under its own key: only the nodes with an id are read
+    private static Map<String, NodeWithId> functionsOf(Map<String, ?> nodeById) {
+        Map<String, NodeWithId> functionById = new LinkedHashMap<>();
+        if (nodeById != null) {
+            for (Map.Entry<String, ?> entry : nodeById.entrySet()) {
+                if (entry.getValue() instanceof NodeWithId function) {
+                    functionById.put(entry.getKey(), function);
+                }
+            }
+        }
+        return functionById;
+    }
+
+    // adds the smallest id that nothing has reached to the order; false when every function is in the order
+    private static boolean addFirstUnreached(List<String> order, Set<String> seen, TreeSet<String> unreached) {
+        unreached.removeAll(seen);
+        if (unreached.isEmpty()) {
+            return false;
+        }
+        String first = unreached.first();
+        order.add(first);
+        seen.add(first);
+        return true;
     }
 
     private void node(int depth, Object node) {
@@ -174,7 +188,7 @@ public final class ModelDump {
                 for (String name : paginate.variableNames()) {
                     variables.put(name, paginate.variable(name));
                 }
-                values(depth + 1, "variables", variables);
+                values(depth + 1, VARIABLES, variables);
                 nodes(depth + 1, "iterate", paginate.targets());
                 property(depth + 1, "threshold", paginate.threshold());
                 node(depth + 1, "until", paginate.condition());
@@ -209,7 +223,7 @@ public final class ModelDump {
             }
             case Sequence sequence -> {
                 line(depth, "Sequence");
-                node(depth + 1, "splitQuery", sequence.splitToListQuery());
+                node(depth + 1, SPLIT_QUERY, sequence.splitToListQuery());
                 node(depth + 1, "expectedQuery", sequence.expectedQuery());
             }
             case NextPage nextPage -> {
@@ -218,18 +232,18 @@ public final class ModelDump {
             }
             case Parallel parallel -> {
                 line(depth, "Parallel");
-                node(depth + 1, "splitQuery", parallel.splitQuery());
+                node(depth + 1, SPLIT_QUERY, parallel.splitQuery());
                 Map<String, Object> variables = new LinkedHashMap<>();
                 for (String name : parallel.variableNames()) {
                     variables.put(name, parallel.variable(name));
                 }
-                nodeMap(depth + 1, "variables", variables);
-                nodes(depth + 1, "pipes", parallel.steps());
+                nodeMap(depth + 1, VARIABLES, variables);
+                nodes(depth + 1, PIPES, parallel.steps());
             }
             case ForEach forEach -> {
                 line(depth, "ForEach");
-                node(depth + 1, "splitQuery", forEach.splitToListQuery());
-                nodes(depth + 1, "pipes", forEach.steps());
+                node(depth + 1, SPLIT_QUERY, forEach.splitToListQuery());
+                nodes(depth + 1, PIPES, forEach.steps());
             }
             case Process process -> {
                 line(depth, "Process");
@@ -247,6 +261,13 @@ public final class ModelDump {
                 line(depth, "Publish");
                 property(depth + 1, "positionVariableExpression", publish.positionVariableExpression());
             }
+            default -> part(depth, node);
+        }
+    }
+
+    // the kinds that are parts of a function or a step: conditions, validators, bodies and queries
+    private void part(int depth, Object node) {
+        switch (node) {
             case WhenVariableIsNull condition -> {
                 line(depth, "WhenVariableIsNull");
                 property(depth + 1, "identifier", condition.identifier());
@@ -264,7 +285,7 @@ public final class ModelDump {
             }
             case BodyContains bodyContains -> {
                 line(depth, "BodyContains");
-                node(depth + 1, "query", bodyContains.getQuery());
+                node(depth + 1, QUERY, bodyContains.getQuery());
                 property(depth + 1, "equalToStringLiteral", bodyContains.getEqualToStringLiteral());
             }
             case BodyPublisher bodyPublisher -> {
@@ -295,22 +316,22 @@ public final class ModelDump {
             case Body _ -> line(depth, "Body");
             case Eval eval -> {
                 line(depth, "Eval");
-                node(depth + 1, "query", eval.query());
+                node(depth + 1, QUERY, eval.query());
                 property(depth + 1, "bindToVariable", eval.bind());
-                property(depth + 1, "expression", eval.expression());
+                property(depth + 1, EXPRESSION, eval.expression());
             }
             case XPath xpath -> {
                 line(depth, "XPath");
-                property(depth + 1, "expression", xpath.expression());
+                property(depth + 1, EXPRESSION, xpath.expression());
             }
             case JqPath jqPath -> {
                 line(depth, "JqPath");
-                property(depth + 1, "expression", jqPath.expression());
+                property(depth + 1, EXPRESSION, jqPath.expression());
             }
             case RegEx regEx -> {
                 line(depth, "RegEx");
-                node(depth + 1, "query", regEx.query());
-                property(depth + 1, "expression", regEx.expression());
+                node(depth + 1, QUERY, regEx.query());
+                property(depth + 1, EXPRESSION, regEx.expression());
             }
             case JsonToken _ -> line(depth, "JsonToken");
             case XmlToken _ -> line(depth, "XmlToken");
@@ -323,14 +344,14 @@ public final class ModelDump {
         ExecutionContext context = flowContext.globalContext();
         if (context == null) {
             property(depth + 1, "headers", null);
-            property(depth + 1, "variables", null);
+            property(depth + 1, VARIABLES, null);
             property(depth + 1, "globalState", null);
             return;
         }
         // the context keeps no headers when the specification has none
         Headers headers = context.state(Headers.class);
         values(depth + 1, "headers", headers == null ? Map.of() : headers.asMap());
-        values(depth + 1, "variables", context.variables());
+        values(depth + 1, VARIABLES, context.variables());
         values(depth + 1, "globalState", globalState(context));
     }
 
@@ -368,7 +389,7 @@ public final class ModelDump {
 
     private void operationResult(int depth, List<?> validators, List<?> pipes, List<String> returnVariables) {
         nodes(depth + 1, "responseValidators", validators);
-        nodes(depth + 1, "pipes", pipes);
+        nodes(depth + 1, PIPES, pipes);
         property(depth + 1, "returnVariables", returnVariables);
     }
 
@@ -397,7 +418,7 @@ public final class ModelDump {
     // a property that holds one node
     private void node(int depth, String name, Object node) {
         if (node == null) {
-            line(depth, name + " null");
+            property(depth, name, null);
         } else {
             line(depth, name);
             node(depth + 1, node);
@@ -407,7 +428,7 @@ public final class ModelDump {
     // a property that holds a list of nodes
     private void nodes(int depth, String name, Collection<?> nodes) {
         if (nodes == null) {
-            line(depth, name + " null");
+            property(depth, name, null);
         } else if (nodes.isEmpty()) {
             line(depth, name + " []");
         } else {
@@ -421,7 +442,7 @@ public final class ModelDump {
     // a property that maps names to nodes
     private void nodeMap(int depth, String name, Map<String, ?> nodeByName) {
         if (nodeByName == null) {
-            line(depth, name + " null");
+            property(depth, name, null);
         } else if (nodeByName.isEmpty()) {
             line(depth, name + " {}");
         } else {
@@ -435,7 +456,7 @@ public final class ModelDump {
     // a property that maps keys to values
     private void values(int depth, String name, Map<?, ?> valueByKey) {
         if (valueByKey == null) {
-            line(depth, name + " null");
+            property(depth, name, null);
         } else if (valueByKey.isEmpty()) {
             line(depth, name + " {}");
         } else {
