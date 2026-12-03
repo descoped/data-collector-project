@@ -48,14 +48,14 @@ public class WorkerService implements Service {
     private final WorkManager workManager = new WorkManager();
     private final Lock createLock = new ReentrantLock();
     private final BusinessSSLResourceComponent businessSSLResourceComponent;
-    private final boolean printExecutionPlan;
+    private final boolean printSpecification;
     private final WorkerObserver workerObserver;
     private final Consumer<WorkerLifecycleCallback> workerLifecycleCallback;
     private final ContentStore contentStore;
 
     /**
      * Creates the service; each specification is logged as its model dump when
-     * {@code data.collector.print-execution-plan} is set.
+     * {@code data.collector.print-specification} is set.
      *
      * @param configuration the configuration
      * @param healthResourceFactory        the health resources
@@ -67,7 +67,7 @@ public class WorkerService implements Service {
                          BusinessSSLResourceComponent businessSSLResourceComponent,
                          ContentStoreComponent contentStoreComponent) {
         this(configuration, healthResourceFactory, businessSSLResourceComponent, contentStoreComponent,
-                Boolean.parseBoolean(configuration.find("data.collector.print-execution-plan").orElse(null)), null);
+                Boolean.parseBoolean(configuration.find("data.collector.print-specification").orElse(null)), null);
     }
 
     /**
@@ -77,20 +77,20 @@ public class WorkerService implements Service {
      * @param healthResourceFactory        the health resources
      * @param businessSSLResourceComponent the business certificate resource
      * @param contentStoreComponent        the content store
-     * @param printExecutionPlan           whether each specification is logged as its model dump
+     * @param printSpecification           whether each specification is logged as its model dump
      * @param workerLifecycleCallback      called around each worker's start and finish, or {@code null}
      */
     public WorkerService(DynamicConfiguration configuration,
                          HealthResourceFactory healthResourceFactory,
                          BusinessSSLResourceComponent businessSSLResourceComponent,
                          ContentStoreComponent contentStoreComponent,
-                         boolean printExecutionPlan,
+                         boolean printSpecification,
                          Consumer<WorkerLifecycleCallback> workerLifecycleCallback) {
         this.configuration = configuration;
         this.stopTimeout = ServerStop.timeout(configuration);
         this.healthResourceFactory = healthResourceFactory;
         this.businessSSLResourceComponent = businessSSLResourceComponent;
-        this.printExecutionPlan = printExecutionPlan;
+        this.printSpecification = printSpecification;
         this.workerLifecycleCallback = workerLifecycleCallback;
         this.workerObserver = new WorkerObserver(this::onWorkerStart, this::onWorkerFinish);
         this.contentStore = contentStoreComponent.getDelegate();
@@ -196,7 +196,7 @@ public class WorkerService implements Service {
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(false);
 
-            if (printExecutionPlan) {
+            if (printSpecification) {
                 workerBuilder.printConfiguration();
             }
 

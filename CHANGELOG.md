@@ -52,8 +52,9 @@ may change. Every such change is listed here.
   `WorkerBuilder.processor(Class)`, and `build()` fails for a name that is neither. Before, the name was looked up when
   the step ran, and a class given to `process(Class)` ran without being registered. No name is turned into a class by
   loading it.
-- **`printConfiguration()` is the one way to log the specification.** `data.collector.print-execution-plan` logs the
-  masked model dump of each task's specification.
+- **`printConfiguration()` is the one way to log the specification.** The server's key for it is
+  `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked model
+  dump of each task's specification.
 
 ### Removed
 
