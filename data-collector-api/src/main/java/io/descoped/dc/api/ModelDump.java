@@ -332,9 +332,9 @@ public final class ModelDump {
                 property(depth + 1, "value", value);
                 property(depth + 1, "charset", charset);
             }
-            case StringBodyPublisherProducer(Template text) -> {
+            case StringBodyPublisherProducer(Template data) -> {
                 line(depth, "StringBodyPublisherProducer");
-                property(depth + 1, "data", text(text));
+                property(depth + 1, "data", text(data));
             }
             case JwtTokenBodyPublisherProducer(Identity identity, String bindTo, Template token) -> {
                 line(depth, "JwtTokenBodyPublisherProducer");
