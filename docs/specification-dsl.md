@@ -7,9 +7,9 @@ and publish content. A specification is written in JSON or YAML, or built in Jav
 handling, as the 3.0 code implements them.
 
 Related documents: [architecture](architecture.md) (engine and content stream), [developer guide](developer-guide.md)
-(embedding the engine, the HTTP client, content store connectors, extending the server), [getting started](getting-started.md), [REST API](rest-api.md) (running a
-specification as a task with `PUT /tasks`) and [administration](administration.md) (configuration keys, certificate
-bundles).
+(embedding the engine, the HTTP client, content store connectors, extending the server),
+[getting started](getting-started.md), [REST API](rest-api.md) (running a specification as a task with `PUT /tasks`)
+and [administration](administration.md) (configuration keys, certificate bundles).
 
 ## Contents
 

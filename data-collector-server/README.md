@@ -10,7 +10,7 @@ repository.
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | The image in three variants (regular, distroless, debug): Temurin 17 linked with `jlink` on distroless Debian 13, `linux/amd64` and `linux/arm64`, JMX off |
+| `Dockerfile` | The image in three variants (regular, distroless, debug): Temurin 27 linked with `jlink` on distroless Debian 13, `linux/amd64` and `linux/arm64`, JMX off |
 | `docker/java.args` | The arguments of `java`, the image's entrypoint |
 | `docker/SplitModulePath.java` | Splits the jars into module path and class path at image build |
 | `build-dev.sh` | Builds the server and the debug image as `data-collector:dev` |
