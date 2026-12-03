@@ -54,17 +54,15 @@ class PageTestGoldenRunTest {
                 "data.collector.http.hostMapping", ORIGIN + "=" + (server.endsWith("/") ? server.substring(0, server.length() - 1) : server));
     }
 
-    // one run on a given store, which stays open; null for no iteration limit
-    void run(ContentStore contentStore, Integer stopAtNumberOfIterations) throws IOException {
-        Worker.WorkerBuilder builder = Worker.newBuilder()
+    // one run on a given store, which stays open
+    void run(ContentStore contentStore) throws IOException {
+        Worker.newBuilder()
                 .specification(Specification.deserialize(Files.readString(SPECIFICATION).replace(PLACEHOLDER, ORIGIN)))
                 .configuration(configuration())
                 .contentStore(contentStore)
-                .keepContentStoreOpenOnWorkerCompletion(true);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
-        builder.build().run();
+                .keepContentStoreOpenOnWorkerCompletion(true)
+                .build()
+                .run();
     }
 
     static List<String> positions(ContentStore contentStore, String topic) throws InterruptedException {
@@ -81,7 +79,7 @@ class PageTestGoldenRunTest {
     @Timeout(120)
     void pageTest() throws Exception {
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
-            run(contentStore, null);
+            run(contentStore);
             assertEquals(List.of("1", "11", "21"), positions(contentStore, "topic-pages"));
             assertEquals(30, positions(contentStore, "topic").size());
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "topic"), Path.of("src/test/resources/golden/page-test/stream.txt"));
