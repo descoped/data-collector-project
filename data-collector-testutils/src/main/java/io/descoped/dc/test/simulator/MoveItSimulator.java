@@ -59,7 +59,9 @@ public final class MoveItSimulator implements SimulatedSource {
     static final String API = "/api/v1";
     static final String FOLDERS = API + "/folders";
     static final String ROOT_PATH = "/Home/moveitapi";
+    static final String HOME_ID = "100000001";
     static final String ROOT_ID = "100000002";
+    static final String ARCHIVE_ID = "100000003";
     static final int FILES = 23;
     static final String TOKEN = "simulated-moveit-" + UUID.nameUUIDFromBytes((USERNAME + " " + PASSWORD).getBytes(StandardCharsets.UTF_8));
     static final String PAGING = "paging";
@@ -127,7 +129,7 @@ public final class MoveItSimulator implements SimulatedSource {
         return document;
     }
 
-    static Map<String, Object> paging(long page, long perPage, int totalItems) {
+    static Map<String, Object> pagingOf(long page, long perPage, int totalItems) {
         Map<String, Object> paging = new LinkedHashMap<>();
         paging.put("page", page);
         paging.put("perPage", perPage);
@@ -148,16 +150,16 @@ public final class MoveItSimulator implements SimulatedSource {
     @Override
     public void handle(HttpServerExchange exchange, String path) throws IOException {
         String query = exchange.getQueryString();
-        requests.add(exchange.getRequestMethod() + " " + path + (query.isEmpty() ? "" : "?" + query));
         String method = exchange.getRequestMethod().toString();
+        requests.add(method + " " + path + (query.isEmpty() ? "" : "?" + query));
         if ((API + "/token").equals(path) && "POST".equals(method)) {
-            token(exchange);
+            grant(exchange);
         } else if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION))) {
             send(exchange, 401, TEXT, "");
         } else if (!"GET".equals(method)) {
             send(exchange, 405, TEXT, "");
         } else if (FOLDERS.equals(path)) {
-            folders(exchange);
+            folderList(exchange);
         } else if (path.startsWith(FOLDERS + "/")) {
             folderResource(exchange, path.substring(FOLDERS.length() + 1).split("/"), Documents.query(query));
         } else {
@@ -165,7 +167,7 @@ public final class MoveItSimulator implements SimulatedSource {
         }
     }
 
-    static void token(HttpServerExchange exchange) throws IOException {
+    static void grant(HttpServerExchange exchange) throws IOException {
         exchange.startBlocking();
         Map<String, List<String>> form = Documents.query(new String(exchange.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
         if (!"password".equals(Documents.first(form, "grant_type"))
@@ -184,23 +186,23 @@ public final class MoveItSimulator implements SimulatedSource {
         send(exchange, 200, JSON, Documents.toJson(token));
     }
 
-    static void folders(HttpServerExchange exchange) {
+    static void folderList(HttpServerExchange exchange) {
         List<Map<String, Object>> folders = List.of(
-                folder("100000001", "Home", "/Home", null),
-                folder(ROOT_ID, "moveitapi", ROOT_PATH, "100000001"),
-                folder("100000003", "arkiv", "/Home/arkiv", "100000001"));
+                folder(HOME_ID, "Home", "/Home", null),
+                folder(ROOT_ID, "moveitapi", ROOT_PATH, HOME_ID),
+                folder(ARCHIVE_ID, "arkiv", "/Home/arkiv", HOME_ID));
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put(ITEMS, folders);
-        answer.put(PAGING, paging(1, 25, folders.size()));
+        answer.put(PAGING, pagingOf(1, 25, folders.size()));
         answer.put("sorting", sorting(PATH));
         send(exchange, 200, JSON, Documents.toJson(answer));
     }
 
     static void folderResource(HttpServerExchange exchange, String[] segments, Map<String, List<String>> parameters) {
-        if (!ROOT_ID.equals(segments[0]) && !"100000001".equals(segments[0]) && !"100000003".equals(segments[0])) {
+        if (!ROOT_ID.equals(segments[0]) && !HOME_ID.equals(segments[0]) && !ARCHIVE_ID.equals(segments[0])) {
             send(exchange, 404, TEXT, "");
         } else if (segments.length == 2 && "files".equals(segments[1])) {
-            files(exchange, ROOT_ID.equals(segments[0]) ? FILES : 0, parameters);
+            fileList(exchange, ROOT_ID.equals(segments[0]) ? FILES : 0, parameters);
         } else if (segments.length == 4 && "files".equals(segments[1]) && "download".equals(segments[3])) {
             download(exchange, ROOT_ID.equals(segments[0]) ? segments[2] : "");
         } else {
@@ -208,9 +210,9 @@ public final class MoveItSimulator implements SimulatedSource {
         }
     }
 
-    static void files(HttpServerExchange exchange, int total, Map<String, List<String>> parameters) {
-        Long page = FregSimulator.number(Documents.first(parameters, "page"));
-        Long perPage = FregSimulator.number(Documents.first(parameters, "perPage"));
+    static void fileList(HttpServerExchange exchange, int total, Map<String, List<String>> parameters) {
+        Long page = Documents.number(Documents.first(parameters, "page"));
+        Long perPage = Documents.number(Documents.first(parameters, "perPage"));
         long current = page == null || page < 1 ? 1 : page;
         long size = perPage == null || perPage < 1 ? 25 : perPage;
         List<Map<String, Object>> items = new ArrayList<>();
@@ -219,7 +221,7 @@ public final class MoveItSimulator implements SimulatedSource {
         }
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put(ITEMS, items);
-        answer.put(PAGING, paging(current, size, total));
+        answer.put(PAGING, pagingOf(current, size, total));
         answer.put("sorting", sorting(UPLOAD_STAMP));
         send(exchange, 200, JSON, Documents.toJson(answer));
     }

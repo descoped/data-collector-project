@@ -98,8 +98,7 @@ class MoveItGoldenRunTest {
     }
 
     // the first run is cut after page 2's entries, with page 3 asked for ahead; the second starts again from the last
-    // page position stored (page 2), and the entries already published are not published again: the positions and
-    // contents are those of one run, and only the manifests of the pages read again differ
+    // page position stored (page 2) and publishes no page or entry twice, so both streams are those of one whole run
     @Test
     @Timeout(120)
     void moveItTestStopAndContinue() throws Exception {
@@ -110,8 +109,8 @@ class MoveItGoldenRunTest {
             List<String> all = pageRequests();
             assertEquals(List.of(page(1), page(2), page(3)), first);
             assertEquals(List.of(page(2), page(3), page(4), page(5)), all.subList(first.size(), all.size()));
-            assertGolden(contentStore, "moveit-test", "stream-stop-and-continue.txt");
-            assertGolden(contentStore, "moveit-test-pages", "pages-stop-and-continue.txt");
+            assertGolden(contentStore, "moveit-test", "stream.txt");
+            assertGolden(contentStore, "moveit-test-pages", "pages.txt");
         }
     }
 }

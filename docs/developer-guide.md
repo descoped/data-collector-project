@@ -304,8 +304,8 @@ the specification matches its source. As with a recording, the specification is 
   user `MoveItSimulator.USERNAME` with `MoveItSimulator.PASSWORD`), the folders (`api/v1/folders`), a folder's files
   page by page (`api/v1/folders/{id}/files?page=&perPage=&sortField=uploadStamp&sortDirection=asc`, with `paging`)
   and a file's download (`.../files/{fileId}/download`). Every call but the grant needs its token. `MoveItGoldenRunTest`
-  runs the example, and cut and resumed: it starts again from the last page position stored and does not publish an
-  entry twice.
+  runs the example, and cut and resumed: it starts again from the last page position stored and publishes no page
+  or entry twice, so its streams are those of one whole run.
 
 ## Using dc as a library
 

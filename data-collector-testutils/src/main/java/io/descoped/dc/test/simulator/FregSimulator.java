@@ -467,7 +467,7 @@ public final class FregSimulator implements SimulatedSource {
     }
 
     static void feed(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
-        Long seq = number(Documents.first(parameters, "seq"));
+        Long seq = Documents.number(Documents.first(parameters, "seq"));
         if (seq == null) {
             error(exchange, 400, BAD_PARAMETER);
             return;
@@ -524,7 +524,7 @@ public final class FregSimulator implements SimulatedSource {
     }
 
     void createJob(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
-        Long from = number(Documents.first(parameters, "feedsekvensnr"));
+        Long from = Documents.number(Documents.first(parameters, "feedsekvensnr"));
         if (from == null) {
             error(exchange, 400, BAD_PARAMETER);
             return;
@@ -537,7 +537,7 @@ public final class FregSimulator implements SimulatedSource {
 
     void batch(HttpServerExchange exchange, String job, String number) {
         Integer from = jobs.get(job);
-        Long batch = number(number);
+        Long batch = Documents.number(number);
         if (from == null) {
             error(exchange, 410, "Jobb med jobbid eller batch med batch id eksisterer ikke");
             return;
@@ -593,14 +593,6 @@ public final class FregSimulator implements SimulatedSource {
 
     static String link(String rel, String href) {
         return "    <link rel='" + rel + "' type='application/atom+xml' href='" + href + "'/>\n";
-    }
-
-    static Long number(String value) {
-        try {
-            return value == null ? null : Long.valueOf(value);
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     static void error(HttpServerExchange exchange, int status, String message) {
