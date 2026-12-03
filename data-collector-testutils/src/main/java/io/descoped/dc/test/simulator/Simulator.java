@@ -18,9 +18,11 @@ public final class Simulator {
     public static final String CONTEXT_PATH = "/simulated";
 
     private static final MaskinportenSimulator MASKINPORTEN = new MaskinportenSimulator();
+    private static final TollSimulator TOLL = new TollSimulator(MASKINPORTEN);
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
-            MaskinportenSimulator.NAME, MASKINPORTEN);
+            MaskinportenSimulator.NAME, MASKINPORTEN,
+            TollSimulator.NAME, TOLL);
 
     private Simulator() {
     }
@@ -32,6 +34,15 @@ public final class Simulator {
      */
     public static MaskinportenSimulator maskinporten() {
         return MASKINPORTEN;
+    }
+
+    /**
+     * The simulated Toll clearance feed, to read the requests it saw.
+     *
+     * @return the feed
+     */
+    public static TollSimulator toll() {
+        return TOLL;
     }
 
     /**
