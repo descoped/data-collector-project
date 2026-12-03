@@ -29,7 +29,7 @@ public class XPathBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new XPathNode(expression);
+        return (R) new XPath(expression);
     }
 
     @Override
@@ -51,39 +51,5 @@ public class XPathBuilder extends QueryBuilder {
         return "XPathBuilder{" +
                 "expression='" + expression + '\'' +
                 '}';
-    }
-
-    static class XPathNode extends QueryNode implements XPath {
-
-        final String expression;
-
-        XPathNode(String expression) {
-            this.expression = expression;
-        }
-
-        @Override
-        public String expression() {
-            return expression;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            XPathNode xPathNode = (XPathNode) o;
-            return expression.equals(xPathNode.expression);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(expression);
-        }
-
-        @Override
-        public String toString() {
-            return "XPathNode{" +
-                    "expression='" + expression + '\'' +
-                    '}';
-        }
     }
 }

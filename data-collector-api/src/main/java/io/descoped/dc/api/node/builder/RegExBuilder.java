@@ -34,8 +34,8 @@ public class RegExBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        QueryNode queryNode = queryBuilder.build(buildContext);
-        return (R) new RegExNode(queryNode, expression);
+        Query query = queryBuilder.build(buildContext);
+        return (R) new RegEx(query, expression);
     }
 
     @Override
@@ -59,49 +59,5 @@ public class RegExBuilder extends QueryBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), queryBuilder, expression);
-    }
-
-    static class RegExNode extends QueryNode implements RegEx {
-
-        private final QueryNode queryNode;
-
-        private final String expression;
-
-        RegExNode(QueryNode queryNode, String expression) {
-            this.queryNode = queryNode;
-            this.expression = expression;
-        }
-
-        @Override
-        public Query query() {
-            return queryNode;
-        }
-
-        @Override
-        public String expression() {
-            return expression;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            RegExNode regExNode = (RegExNode) o;
-            return queryNode.equals(regExNode.queryNode) &&
-                    expression.equals(regExNode.expression);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(queryNode, expression);
-        }
-
-        @Override
-        public String toString() {
-            return "RegExNode{" +
-                    "queryNode=" + queryNode +
-                    ", expression='" + expression + '\'' +
-                    '}';
-        }
     }
 }

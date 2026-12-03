@@ -10,7 +10,4 @@ public abstract class QueryBuilder extends NodeBuilder {
     QueryBuilder(BuilderType type) {
         super(type);
     }
-
-    abstract static class QueryNode implements Query {
-    }
 }

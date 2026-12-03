@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
+import io.descoped.dc.api.node.Query;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -62,11 +63,11 @@ public class ParallelBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        QueryBuilder.QueryNode splitToListQueryNode = splitBuilder.build(buildContext);
+        Query splitToListQueryNode = splitBuilder.build(buildContext);
 
-        Map<String, QueryBuilder.QueryNode> contextVariablesMap = new LinkedHashMap<>();
+        Map<String, Query> contextVariablesMap = new LinkedHashMap<>();
         for (Map.Entry<String, QueryBuilder> entry : variables.entrySet()) {
-            QueryBuilder.QueryNode node = entry.getValue().build(buildContext);
+            Query node = entry.getValue().build(buildContext);
             contextVariablesMap.put(entry.getKey(), node);
         }
 
@@ -106,18 +107,18 @@ public class ParallelBuilder extends NodeBuilder {
 
     static class ParallelNode implements Parallel {
 
-        final QueryBuilder.QueryNode splitQueryNode;
-        final Map<String, QueryBuilder.QueryNode> variables;
+        final Query splitQueryNode;
+        final Map<String, Query> variables;
         final List<Node> steps;
 
-        ParallelNode(QueryBuilder.QueryNode splitQueryNode, Map<String, QueryBuilder.QueryNode> variables, List<Node> steps) {
+        ParallelNode(Query splitQueryNode, Map<String, Query> variables, List<Node> steps) {
             this.splitQueryNode = splitQueryNode;
             this.variables = variables;
             this.steps = steps;
         }
 
         @Override
-        public QueryBuilder.QueryNode splitQuery() {
+        public Query splitQuery() {
             return splitQueryNode;
         }
 
@@ -127,7 +128,7 @@ public class ParallelBuilder extends NodeBuilder {
         }
 
         @Override
-        public QueryBuilder.QueryNode variable(String name) {
+        public Query variable(String name) {
             return variables.get(name);
         }
 

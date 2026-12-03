@@ -2,56 +2,67 @@ package io.descoped.dc.api.node.builder;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * The claims of a JWT identity. Values may be expressions, which the engine evaluates when it creates the token.
+ * The claims of a JWT identity. Values may be expressions, which the engine evaluates when it creates the token. A
+ * value: each setter gives a new instance.
+ *
+ * @param claims all claims, including issuer, audience and time to live, in the order they were set
  */
-public class JwtClaims {
+public record JwtClaims(@JsonProperty Map<String, String> claims) {
+
+    private static final String ISSUER = "issuer";
+    private static final String AUDIENCE = "audience";
+    private static final String TIME_TO_LIVE_IN_SECONDS = "timeToLiveInSeconds";
 
     /**
-     * Creates an empty instance.
+     * Creates the claims, with an unmodifiable copy of the map, in its order.
+     *
+     * @param claims the claims by name
      */
-    public JwtClaims() {
-        // the state is in the fields
+    public JwtClaims {
+        claims = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(claims, "claims")));
     }
 
-    @JsonProperty("claims")
-    Map<String, String> claims = new LinkedHashMap<>();
+    /**
+     * Creates claims without any claim.
+     */
+    public JwtClaims() {
+        this(Map.of());
+    }
 
     /**
      * Sets the {@code issuer} claim.
      *
      * @param issuer the issuer
-     * @return this instance
+     * @return the claims with the issuer
      */
     public JwtClaims issuer(String issuer) {
-        claims.put("issuer", issuer);
-        return this;
+        return claim(ISSUER, issuer);
     }
 
     /**
      * Sets the {@code audience} claim.
      *
      * @param audience the audience
-     * @return this instance
+     * @return the claims with the audience
      */
     public JwtClaims audience(String audience) {
-        claims.put("audience", audience);
-        return this;
+        return claim(AUDIENCE, audience);
     }
 
     /**
      * Sets the token's time to live, which gives its expiry time.
      *
      * @param timeToLiveInSeconds the time to live in seconds
-     * @return this instance
+     * @return the claims with the time to live
      */
     public JwtClaims timeToLiveInSeconds(String timeToLiveInSeconds) {
-        claims.put("timeToLiveInSeconds", timeToLiveInSeconds);
-        return this;
+        return claim(TIME_TO_LIVE_IN_SECONDS, timeToLiveInSeconds);
     }
 
     /**
@@ -59,11 +70,12 @@ public class JwtClaims {
      *
      * @param key   the claim's name
      * @param value the claim's value
-     * @return this instance
+     * @return the claims with the claim
      */
     public JwtClaims claim(String key, String value) {
-        this.claims.put(key, value);
-        return this;
+        Map<String, String> copy = new LinkedHashMap<>(claims);
+        copy.put(key, value);
+        return new JwtClaims(copy);
     }
 
     /**
@@ -72,7 +84,7 @@ public class JwtClaims {
      * @return the issuer, or {@code null} if not set
      */
     public String issuer() {
-        return claims.get("issuer");
+        return claims.get(ISSUER);
     }
 
     /**
@@ -81,7 +93,7 @@ public class JwtClaims {
      * @return the audience, or {@code null} if not set
      */
     public String audience() {
-        return claims.get("audience");
+        return claims.get(AUDIENCE);
     }
 
     /**
@@ -90,35 +102,6 @@ public class JwtClaims {
      * @return the time to live in seconds, or {@code null} if not set
      */
     public String timeToLiveInSeconds() {
-        return claims.get("timeToLiveInSeconds");
-    }
-
-    /**
-     * All claims, including issuer, audience and time to live, in the order they were set.
-     *
-     * @return the claims; the map is this instance's own, not a copy
-     */
-    public Map<String, String> getClaims() {
-        return claims;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        JwtClaims claims1 = (JwtClaims) o;
-        return Objects.equals(claims, claims1.claims);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(claims);
-    }
-
-    @Override
-    public String toString() {
-        return "JwtClaims{" +
-                "claims=" + claims +
-                '}';
+        return claims.get(TIME_TO_LIVE_IN_SECONDS);
     }
 }

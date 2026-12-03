@@ -29,7 +29,7 @@ public class JqPathBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new JqPathNode(expression);
+        return (R) new JqPath(expression);
     }
 
     @Override
@@ -51,40 +51,6 @@ public class JqPathBuilder extends QueryBuilder {
         return "JqPathBuilder{" +
                 "expression='" + expression + '\'' +
                 '}';
-    }
-
-    static class JqPathNode extends QueryNode implements JqPath {
-
-        final String expression;
-
-        public JqPathNode(String expression) {
-            this.expression = expression;
-        }
-
-        @Override
-        public String expression() {
-            return expression;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            JqPathNode that = (JqPathNode) o;
-            return expression.equals(that.expression);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(expression);
-        }
-
-        @Override
-        public String toString() {
-            return "JqPathNode{" +
-                    "expression='" + expression + '\'' +
-                    '}';
-        }
     }
 
 }

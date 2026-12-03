@@ -21,29 +21,11 @@ public class XmlTokenBuilder extends QueryBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new XmlTokenNode();
+        return (R) new XmlToken();
     }
 
     @Override
     public String toString() {
         return "XmlTokenBuilder{}";
-    }
-
-    static class XmlTokenNode extends QueryNode implements XmlToken {
-
-        public XmlTokenNode() {
-            // no state: the query returns the response body unaltered
-        }
-
-        // NOP expression - the body query returns unaltered response body
-        @Override
-        public String expression() {
-            return Void.TYPE.getName();
-        }
-
-        @Override
-        public String toString() {
-            return "XmlTokenBuilder{}";
-        }
     }
 }

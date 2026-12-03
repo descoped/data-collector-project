@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
+import io.descoped.dc.api.node.Template;
 
 import java.util.Objects;
 
@@ -29,7 +30,7 @@ public class StringBodyPublisherProducerBuilder extends BodyPublisherProducerBui
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     public <R extends Base> R build(BuildContext buildContext) {
-        return (R) new StringBodyPublisherProducerNode(data);
+        return (R) new StringBodyPublisherProducer(data == null ? null : new Template(data));
     }
 
     @Override
@@ -44,27 +45,5 @@ public class StringBodyPublisherProducerBuilder extends BodyPublisherProducerBui
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), data);
-    }
-
-    /**
-     * The {@link StringBodyPublisherProducer} this builder builds.
-     */
-    public class StringBodyPublisherProducerNode extends LeafNode implements StringBodyPublisherProducer {
-
-        private final String text;
-
-        /**
-         * Creates the node.
-         *
-         * @param text the text of the request body
-         */
-        public StringBodyPublisherProducerNode(String text) {
-            this.text = text;
-        }
-
-        @Override
-        public String text() {
-            return text;
-        }
     }
 }

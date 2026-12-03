@@ -1,15 +1,21 @@
 package io.descoped.dc.api.node;
 
+import io.descoped.dc.api.security.Masking;
+
 /**
  * A producer of a request body from a text.
+ *
+ * @param text the text, a template
  */
-public interface StringBodyPublisherProducer extends BodyPublisherProducer {
+public record StringBodyPublisherProducer(Template text) implements BodyPublisherProducer {
 
     /**
-     * The text; it may hold expressions.
+     * The kind, without the text: a body may hold a secret.
      *
-     * @return the text
+     * @return the text for a log or a message
      */
-    String text();
-
+    @Override
+    public String toString() {
+        return "StringBodyPublisherProducer[text=" + Masking.MASK + "]";
+    }
 }

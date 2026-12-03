@@ -251,7 +251,7 @@ own (a GET that gets 404 twice waits after each and then goes on), since the sim
 
 **Model dumps** hold what a specification reads to, not what it publishes. `ModelDump.dump(specification)`
 (data-collector-api) prints a built specification as text: one line per node and per property, every property also
-when it is empty, in a fixed order, with text quoted and escaped. It reads the node interfaces only, not the JSON
+when it is empty, in a fixed order, with text quoted and escaped. It reads the nodes' accessors only, not the JSON
 writer and not the nodes' `equals` or `toString`, so it stays the same while the model's classes change.
 `ModelDumpTest` compares the dump of each of the 14 `examples/specs` files and of `page-test.json` with
 `data-collector-api/src/test/resources/model/<file name>.txt`, and the dump of a specification built in Java that

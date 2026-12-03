@@ -105,7 +105,7 @@ public final class Handlers {
     }
 
     /**
-     * Creates the handler of a node, registered for the node's type: the first interface of the node's class.
+     * Creates the handler of a node, registered for the node's type ({@link NodeKinds#kindOf(Class)}).
      *
      * @param node the node
      * @param <N>  the type of the node
@@ -114,7 +114,7 @@ public final class Handlers {
      */
     @SuppressWarnings("unchecked") // the handler registered for a node type is an AbstractHandler of that type
     public static <N extends Base> AbstractHandler<N> createHandlerFor(N node) {
-        Class<?> nodeClass = node.getClass().getInterfaces()[0];
+        Class<?> nodeClass = NodeKinds.kindOf(node.getClass());
         Function<Base, AbstractHandler<?>> constructor = NODE_HANDLERS.get(nodeClass);
         if (constructor == null) {
             throw new IllegalStateException("No handler is registered for the node type " + nodeClass.getName());

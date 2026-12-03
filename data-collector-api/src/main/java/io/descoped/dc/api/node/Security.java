@@ -4,21 +4,31 @@ import java.util.List;
 
 /**
  * The specification's security configuration.
+ *
+ * @param sslBundleName the name of the SSL bundle (business certificate) the client uses, or {@code null} if none is
+ *                      set
+ * @param identities    the identities of the specification
  */
-public interface Security extends Configuration {
+public record Security(String sslBundleName, List<Identity> identities) implements Configuration {
 
     /**
-     * The name of the SSL bundle (business certificate) the client uses.
+     * Creates the configuration, with an unmodifiable copy of the identities, in the order given.
      *
-     * @return the bundle name, or {@code null} if none is set
+     * @param sslBundleName the name of the SSL bundle, or {@code null} for none
+     * @param identities    the identities
      */
-    String sslBundleName();
+    public Security {
+        identities = NodeCollections.list(identities);
+    }
 
     /**
-     * The identities of the specification.
+     * The bundle's name and the ids of the identities, without their claims.
      *
-     * @return the identities
+     * @return the text for a log or a message
      */
-    List<Identity> identities();
-
+    @Override
+    public String toString() {
+        return "Security[sslBundleName=" + sslBundleName + ", identities="
+                + identities.stream().map(identity -> identity == null ? null : identity.id()).toList() + "]";
+    }
 }

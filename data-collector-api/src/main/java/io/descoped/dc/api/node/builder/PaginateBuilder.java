@@ -116,7 +116,7 @@ public class PaginateBuilder extends NodeWithIdBuilder {
             executeNodeList.add(executeNode);
         }
 
-        ConditionBuilder.ConditionNode conditionNode = conditionBuilder.build(buildContext);
+        Condition conditionNode = conditionBuilder.build(buildContext);
 
         return (R) new PaginateNode(getId(), variables, addPageContent, positionVariable, executeNodeList, threshold, conditionNode);
     }
@@ -160,9 +160,9 @@ public class PaginateBuilder extends NodeWithIdBuilder {
         final String positionVariable;
         final List<Execute> children;
         final int threshold;
-        final ConditionBuilder.ConditionNode conditionNode;
+        final Condition conditionNode;
 
-        PaginateNode(String id, Map<String, String> variables, boolean addPageContent, String positionVariable, List<Execute> children, int threshold, ConditionBuilder.ConditionNode conditionNode) {
+        PaginateNode(String id, Map<String, String> variables, boolean addPageContent, String positionVariable, List<Execute> children, int threshold, Condition conditionNode) {
             super(id);
             this.variables = variables;
             this.addPageContent = addPageContent;

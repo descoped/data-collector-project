@@ -13,6 +13,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.Map;
 import java.util.Objects;
@@ -74,7 +75,8 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
     private AbstractBuilder handleNodeBuilder(int depth, DeserializationContext context, Deque<JsonNode> ancestors,
                                               JsonNode previousNode, JsonNode currentNode) {
         if (currentNode == null || !currentNode.has("type")) {
-            throw new IllegalArgumentException(String.format("Error resolving node: %s => %s", nodePath(ancestors), ancestors.peekLast()));
+            // the path of types and ids only: a node's JSON may hold a body text, a token or a header value
+            throw new IllegalArgumentException(String.format("Error resolving node: %s", nodePath(ancestors)));
         }
         BuilderType type = BuilderType.parse(currentNode.get("type").textValue());
 
@@ -317,25 +319,25 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
     private AbstractBuilder buildJwtIdentity(JsonNode currentNode) {
         String id = currentNode.get("id").textValue();
 
-        JwtHeaderClaims headerClaims = new JwtHeaderClaims();
+        Map<String, String> headerClaims = new LinkedHashMap<>();
         JsonNode headerClaimsNode = currentNode.get("headerClaims");
         if (headerClaimsNode != null) {
             headerClaimsNode.properties().forEach(entry -> {
                 String value = entry.getValue() == null ? null : entry.getValue().textValue(); // todo only support string values
-                headerClaims.headerClaims.put(entry.getKey(), value);
+                headerClaims.put(entry.getKey(), value);
             });
         }
 
-        JwtClaims claims = new JwtClaims();
+        Map<String, String> claims = new LinkedHashMap<>();
         JsonNode claimsNode = currentNode.get("claims");
         if (claimsNode != null) {
             claimsNode.properties().forEach(entry -> {
                 String value = entry.getValue() == null ? null : entry.getValue().textValue(); // todo only support string values
-                claims.claims.put(entry.getKey(), value);
+                claims.put(entry.getKey(), value);
             });
         }
 
-        return new JwtIdentityBuilder(id, headerClaims, claims);
+        return new JwtIdentityBuilder(id, new JwtHeaderClaims(headerClaims), new JwtClaims(claims));
     }
 
     private AbstractBuilder buildPaginate(int depth, DeserializationContext context, Deque<JsonNode> ancestors, JsonNode currentNode) {

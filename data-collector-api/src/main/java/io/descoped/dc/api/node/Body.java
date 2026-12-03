@@ -1,7 +1,7 @@
 package io.descoped.dc.api.node;
 
 /**
- * A request or response body node.
+ * A query that gives the response body unaltered.
  */
-public interface Body extends Base {
+public record Body() implements Query {
 }

@@ -27,9 +27,9 @@ public class BodyContainsHandler extends AbstractResponsePredicateHandler<BodyCo
             return ExecutionContext.empty();
         }
 
-        String queryResult = Queries.from(context, node.getQuery()).evaluateStringLiteral(response.body());
+        String queryResult = Queries.from(context, node.query()).evaluateStringLiteral(response.body());
 
-        Boolean test = node.getEqualToStringLiteral().equals(queryResult);
+        Boolean test = node.equalToStringLiteral().equals(queryResult);
 
         return ExecutionContext.empty().state(ResponsePredicate.RESPONSE_PREDICATE_RESULT, test);
     }

@@ -43,7 +43,7 @@ public class NextPageBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked") // the caller names the node type it builds
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        Map<String, QueryBuilder.QueryNode> queryNodeMap = new LinkedHashMap<>();
+        Map<String, Query> queryNodeMap = new LinkedHashMap<>();
         for (Map.Entry<String, QueryBuilder> entry : outputMap.entrySet()) {
             queryNodeMap.put(entry.getKey(), entry.getValue().build(buildContext));
         }
@@ -73,9 +73,9 @@ public class NextPageBuilder extends NodeBuilder {
 
     static class NextPageNode implements NextPage {
 
-        private final Map<String, QueryBuilder.QueryNode> queryNodeMap;
+        private final Map<String, Query> queryNodeMap;
 
-        NextPageNode(Map<String, QueryBuilder.QueryNode> queryNodeMap) {
+        NextPageNode(Map<String, Query> queryNodeMap) {
             this.queryNodeMap = queryNodeMap;
         }
 

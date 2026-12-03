@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
+import io.descoped.dc.api.node.Template;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -72,7 +73,7 @@ public class JwtIdentityTokenBodyPublisherProducerBuilder extends IdentityTokenB
         if (identity.isEmpty()) {
             throw new IllegalStateException("Incorrect identity reference!");
         }
-        return (R) new JwtTokenBodyPublisherProducerNode(identity.get(), bindTo, token);
+        return (R) new JwtTokenBodyPublisherProducer(identity.get(), bindTo, token == null ? null : new Template(token));
     }
 
     @Override
@@ -98,57 +99,5 @@ public class JwtIdentityTokenBodyPublisherProducerBuilder extends IdentityTokenB
                 ", bindTo='" + bindTo + '\'' +
                 ", token='" + token + '\'' +
                 '}';
-    }
-
-    static class JwtTokenBodyPublisherProducerNode extends LeafNode implements JwtTokenBodyPublisherProducer {
-
-        private final Identity identity;
-        private final String bindTo;
-        private final String token;
-
-        public JwtTokenBodyPublisherProducerNode(Identity identity, String bindTo, String token) {
-            this.identity = identity;
-            this.bindTo = bindTo;
-            this.token = token;
-        }
-
-        @Override
-        public Identity identity() {
-            return identity;
-        }
-
-        @Override
-        public String bindTo() {
-            return bindTo;
-        }
-
-        @Override
-        public String token() {
-            return token;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            JwtTokenBodyPublisherProducerNode that = (JwtTokenBodyPublisherProducerNode) o;
-            return Objects.equals(identity, that.identity) &&
-                    Objects.equals(bindTo, that.bindTo) &&
-                    Objects.equals(token, that.token);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(identity, bindTo, token);
-        }
-
-        @Override
-        public String toString() {
-            return "JwtTokenBodyPublisherProducerNode{" +
-                    "identity=" + identity +
-                    ", bindTo='" + bindTo + '\'' +
-                    ", token='" + token + '\'' +
-                    '}';
-        }
     }
 }

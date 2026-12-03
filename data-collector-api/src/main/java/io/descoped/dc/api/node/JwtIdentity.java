@@ -5,21 +5,20 @@ import io.descoped.dc.api.node.builder.JwtHeaderClaims;
 
 /**
  * An identity that signs a JWT.
+ *
+ * @param id           the identity's id
+ * @param headerClaims the claims of the JWT's header
+ * @param claims       the claims of the JWT's body
  */
-public interface JwtIdentity extends Identity {
+public record JwtIdentity(String id, JwtHeaderClaims headerClaims, JwtClaims claims) implements Identity {
 
     /**
-     * The claims of the JWT's header.
+     * The id, without the claims.
      *
-     * @return the header claims
+     * @return the text for a log or a message
      */
-    JwtHeaderClaims headerClaims();
-
-    /**
-     * The claims of the JWT's body.
-     *
-     * @return the claims
-     */
-    JwtClaims claims();
-
+    @Override
+    public String toString() {
+        return "JwtIdentity[id=" + id + "]";
+    }
 }

@@ -131,7 +131,7 @@ public class BodyPublisherBuilder extends OperationPublisherBuilder {
     public <R extends Base> R build(BuildContext buildContext) {
         BodyPublisherProducer plainTextProducer = plainText == null ? null : plainText.build(buildContext);
         BodyPublisherProducer urlEncodedDataProducer = urlEncodedData == null ? null : urlEncodedData.build(buildContext);
-        return (R) new BodyPublisherNode(encoding, plainTextProducer, urlEncodedDataProducer, parts);
+        return (R) new BodyPublisher(encoding, plainTextProducer, urlEncodedDataProducer, parts);
     }
 
     @Override
@@ -159,67 +159,6 @@ public class BodyPublisherBuilder extends OperationPublisherBuilder {
                 ", urlEncodedData='" + urlEncodedData + '\'' +
                 ", parts=" + parts +
                 '}';
-    }
-
-    static class BodyPublisherNode extends LeafNode implements BodyPublisher {
-
-        private final FormEncoding encoding;
-        private final BodyPublisherProducer plainText;
-        private final BodyPublisherProducer urlEncodedData;
-        private final List<BodyPart> parts;
-
-        public BodyPublisherNode(FormEncoding encoding, BodyPublisherProducer plainText, BodyPublisherProducer urlEncodedData, List<BodyPart> parts) {
-            this.encoding = encoding;
-            this.plainText = plainText;
-            this.urlEncodedData = urlEncodedData;
-            this.parts = parts;
-        }
-
-        @Override
-        public FormEncoding getEncoding() {
-            return encoding;
-        }
-
-        @Override
-        public BodyPublisherProducer getPlainText() {
-            return plainText;
-        }
-
-        @Override
-        public BodyPublisherProducer getUrlEncodedData() {
-            return urlEncodedData;
-        }
-
-        @Override
-        public List<BodyPart> getParts() {
-            return parts;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            BodyPublisherNode that = (BodyPublisherNode) o;
-            return encoding == that.encoding &&
-                    Objects.equals(plainText, that.plainText) &&
-                    Objects.equals(urlEncodedData, that.urlEncodedData) &&
-                    Objects.equals(parts, that.parts);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(encoding, plainText, urlEncodedData, parts);
-        }
-
-        @Override
-        public String toString() {
-            return "BodyPublisherNode{" +
-                    "encoding=" + encoding +
-                    ", plainText='" + plainText + '\'' +
-                    ", urlEncodedData='" + urlEncodedData + '\'' +
-                    ", parts=" + parts +
-                    '}';
-        }
     }
 
 }

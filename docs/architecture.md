@@ -196,12 +196,14 @@ written to.
 ### Node handlers
 
 `io.descoped.dc.core.executor.Executor.execute(node, context)` asks `io.descoped.dc.core.handler.Handlers` for a
-handler and calls its `execute(ExecutionContext)`. `Handlers` is an explicit table: it maps each node interface to the
+handler and calls its `execute(ExecutionContext)`. `Handlers` is an explicit table: it maps each node type to the
 constructor of its handler (`Get.class` to `GetHandler::new`), and nothing is scanned or loaded by name. A handler is
-a class in the package `io.descoped.dc.core.handler` with a constructor that takes the node interface. A node's handler
-is looked up by the first interface the node's class implements; a node type that is not in the table fails with an
-`IllegalStateException` that names it. Each call creates a new handler instance. A new node type is added to the
-table; `HandlersTest` fails when a handler class of the package is missing from it.
+a class in the package `io.descoped.dc.core.handler` with a constructor that takes the node type. A node's handler is
+looked up by the node's type, `NodeKinds.kindOf`: a record (a query, condition, validator, body, identity or
+configuration) is its own type, and the type of a flow node is the first interface its class implements. A node type
+that is not in the table fails with an `IllegalStateException` that names it. Each call creates a new handler
+instance. A new node type is added to the table; `HandlersTest` fails when a handler class of the package is missing
+from it.
 
 | Table | Key | Classes |
 |---|---|---|
@@ -725,13 +727,9 @@ classDiagram
     <<interface>> Publish
     class Console
     <<interface>> Console
-    class Query {
-        expression()
-    }
+    class Query
     <<interface>> Query
-    class Condition {
-        identifier()
-    }
+    class Condition
     <<interface>> Condition
     class Validator
     <<interface>> Validator
@@ -763,7 +761,10 @@ classDiagram
     Paginate --> Condition : condition
 ```
 
-The queries, conditions, validators and request bodies:
+The queries, conditions, validators and request bodies are records of `io.descoped.dc.api.node`, each beside the
+interface of its family. Their lists and maps are unmodifiable, keep the order they were given in and may hold
+`null`. A text the engine evaluates is a `Value`: a `Template` (text with `${...}` in it, which gives text) or an
+`Expression` (which gives a value); the query texts of `JqPath`, `XPath` and `RegEx` are plain text.
 
 ```mermaid
 classDiagram
@@ -774,69 +775,84 @@ classDiagram
     <<interface>> Leaf
     class Query
     <<interface>> Query
-    class JqPath
-    <<interface>> JqPath
-    class XPath
-    <<interface>> XPath
+    class JqPath {
+        expression
+    }
+    <<record>> JqPath
+    class XPath {
+        expression
+    }
+    <<record>> XPath
     class RegEx {
-        query()
+        query
+        expression
     }
-    <<interface>> RegEx
+    <<record>> RegEx
     class Eval {
-        query()
-        bind()
+        query
+        bind
+        Expression expression
     }
-    <<interface>> Eval
+    <<record>> Eval
     class JsonToken
-    <<interface>> JsonToken
+    <<record>> JsonToken
     class XmlToken
-    <<interface>> XmlToken
+    <<record>> XmlToken
     class Body
-    <<interface>> Body
+    <<record>> Body
     class Condition
     <<interface>> Condition
-    class WhenVariableIsNull
-    <<interface>> WhenVariableIsNull
-    class WhenExpressionIsTrue
-    <<interface>> WhenExpressionIsTrue
+    class WhenVariableIsNull {
+        identifier
+    }
+    <<record>> WhenVariableIsNull
+    class WhenExpressionIsTrue {
+        Expression identifier
+    }
+    <<record>> WhenExpressionIsTrue
     class Validator
     <<interface>> Validator
     class HttpStatusValidation {
-        success()
-        failed()
+        success
+        failed
     }
-    <<interface>> HttpStatusValidation
+    <<record>> HttpStatusValidation
     class HttpStatusRetryWhile {
-        statusCode()
-        duration()
-        amount()
+        statusCode
+        duration
+        amount
     }
-    <<interface>> HttpStatusRetryWhile
+    <<record>> HttpStatusRetryWhile
     class ResponsePredicate
     <<interface>> ResponsePredicate
-    class BodyContains
-    <<interface>> BodyContains
+    class BodyContains {
+        query
+        equalToStringLiteral
+    }
+    <<record>> BodyContains
     class OperationPublisher
     <<interface>> OperationPublisher
     class BodyPublisher {
-        getEncoding()
-        getPlainText()
-        getUrlEncodedData()
-        getParts()
+        encoding
+        plainText
+        urlEncodedData
+        parts
     }
-    <<interface>> BodyPublisher
+    <<record>> BodyPublisher
     class BodyPublisherProducer
     <<interface>> BodyPublisherProducer
-    class StringBodyPublisherProducer
-    <<interface>> StringBodyPublisherProducer
+    class StringBodyPublisherProducer {
+        Template text
+    }
+    <<record>> StringBodyPublisherProducer
     class IdentityTokenBodyPublisherProducer
     <<interface>> IdentityTokenBodyPublisherProducer
     class JwtTokenBodyPublisherProducer {
-        identity()
-        bindTo()
-        token()
+        identity
+        bindTo
+        Template token
     }
-    <<interface>> JwtTokenBodyPublisherProducer
+    <<record>> JwtTokenBodyPublisherProducer
     class Identity {
         id()
     }
@@ -844,7 +860,6 @@ classDiagram
 
     Leaf --|> Base
     Query --|> Base
-    Body --|> Base
     Condition --|> Base
     JqPath --|> Query
     XPath --|> Query
@@ -852,6 +867,7 @@ classDiagram
     Eval --|> Query
     JsonToken --|> Query
     XmlToken --|> Query
+    Body --|> Query
     WhenVariableIsNull --|> Condition
     WhenExpressionIsTrue --|> Condition
     Validator --|> Leaf
@@ -869,8 +885,10 @@ classDiagram
     JwtTokenBodyPublisherProducer --> Identity : identity
 ```
 
-`JwtIdentity` extends `Identity`. `FlowContext` and `Security` extend `Configuration`, which is not a `Base`.
-`FlowContext` is plain data: `topic()`, `headers()`, `variables()` and `globalState()`. An `Execute` names its function
+`JwtIdentity` (`id`, `headerClaims`, `claims`) is a record of the family `Identity`; `JwtHeaderClaims` and
+`JwtClaims` are values, and each of their setters gives a new one. `FlowContext` and `Security` are records of the
+family `Configuration`, a `Leaf`. `FlowContext` is plain data: `headers`, `variables` and `globalState`, and
+`topic()`; its `toString` prints names and keys, never a value. An `Execute` names its function
 by `executeId()`; the run looks the function up in the specification's `functions()`.
 
 ### DSL builders
@@ -971,7 +989,9 @@ classDiagram
     SpecificationBuilder --> "*" ConfigurationBuilder : configure
 ```
 
-Each builder builds a node class nested in it. For example, `GetBuilder.build` returns a `GetNode`:
+A builder of a query, condition, validator, body, identity or configuration builds the record of the same name
+(`JqPathBuilder.build` returns a `JqPath`), and building does not change the builder. A builder of a flow node builds
+a node class nested in it. For example, `GetBuilder.build` returns a `GetNode`:
 
 ```mermaid
 classDiagram

@@ -4,6 +4,7 @@ import io.descoped.dc.api.Execution;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Value;
 import io.descoped.dc.core.executor.SpecificationRun;
 
 /**
@@ -32,9 +33,9 @@ public abstract class AbstractHandler<N extends Base> implements Execution {
         this.node = node;
     }
 
-    @SuppressWarnings("unchecked") // a node's first interface is its node type
-    Class<? extends Base> getSpecializedQueryInterface(Base node) {
-        return (Class<? extends Base>) node.getClass().getInterfaces()[0];
+    // the text of a template or an expression; null when there is none
+    static String text(Value value) {
+        return value == null ? null : value.text();
     }
 
     // the run's topic: the worker's, or else the specification's; null for a node run without a worker
@@ -46,7 +47,7 @@ public abstract class AbstractHandler<N extends Base> implements Execution {
     // lays the specification's context under the node's; a node run without a worker has no specification to read
     ExecutionContext configureContext(ExecutionContext context) {
         if (!(node instanceof Node)) {
-            throw new IllegalStateException("You are not allowed to configure a context for node type: " + node);
+            throw new IllegalStateException("You are not allowed to configure a context for node type: " + NodeKinds.kindOf(node.getClass()).getName());
         }
         SpecificationRun run = context.services().get(SpecificationRun.class);
         return run == null ? context : run.configure(context);

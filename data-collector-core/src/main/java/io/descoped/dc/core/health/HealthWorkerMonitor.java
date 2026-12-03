@@ -172,8 +172,8 @@ public class HealthWorkerMonitor {
     }
 
     /**
-     * Takes a snapshot of the worker's health. The content stream section needs a monitor set with
-     * {@link ContentStore#setMonitor}.
+     * Takes a snapshot of the worker's health. The content stream section has its monitor's part once a monitor is
+     * set with {@link ContentStore#setMonitor}.
      *
      * @return the snapshot
      */
@@ -449,11 +449,13 @@ public class HealthWorkerMonitor {
         }
 
         ContentStoreInfo build() {
+            // a snapshot taken before the worker has set the monitor has no content stream part
+            HealthContentStreamMonitor contentStreamMonitor = contentStreamMonitorRef.get();
             return new ContentStoreInfo(
                     topic,
                     startPositionRef.get(),
                     lastPositionRef.get(),
-                    contentStreamMonitorRef.get().build()
+                    contentStreamMonitor == null ? null : contentStreamMonitor.build()
             );
         }
     }

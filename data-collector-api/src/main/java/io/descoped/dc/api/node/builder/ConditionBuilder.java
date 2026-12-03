@@ -10,7 +10,4 @@ public abstract class ConditionBuilder extends NodeBuilder {
     ConditionBuilder(BuilderType type) {
         super(type);
     }
-
-    abstract static class ConditionNode implements Condition {
-    }
 }

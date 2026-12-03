@@ -107,7 +107,7 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
                     .map(builder -> (ResponsePredicate) builder.build(buildContext)).toList();
             successMap.computeIfAbsent(HttpStatus.valueOf(entry.getKey()), list -> new ArrayList<>()).addAll(responsePredicateList);
         }
-        return (R) new HttpStatusValidationNode(successMap, failed);
+        return (R) new HttpStatusValidation(successMap, failed.stream().map(HttpStatus::valueOf).toList());
     }
 
     @Override
@@ -123,48 +123,5 @@ public class HttpStatusValidationBuilder extends LeafNodeBuilder {
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), success, failed);
-    }
-
-    static class HttpStatusValidationNode extends LeafNode implements HttpStatusValidation {
-
-        final Map<HttpStatus, List<ResponsePredicate>> success;
-        final List<HttpStatus> failed;
-
-        HttpStatusValidationNode(Map<HttpStatus, List<ResponsePredicate>> success, List<Integer> failed) {
-            this.success = success;
-            this.failed = failed.stream().map(HttpStatus::valueOf).toList();
-        }
-
-        @Override
-        public Map<HttpStatus, List<ResponsePredicate>> success() {
-            return success;
-        }
-
-        @Override
-        public List<HttpStatus> failed() {
-            return failed;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            HttpStatusValidationNode that = (HttpStatusValidationNode) o;
-            return Objects.equals(success, that.success) &&
-                    Objects.equals(failed, that.failed);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(success, failed);
-        }
-
-        @Override
-        public String toString() {
-            return "HttpStatusValidationNode{" +
-                    "success=" + success +
-                    ", failed=" + failed +
-                    '}';
-        }
     }
 }

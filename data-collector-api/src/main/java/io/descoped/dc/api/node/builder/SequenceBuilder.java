@@ -3,6 +3,7 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.Sequence;
 
 import java.util.Objects;
@@ -52,8 +53,8 @@ public class SequenceBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        QueryBuilder.QueryNode splitToListQueryNode = splitBuilder.build(buildContext);
-        QueryBuilder.QueryNode splitCriteriaQueryNode = expectedBuilder.build(buildContext);
+        Query splitToListQueryNode = splitBuilder.build(buildContext);
+        Query splitCriteriaQueryNode = expectedBuilder.build(buildContext);
         return (R) new SequenceNode(splitToListQueryNode, splitCriteriaQueryNode);
     }
 
@@ -82,21 +83,21 @@ public class SequenceBuilder extends NodeBuilder {
 
     static class SequenceNode implements Sequence {
 
-        final QueryBuilder.QueryNode splitNode;
-        final QueryBuilder.QueryNode expectedNode;
+        final Query splitNode;
+        final Query expectedNode;
 
-        SequenceNode(QueryBuilder.QueryNode splitNode, QueryBuilder.QueryNode expectedNode) {
+        SequenceNode(Query splitNode, Query expectedNode) {
             this.splitNode = splitNode;
             this.expectedNode = expectedNode;
         }
 
         @Override
-        public QueryBuilder.QueryNode splitToListQuery() {
+        public Query splitToListQuery() {
             return splitNode;
         }
 
         @Override
-        public QueryBuilder.QueryNode expectedQuery() {
+        public Query expectedQuery() {
             return expectedNode;
         }
 

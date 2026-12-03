@@ -58,7 +58,7 @@ public class SecurityBuilder extends ConfigurationBuilder {
         for (IdentityBuilder identityBuilder : identities) {
             identityList.add(identityBuilder.build(buildContext));
         }
-        return (R) new SecurityNode(bundleName, identityList);
+        return (R) new Security(bundleName, identityList);
     }
 
     @Override
@@ -80,55 +80,5 @@ public class SecurityBuilder extends ConfigurationBuilder {
         return "SecurityBuilder{" +
                 "bundleName='" + bundleName + '\'' +
                 '}';
-    }
-
-    /**
-     * The {@link Security} configuration this builder builds.
-     */
-    public static class SecurityNode extends LeafNode implements Security {
-
-        private final String sslBundleName;
-        private final List<Identity> identities;
-
-        /**
-         * Creates the node.
-         *
-         * @param sslBundleName the name of the SSL bundle, or {@code null} for none
-         * @param identities    the identities
-         */
-        public SecurityNode(String sslBundleName, List<Identity> identities) {
-            this.sslBundleName = sslBundleName;
-            this.identities = identities;
-        }
-
-        @Override
-        public String sslBundleName() {
-            return sslBundleName;
-        }
-
-        @Override
-        public List<Identity> identities() {
-            return identities;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-            SecurityNode that = (SecurityNode) o;
-            return Objects.equals(sslBundleName, that.sslBundleName);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(sslBundleName);
-        }
-
-        @Override
-        public String toString() {
-            return "SecurityNode{" +
-                    "sslBundleName='" + sslBundleName + '\'' +
-                    '}';
-        }
     }
 }

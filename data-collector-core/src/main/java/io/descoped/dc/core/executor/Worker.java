@@ -27,6 +27,7 @@ import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.handler.NodeKinds;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -428,8 +429,7 @@ public class Worker {
 
         monitor.setSpecificationId(specificationId);
         monitor.setName(name);
-        Class<?> startFunctionInterface = node.getClass().isInterface() ? node.getClass() : node.getClass().getInterfaces()[0];
-        monitor.setStartFunction(startFunctionInterface.getName());
+        monitor.setStartFunction(NodeKinds.kindOf(node.getClass()).getName());
         monitor.setStartFunctionId(((NodeWithId) node).id());
 
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
