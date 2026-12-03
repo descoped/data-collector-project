@@ -1,0 +1,157 @@
+Specification
+  id "MOVEIT-TEST"
+  name "MoveIt Test"
+  startFunction "authorize"
+  flowContext
+    FlowContext
+      headers {}
+      variables
+        "baseURL" "https://moveitapitest.ssb.no"
+        "rootFolder" "/Home/moveitapi"
+        "pageSize" "5"
+        "nextPage" "${cast.toLong(contentStream.lastOrInitialPagePosition(1))}"
+      globalState
+        "global.topic" "moveit-test"
+  security
+    Security
+      bundleName null
+      identities []
+  functions
+    Post
+      id "authorize"
+      url "${baseURL}/api/v1/token"
+      requestHeaders {}
+      bodyPublisher
+        BodyPublisher
+          encoding TEXT_PLAIN
+          plainTextData
+            StringBodyPublisherProducer
+              data "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+          urlEncodedData null
+          partsData []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Execute
+          executeId "find-root-folder"
+          requiredInputs []
+          inputVariables
+            "accessToken"
+              JqPath
+                expression ".access_token"
+      returnVariables []
+    Get
+      id "find-root-folder"
+      url "${baseURL}/api/v1/folders"
+      requestHeaders
+        "Authorization" ["Bearer ${accessToken}"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Execute
+          executeId "loop"
+          requiredInputs ["accessToken"]
+          inputVariables
+            "folderId"
+              JqPath
+                expression ".items[] | select(.path == \"${rootFolder}\") | .id"
+      returnVariables []
+    Paginate
+      id "loop"
+      variables
+        "fromPage" "${nextPage}"
+      iterate
+        Execute
+          executeId "page"
+          requiredInputs ["accessToken", "folderId"]
+          inputVariables {}
+      threshold 8
+      until
+        WhenExpressionIsTrue
+          identifier "${nextPage > totalPages}"
+      addPageContent true
+      positionVariable "fromPage"
+    Get
+      id "page"
+      url "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
+      requestHeaders
+        "Authorization" ["Bearer ${accessToken}"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            JqPath
+              expression ".items[]"
+          expectedQuery
+            JqPath
+              expression ".id"
+        NextPage
+          outputs
+            "nextPage"
+              Eval
+                query
+                  JqPath
+                    expression ".paging.page"
+                bindToVariable "lastPage"
+                expression "${cast.toLong(lastPage) + 1}"
+            "totalPages"
+              JqPath
+                expression ".paging.totalPages"
+        Parallel
+          splitQuery
+            JqPath
+              expression ".items[]"
+          variables
+            "position"
+              JqPath
+                expression ".id"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Execute
+              executeId "download-file"
+              requiredInputs ["folderId"]
+              inputVariables
+                "name"
+                  JqPath
+                    expression ".name"
+                "path"
+                  JqPath
+                    expression ".path"
+                "uploadStamp"
+                  JqPath
+                    expression ".uploadStamp"
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextPage", "totalPages"]
+    Get
+      id "download-file"
+      url "${baseURL}/api/v1/folders/${folderId}/files/${position}/download"
+      requestHeaders
+        "Authorization" ["Bearer ${accessToken}"]
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "file"
+          state {}
+      returnVariables []

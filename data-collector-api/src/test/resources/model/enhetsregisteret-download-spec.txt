@@ -1,0 +1,47 @@
+Specification
+  id "Enhetsregisteret"
+  name "Collect enhetsregiseret"
+  startFunction "enheter-download"
+  flowContext
+    FlowContext
+      headers {}
+      variables {}
+      globalState
+        "global.topic" "enhetsregister"
+  security
+    Security
+      bundleName null
+      identities []
+  functions
+    Get
+      id "enheter-download"
+      url "https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            JsonToken
+          expectedQuery
+            JqPath
+              expression ".organisasjonsnummer"
+        Parallel
+          splitQuery
+            JsonToken
+          variables
+            "position"
+              JqPath
+                expression ".organisasjonsnummer"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "enhet"
+              state {}
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables []

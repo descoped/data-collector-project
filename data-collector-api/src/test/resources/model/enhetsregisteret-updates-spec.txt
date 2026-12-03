@@ -1,0 +1,131 @@
+Specification
+  id "ENHETSREGISTERET-UPDATE"
+  name "Collect Enhetsregiseret Updates"
+  startFunction "find-first-position"
+  flowContext
+    FlowContext
+      headers
+        "accept" ["application/json"]
+      variables
+        "baseURL" "https://data.brreg.no/enhetsregisteret/api"
+        "offsetDate" "2021-03-11T00:00:00.000Z"
+        "page" "0"
+        "pageSize" "20"
+      globalState
+        "global.topic" "enhetsregister-update"
+  security
+    Security
+      bundleName null
+      identities []
+  functions
+    Get
+      id "find-first-position"
+      url "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Console
+        Execute
+          executeId "loop-pages-until-done"
+          requiredInputs []
+          inputVariables
+            "fromStartPosition"
+              Eval
+                query null
+                bindToVariable null
+                expression "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"
+            "nextPosition"
+              Eval
+                query
+                  JqPath
+                    expression "._embedded.oppdaterteEnheter[0]?.oppdateringsid"
+                bindToVariable "updateId"
+                expression "${fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition}"
+      returnVariables []
+    Paginate
+      id "loop-pages-until-done"
+      variables
+        "fromPosition" "${nextPosition}"
+      iterate
+        Execute
+          executeId "fetch-page"
+          requiredInputs ["nextPosition"]
+          inputVariables {}
+      threshold 30
+      until
+        WhenVariableIsNull
+          identifier "nextPosition"
+      addPageContent true
+      positionVariable "fromPosition"
+    Get
+      id "fetch-page"
+      url "${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+          failed []
+      pipes
+        Sequence
+          splitQuery
+            JqPath
+              expression "._embedded.oppdaterteEnheter[]?"
+          expectedQuery
+            JqPath
+              expression ".oppdateringsid"
+        NextPage
+          outputs
+            "nextPosition"
+              Eval
+                query
+                  JqPath
+                    expression "._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
+                bindToVariable "lastUpdateId"
+                expression "${cast.toLong(lastUpdateId) + 1L}"
+        Parallel
+          splitQuery
+            JqPath
+              expression "._embedded.oppdaterteEnheter[]?"
+          variables
+            "position"
+              JqPath
+                expression ".oppdateringsid"
+          pipes
+            AddContent
+              positionVariableExpression "${position}"
+              contentKey "entry"
+              state {}
+            Execute
+              executeId "event-document"
+              requiredInputs ["position"]
+              inputVariables
+                "eventURL"
+                  JqPath
+                    expression "._links.enhet.href"
+            Publish
+              positionVariableExpression "${position}"
+      returnVariables ["nextPosition"]
+    Get
+      id "event-document"
+      url "${eventURL}"
+      requestHeaders {}
+      retryWhile []
+      responseValidators
+        HttpStatusValidation
+          success
+            200 []
+            410 []
+          failed [400, 404, 500]
+      pipes
+        AddContent
+          positionVariableExpression "${position}"
+          contentKey "event"
+          state {}
+      returnVariables []
