@@ -19,6 +19,7 @@ import io.descoped.dc.core.handler.JwtTokenBodyPublisherProducerHandler;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
+import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.dc.test.server.TestServer;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -189,7 +190,7 @@ class AltinnProdWorkerTest {
         JwtIdentityTokenBodyPublisherProducerBuilder jwtIdentityTokenBuilder = new JwtIdentityTokenBodyPublisherProducerBuilder();
         jwtIdentityTokenBuilder.identityId("test").bindTo("JWT_GRANT").token("grantType=${JWT_GRANT}");
 
-        JwtTokenBodyPublisherProducerHandler handler = new JwtTokenBodyPublisherProducerHandler(jwtIdentityTokenBuilder.build(buildContext));
+        JwtTokenBodyPublisherProducerHandler handler = new JwtTokenBodyPublisherProducerHandler(PlanSteps.of(jwtIdentityTokenBuilder.build(buildContext)));
         ExecutionContext context = ExecutionContext.empty();
         CertificateFactory certificateFactory = CertificateFactory.scanAndCreate(CommonUtils.currentPath());
         context.services().register(CertificateFactory.class, certificateFactory);

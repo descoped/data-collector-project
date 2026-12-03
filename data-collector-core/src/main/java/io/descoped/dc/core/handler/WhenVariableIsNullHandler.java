@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.WhenVariableIsNull;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.handler.state.ConditionType;
 
 /**
@@ -11,12 +12,12 @@ import io.descoped.dc.core.handler.state.ConditionType;
 public class WhenVariableIsNullHandler extends AbstractHandler<WhenVariableIsNull> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public WhenVariableIsNullHandler(WhenVariableIsNull node) {
-        super(node);
+    public WhenVariableIsNullHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

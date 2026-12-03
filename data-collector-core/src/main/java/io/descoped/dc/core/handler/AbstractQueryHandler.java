@@ -6,6 +6,7 @@ import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Base;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.util.List;
 
@@ -24,10 +25,10 @@ public abstract class AbstractQueryHandler<N extends Base> extends AbstractHandl
     /**
      * Creates a handler for a query node.
      *
-     * @param node the query node to execute
+     * @param step the step of a query node to execute
      */
-    protected AbstractQueryHandler(N node) {
-        super(node);
+    protected AbstractQueryHandler(PlanStep step) {
+        super(step);
     }
 
     /**

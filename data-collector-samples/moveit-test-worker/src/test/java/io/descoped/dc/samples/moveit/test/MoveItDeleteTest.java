@@ -11,6 +11,7 @@ import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -198,7 +199,7 @@ public class MoveItDeleteTest {
                 .run();
 
         JqPath jqPathAccessToken = Builders.jqpath(".access_token").build();
-        QueryFeature queryAccessToken = Queries.from(jqPathAccessToken);
+        QueryFeature queryAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
         return queryAccessToken.evaluateStringLiteral(authorizeContext.state(Response.class).body());
     }
 
@@ -215,7 +216,7 @@ public class MoveItDeleteTest {
                 .run();
 
         JqPath jqPathItems = Builders.jqpath(".items[] | select(.path == \"/Home/moveitapi\") | .id").build();
-        QueryFeature queryItems = Queries.from(jqPathItems);
+        QueryFeature queryItems = Queries.from(PlanSteps.of(jqPathItems));
         return queryItems.evaluateStringLiteral(rootContext.state(Response.class).body());
     }
 

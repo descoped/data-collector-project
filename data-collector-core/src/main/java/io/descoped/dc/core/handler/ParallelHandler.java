@@ -9,8 +9,8 @@ import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.FixedThreadPool;
@@ -44,6 +44,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
      */
     public static final String MAX_NUMBER_OF_ITERATIONS = "MAX_NUMBER_OF_ITERATIONS";
     static final String ADD_BODY_CONTENT = "ADD_BODY_CONTENT";
+    private static final String SPLIT_QUERY = "splitQuery";
 
     /**
      * The counters of a worker's parallel nodes, one per worker, in its services (#66).
@@ -80,12 +81,12 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
     }
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public ParallelHandler(Parallel node) {
-        super(node);
+    public ParallelHandler(PlanStep step) {
+        super(step);
     }
 
     private PageContext buildPageContext(ExecutionContext input) {
@@ -173,7 +174,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
         AtomicLong counter = new AtomicLong();
         AtomicBoolean cancelLoop = new AtomicBoolean();
 
-        List<?> pageList = Queries.from(input, node.splitQuery()).evaluateList(response.body());
+        List<?> pageList = Queries.from(input, step.child(SPLIT_QUERY)).evaluateList(response.body());
         for (Object pageEntryDocument : pageList) {
             Consumer<Boolean> cancelCallback = test -> cancelLoop.compareAndSet(false, test);
             CompletableFuture<ExecutionContext> parallelFuture = CompletableFuture
@@ -207,7 +208,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
 
     private void fanOutByQuery(ExecutionContext input, Response response, PageContext pageContext, DocumentParserFeature parser, FixedThreadPool threadPool) {
         // split by query
-        List<?> pageList = Queries.from(input, node.splitQuery()).evaluateList(response.body());
+        List<?> pageList = Queries.from(input, step.child(SPLIT_QUERY)).evaluateList(response.body());
         for (Object pageEntryDocument : pageList) {
             CompletableFuture<ExecutionContext> parallelFuture = handlePageEntryDocument(input, pageContext, parser, threadPool, pageEntryDocument, test -> {
             });
@@ -242,7 +243,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
          */
         node.variables().forEach((variableKey, variableQuery) -> {
             try {
-                String value = Queries.from(input, variableQuery).evaluateStringLiteral(pageEntryDocument);
+                String value = Queries.from(input, step.child("variables", variableKey)).evaluateStringLiteral(pageEntryDocument);
                 input.variable(variableKey, value);
             } catch (RuntimeException e) {
                 LOG.error("Error evaluating variable: {} => {} in document of {}", variableKey, variableQuery, Masking.body(serializedItem, (String) null));
@@ -292,16 +293,16 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
 
                     ExecutionContext accumulated = ExecutionContext.empty();
 
-                    for (Node step : node.steps()) {
+                    for (PlanStep child : step.children("steps")) {
                         ExecutionContext stepInput = ExecutionContext.of(nodeInput).merge(accumulated);
                         stepInput.state(PageEntryState.class, new PageEntryState(pageEntryDocument, serializedItem));
 
                         // set state nestedOperation to true to inform AddContentHandler to buffer response body
-                        if (step instanceof Execute) {
+                        if (child.node() instanceof Execute) {
                             stepInput.state(ADD_BODY_CONTENT, true);
                         }
 
-                        ExecutionContext stepOutput = Executor.execute(step, stepInput);
+                        ExecutionContext stepOutput = Executor.execute(child, stepInput);
 
                         checkTerminationSignal(input.services().get(Termination.class));
 

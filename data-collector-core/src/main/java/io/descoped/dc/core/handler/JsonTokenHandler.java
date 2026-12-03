@@ -5,6 +5,7 @@ import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JsonToken;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.nio.file.Path;
 
@@ -14,12 +15,12 @@ import java.nio.file.Path;
 public class JsonTokenHandler extends AbstractHandler<JsonToken> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public JsonTokenHandler(JsonToken node) {
-        super(node);
+    public JsonTokenHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

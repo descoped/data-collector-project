@@ -14,6 +14,7 @@ import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataConsumer;
@@ -112,7 +113,7 @@ class EnhetsregisteretWorkerTest {
         // get page number
         {
             JqPath jqPathPageNumber = new JqPathBuilder(".page.number").build();
-            QueryFeature queryPageNumber = Queries.from(jqPathPageNumber);
+            QueryFeature queryPageNumber = Queries.from(PlanSteps.of(jqPathPageNumber));
             String pageNumber = queryPageNumber.evaluateStringLiteral(rootNode);
             System.out.printf("page-number: %s%n", pageNumber);
         }
@@ -121,7 +122,7 @@ class EnhetsregisteretWorkerTest {
         // split the array, so we can construct all Jq-queries in order to tell the data collector how to do that
         {
             JqPath jqPathEnhetArray = new JqPathBuilder("._embedded.enheter[]").build();
-            QueryFeature queryEnhetEntryArray = Queries.from(jqPathEnhetArray);
+            QueryFeature queryEnhetEntryArray = Queries.from(PlanSteps.of(jqPathEnhetArray));
             List<?> enhetList = queryEnhetEntryArray.evaluateList(rootNode);
             System.out.printf("entries: %s%n", enhetList.size());
         }

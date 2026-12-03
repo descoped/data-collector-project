@@ -9,6 +9,7 @@ import io.descoped.dc.api.node.Expression;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -31,12 +32,12 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public PaginateHandler(Paginate node) {
-        super(node);
+    public PaginateHandler(PlanStep step) {
+        super(step);
     }
 
     /**
@@ -106,7 +107,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
     public ExecutionContext doPage(ExecutionContext input) {
         ExecutionContext output = ExecutionContext.of(input);
 
-        for (Execute target : node.targets()) {
+        for (PlanStep target : step.children("targets")) {
             ExecutionContext targetInput = ExecutionContext.of(input);
 
             // merge input variables with node variables
@@ -141,7 +142,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
         }
 
         // set end-of-stream if until-condition is met
-        if (Conditions.untilCondition(node.condition(), output)) {
+        if (Conditions.untilCondition(step.child("condition"), output)) {
             PageContext pageContext = output.state(PageContext.class);
             if (pageContext == null) {
                 pageContext = new PageContext.Builder()

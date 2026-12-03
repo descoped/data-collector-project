@@ -10,6 +10,7 @@ import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
 import net.thisptr.jackson.jq.Scope;
@@ -156,7 +157,7 @@ class JqPathTest {
     @Test
     void testQueryList() {
         JqPath jqPath = Builders.jqpath(".items[]").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         List<?> itemNode = jq.evaluateList(arrayJson);
         assertFalse(itemNode.isEmpty(), "result is empty");
         assertTrue(itemNode.size() > 1, "result is not >1");
@@ -166,7 +167,7 @@ class JqPathTest {
     @Test
     void testQueryObject() {
         JqPath jqPath = Builders.jqpath(".id").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         JsonNode itemNode = (JsonNode) jq.evaluateObject(nodeJson);
         assertEquals("672842230", itemNode.textValue());
     }
@@ -174,7 +175,7 @@ class JqPathTest {
     @Test
     void testQueryObjectOnParsedDocument() throws JsonProcessingException {
         ObjectNode document = (ObjectNode) JsonParser.createJsonParser().mapper().readTree(nodeJson);
-        QueryFeature jq = Queries.from(Builders.jqpath(".name").build());
+        QueryFeature jq = Queries.from(PlanSteps.of(Builders.jqpath(".name").build()));
         JsonNode itemNode = (JsonNode) jq.evaluateObject(document);
         assertEquals("f1.txt", itemNode.textValue());
     }
@@ -182,7 +183,7 @@ class JqPathTest {
     @Test
     void testQueryStringLiteral() {
         JqPath jqPath = Builders.jqpath(".kode").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         String result = jq.evaluateStringLiteral(json404withResponseError);
         assertEquals("SP-002", result);
     }
@@ -190,7 +191,7 @@ class JqPathTest {
     @Test
     void testIllegalQueryStringLiteralReturnNull() {
         JqPath jqPath = Builders.jqpath(".").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         String result = jq.evaluateStringLiteral(json404withResponseError);
         assertNull(result);
     }

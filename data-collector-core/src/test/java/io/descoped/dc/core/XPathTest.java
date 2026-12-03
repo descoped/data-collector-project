@@ -6,6 +6,7 @@ import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.node.RegEx;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 
@@ -59,14 +60,14 @@ class XPathTest {
         assertArrayEquals(parser.serialize(parser.deserialize(serialized)), parser.serialize(document));
 
         RegEx regex = Builders.regex(Builders.xpath("/feed/link[@rel=\"next\"]/@href"), "(?<=[?&]position=)[^&]*").build();
-        String nextPosition = Queries.from(regex).evaluateStringLiteral(xml);
+        String nextPosition = Queries.from(PlanSteps.of(regex)).evaluateStringLiteral(xml);
         System.out.printf("nextPosition: %s", nextPosition);
     }
 
     @Test
     void testXml404withResponseError() {
         XPath xPath = Builders.xpath("/feil/kode").build();
-        QueryFeature qf = Queries.from(xPath);
+        QueryFeature qf = Queries.from(PlanSteps.of(xPath));
         String result = qf.evaluateStringLiteral(xml404withResponseError);
         assertEquals("SM-002", result);
     }

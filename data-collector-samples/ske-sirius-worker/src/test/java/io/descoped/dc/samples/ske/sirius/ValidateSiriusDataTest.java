@@ -4,6 +4,7 @@ import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataConsumer;
@@ -176,9 +177,9 @@ public class ValidateSiriusDataTest {
 
                 String manifestJson = new String(manifestContent);
 
-                String position = Queries.from(Builders.jqpath(".metadata.position").build()).evaluateStringLiteral(manifestJson);
-                String url = Queries.from(Builders.jqpath(".metadata.url").build()).evaluateStringLiteral(manifestJson);
-                String statusCode = Queries.from(Builders.jqpath(".\"http-info\".statusCode").build()).evaluateStringLiteral(manifestJson);
+                String position = Queries.from(PlanSteps.of(Builders.jqpath(".metadata.position").build())).evaluateStringLiteral(manifestJson);
+                String url = Queries.from(PlanSteps.of(Builders.jqpath(".metadata.url").build())).evaluateStringLiteral(manifestJson);
+                String statusCode = Queries.from(PlanSteps.of(Builders.jqpath(".\"http-info\".statusCode").build())).evaluateStringLiteral(manifestJson);
 
                 Hendelse hendelse = hendelseListe.get(position);
                 Manifest manifest = new Manifest(position, url, Integer.parseInt(statusCode));

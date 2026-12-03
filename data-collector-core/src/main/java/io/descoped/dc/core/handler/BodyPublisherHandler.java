@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.node.BodyPart;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.BodyPublisherProducer;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,12 +26,12 @@ public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
     private static final Logger LOG = LoggerFactory.getLogger(BodyPublisherHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public BodyPublisherHandler(BodyPublisher node) {
-        super(node);
+    public BodyPublisherHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -45,12 +46,12 @@ public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
 
         switch (node.encoding()) {
             case TEXT_PLAIN:
-                byteArrayBodyPublisher = bytesPublisherOf(node.plainText(), context);
+                byteArrayBodyPublisher = bytesPublisherOf(step.child("plainText"), context);
                 break;
 
             case APPLICATION_X_WWW_FORM_URLENCODED:
                 requestBuilder.header("Content-Type", node.encoding().getMimeType());
-                byteArrayBodyPublisher = bytesPublisherOf(node.urlEncodedData(), context);
+                byteArrayBodyPublisher = bytesPublisherOf(step.child("urlEncodedData"), context);
                 break;
 
             case MULTIPART_FORM_DATA:
@@ -67,8 +68,8 @@ public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
         return ExecutionContext.empty().state(BodyPublisher.BODY_PUBLISHER_RESULT, byteArrayBodyPublisher);
     }
 
-    // the bytes the producer gives, or none without a producer
-    private Flow.Publisher<ByteBuffer> bytesPublisherOf(BodyPublisherProducer producer, ExecutionContext context) {
+    // the bytes the producer's step gives, or none without a producer
+    private Flow.Publisher<ByteBuffer> bytesPublisherOf(PlanStep producer, ExecutionContext context) {
         if (producer == null) {
             return HttpRequest.BodyPublishers.ofByteArray(new byte[0]);
         }

@@ -6,6 +6,7 @@ import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Query;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 
 import java.io.InputStream;
@@ -33,23 +34,23 @@ public class Queries {
     }
 
     /**
-     * A query evaluator of a query, with an empty context.
+     * A query evaluator of the plan step of a query, with an empty context.
      *
-     * @param query the query
+     * @param query the step of the query
      * @return the evaluator, which executes the query's handler on each evaluation
      */
-    public static QueryFeature from(Query query) {
+    public static QueryFeature from(PlanStep query) {
         return new QueryHandlerWrapper(query);
     }
 
     /**
-     * A query evaluator of a query, with a copy of a context.
+     * A query evaluator of the plan step of a query, with a copy of a context.
      *
      * @param context the context, copied
-     * @param query   the query
+     * @param query   the step of the query
      * @return the evaluator, which executes the query's handler on each evaluation
      */
-    public static QueryFeature from(ExecutionContext context, Query query) {
+    public static QueryFeature from(ExecutionContext context, PlanStep query) {
         return new QueryHandlerWrapper(context, query);
     }
 
@@ -80,14 +81,14 @@ public class Queries {
     static class QueryHandlerWrapper implements QueryFeature {
 
         private final ExecutionContext context;
-        private final Query query;
+        private final PlanStep query;
 
-        QueryHandlerWrapper(Query query) {
+        QueryHandlerWrapper(PlanStep query) {
             this.context = ExecutionContext.empty();
             this.query = query;
         }
 
-        QueryHandlerWrapper(ExecutionContext context, Query query) {
+        QueryHandlerWrapper(ExecutionContext context, PlanStep query) {
             this.context = ExecutionContext.of(context);
             this.query = query;
         }

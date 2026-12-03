@@ -4,6 +4,7 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Process;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.services.ObjectCreator;
 import io.descoped.dc.core.executor.ProcessorRegistry;
 
@@ -15,12 +16,12 @@ import io.descoped.dc.core.executor.ProcessorRegistry;
 public class ProcessHandler extends AbstractNodeHandler<Process> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param process the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public ProcessHandler(Process process) {
-        super(process);
+    public ProcessHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

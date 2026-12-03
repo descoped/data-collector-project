@@ -5,6 +5,7 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.Post;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 
 import java.net.http.HttpRequest;
@@ -19,12 +20,12 @@ import java.util.concurrent.Flow;
 public class PostHandler extends OperationHandler<Post> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public PostHandler(Post node) {
-        super(node);
+    public PostHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -38,7 +39,7 @@ public class PostHandler extends OperationHandler<Post> {
         Flow.Publisher<ByteBuffer> byteBufferPublisher;
         if (node.bodyPublisher() != null) {
             ExecutionContext context = ExecutionContext.of(input).state(Request.Builder.class, requestBuilder);
-            ExecutionContext output = Executor.execute(node.bodyPublisher(), context);
+            ExecutionContext output = Executor.execute(step.child("bodyPublisher"), context);
             byteBufferPublisher = output.state(BodyPublisher.BODY_PUBLISHER_RESULT);
         } else {
             byteBufferPublisher = HttpRequest.BodyPublishers.noBody();

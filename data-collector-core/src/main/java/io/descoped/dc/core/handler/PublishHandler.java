@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.Publish;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -25,12 +26,12 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
     private static final Logger LOG = LoggerFactory.getLogger(PublishHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public PublishHandler(Publish node) {
-        super(node);
+    public PublishHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

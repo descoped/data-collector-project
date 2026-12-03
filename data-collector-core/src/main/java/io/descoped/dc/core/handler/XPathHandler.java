@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.node.XPath;
+import io.descoped.dc.api.plan.PlanStep;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -42,12 +43,12 @@ public class XPathHandler extends AbstractQueryHandler<XPath> {
     private final DocumentParserFeature parser;
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public XPathHandler(XPath node) {
-        super(node);
+    public XPathHandler(PlanStep step) {
+        super(step);
         parser = Queries.parserFor(node.getClass());
         xpathFactory = XPathFactory.newInstance();
     }

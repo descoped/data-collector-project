@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * A node that executes another function of the specification, given by its id, with input variables. It holds the id,
- * not the function: the run looks the function up in the specification's functions.
+ * not the function: the plan expands the call, so the function is the child step of the execute's step.
  *
  * @param executeId      the id of the function to execute
  * @param requiredInputs the names of the variables the function needs as input

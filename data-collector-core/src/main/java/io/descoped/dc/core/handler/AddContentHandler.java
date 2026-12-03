@@ -6,6 +6,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.AddContent;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,12 +20,12 @@ import java.util.Map;
 public class AddContentHandler extends AbstractNodeHandler<AddContent> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public AddContentHandler(AddContent node) {
-        super(node);
+    public AddContentHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

@@ -125,18 +125,79 @@ has one member, `kind()`: the simple name of the node's record (`Get`, `JqPath`)
 `type` label. The interfaces of the families (`Base`, `Node`, `NodeWithId`, `Operation`, `Leaf`, `Query`,
 `Condition`, `Validator`, and the others in the diagrams under [DSL nodes](#dsl-nodes)) are sealed: each permits
 exactly its sub-families and records, so no class outside the package is a node, and the compiler checks that a
-switch over a family (in the model dump, the walker, the paginate's condition) has a case for every kind.
+switch over a family (in the model dump, the walker, the plan's expansion, the paginate's condition) has a case for
+every kind.
 
 A new node kind is a record in `io.descoped.dc.api.node`, named in the `permits` list of its family. The compiler
-then asks for its case in `ModelDump` and, for a flow node, in `NodeWalker`. Its handler goes in the table of
-`Handlers` (core); its builder in `io.descoped.dc.api.node.builder`, with a `BuilderType` and a factory in
-`Builders`; and its JSON form in `NodeBuilderDeserializer`.
+then asks for its case in `ModelDump`, in the expansion of `Plans` and, for a flow node, in `NodeWalker`. Its handler
+goes in the table of `Handlers` (core); its builder in `io.descoped.dc.api.node.builder`, with a `BuilderType` and a
+factory in `Builders`; and its JSON form in `NodeBuilderDeserializer`.
 
 `io.descoped.dc.api.node.NodeWalker` visits the nodes a function reaches through the specification's
 function table: depth first, in pre-order, it goes into the steps of a `Get`, `Post`, `Put`, `Delete`, `Parallel` and
 `ForEach`, the targets of a `Paginate`, and the function an `Execute` names, looked up by id. Each function is visited
 once, told apart by its id, so the walk ends also on functions that execute each other in a cycle. The worker walks
 the specification to find the paginates that add page content and the processors its `Process` nodes name.
+
+### The plan
+
+The engine does not run the specification's nodes as they are: it runs the specification's plan. The plan
+(`io.descoped.dc.api.plan.Plan`) is the specification expanded from its start function along its `execute` calls into
+a tree of steps (`PlanStep`). A step holds its address, its node, the id of the function it is in, and its child steps:
+the flow steps under it (the `steps` of an operation, a `Parallel` and a `ForEach`, the `targets` of a `Paginate`), its
+parts (the queries, conditions, validators, body, producers and response predicates the node holds), and for an
+`Execute` the function it calls. That function's subtree is a child of the `Execute` step, so a function reached from
+two places has two subtrees. A child is found by where it is, by its field and its index or key
+(`step.child("condition")`, `step.children("steps")`, `step.child("inputVariables", "id")`,
+`step.children("success", "200")`, `step.target()`), never by comparing nodes: two equal nodes at two places are two
+steps. A plan is immutable, and the threads of a run share it.
+
+An address (`StepAddress`) names one step. It is the function ids on the call path from the start function, joined by
+`/`; then `#` and the index path of a flow step inside the last function (`#0`, and `#0.1` for a step under a step).
+A part is named by its field, the record component's name: `:field`, `:field[2]` in a list, `:field[name]` in a map,
+and parts nest. For a paginate `loop` whose target executes `fetch-page`:
+
+| Address | Step |
+|---|---|
+| `loop` | the start function |
+| `loop:condition` | its until condition |
+| `loop#0` | its first target, an `Execute` |
+| `loop#0/fetch-page` | the function that `Execute` calls |
+| `loop#0/fetch-page#1` | that function's second step |
+| `loop#0/fetch-page#1:splitQuery` | the split query of that step, a `Parallel` |
+| `loop#0/fetch-page:responseValidators[0]:success[200][0]:query` | the query of a response predicate |
+
+The address is for people: nothing parses it. It holds function ids, field names, indexes and the keys of map fields
+(variable names, status codes), never a node's text.
+
+```mermaid
+flowchart LR
+    S[Specification] -->|Plans.compile| C{errors?}
+    C -->|no| P[Plan: root step = start function]
+    C -->|yes| D[diagnostics, no plan]
+    P -->|Worker.run| E["Executor.execute(step, context)"]
+    E -->|Handlers| H[handler made with its step]
+    H -->|child step| E
+```
+
+`Plans.compile(Specification)` builds the plan and returns it with its diagnostics (`Compilation`). A `Diagnostic` has
+a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the whole specification), the field, an
+offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
+ids, kinds and fields, never a node's text. The expansion finds four errors, and then gives no plan:
+
+| Code | When |
+|---|---|
+| `specification.no-start-function` | the start function is not one of the specification's functions |
+| `execute.unknown-function` | an `Execute` names an id that is no function, reported once at the first address that reaches it |
+| `execute.cycle` | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
+| `plan.too-large` | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
+
+`SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a
+specification it builds never reaches those two diagnostics; a specification made as a record does.
+
+A function the start function does not reach is not expanded. `WorkerBuilder.build()` compiles the specification;
+when the compile has an error, it throws `PlanException`, which carries the diagnostics and lists them in its
+message, one per line.
 
 ### Worker
 
@@ -148,7 +209,8 @@ the specification to find the paginates that add page content and the processors
    (`ParallelHandler.Counters`), a `BufferedReordering`, and a `FixedThreadPool` of `data.collector.worker.threads`
    threads (default: available processors + 2).
 2. Takes the `Specification` given to `WorkerBuilder.specification(Specification)`, or builds it from the
-   `SpecificationBuilder` given to `specification(SpecificationBuilder)`.
+   `SpecificationBuilder` given to `specification(SpecificationBuilder)`, and compiles it into its plan
+   ([The plan](#the-plan)). A specification that does not compile fails `build()` with a `PlanException`.
 3. Resolves the processors: for each `Process` node the start function reaches, the name it gives is looked up among
    the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
    (each under its qualified name). The classes are registered as a `ProcessorRegistry`, which `ProcessHandler` reads.
@@ -158,23 +220,23 @@ the specification to find the paginates that add page content and the processors
    [The HTTP client](developer-guide.md#the-http-client).
 5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
    It is the topic of everything the run does: the producers it opens, the committed positions it reads, the
-   variables a paginate evaluates, and what it publishes. It registers the run value, `SpecificationRun`: the
-   specification's functions, this topic, the security, and the specification's headers, variables and global
-   state. The handlers read the specification through it.
+   variables a paginate evaluates, and what it publishes. It registers the run value, `SpecificationRun`: this
+   topic, the security, and the specification's headers, variables and global state. The handlers read the
+   specification's context through it; the functions they run are the child steps of the plan.
 6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
    makes its own, and the worker closes it when the run ends.
 7. Builds the root `ExecutionContext`.
 
-`Worker.run()` executes the start node on the calling thread. `Worker.runAsync()` runs it with
+`Worker.run()` executes the plan's root step, the start function, on the calling thread. `Worker.runAsync()` runs it with
 `CompletableFuture.supplyAsync`, on the common fork-join pool. A run:
 
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
 2. Fills the `HealthWorkerMonitor`, if one is registered in the services (the server registers one per worker).
 3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when a paginate the start function reaches
    (`NodeWalker`) adds page content, and reads what earlier runs of the topic committed.
-4. Executes the start node with `Executor.execute(node, context)`.
+4. Executes the plan's root step with `Executor.execute(plan.root(), context)`.
 5. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
 6. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
    `FAILED` the monitor gets a thread dump and the stack trace.
@@ -206,14 +268,18 @@ written to.
 
 ### Node handlers
 
-`io.descoped.dc.core.executor.Executor.execute(node, context)` asks `io.descoped.dc.core.handler.Handlers` for a
-handler and calls its `execute(ExecutionContext)`. `Handlers` is an explicit table: it maps each node type to the
-constructor of its handler (`Get.class` to `GetHandler::new`), and nothing is scanned or loaded by name. A handler is
-a class in the package `io.descoped.dc.core.handler` with a constructor that takes the node type. A node's handler is
-looked up by the node's class: every node is a record, and its class is its type. A node type that is not in the
-table fails with an `IllegalStateException` that names it. Each call creates a new handler
-instance. A new node type is added to the table; `HandlersTest` fails when a handler class of the package is missing
-from it.
+`io.descoped.dc.core.executor.Executor.execute(step, context)` runs a plan step: it asks
+`io.descoped.dc.core.handler.Handlers` for the handler of the step and calls its `execute(ExecutionContext)`. The
+engine observers see the step's node, as its kind and id. `Handlers` is an explicit table: it maps each node type to
+the constructor of its handler (`Get.class` to `GetHandler::new`), and nothing is scanned or loaded by name. A handler
+is a class in the package `io.descoped.dc.core.handler` with a constructor that takes the plan step; `AbstractHandler`
+keeps the step (`step`) and its node (`node`, of the handler's node type). A step's handler is looked up by the class
+of the step's node: every node is a record, and its class is its type. A node type that is not in the table fails with
+an `IllegalStateException` that names it. Each call creates a new handler instance. A handler runs a child node by its
+child step, never by the node: the steps of an operation, the targets and the condition of a paginate, the body
+publisher of a `Post` or `Put`, its producers, the validators, the response predicates, the queries, and the function
+an `Execute` calls, which is the `Execute` step's child: nothing looks a function up at run time. A new node type is
+added to the table; `HandlersTest` fails when a handler class of the package is missing from it.
 
 | Table | Key | Classes |
 |---|---|---|
@@ -221,9 +287,9 @@ from it.
 | Support handlers | The node type and a feature | `JqPathParser`, `JsonTokenParser`, `XPathParser`, `XmlTokenParser` (all `DocumentParserFeature`) |
 
 Query nodes (`jqpath`, `xpath`, `regex`, `eval`, `body`, `jsonToken`, `xmlToken`) are evaluated through
-`io.descoped.dc.core.handler.Queries`: `Queries.from(context, query)` returns a `QueryFeature` with
-`evaluateList`, `evaluateObject` and `evaluateStringLiteral`. `Queries.parserFor(queryClass)` returns the
-`DocumentParserFeature` that serializes and deserializes a document of that query type.
+`io.descoped.dc.core.handler.Queries`: `Queries.from(context, step)`, given the plan step of a query, returns a
+`QueryFeature` with `evaluateList`, `evaluateObject` and `evaluateStringLiteral`. `Queries.parserFor(queryClass)`
+returns the `DocumentParserFeature` that serializes and deserializes a document of that query type.
 
 Expressions (`${...}`) are evaluated by `io.descoped.dc.api.el.ExpressionLanguage`, which uses Apache Commons JEXL in a
 sandbox (closed-world permissions, no `new`). An expression sees the context variables, `ENV` (the `spec.` keys of the
@@ -548,7 +614,9 @@ The server registers these classes in `META-INF/services`:
 | Controller | `RecoveryController` | `/recovery` |
 
 Tasks: `TaskController` deserializes a specification from the body of `PUT /tasks` and calls
-`WorkerService.createOrRejectTask`. Only one worker may run per specification id; a second is rejected with 409.
+`WorkerService.createOrRejectTask`, on a worker thread: Undertow hands over a body that was not all there at the first
+read on the connection's I/O thread, and the controller then dispatches, because parsing, compiling and building the
+worker may block. Only one worker may run per specification id; a second is rejected with 409.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer registers a
@@ -579,7 +647,7 @@ Nobody installs anything: a specification, a library user and the server get the
 | Event | Reported by |
 |---|---|
 | a worker starts and finishes | `Worker`, through a `WorkerObserver` of its own that runs first |
-| a node executes | `Executor.execute`, the one place every node runs through |
+| a node executes | `Executor.execute`, the one place every plan step runs through |
 | a request is sent, answered or fails | `ObservedClient`, which `Worker` wraps around the client it registers |
 | a request is tried again | `OperationHandler`, in its retry loop |
 | a GET step fails | `GetHandler` |
@@ -926,7 +994,8 @@ classDiagram
 `JwtClaims` are values, and each of their setters gives a new one. `FlowContext` and `Security` are records of the
 family `Configuration`, a `Leaf`. `FlowContext` is plain data: `headers`, `variables` and `globalState`, and
 `topic()`; its `toString` prints names and keys, never a value. An `Execute` names its function
-by `executeId()`; the run looks the function up in the specification's `functions()`.
+by `executeId()`; the plan expands the call, so the function is the child step of the `Execute`'s step
+([The plan](#the-plan)).
 
 ### DSL builders
 
@@ -1052,6 +1121,7 @@ classDiagram
     }
     <<interface>> QueryFeature
     class AbstractHandler~N~ {
+        step
         node
     }
     <<abstract>> AbstractHandler
@@ -1085,7 +1155,7 @@ classDiagram
         createSupportHandlerFor()
     }
     class Executor {
-        execute()
+        execute(PlanStep, ExecutionContext)
     }
 
     AbstractHandler ..|> Execution

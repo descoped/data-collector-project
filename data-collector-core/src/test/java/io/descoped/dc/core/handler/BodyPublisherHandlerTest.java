@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.node.BodyPublisher;
 import io.descoped.dc.api.node.builder.BodyPublisherBuilder;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 
 import java.net.http.HttpRequest;
@@ -22,7 +23,7 @@ class BodyPublisherHandlerTest {
 
     static Flow.Publisher<ByteBuffer> publish(BodyPublisherBuilder builder, Request.Builder requestBuilder) {
         BodyPublisher node = builder.build(null);
-        ExecutionContext output = Executor.execute(node, ExecutionContext.empty().state(Request.Builder.class, requestBuilder));
+        ExecutionContext output = Executor.execute(PlanSteps.of(node), ExecutionContext.empty().state(Request.Builder.class, requestBuilder));
         return output.state(BodyPublisher.BODY_PUBLISHER_RESULT);
     }
 
@@ -68,7 +69,7 @@ class BodyPublisherHandlerTest {
     void thatNothingIsPublishedWithoutARequestBuilder() {
         BodyPublisher node = bodyPublisher().plainText("hello").build(null);
 
-        ExecutionContext output = Executor.execute(node, ExecutionContext.empty());
+        ExecutionContext output = Executor.execute(PlanSteps.of(node), ExecutionContext.empty());
 
         assertNull(output.state(BodyPublisher.BODY_PUBLISHER_RESULT));
     }

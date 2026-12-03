@@ -4,6 +4,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.RegEx;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -22,12 +23,12 @@ public class RegExHandler extends AbstractQueryHandler<RegEx> {
     static final Map<String, Pattern> patternCache = new ConcurrentHashMap<>();
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public RegExHandler(RegEx node) {
-        super(node);
+    public RegExHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -47,7 +48,7 @@ public class RegExHandler extends AbstractQueryHandler<RegEx> {
          * execute sub-query and get regex matcher token
          */
 
-        String result = Queries.from(input, node.query()).evaluateStringLiteral(queryState.data());
+        String result = Queries.from(input, step.child("query")).evaluateStringLiteral(queryState.data());
 
         /*
          * execute this handler

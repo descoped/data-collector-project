@@ -3,7 +3,13 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.node.Execute;
+import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Paginate;
+import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.test.server.TestServer;
@@ -13,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -96,6 +103,28 @@ class WorkerTest {
     void thatBuilderNeedsASpecification() {
         Worker.WorkerBuilder builder = Worker.newBuilder();
         assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    // the builder compiles the specification: one that does not compile is refused with the compile's diagnostics.
+    // The specification is made as a record, because SpecificationBuilder.end() refuses an unknown execute itself
+    @Test
+    void thatBuilderRefusesASpecificationThatDoesNotCompile() {
+        Specification built = specification("/api/events?position=1&pageSize=1").end();
+        Paginate loop = new Paginate("loop", Map.of(), List.of(new Execute("missing", List.of(), Map.of())), 0,
+                new WhenVariableIsNull("next"), false, null);
+        Map<String, Node> functions = new LinkedHashMap<>(built.functions());
+        functions.put("loop", loop);
+        Specification specification = new Specification(built.id(), built.name(), built.flowContext(), built.security(),
+                "loop", functions);
+        Worker.WorkerBuilder builder = Worker.newBuilder().specification(specification);
+
+        PlanException refused = assertThrows(PlanException.class, builder::build);
+
+        assertEquals(1, refused.diagnostics().size(), refused.getMessage());
+        Diagnostic diagnostic = refused.diagnostics().getFirst();
+        assertEquals("execute.unknown-function", diagnostic.code());
+        assertEquals("loop#0", diagnostic.address().toString());
+        assertTrue(refused.getMessage().contains("execute.unknown-function loop#0 (executeId): "), refused.getMessage());
     }
 
     @Test

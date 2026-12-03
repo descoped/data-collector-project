@@ -6,7 +6,7 @@ import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.ForEach;
-import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 
 import java.util.List;
@@ -23,12 +23,12 @@ public class ForEachHandler extends AbstractNodeHandler<ForEach> {
      */
     public static final String ADD_BODY_CONTENT = ParallelHandler.ADD_BODY_CONTENT;
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public ForEachHandler(ForEach node) {
-        super(node);
+    public ForEachHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -42,16 +42,16 @@ public class ForEachHandler extends AbstractNodeHandler<ForEach> {
 
         // evaluate queries for list and item
         DocumentParserFeature parser = Queries.parserFor(node.splitToListQuery().getClass());
-        QueryFeature splitQuery = Queries.from(node.splitToListQuery());
+        QueryFeature splitQuery = Queries.from(step.child("splitToListQuery"));
         @SuppressWarnings("unchecked") // evaluateList returns the nodes of a JSON document
         List<JsonNode> list = (List<JsonNode>) splitQuery.evaluateList(body);
 
         for (JsonNode item : list) {
             byte[] serializedItem = parser.serialize(item);
             PageEntryState nestedEntry = new PageEntryState(item, serializedItem);
-            for (Node step : node.steps()) {
+            for (PlanStep child : step.children("steps")) {
                 ExecutionContext stepInput = ExecutionContext.of(input).state(PageEntryState.class, nestedEntry).state(ADD_BODY_CONTENT, true);
-                Executor.execute(step, stepInput);
+                Executor.execute(child, stepInput);
             }
         }
 

@@ -3,6 +3,7 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.WhenExpressionIsTrue;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.handler.state.ConditionType;
 
 /**
@@ -12,12 +13,12 @@ import io.descoped.dc.core.handler.state.ConditionType;
 public class WhenExpressionIsNotTrueHandler extends AbstractHandler<WhenExpressionIsTrue> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public WhenExpressionIsNotTrueHandler(WhenExpressionIsTrue node) {
-        super(node);
+    public WhenExpressionIsNotTrueHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

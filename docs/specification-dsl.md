@@ -51,7 +51,7 @@ functions.
 | `type` | yes | `Specification`. |
 | `id` | yes | Specification id. The server allows one running task per specification id. |
 | `name` | yes | Display name. |
-| `startFunctionId` | yes | Id of the function the worker runs first. If no function has this id, building the worker fails with `Start function is incorrect!`. |
+| `startFunctionId` | yes | Id of the function the worker runs first. If no function has this id, building the worker fails with a `PlanException` whose diagnostic has the code `specification.no-start-function`. |
 | `configure` | no | List of configuration nodes: `SpecificationContext` and `Security`. |
 | `functions` | yes | Map of function nodes (`Paginate`, `Get`, `Post`, `Put`, `Delete`). The node's `id` field is what identifies it; the map key is not read (`NodeBuilderDeserializer`). Use the id as the key. |
 

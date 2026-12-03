@@ -9,6 +9,7 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.builder.BodyContainsBuilder;
 import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
 import io.descoped.dc.api.node.builder.ResponsePredicateBuilder;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -81,7 +82,7 @@ class HttpStatusValidationHandlerTest {
                     builder.success(validatorPredicate.statusCode, validatorPredicate.builder);
                 }
 
-                HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+                HttpStatusValidationHandler handler = new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
 
                 Response mockResponse = mockResponse(validatorPredicate);
 
@@ -101,7 +102,7 @@ class HttpStatusValidationHandlerTest {
             } else {
                 builder.success(validatorPredicate.statusCode, validatorPredicate.builder);
             }
-            HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+            HttpStatusValidationHandler handler = new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
 
             Response mockResponse = mockResponse(validatorPredicate);
 
@@ -116,7 +117,7 @@ class HttpStatusValidationHandlerTest {
         assertDoesNotThrow(() -> {
             HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
             builder.successRange(200, 299);
-            HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+            HttpStatusValidationHandler handler = new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
             handler.execute(ExecutionContext.empty().state(Response.class, mockResponse(new ValidatorPredicate(200, null, null))));
         }, "Validator did not succeed with 200");
     }
@@ -125,7 +126,7 @@ class HttpStatusValidationHandlerTest {
     void validateFailure() {
         HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
         builder.successRange(200, 299);
-        HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+        HttpStatusValidationHandler handler = new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
         ExecutionContext context = ExecutionContext.empty()
                 .state(Request.class, Request.newRequestBuilder().GET().url("http://example.com").build())
                 .state(Response.class, mockResponse(new ValidatorPredicate(500, null, null)));
@@ -138,7 +139,7 @@ class HttpStatusValidationHandlerTest {
     void thatACodeThatIsNotKnownIsRefusedAndReportedWithItsNumber() {
         HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
         builder.success(200);
-        HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+        HttpStatusValidationHandler handler = new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
         ExecutionContext context = ExecutionContext.empty()
                 .state(Request.class, Request.newRequestBuilder().GET().url("http://example.com").build())
                 .state(Response.class, mockResponse(new ValidatorPredicate(429, null, null)));
@@ -155,7 +156,7 @@ class HttpStatusValidationHandlerTest {
         for (String code : errorCodes) {
             builder.success(404, new BodyContainsBuilder(Builders.xpath("/feil/kode"), code));
         }
-        return new HttpStatusValidationHandler(builder.build());
+        return new HttpStatusValidationHandler(PlanSteps.of(builder.build()));
     }
 
     static ExecutionContext notFound(String errorCode) {

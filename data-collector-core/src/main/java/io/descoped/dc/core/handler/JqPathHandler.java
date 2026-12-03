@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.node.JqPath;
+import io.descoped.dc.api.plan.PlanStep;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
 import net.thisptr.jackson.jq.Scope;
@@ -37,12 +38,12 @@ public class JqPathHandler extends AbstractQueryHandler<JqPath> {
     }
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public JqPathHandler(JqPath node) {
-        super(node);
+    public JqPathHandler(PlanStep step) {
+        super(step);
         jsonParser = Queries.parserFor(node.getClass());
     }
 

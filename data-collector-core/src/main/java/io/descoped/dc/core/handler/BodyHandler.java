@@ -4,6 +4,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Body;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.nio.charset.StandardCharsets;
 
@@ -13,12 +14,12 @@ import java.nio.charset.StandardCharsets;
 public class BodyHandler extends AbstractHandler<Body> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public BodyHandler(Body node) {
-        super(node);
+    public BodyHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

@@ -8,6 +8,7 @@ import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.JwtIdentity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import org.slf4j.Logger;
@@ -39,12 +40,12 @@ public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTok
     private static final Logger LOG = LoggerFactory.getLogger(JwtTokenBodyPublisherProducerHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public JwtTokenBodyPublisherProducerHandler(JwtTokenBodyPublisherProducer node) {
-        super(node);
+    public JwtTokenBodyPublisherProducerHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

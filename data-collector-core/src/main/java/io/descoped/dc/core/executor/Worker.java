@@ -12,7 +12,7 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.NodeWalker;
 import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Paginate;
@@ -20,6 +20,9 @@ import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.api.plan.Plan;
+import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.api.plan.Plans;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.services.Services;
@@ -57,9 +60,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * Runs one specification: executes its start node with the worker's execution context, publishes to the content
- * store, keeps the health monitor up to date and tells the observers when it starts and finishes. Made with
- * {@link #newBuilder()}.
+ * Runs one specification: executes the root step of its plan, the start function, with the worker's execution
+ * context, publishes to the content store, keeps the health monitor up to date and tells the observers when it starts
+ * and finishes. Made with {@link #newBuilder()}.
  */
 public class Worker {
 
@@ -74,7 +77,8 @@ public class Worker {
     private final String name;
     private final List<WorkerObserver> workerObservers;
     private final Specification specification;
-    private final Node node;
+    // the specification's plan, compiled by the builder; the run executes its root step
+    private final Plan plan;
     // what the run reads of its specification, also registered in the context's services
     private final SpecificationRun run;
     private final ExecutionContext context;
@@ -87,14 +91,14 @@ public class Worker {
     // a worker with a new id, made by the builder. The observers are told when the worker starts and finishes; the
     // engine observers first when it starts, and last when it finishes. closeContentStoreOnWorkerCompletion: the
     // builder made the content store, and nobody else holds it
-    private Worker(Specification specification, List<WorkerObserver> workerObservers, SpecificationRun run, ExecutionContext context,
+    private Worker(Plan plan, List<WorkerObserver> workerObservers, SpecificationRun run, ExecutionContext context,
                    boolean keepContentStoreOpenOnWorkerCompletion, boolean closeContentStoreOnWorkerCompletion) {
-        this.specificationId = specification.id();
-        this.name = specification.name();
+        this.specificationId = plan.specification().id();
+        this.name = plan.specification().name();
         this.workerObservers = withEngineObservers(name, workerObservers);
         this.workerId = TimeOrderedIds.generate();
-        this.specification = specification;
-        this.node = specification.startFunction();
+        this.specification = plan.specification();
+        this.plan = plan;
         this.run = run;
         this.context = context;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
@@ -288,7 +292,7 @@ public class Worker {
             // =============================================================================================
             // Execute start node
             //
-            ExecutionContext output = Executor.execute(node, context);
+            ExecutionContext output = Executor.execute(plan.root(), context);
             // the tasks the start node left running, such as parallel entries outside a paginate (#24)
             if (context.services().contains(WorkerTasks.class)) {
                 context.services().get(WorkerTasks.class).awaitAll();
@@ -428,8 +432,9 @@ public class Worker {
 
         monitor.setSpecificationId(specificationId);
         monitor.setName(name);
-        monitor.setStartFunction(node.getClass().getName());
-        monitor.setStartFunctionId(((NodeWithId) node).id());
+        Base startFunction = plan.root().node();
+        monitor.setStartFunction(startFunction.getClass().getName());
+        monitor.setStartFunctionId(((NodeWithId) startFunction).id());
 
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
         monitor.setThreadPoolInfo(threadPool.asThreadPoolInfo());
@@ -746,10 +751,12 @@ public class Worker {
          * timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
          *
          * @return the worker
-         * @throws IllegalStateException when no specification or node is set, the start node is missing, a processor a
-         *                               {@code Process} node names is neither a provider's nor registered
-         *                               ({@link #processor(Class)}), a certificate source is set but no bundle is
-         *                               named, or no topic is set
+         * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)}):
+         *                               it has no start function, an {@code Execute} names no function, or functions
+         *                               execute each other in a cycle; the exception carries the diagnostics
+         * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
+         *                               neither a provider's nor registered ({@link #processor(Class)}), a
+         *                               certificate source is set but no bundle is named, or no topic is set
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -772,11 +779,8 @@ public class Worker {
             if (printConfiguration && LOG.isInfoEnabled()) {
                 LOG.info("Execute specification:\n{}", ModelDump.dump(specification, Masking.of(configurationMap)));
             }
-            Node targetNode = specification.startFunction();
-
-            if (targetNode == null) {
-                throw new IllegalStateException("Start function is incorrect!");
-            }
+            // the specification expanded from its start function; one that does not compile does not run
+            Plan plan = Plans.compile(specification).orElseThrow();
 
             services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
 
@@ -828,7 +832,7 @@ public class Worker {
                     .state(state)
                     .build();
 
-            return new Worker(specification, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+            return new Worker(plan, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 
         // the names the Process nodes the start function reaches give; a Process in a function nothing reaches never
