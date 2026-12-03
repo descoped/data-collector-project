@@ -169,6 +169,8 @@ may change. Every such change is listed here.
   written texts of the others, and laid them over its context, so they replaced a value the run had given a variable
   of the same name; every other node, a step before the first paginate too, used the written text. A paginate now
   lays no variable over its context. A `contentStream` resume mark in a variable is read once, when the run starts.
+  The info log line "Evaluate global configuration variable", which a paginate start wrote for each variable, is
+  gone.
 - **A variable given to the worker is a value** (`WorkerBuilder.variable`). It is used as it is and never evaluated,
   also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run;
   that variable is then not evaluated. Before, a paginate's start laid the specification's variable over it, and a JWT

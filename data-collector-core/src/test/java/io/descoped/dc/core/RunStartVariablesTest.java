@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.node.builder.GetBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.el.EvaluationException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.recorded.RecordedSource;
@@ -158,6 +159,31 @@ class RunStartVariablesTest {
             assertEquals("The specification's variable 'bad' could not be evaluated when the run started",
                     failure.getMessage());
             assertFalse(failure.getMessage().contains("s3cr3t"));
+            // the health output shows the failure with its causes
+            assertFalse(CommonUtils.captureStackTrace(failure).contains("s3cr3t"));
+            assertEquals(List.of(), RecordedSource.requests(RECORDING));
+        }
+    }
+
+    // a variable that casts a text that is no number: neither the failure nor its causes, which the health output
+    // shows, hold the text
+    @Test
+    @Timeout(60)
+    void thatAFailedCastAtTheStartShowsNoValue() throws Exception {
+        try (ContentStore contentStore = store()) {
+            Worker worker = worker(Specification.start("VARIABLES", "a failing cast", START)
+                    .configure(context()
+                            .topic(TOPIC)
+                            .variable("secret", "${ENV.token}")
+                            .variable("bad", "${cast.toLong(secret)}"))
+                    .function(get(START).url(ORIGIN + "/start/${bad}")), contentStore, Map.of());
+
+            EvaluationException failure = assertThrows(EvaluationException.class, worker::run);
+
+            assertEquals("The specification's variable 'bad' could not be evaluated when the run started",
+                    failure.getMessage());
+            assertFalse(CommonUtils.captureStackTrace(failure).contains("s3cr3t"));
+            assertTrue(CommonUtils.captureStackTrace(failure).contains("The text is not a number of the type Long"));
             assertEquals(List.of(), RecordedSource.requests(RECORDING));
         }
     }
