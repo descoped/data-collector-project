@@ -603,7 +603,10 @@ public class Worker {
         }
 
         /**
-         * Sets a variable of the execution context.
+         * Sets a variable of the execution context. It wins over a variable of the specification of the same name. A
+         * text value is compiled as a template when the worker is built: the JWT grant evaluates it for the issuer and
+         * the time to live, as it does the specification's variables, and {@link #build()} refuses one that holds an
+         * expression that is not valid.
          *
          * @param name  the variable's name
          * @param value the variable's value
@@ -757,10 +760,10 @@ public class Worker {
          *
          * @return the worker
          * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)},
-         *                               then {@link CompiledPlan#compile(Plan)}): it has no start function, an
+         *                               then {@link CompiledPlan#compile(Plan, Map)}): it has no start function, an
          *                               {@code Execute} names no function, functions execute each other in a cycle,
-         *                               or a text holds an expression that is not valid; the exception carries the
-         *                               diagnostics of both
+         *                               or a text of it or a variable given to the worker holds an expression that
+         *                               is not valid; the exception carries the diagnostics of both
          * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
          *                               neither a provider's nor registered ({@link #processor(Class)}), a
          *                               certificate source is set but no bundle is named, or no topic is set
@@ -790,7 +793,7 @@ public class Worker {
             // compile in either pass does not run
             Compilation compilation = Plans.compile(specification);
             Plan plan = compilation.orElseThrow();
-            CompiledPlan compiled = CompiledPlan.compile(plan);
+            CompiledPlan compiled = CompiledPlan.compile(plan, variables);
             if (compiled.hasErrors()) {
                 List<Diagnostic> diagnostics = new ArrayList<>(compilation.diagnostics());
                 diagnostics.addAll(compiled.diagnostics());
@@ -822,7 +825,7 @@ public class Worker {
             // the worker's topic, or else the specification's, is the topic of everything the run does (C11)
             String runTopic = topicName != null ? topicName : specification.flowContext().topic();
             globalState.put(GLOBAL_TOPIC, runTopic);
-            SpecificationRun run = SpecificationRun.of(specification, runTopic);
+            SpecificationRun run = SpecificationRun.of(specification, runTopic, variables);
             services.register(SpecificationRun.class, run);
 
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {

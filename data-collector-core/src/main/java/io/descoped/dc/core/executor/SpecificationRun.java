@@ -7,6 +7,7 @@ import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Security;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,44 +16,50 @@ import java.util.Set;
 
 /**
  * What one run reads of the specification it runs beside its plan: the topic, the security, and the context the
- * specification declares (request headers, variables and global state). The worker registers it in the services of
- * the run's context and the handlers read it there. The specification itself is never written to, so many runs can
- * share it.
+ * specification declares (request headers, variables and global state), and the variables given to the worker. The
+ * worker registers it in the services of the run's context and the handlers read it there. The specification itself
+ * is never written to, so many runs can share it.
  *
- * @param topic       the run's topic: the worker's when it was given one, else the specification's
- * @param security    the specification's security
- * @param headers     the specification's request headers, or {@code null} when it has none
- * @param variables   the specification's variables, unevaluated
- * @param globalState the specification's global state
+ * @param topic           the run's topic: the worker's when it was given one, else the specification's
+ * @param security        the specification's security
+ * @param headers         the specification's request headers, or {@code null} when it has none
+ * @param variables       the specification's variables, unevaluated
+ * @param globalState     the specification's global state
+ * @param workerVariables the variables given to the worker ({@code WorkerBuilder.variable}), as they were given
  */
 public record SpecificationRun(String topic, Security security, Headers headers,
-                               Map<String, Object> variables, Map<Object, Object> globalState) {
+                               Map<String, Object> variables, Map<Object, Object> globalState,
+                               Map<String, Object> workerVariables) {
 
     private static final String GLOBAL_TOPIC = "global.topic";
 
     /**
-     * Creates the run value.
+     * Creates the run value, with an unmodifiable copy of the worker's variables, which may hold {@code null}.
      *
-     * @param topic       the run's topic
-     * @param security    the specification's security
-     * @param headers     the specification's request headers, or {@code null}
-     * @param variables   the specification's variables
-     * @param globalState the specification's global state
+     * @param topic           the run's topic
+     * @param security        the specification's security
+     * @param headers         the specification's request headers, or {@code null}
+     * @param variables       the specification's variables
+     * @param globalState     the specification's global state
+     * @param workerVariables the variables given to the worker
      */
     public SpecificationRun {
         Objects.requireNonNull(topic, "topic");
         Objects.requireNonNull(variables, "variables");
         Objects.requireNonNull(globalState, "globalState");
+        workerVariables = Collections.unmodifiableMap(
+                new LinkedHashMap<>(Objects.requireNonNull(workerVariables, "workerVariables")));
     }
 
     /**
      * The run value of a specification. The request headers are copied into a {@link Headers} of the run's own.
      *
-     * @param specification the specification
-     * @param topic         the run's topic: the worker's, or else the specification's
+     * @param specification   the specification
+     * @param topic           the run's topic: the worker's, or else the specification's
+     * @param workerVariables the variables given to the worker
      * @return the run value
      */
-    public static SpecificationRun of(Specification specification, String topic) {
+    public static SpecificationRun of(Specification specification, String topic, Map<String, Object> workerVariables) {
         FlowContext context = specification.flowContext();
         Headers headers = null;
         if (!context.headers().isEmpty()) {
@@ -62,7 +69,20 @@ public record SpecificationRun(String topic, Security security, Headers headers,
             }
         }
         return new SpecificationRun(topic, specification.security(), headers,
-                context.variables(), context.globalState());
+                context.variables(), context.globalState(), workerVariables);
+    }
+
+    /**
+     * The variables the run was given, as they were written: the specification's, in its order, and the variables
+     * given to the worker, which win over a specification's variable of the same name as they do in the context of a
+     * node; a worker's variable the specification does not have comes after the specification's.
+     *
+     * @return the variables, unmodifiable
+     */
+    public Map<String, Object> declaredVariables() {
+        Map<String, Object> declared = new LinkedHashMap<>(variables);
+        declared.putAll(workerVariables);
+        return Collections.unmodifiableMap(declared);
     }
 
     /**
@@ -109,8 +129,8 @@ public record SpecificationRun(String topic, Security security, Headers headers,
     }
 
     /**
-     * The topic and the names the run value holds: the header names, the variable names and the global state keys. A
-     * header's or a variable's value may be a secret and is not printed.
+     * The topic and the names the run value holds: the header names, the variable names, the global state keys and the
+     * names of the worker's variables. A header's or a variable's value may be a secret and is not printed.
      *
      * @return the text for a log or a message
      */
@@ -118,7 +138,8 @@ public record SpecificationRun(String topic, Security security, Headers headers,
     public String toString() {
         return "SpecificationRun[topic=" + topic
                 + ", headers=" + (headers == null ? Set.of() : headers.asMap().keySet())
-                + ", variables=" + variables.keySet() + ", globalState=" + globalState.keySet() + "]";
+                + ", variables=" + variables.keySet() + ", globalState=" + globalState.keySet()
+                + ", workerVariables=" + workerVariables.keySet() + "]";
     }
 
     private Map<Object, Object> headersState() {

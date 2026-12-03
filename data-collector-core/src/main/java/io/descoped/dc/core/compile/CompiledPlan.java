@@ -40,17 +40,20 @@ import java.util.function.Function;
 /**
  * Core's compile of a plan: what a run needs of it, compiled once when the worker is built, and the diagnostics of
  * what in it does not compile. A run needs the table of the texts its steps evaluate ({@link CompiledTexts}): every
- * text of a step that is evaluated, each compiled the way its handler evaluates it, and the variables of the
- * specification's context. A text that holds an expression that is not valid is an error
- * ({@value ExpressionCompiler#SYNTAX}, {@value ExpressionCompiler#UNTERMINATED}) at the step's address, with the
- * field (the node's record component, with the key of a map entry, as {@code headers[Accept]}) and the offsets in the
- * field's text. A variable of the specification has no step: its address is {@code null}, its field
- * {@code variables[name]}. A function reached from two places is compiled at each; a wrong text in it is reported once,
- * at the first place.
+ * text of a step that is evaluated, each compiled the way its handler evaluates it, the variables of the
+ * specification's context, as an expression (a paginate's start) and, when text, as a template (the JWT grant), and
+ * the text values of the variables given to the worker, as a template (the JWT grant). A text that holds an expression
+ * that is not valid is an error ({@value ExpressionCompiler#SYNTAX}, {@value ExpressionCompiler#UNTERMINATED}) at the
+ * step's address, with the field (the node's record component, with the key of a map entry, as
+ * {@code headers[Accept]}) and the offsets in the field's text. A variable of the specification, or one given to the
+ * worker, has no step: its address is {@code null}, its field {@code variables[name]}, and the message of a variable
+ * given to the worker says so. A function reached from two places is compiled at each; a wrong text in it is reported
+ * once, at the first place.
  *
  * @param texts       the compiled texts; when there is an error, without the texts that do not compile
  * @param diagnostics the diagnostics in the order of the plan: its steps depth first, each step's fields in the order
- *                    of the node's record components, then the specification's variables
+ *                    of the node's record components, then the specification's variables, then the variables given
+ *                    to the worker
  */
 public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
 
@@ -72,14 +75,28 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
     /**
      * Compiles what a run of a plan needs.
      *
-     * @param plan the plan
+     * @param plan            the plan
+     * @param workerVariables the variables given to the worker; a value that is not text is used as it is and is not
+     *                        compiled
      * @return the compiled texts and the diagnostics
      */
-    public static CompiledPlan compile(Plan plan) {
+    public static CompiledPlan compile(Plan plan, Map<String, Object> workerVariables) {
         Compiler compiler = new Compiler();
         compiler.step(plan.root());
-        plan.specification().flowContext().variables().forEach((name, value) ->
-                compiler.expression(null, entry(VARIABLES, name), String.valueOf(value)));
+        plan.specification().flowContext().variables().forEach((name, value) -> {
+            String field = entry(VARIABLES, name);
+            compiler.expression(null, field, String.valueOf(value));
+            // the JWT grant evaluates a declared text as a template; a text that does not compile as one does not
+            // compile as an expression either, and is reported once
+            if (value instanceof String text) {
+                compiler.template(null, field, text);
+            }
+        });
+        workerVariables.forEach((name, value) -> {
+            if (value instanceof String text) {
+                compiler.workerVariable(name, text);
+            }
+        });
         return new CompiledPlan(CompiledTexts.of(compiler.templates, compiler.expressions), compiler.diagnostics);
     }
 
@@ -177,7 +194,7 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
             template(step, field, text(value));
         }
 
-        private void template(PlanStep step, String field, String text) {
+        void template(PlanStep step, String field, String text) {
             compile(step, field, text, templates, ExpressionCompiler::template);
         }
 
@@ -200,6 +217,16 @@ public record CompiledPlan(CompiledTexts texts, List<Diagnostic> diagnostics) {
                 table.putIfAbsent(text, compiled);
             } catch (ExpressionSyntaxException e) {
                 report(step, field, text, e);
+            }
+        }
+
+        // a variable given to the worker, as a template: it is in no specification, so its diagnostic says whose it is
+        void workerVariable(String name, String text) {
+            try {
+                templates.putIfAbsent(text, ExpressionCompiler.template(text));
+            } catch (ExpressionSyntaxException e) {
+                diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, e.code(), null, entry(VARIABLES, name),
+                        new Diagnostic.Range(e.start(), e.end()), "A variable given to the worker: " + e.describe(text), null));
             }
         }
 

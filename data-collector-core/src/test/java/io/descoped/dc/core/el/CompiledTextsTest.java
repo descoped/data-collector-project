@@ -79,7 +79,7 @@ class CompiledTextsTest {
     }
 
     static CompiledTexts texts(Specification specification) {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
+        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow(), Map.of());
         assertEquals(List.of(), compiled.diagnostics());
         return compiled.texts();
     }
@@ -100,16 +100,17 @@ class CompiledTextsTest {
     void thatTheTableHoldsEachTextOfASpecificationOnce() {
         CompiledTexts texts = texts(specification());
 
-        assertEquals(Set.of(START_URL, URL, "${pageSize}", ".items[]", ".id", ".next", "entry", "nextPage"),
-                texts.templateTexts(), "the URLs, the header, the queries, the content key, the until variable");
+        assertEquals(Set.of(START_URL, URL, "${pageSize}", ".items[]", ".id", ".next", "entry", "nextPage", "10",
+                        "${cast.toLong(pageSize) + 1}"), texts.templateTexts(),
+                "the URLs, the header, the queries, the content key, the until variable, the specification's variables");
         assertEquals(Set.of("${position}", "${nextPage}", "10", "${cast.toLong(pageSize) + 1}"),
                 texts.expressionTexts(), "the position, the paginate's variable, the specification's variables");
 
         assertSame(texts.template(URL), texts.template(URL));
         assertSame(texts.expression("${position}"), texts.expression("${position}"));
-        // a text the table does not hold, such as the value of a variable, is compiled each time and not kept
+        // a text the table does not hold is compiled each time and not kept
         assertNotSame(texts.template("${pageSize}-x"), texts.template("${pageSize}-x"));
-        assertEquals(8, texts.templateTexts().size());
+        assertEquals(10, texts.templateTexts().size());
     }
 
     // the threads of two runs evaluate one compiled template at once, each in its own scope; two workers of one
