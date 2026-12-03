@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
  * The baseline of the modernisation plan (row 0.7; row 4.4 holds the engine to it within 10 %): the time and the heap
- * of two runs, measured by hand on one machine, never in CI. Each run is a test of its own, so each gets its own JVM:
+ * of two runs, measured by hand on one machine, never in CI. Start each test on its own, as below, so it gets its own
+ * JVM: in one JVM the first run's heap and warm-up would change the second run's numbers.
  *
  *   ./mvnw -B verify -pl data-collector-core -Dbaseline=true -Dsurefire.failIfNoSpecifiedTests=false \
  *       -Dtest='BaselineTest#durableRunOf3000Entries'
@@ -52,8 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *   JAVA_TOOL_OPTIONS='-Xmn64m -Xlog:gc,gc+init:file=/tmp/baseline-%p.log' ./mvnw ... (as above)
  *
  * (Surefire's @{argLine} reads POM properties only, so -DargLine does not reach the test JVM; the environment does.)
- * Maven's own JVMs write a log too; the test JVM's is the one whose "Heap Max Capacity" is this module's -Xmx
- * (1504M). In it, the largest heap after a collection is what the run held on to, and the largest before one is
+ * Maven's own JVMs write a log too; the test JVM's is the one whose "Heap Max Capacity" is this module's Surefire
+ * -Xmx (see its POM). In it, the largest heap after a collection is what the run held on to, and the largest before one is
  * the peak.
  */
 @ExtendWith(TestServerExtension.class)
@@ -71,7 +72,7 @@ class BaselineTest {
     // the run of DurableStreamTest: pages of 10 entries, each entry's content added and published, to rawdata's
     // memory store
     @Test
-    void durableRunOf3000Entries() throws Exception {
+    void durableRunOf3000Entries() {
         Map<String, String> configuration = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
         SpecificationBuilder specification = Specification.start("baseline-durable", "pages", "loop")
                 .configure(context()
@@ -107,7 +108,7 @@ class BaselineTest {
     // store that takes half a millisecond for every publish. The store discards the content, so the heap is the
     // engine's own
     @Test
-    void tokenStreamedFileAgainstASlowedStore() throws Exception {
+    void tokenStreamedFileAgainstASlowedStore() {
         Map<String, String> configuration = Map.of("content.stream.connector", "discarding");
         SpecificationBuilder specification = Specification.start("baseline-token", "large array", "download")
                 .configure(context().topic("baseline-token"))

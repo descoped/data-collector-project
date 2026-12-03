@@ -12,7 +12,8 @@ import java.nio.charset.StandardCharsets;
 /*
  * A large JSON array, written item by item so the server never holds it: /api/large-array?items=N&payloadBytes=K gives
  * [{"id":1,"payload":"aaa…"},…,{"id":N,…}] with K letters in each payload. For runs that stream a big file (the
- * baseline of the modernisation plan); the content is the same for the same parameters.
+ * baseline of the modernisation plan); the content is the same for the same parameters. Neither parameter has an
+ * upper bound: one payload is held in memory, so the caller chooses a size the test server can hold.
  */
 class LargeArrayResource extends AbstractResource {
 
