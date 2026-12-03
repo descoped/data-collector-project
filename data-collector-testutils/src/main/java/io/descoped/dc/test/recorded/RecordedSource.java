@@ -17,6 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -28,6 +30,9 @@ import java.util.regex.Pattern;
  * used up. A request that has no recorded answer, or that names a recording that cannot be read, gets 404 and is
  * listed as a miss. Matching ignores the request body, so a request with a random part in its body (a JWT grant) is
  * matched by its line alone.
+ * <p>
+ * A test can hold one request line back ({@link #hold(String, String, String)}): its request is listed, then waits
+ * for {@link #release(String)}, so the test decides what happens while that request is in flight.
  * <p>
  * The source's host is replaced by the test server with the setting {@code data.collector.http.hostMapping}, from
  * {@link #hostMapping(TestUriResolver, String, String)}; the manifest keeps the host the specification asked for.
@@ -44,6 +49,8 @@ public final class RecordedSource {
     // a recording or body file name: one path element, never "." or ".."
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final Map<String, Recording> RECORDINGS = new ConcurrentHashMap<>();
+    // a held request that is never released is answered after this long, so a failed test does not hang the server
+    private static final int HOLD_SECONDS = 30;
 
     private RecordedSource() {
     }
@@ -92,6 +99,43 @@ public final class RecordedSource {
         return recording == null ? List.of() : recording.requests();
     }
 
+    /**
+     * Holds back the answers of one request line of the recording, until {@link #release(String)} or for at most
+     * 30 seconds. Call it after {@link #reset(String)}, which forgets it.
+     *
+     * @param name   the recording's name
+     * @param method the request's method
+     * @param target the request's target, as recorded
+     */
+    public static void hold(String name, String method, String target) {
+        recording(name).hold(method, target);
+    }
+
+    /**
+     * Waits until a request for the held line has arrived.
+     *
+     * @param name    the recording's name
+     * @param timeout how long to wait
+     * @param unit    the unit of the timeout
+     * @return whether a held request has arrived
+     * @throws InterruptedException when the waiting thread is interrupted
+     */
+    public static boolean awaitHeld(String name, long timeout, TimeUnit unit) throws InterruptedException {
+        return recording(name).awaitHeld(timeout, unit);
+    }
+
+    /**
+     * Lets the held requests of the recording be answered, and those that come later.
+     *
+     * @param name the recording's name
+     */
+    public static void release(String name) {
+        Recording recording = RECORDINGS.get(name);
+        if (recording != null) {
+            recording.release();
+        }
+    }
+
     static Recording recording(String name) {
         return RECORDINGS.computeIfAbsent(name, Recording::load);
     }
@@ -101,6 +145,10 @@ public final class RecordedSource {
     }
 
     record Exchange(String method, String target, int status, Map<String, List<String>> headers, String body) {
+    }
+
+    // a request line that is held back: counted down when a request for it arrives, and when the test releases it
+    record Hold(String line, CountDownLatch arrived, CountDownLatch released) {
     }
 
     /**
@@ -131,6 +179,7 @@ public final class RecordedSource {
         private final Map<String, List<Exchange>> exchanges;
         private final Map<String, Integer> served = new LinkedHashMap<>();
         private final List<String> requests = new ArrayList<>();
+        private volatile Hold hold;
 
         private Recording(String name, Map<String, List<Exchange>> exchanges) {
             this.name = name;
@@ -200,6 +249,33 @@ public final class RecordedSource {
 
         synchronized List<String> requests() {
             return List.copyOf(requests);
+        }
+
+        void hold(String method, String target) {
+            hold = new Hold(line(method, target), new CountDownLatch(1), new CountDownLatch(1));
+        }
+
+        boolean awaitHeld(long timeout, TimeUnit unit) throws InterruptedException {
+            Hold held = hold;
+            return held != null && held.arrived().await(timeout, unit);
+        }
+
+        void release() {
+            Hold held = hold;
+            if (held != null) {
+                held.released().countDown();
+            }
+        }
+
+        // waits when the request line is held; called after answer(), so the request is listed while it waits
+        void awaitRelease(String method, String target) throws InterruptedException {
+            Hold held = hold;
+            if (held != null && held.line().equals(line(method, target))) {
+                held.arrived().countDown();
+                if (!held.released().await(HOLD_SECONDS, TimeUnit.SECONDS)) {
+                    LOG.error("A held request of recording {} was not released in {} s: {}", name, HOLD_SECONDS, held.line());
+                }
+            }
         }
     }
 }

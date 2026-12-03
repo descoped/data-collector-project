@@ -105,8 +105,9 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   specification asked for.
 - **Golden runs in the test harness** (data-collector-testutils): `RecordedSource` serves recorded answers of a source
   on the test server, `StreamSnapshot` prints what a run published and compares it with a golden file, and
-  `RefusingContentStore` makes a store fail at a named position, for resume tests. See the developer guide, *Recorded
-  sources and golden streams*.
+  `RefusingContentStore` makes a store fail at a named position, for resume tests. `RecordedSource.hold` holds the
+  answers of one request line back until the test releases them. See the developer guide, *Recorded sources and
+  golden streams*.
 - **Simulated closed sources in the test harness** (data-collector-testutils): `Simulator` serves the sources the
   examples read but tests cannot reach on `/simulated/<source>/`, with made-up data, built from each source's public
   documentation where it has one: Maskinporten's token endpoint (`MaskinportenSimulator`), which verifies a JWT grant

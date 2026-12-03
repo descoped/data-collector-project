@@ -1,0 +1,5 @@
+[
+  {"method": "GET", "target": "/c5/list", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "list.json"},
+  {"method": "GET", "target": "/c5/part/a", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "part.json"},
+  {"method": "GET", "target": "/c5/part/c", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "part.json"}
+]
