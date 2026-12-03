@@ -227,6 +227,10 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- **A text that `cast` cannot turn into a number is no longer in the failure's message.** `cast.toLong`,
+  `cast.toInteger`, `cast.toFloat` and `cast.toDouble` throw a `NumberFormatException` that says what the text is not
+  (`The text is not a number of the type Long`). Before, the message was the JDK's, which holds the text, so a value such as a secret
+  read from the configuration could reach a log or the health output through the failure.
 - **A topic given to the worker is the topic of the whole run** (`WorkerBuilder.topic`). The worker opens its
   producers, reads the committed positions, evaluates the specification's variables (`contentStream.lastPosition()`
   and the others) and publishes on that topic. Before, everything a run read before its first node ran used the
