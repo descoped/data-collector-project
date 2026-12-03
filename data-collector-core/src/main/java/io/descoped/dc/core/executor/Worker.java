@@ -20,6 +20,8 @@ import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.api.plan.Compilation;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.Plans;
@@ -30,6 +32,7 @@ import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.health.HealthThreadsResource;
@@ -753,9 +756,11 @@ public class Worker {
          * {@code discarding} connector.
          *
          * @return the worker
-         * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)}):
-         *                               it has no start function, an {@code Execute} names no function, or functions
-         *                               execute each other in a cycle; the exception carries the diagnostics
+         * @throws PlanException        when the specification does not compile ({@link Plans#compile(Specification)},
+         *                               then {@link CompiledPlan#compile(Plan)}): it has no start function, an
+         *                               {@code Execute} names no function, functions execute each other in a cycle,
+         *                               or a text holds an expression that is not valid; the exception carries the
+         *                               diagnostics of both
          * @throws IllegalStateException when no specification is set, a processor a {@code Process} node names is
          *                               neither a provider's nor registered ({@link #processor(Class)}), a
          *                               certificate source is set but no bundle is named, or no topic is set
@@ -781,11 +786,18 @@ public class Worker {
             if (printConfiguration && LOG.isInfoEnabled()) {
                 LOG.info("Execute specification:\n{}", ModelDump.dump(specification, Masking.of(configurationMap)));
             }
-            // the specification expanded from its start function; one that does not compile does not run
-            Plan plan = Plans.compile(specification).orElseThrow();
-            // every text the plan evaluates, compiled once for the run; an expression that does not parse fails when
-            // its step is reached, not here
-            services.register(CompiledTexts.class, CompiledTexts.of(plan));
+            // the specification expanded from its start function, then compiled for the run; one that does not
+            // compile in either pass does not run
+            Compilation compilation = Plans.compile(specification);
+            Plan plan = compilation.orElseThrow();
+            CompiledPlan compiled = CompiledPlan.compile(plan);
+            if (compiled.hasErrors()) {
+                List<Diagnostic> diagnostics = new ArrayList<>(compilation.diagnostics());
+                diagnostics.addAll(compiled.diagnostics());
+                throw new PlanException(diagnostics);
+            }
+            // every text the plan evaluates, compiled once for the run
+            services.register(CompiledTexts.class, compiled.texts());
 
             services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
 

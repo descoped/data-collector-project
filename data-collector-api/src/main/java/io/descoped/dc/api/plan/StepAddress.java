@@ -104,6 +104,22 @@ public record StepAddress(List<Segment> segments) {
         return with(new Key(key));
     }
 
+    /**
+     * The segments after the address's last function: where the step is inside the function it is in. The steps of
+     * a function reached from two places have two addresses and the same place in the function.
+     *
+     * @return the segments, empty for the address of a function
+     */
+    public List<Segment> inFunction() {
+        int last = 0;
+        for (int i = 0; i < segments.size(); i++) {
+            if (segments.get(i) instanceof Function) {
+                last = i;
+            }
+        }
+        return segments.subList(last + 1, segments.size());
+    }
+
     private StepAddress with(Segment segment) {
         List<Segment> extended = new ArrayList<>(segments.size() + 1);
         extended.addAll(segments);

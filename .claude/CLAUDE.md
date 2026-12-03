@@ -14,7 +14,7 @@ specifications as tasks over HTTP. One Maven reactor, group `io.descoped.dc`, ow
 | `data-collector-project` (root) | n/a | parent and aggregator |
 | `data-collector-bom` | n/a | BOM of the published modules |
 | `data-collector-api` | `io.descoped.dc.api` | the specification DSL (`Builders`, `node`, `node.builder`), the plan (`plan`: a specification compiled into addressed steps, diagnostics), and the service interfaces for HTTP, content stores (`ContentStoreInitializer`), expression functions and health |
-| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
+| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the compile of a plan into what a run needs, with its diagnostics (`compile`), the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | content store provider `discarding`: behaves as `rawdata` does and drops the content |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | content store provider `rawdata`: content to rawdata-client topics, optionally encrypted |
 | `data-collector-server-base` | `io.descoped.dc.application` | the Undertow application: service discovery, routing, CORS, health, Prometheus metrics |

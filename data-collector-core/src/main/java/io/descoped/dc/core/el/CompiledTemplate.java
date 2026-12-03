@@ -10,26 +10,23 @@ import java.util.Objects;
 public final class CompiledTemplate {
 
     private final String text;
-    private final boolean expression;
     // the text before each expression, and after the last one: one more than the expressions
     private final List<String> literals;
     private final List<ParsedExpression> expressions;
 
-    CompiledTemplate(String text, boolean expression, List<String> literals, List<ParsedExpression> expressions) {
+    CompiledTemplate(String text, List<String> literals, List<ParsedExpression> expressions) {
         this.text = text;
-        this.expression = expression;
         this.literals = List.copyOf(literals);
         this.expressions = List.copyOf(expressions);
     }
 
     /**
-     * Whether the text holds an expression: {@code ${...}} with at least one character between the braces, none of
-     * them a closing brace. Decided when the text was compiled.
+     * Whether the text holds an expression, a {@code ${...}}. Decided when the text was compiled.
      *
      * @return {@code true} if it holds one
      */
     public boolean isExpression() {
-        return expression;
+        return !expressions.isEmpty();
     }
 
     /**
@@ -42,13 +39,12 @@ public final class CompiledTemplate {
      * @throws RuntimeException the exception of the first expression that fails, in the order of the text
      */
     public String text(ExpressionScope scope) {
-        return expression ? filledText(scope) : text;
+        return isExpression() ? filledText(scope) : text;
     }
 
     /**
-     * The text with every match of the template scanner replaced by its value, and the text around it kept, also when
-     * the text holds no expression by {@link #isExpression()}: a match such as {@code ${}} is then evaluated, and
-     * fails.
+     * The text with each expression replaced by its value, and the text around it kept, as
+     * {@link #text(ExpressionScope)} gives it; a template without a text fails.
      *
      * @param scope the scope
      * @return the text

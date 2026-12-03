@@ -183,21 +183,29 @@ flowchart LR
 `Plans.compile(Specification)` builds the plan and returns it with its diagnostics (`Compilation`). A `Diagnostic` has
 a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the whole specification), the field, an
 offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
-ids, kinds and fields, never a node's text. The expansion finds four errors, and then gives no plan:
+ids, kinds and fields, never a node's text, except the text of a wrong expression, which is the specification's.
 
-| Code | When |
-|---|---|
-| `specification.no-start-function` | the start function is not one of the specification's functions |
-| `execute.unknown-function` | an `Execute` names an id that is no function, reported once at the first address that reaches it |
-| `execute.cycle` | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
-| `plan.too-large` | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
+Two passes compile a specification. The first, `Plans.compile` (data-collector-api), expands it into the plan and
+finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan)` (data-collector-core,
+`io.descoped.dc.core.compile`), runs on the plan: it compiles what a run needs of it, the texts its steps evaluate
+(see the [expression language](specification-dsl.md#expression-language)), and finds what does not compile. A
+function reached from two places is compiled at both, and a wrong text in it is reported once, at the first place.
+
+| Code | Pass | When |
+|---|---|---|
+| `specification.no-start-function` | plan | the start function is not one of the specification's functions |
+| `execute.unknown-function` | plan | an `Execute` names an id that is no function, reported once at the first address that reaches it |
+| `execute.cycle` | plan | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
+| `plan.too-large` | plan | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
+| `expression.syntax` | core | an expression of a text a step evaluates, or of a variable of the specification, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification has no address, and its field is `variables[name]` |
+| `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
 
 `SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a
 specification it builds never reaches those two diagnostics; a specification made as a record does.
 
-A function the start function does not reach is not expanded. `WorkerBuilder.build()` compiles the specification;
-when the compile has an error, it throws `PlanException`, which carries the diagnostics and lists them in its
-message, one per line.
+A function the start function does not reach is not expanded. `WorkerBuilder.build()` compiles the specification in
+both passes; when one has an error, it throws `PlanException`, which carries the diagnostics of both and lists them in
+its message, one per line.
 
 ### Worker
 
@@ -209,8 +217,9 @@ message, one per line.
    (`ParallelHandler.Counters`), a `BufferedReordering`, and a `FixedThreadPool` of `data.collector.worker.threads`
    threads (default: available processors + 2).
 2. Takes the `Specification` given to `WorkerBuilder.specification(Specification)`, or builds it from the
-   `SpecificationBuilder` given to `specification(SpecificationBuilder)`, and compiles it into its plan
-   ([The plan](#the-plan)). A specification that does not compile fails `build()` with a `PlanException`.
+   `SpecificationBuilder` given to `specification(SpecificationBuilder)`, compiles it into its plan, and compiles the
+   texts the plan's steps evaluate ([The plan](#the-plan)). A specification that does not compile in either pass
+   fails `build()` with a `PlanException`.
 3. Resolves the processors: for each `Process` node the start function reaches, the name it gives is looked up among
    the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
    (each under its qualified name). The classes are registered as a `ProcessorRegistry`, which `ProcessHandler` reads.
@@ -302,8 +311,9 @@ and the parsed expressions between them) or as a `CompiledExpression` (the first
 a handler asks the compiled form for what it needs: a text, a value, a position, a condition. `WorkerBuilder.build()`
 compiles every text the plan's steps evaluate, and the specification's variables, into `CompiledTexts`, a table keyed
 by the text and its form, and registers it in the run's services; the handlers read it there
-(`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. An expression
-that does not parse is kept with its failure, and its step fails when it is reached. A text the table does not hold, a
+(`CompiledTexts.of(context)`). The compiled forms are immutable and shared by the threads of the run. The table is
+built by core's compile of the plan (`CompiledPlan`), which refuses a text with a wrong expression
+([The plan](#the-plan)). A text the table does not hold, a
 value of a variable that the JWT grant evaluates or a text of a step run without a worker, is compiled when it is
 evaluated and not kept. How each field is evaluated is in the
 [specification DSL](specification-dsl.md#expression-language).

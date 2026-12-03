@@ -192,7 +192,7 @@ public final class Plans {
         String id = execute.executeId();
         Node function = id == null ? null : functions.get(id);
         if (function == null) {
-            report(unknownsReported, List.of(children.functionId, local(children.address)),
+            report(unknownsReported, List.of(children.functionId, children.address.inFunction()),
                     Diagnostic.error(UNKNOWN_FUNCTION, children.address, EXECUTE_ID,
                             "The execute calls " + quoted(id) + ", which is not a function of the specification"));
         } else if (callPath.contains(id)) {
@@ -246,18 +246,6 @@ public final class Plans {
         if (reported.add(key)) {
             diagnostics.add(diagnostic);
         }
-    }
-
-    // the segments of an address after its last function: where a step is inside its function
-    private static List<StepAddress.Segment> local(StepAddress address) {
-        List<StepAddress.Segment> segments = address.segments();
-        int last = 0;
-        for (int i = 0; i < segments.size(); i++) {
-            if (segments.get(i) instanceof StepAddress.Function) {
-                last = i;
-            }
-        }
-        return segments.subList(last + 1, segments.size());
     }
 
     // a cycle from its least id, without the id that closes it, so the cycle entered by any of its functions is one

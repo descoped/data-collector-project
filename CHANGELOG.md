@@ -134,11 +134,25 @@ may change. Every such change is listed here.
   service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
   the plan's steps evaluate, and the specification's variables, once, and the threads of the run share what it
   compiled. A text that only exists while the run goes, such as the value of a variable in a JWT grant, is compiled
-  when it is evaluated and is not kept. How each field is evaluated, and when, is unchanged: an expression that does
-  not parse still fails when its step is reached, with the same exception. The message of a JEXL exception names the
-  Java class and line that parsed the expression, which are now in core.
+  when it is evaluated and is not kept. How each field is evaluated, and when, is unchanged. The message of a JEXL
+  exception names the Java class and line that parsed the expression, which are now in core.
 - The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
   Before, they were loaded when the first expression was evaluated.
+- **An expression ends at the `}` that closes it.** Braces inside an expression nest, and a brace inside a quoted
+  string of the expression (`'...'`, `"..."` or in backticks) does not count, so `${ {'a': 1}.a }` and `${x == '}' ? 1 : 2}` are
+  each one expression. The text after an expression is kept as it is written: `${id}}` gives the value of `id`
+  followed by `}`. Before, an expression ended at its first `}`, and every `}` right after it was dropped, so `${id}}`
+  gave the value of `id` alone.
+- **A wrong expression refuses the specification when the worker is built.** `WorkerBuilder.build()` throws a
+  `PlanException` with one diagnostic for each wrong expression in a text a step evaluates or in a variable of the
+  specification: `expression.syntax` for an expression that JEXL does not parse or that is empty (`${}`), and
+  `expression.unterminated` for a `${` that nothing closes. A diagnostic names the step's address, the field (such as
+  `url` or `headers[Authorization]`), the offsets of the problem in the field's text, and shows the expression. A
+  function reached from two places reports a wrong text once. Before, the worker was built, and an expression that
+  did not parse failed the run when its step was reached; an empty `${}` and a `${` that nothing closed were kept as
+  text in most fields and failed in the others. A text that exists only while the run goes, such as the value of a
+  variable in a JWT grant, and a text of a step run without a worker, still fail when they are evaluated, now with an
+  `ExpressionSyntaxException`.
 
 ### Removed
 
