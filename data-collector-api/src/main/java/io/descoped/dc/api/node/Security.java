@@ -20,4 +20,15 @@ public record Security(String sslBundleName, List<Identity> identities) implemen
     public Security {
         identities = NodeCollections.list(identities);
     }
+
+    /**
+     * The bundle's name and the ids of the identities, without their claims.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "Security[sslBundleName=" + sslBundleName + ", identities="
+                + identities.stream().map(identity -> identity == null ? null : identity.id()).toList() + "]";
+    }
 }

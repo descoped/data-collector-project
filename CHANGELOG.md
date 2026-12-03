@@ -75,6 +75,9 @@ may change. Every such change is listed here.
   are `encoding()`, `plainText()`, `urlEncodedData()` and `parts()`; the fields `name`, `filename`, `value` and
   `charset` of `BodyPart` are the accessors `name()`, `filename()`, `value()` and `charset()`; `JwtClaims.getClaims()`
   is `claims()`; `WhenExpressionIsTrue.identifier()` is `expression()`.
+- **A record that may hold a secret prints no value of it:** `StringBodyPublisherProducer`,
+  `JwtTokenBodyPublisherProducer`, `BodyPart`, `JwtIdentity` and `Security` print their names and ids only, as
+  `FlowContext` does. A collection a record is not given is an empty one.
 - **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
   `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
 - **The handler of a record is found by its own class** (`NodeKinds.kindOf`); the handler of a flow node is still found

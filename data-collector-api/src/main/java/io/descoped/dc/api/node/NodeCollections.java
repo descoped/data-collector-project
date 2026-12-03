@@ -7,24 +7,24 @@ import java.util.List;
 import java.util.Map;
 
 // the copies a node record keeps of the collections it is given: unmodifiable, in the given order, with a null element
-// or value kept; a null collection stays null
+// or value kept; a collection that is not given (null) is an empty one
 final class NodeCollections {
 
     private NodeCollections() {
     }
 
     static <T> List<T> list(List<T> list) {
-        return list == null ? null : Collections.unmodifiableList(new ArrayList<>(list));
+        return list == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(list));
     }
 
     static <K, V> Map<K, V> map(Map<K, V> map) {
-        return map == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(map));
+        return map == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(map));
     }
 
     // a map of lists: the map and each list copied
     static <K, V> Map<K, List<V>> mapOfLists(Map<K, ? extends List<V>> map) {
         if (map == null) {
-            return null;
+            return Map.of();
         }
         Map<K, List<V>> copy = new LinkedHashMap<>();
         map.forEach((key, values) -> copy.put(key, list(values)));

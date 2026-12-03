@@ -11,4 +11,14 @@ import io.descoped.dc.api.node.builder.JwtHeaderClaims;
  * @param claims       the claims of the JWT's body
  */
 public record JwtIdentity(String id, JwtHeaderClaims headerClaims, JwtClaims claims) implements Identity {
+
+    /**
+     * The id, without the claims.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "JwtIdentity[id=" + id + "]";
+    }
 }

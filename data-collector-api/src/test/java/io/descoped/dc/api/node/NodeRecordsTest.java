@@ -100,12 +100,12 @@ class NodeRecordsTest {
     @Test
     void thatEqualBuildersBuildEqualRecordsOfTheKind() {
         for (Kind kind : kinds()) {
-            Object record = build(kind.builder().get());
+            Object built = build(kind.builder().get());
             Object other = build(kind.builder().get());
-            assertTrue(record.getClass().isRecord(), kind.name());
-            assertEquals(kind.name(), record.getClass().getSimpleName());
-            assertEquals(record, other, kind.name());
-            assertEquals(record.hashCode(), other.hashCode(), kind.name());
+            assertTrue(built.getClass().isRecord(), kind.name());
+            assertEquals(kind.name(), built.getClass().getSimpleName());
+            assertEquals(built, other, kind.name());
+            assertEquals(built.hashCode(), other.hashCode(), kind.name());
         }
     }
 
@@ -223,5 +223,24 @@ class NodeRecordsTest {
                 .globalState("global.topic", "topic").build().toString();
         assertTrue(text.contains("Authorization") && text.contains("password") && text.contains("global.topic"), text);
         assertFalse(text.contains("s3cr3t") || text.contains("pa55word"), text);
+    }
+
+    // a record prints every component unless it says otherwise: the ones that may hold a secret print none of it
+    @Test
+    void thatTheRecordsThatMayHoldASecretPrintNoValue() {
+        Security security = security().sslBundleName("bundle")
+                .identity(jwt("identity", headerClaims().alg("RS256"), claims().issuer("cl1ent-id").claim("scope", "sc0pe")))
+                .build();
+        BodyPublisher plain = (BodyPublisher) build(bodyPublisher().plainText("client_secret=s3cr3t"));
+        BodyPublisher parts = (BodyPublisher) build(bodyPublisher().textPart("field", "pa55word"));
+        BodyPublisher token = (BodyPublisher) build(bodyPublisher().urlEncoded(jwtToken().identityId("identity")
+                .bindTo("JWT_GRANT").token("assertion=${JWT_GRANT}&client_secret=s3cr3t")));
+
+        String text = String.join(" ", security.toString(), plain.toString(), parts.toString(), token.toString());
+
+        assertFalse(text.contains("cl1ent-id") || text.contains("sc0pe") || text.contains("s3cr3t")
+                || text.contains("pa55word") || text.contains("assertion="), text);
+        assertTrue(text.contains("bundle") && text.contains("identity") && text.contains("field")
+                && text.contains("JWT_GRANT"), text);
     }
 }

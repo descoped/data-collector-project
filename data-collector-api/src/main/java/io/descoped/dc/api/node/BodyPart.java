@@ -1,5 +1,6 @@
 package io.descoped.dc.api.node;
 
+import io.descoped.dc.api.security.Masking;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.nio.charset.Charset;
@@ -43,5 +44,15 @@ public record BodyPart(String name, String filename, Object value, Charset chars
     @JsonIgnore
     public boolean isFormPart() {
         return filename != null;
+    }
+
+    /**
+     * The name, the file name and the charset, without the value: a part may hold a secret.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "BodyPart[name=" + name + ", filename=" + filename + ", value=" + Masking.MASK + ", charset=" + charset + "]";
     }
 }
