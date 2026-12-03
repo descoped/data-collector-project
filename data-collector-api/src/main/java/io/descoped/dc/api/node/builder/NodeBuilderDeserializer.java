@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -391,12 +392,6 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
             stepsNode.forEach(stepNode -> builder.pipe((NodeBuilder) handleNodeBuilder(depth + 1, context, ancestors, currentNode, stepNode)));
         }
 
-        JsonNode publishJsonNode = currentNode.get("publish");
-        if (publishJsonNode != null) {
-            PublishBuilder publishBuilder = (PublishBuilder) handleNodeBuilder(depth + 1, context, ancestors, currentNode, publishJsonNode);
-            builder.publish(publishBuilder);
-        }
-
         return builder;
     }
 
@@ -473,31 +468,33 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         return builder;
     }
 
+    // the request headers of an operation, each name with its values; a value is text, a whole number or a boolean
+    private static void readRequestHeaders(JsonNode currentNode, BiConsumer<String, String> header) {
+        JsonNode requestHeaders = currentNode.get("requestHeaders");
+        if (requestHeaders == null) {
+            return;
+        }
+        requestHeaders.fieldNames().forEachRemaining(headerName -> {
+            for (JsonNode value : requestHeaders.get(headerName)) {
+                if (value.isInt()) {
+                    header.accept(headerName, String.valueOf(value.intValue()));
+                } else if (value.isBoolean()) {
+                    header.accept(headerName, Boolean.toString(value.booleanValue()));
+                } else if (value.isTextual()) {
+                    header.accept(headerName, value.textValue());
+                } else {
+                    throw new IllegalArgumentException("The value of a request header is text, a whole number or a boolean: " + headerName);
+                }
+            }
+        });
+    }
+
     private AbstractBuilder buildGet(int depth, DeserializationContext context, Deque<JsonNode> ancestors, JsonNode currentNode) {
         GetBuilder builder = new GetBuilder(currentNode.get("id").textValue());
 
         builder.url(currentNode.get("url").textValue());
 
-        JsonNode requestHeaders = currentNode.get("requestHeaders");
-        if (requestHeaders != null) {
-            requestHeaders.fieldNames().forEachRemaining(headerName -> {
-                ArrayNode values = (ArrayNode) requestHeaders.get(headerName);
-                for (int i = 0; i < values.size(); i++) {
-                    JsonNode value = values.get(i);
-                    String headerValue;
-                    if (value.isInt()) {
-                        headerValue = String.valueOf(value.intValue());
-                    } else if (value.isBoolean()) {
-                        headerValue = Boolean.toString(value.booleanValue());
-                    } else if (value.isTextual()) {
-                        headerValue = value.textValue();
-                    } else {
-                        throw new IllegalArgumentException("The context variable type is not supported: " + headerName);
-                    }
-                    builder.header(headerName, headerValue);
-                }
-            });
-        }
+        readRequestHeaders(currentNode, builder::header);
 
         JsonNode retryWhileNodeArray = currentNode.get("retryWhile");
         if (retryWhileNodeArray != null) {
@@ -532,6 +529,7 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         PostBuilder builder = new PostBuilder(currentNode.get("id").textValue());
 
         builder.url(currentNode.get("url").textValue());
+        readRequestHeaders(currentNode, builder::header);
         readBodyOperation(depth, context, ancestors, currentNode, builder::data, builder::validate, builder::returnVariables, builder::pipe);
         return builder;
     }
@@ -540,6 +538,7 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         PutBuilder builder = new PutBuilder(currentNode.get("id").textValue());
 
         builder.url(currentNode.get("url").textValue());
+        readRequestHeaders(currentNode, builder::header);
         readBodyOperation(depth, context, ancestors, currentNode, builder::data, builder::validate, builder::returnVariables, builder::pipe);
         return builder;
     }
@@ -573,6 +572,7 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         DeleteBuilder builder = new DeleteBuilder(currentNode.get("id").textValue());
 
         builder.url(currentNode.get("url").textValue());
+        readRequestHeaders(currentNode, builder::header);
 
         JsonNode validateResponseNode = currentNode.get(RESPONSE_VALIDATORS);
         if (validateResponseNode != null) {

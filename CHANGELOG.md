@@ -130,6 +130,9 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 
 ### Changed
 
+- **In the Java builders a range of status codes has its own name:** `status().successRange(200, 299)` and
+  `failRange(300, 599)`. `success(...)` and `fail(...)` are always lists of codes; with exactly two arguments they
+  were a range, so `success(204, 404)` accepted every known code between. JSON and YAML are not affected.
 - **The `discarding` content store behaves as `rawdata` does, and drops the content.** It checks topic names, entry
   state and the limits of a publish (`rawdata.limits.max-position-bytes`, `rawdata.limits.max-publish-bytes`), refuses
   what `rawdata` refuses with the same exception, throws `ClosedContentStreamException` after `close()`, locks a topic
@@ -234,6 +237,11 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
 - `CryptoUtils` (data-collector-api), an MD5 helper that nothing called.
 - Dead code in data-collector-core: `Executor.instanceOf`, `HttpRequestTimeoutException`, and `PostHandler`'s lookup
   of an identity named `some-prop`.
+- Dead code in data-collector-api: `Parallel.publish` (the property `publish` of a `Parallel`, which the engine never
+  ran; a publish step goes among the pipes), `HttpStatusRetryWhile.bodyContains`, `ContentStreamCursor` and the
+  cursor argument of `ContentStream.consumer`, `InstanceCache`, `ReturnVariablesState`, `@ConfigSetter`, the
+  `Authentication` enum, `Specification.create` without configurations, `BuildContext.isEmpty`, and six nested base
+  node classes that nothing extended.
 
 ### Fixed
 
@@ -360,6 +368,12 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   passphrase only.
 - **A failed XPath query no longer puts the document in its message.** The message names the expression only; a
   value of a type the query cannot read is named by its class.
+- **`requestHeaders` of a `Post`, a `Put` and a `Delete` are read from JSON and YAML and sent.** They were written
+  and never read, so a header set in a specification file went nowhere.
+- **A response with a status code dc does not list (429, for one) is reported as any refused response.** The report
+  itself failed with `HttpStatusCode is not supported`. `HttpStatus.find(int)` answers without throwing.
+- **Reading a specification leaves the shared JSON mapper as it was.** Every read registered one more module on it,
+  so the server's mapper grew with every `PUT /tasks`.
 
 ## 2.x
 

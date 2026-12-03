@@ -5,10 +5,8 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.builder.AbstractBuilder;
-import io.descoped.dc.api.node.builder.BuildContext;
 import io.descoped.dc.api.node.builder.NodeBuilderDeserializer;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.node.builder.SpecificationContextBuilder;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.io.IOException;
@@ -24,10 +22,6 @@ public class Specification {
     final Configurations configurations;
     final Node startFunction;
     final Map<String, Node> nodeById;
-
-    private Specification(String specificationId, String name, Node startFunction, Map<String, Node> nodeById) {
-        this(specificationId, name, new Configurations.Builder().add(new SpecificationContextBuilder().build(BuildContext.empty())).build(), startFunction, nodeById);
-    }
 
     private Specification(String specificationId, String name, Configurations configurations, Node startFunction, Map<String, Node> nodeById) {
         this.specificationId = specificationId;
@@ -71,27 +65,10 @@ public class Specification {
      */
     public static <R extends AbstractBuilder> R deserialize(String source, Class<R> builderClass) {
         try {
-            ObjectMapper mapper = JsonParser.createYamlParser().mapper();
-            SimpleModule module = new SimpleModule();
-            module.addDeserializer(AbstractBuilder.class, new NodeBuilderDeserializer());
-            mapper.registerModule(module);
-            return mapper.readValue(source, builderClass);
+            return BuilderMapper.MAPPER.readValue(source, builderClass);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-    }
-
-    /**
-     * Creates a specification with a default specification context.
-     *
-     * @param specificationId the specification id
-     * @param name            the name
-     * @param startFunction   the node the specification starts from
-     * @param nodeById        the nodes by id
-     * @return the specification
-     */
-    public static Specification create(String specificationId, String name, Node startFunction, Map<String, Node> nodeById) {
-        return new Specification(specificationId, name, startFunction, nodeById);
     }
 
     /**
@@ -135,4 +112,11 @@ public class Specification {
         return startFunction;
     }
 
+
+    // the mapper that reads builders: a copy of the YAML mapper with the builder deserializer, made once. The shared
+    // mapper is not touched, so reading a specification registers nothing on it
+    private static final class BuilderMapper {
+        static final ObjectMapper MAPPER = JsonParser.createYamlParser().mapper().copy()
+                .registerModule(new SimpleModule().addDeserializer(AbstractBuilder.class, new NodeBuilderDeserializer()));
+    }
 }

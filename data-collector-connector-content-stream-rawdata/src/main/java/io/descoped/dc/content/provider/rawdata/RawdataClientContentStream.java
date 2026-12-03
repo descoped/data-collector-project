@@ -4,7 +4,6 @@ import io.descoped.dc.api.content.ClosedContentStreamException;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.rawdata.api.RawdataClient;
@@ -101,7 +100,7 @@ public class RawdataClientContentStream implements ContentStream {
     }
 
     @Override
-    public ContentStreamConsumer consumer(String topic, ContentStreamCursor cursor) {
+    public ContentStreamConsumer consumer(String topic) {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }

@@ -78,7 +78,7 @@ class EngineObserverMetricsTest {
                 )
                 .function(get("page")
                         .url("${baseURL}/api/events?position=${fromPosition}&pageSize=10&stopAt=30")
-                        .validate(status().success(200, 299).fail(300, 599))
+                        .validate(status().successRange(200, 299).failRange(300, 599))
                         .pipe(sequence(xpath("/feed/entry"))
                                 .expected(xpath("/entry/id"))
                         )

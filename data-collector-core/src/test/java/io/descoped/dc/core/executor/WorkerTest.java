@@ -45,7 +45,7 @@ class WorkerTest {
                 .configure(context().topic("topic"))
                 .function(get("page")
                         .url(testServer.testURL(path))
-                        .validate(status().success(200, 299)));
+                        .validate(status().successRange(200, 299)));
     }
 
     @Test
@@ -121,7 +121,7 @@ class WorkerTest {
                                 .until(whenVariableIsNull("nextPosition")))
                         .function(get("page")
                                 .url(testServer.testURL("/api/events?position=1&pageSize=1"))
-                                .validate(status().success(200, 299))))
+                                .validate(status().successRange(200, 299))))
                 .build();
         HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId()).getMonitor();
         worker.context().services().register(HealthWorkerMonitor.class, monitor);

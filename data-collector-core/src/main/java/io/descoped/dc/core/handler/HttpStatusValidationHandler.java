@@ -81,7 +81,8 @@ public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValid
 
     // the message reaches logs and /health: secret headers are masked, and the body is given by length and type only
     void throwHttpErrorException(Request request, Response response, int statusCode, Masking masking) {
-        HttpStatus failedStatus = HttpStatus.valueOf(statusCode);
+        // a server may answer with a code HttpStatus does not list: it is reported with its number
+        String reason = HttpStatus.find(statusCode).map(HttpStatus::reason).orElse("Unknown status");
         String requestHeaders = masking.headers(request.headers().asMap()).entrySet().stream().map(entry -> entry.getKey() + ": " +
                         String.join("\n\t", entry.getValue()))
                 .collect(Collectors.joining("\n\t"));
@@ -89,11 +90,11 @@ public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValid
                         String.join("\n\t", entry.getValue()))
                 .collect(Collectors.joining("\n\t"));
         if (LOG.isDebugEnabled()) {
-            LOG.debug("Body of the response with status {} from {}:\n{}", failedStatus.code(), Masking.url(response.url()),
+            LOG.debug("Body of the response with status {} from {}:\n{}", statusCode, Masking.url(response.url()),
                     new String(response.body(), StandardCharsets.UTF_8));
         }
         throw new HttpErrorException(String.format("Error dealing with response: %s [%s]\u00A0%s%nBody: %s%nRequestHeaders:[%n\t%s%n]%nResponseHeaders:[%n\t%s%n]",
-                Masking.url(response.url()), failedStatus.code(), failedStatus.reason(), Masking.body(response.body(), response.headers()),
+                Masking.url(response.url()), statusCode, reason, Masking.body(response.body(), response.headers()),
                 requestHeaders, responseHeaders));
 
     }

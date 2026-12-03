@@ -69,7 +69,7 @@ class WorkerServiceLifecycleTest {
                 )
                 .function(get("page")
                         .url("${baseURL}/api/events?position=${fromPosition}&pageSize=10" + listQueryString)
-                        .validate(status().success(200, 299).fail(300, 599))
+                        .validate(status().successRange(200, 299).failRange(300, 599))
                         .pipe(sequence(xpath("/feed/entry"))
                                 .expected(xpath("/entry/id"))
                         )

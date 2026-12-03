@@ -114,7 +114,7 @@ class HttpStatusValidationHandlerTest {
     void validateSuccess() {
         assertDoesNotThrow(() -> {
             HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
-            builder.success(200, 299);
+            builder.successRange(200, 299);
             HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
             handler.execute(ExecutionContext.empty().state(Response.class, mockResponse(new ValidatorPredicate(200, null, null))));
         }, "Validator did not succeed with 200");
@@ -123,12 +123,28 @@ class HttpStatusValidationHandlerTest {
     @Test
     void validateFailure() {
         HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
-        builder.success(200, 299);
+        builder.successRange(200, 299);
         HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
         ExecutionContext context = ExecutionContext.empty()
                 .state(Request.class, Request.newRequestBuilder().GET().url("http://example.com").build())
                 .state(Response.class, mockResponse(new ValidatorPredicate(500, null, null)));
         assertThrows(HttpErrorException.class, () -> handler.execute(context), "Validator did not fail for 500");
+    }
+
+    // a server may answer with a code HttpStatus does not list (429): it is refused and reported as any other, with
+    // its number; before, the report itself failed with "HttpStatusCode is not supported" (A8)
+    @Test
+    void thatACodeThatIsNotKnownIsRefusedAndReportedWithItsNumber() {
+        HttpStatusValidationBuilder builder = new HttpStatusValidationBuilder();
+        builder.success(200);
+        HttpStatusValidationHandler handler = new HttpStatusValidationHandler(builder.build());
+        ExecutionContext context = ExecutionContext.empty()
+                .state(Request.class, Request.newRequestBuilder().GET().url("http://example.com").build())
+                .state(Response.class, mockResponse(new ValidatorPredicate(429, null, null)));
+
+        HttpErrorException refused = assertThrows(HttpErrorException.class, () -> handler.execute(context));
+
+        org.junit.jupiter.api.Assertions.assertTrue(refused.getMessage().contains("[429]"), refused.getMessage());
     }
 
     // as the SKE specifications declare it: a 404 is a success when its body names one of the allowed errors

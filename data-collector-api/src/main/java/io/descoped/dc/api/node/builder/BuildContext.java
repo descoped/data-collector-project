@@ -84,13 +84,4 @@ public class BuildContext {
     <V extends Base> V cacheInstanceIfAbsent(String key, Function<? super String, V> mappingFunction) {
         return (V) nodeInstanceById.computeIfAbsent(key, mappingFunction);
     }
-
-    /**
-     * Whether the context holds neither builders nor node instances.
-     *
-     * @return {@code true} if both maps are empty
-     */
-    public boolean isEmpty() {
-        return nodeBuilderById.isEmpty() && nodeInstanceById.isEmpty();
-    }
 }

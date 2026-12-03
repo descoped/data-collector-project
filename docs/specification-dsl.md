@@ -341,9 +341,8 @@ Make an HTTP POST or PUT request (`PostBuilder`/`PutBuilder`, `PostHandler`/`Put
 |---|---|---|
 | `bodyPublisher` | `data(bodyPublisher()...)` | Request body. Without it, the request has no body. See [Request bodies](#request-bodies). |
 
-The reader does not read `requestHeaders` for `Post`, `Put` and `Delete`. Headers set with `header(...)` in Java are
-sent, but they are lost when the specification is written to JSON or YAML and read back. Headers from the
-`SpecificationContext` are sent in both cases.
+`requestHeaders` are read and sent for `Post`, `Put` and `Delete` as they are for `Get`, after the headers from the
+`SpecificationContext`.
 
 #### Delete
 
@@ -402,7 +401,6 @@ Runs steps for each entry of the response, concurrently (`ParallelBuilder`, `Par
 | `splitQuery` | `parallel(query)` | Query that splits the response into entries. Required. Must be `QueryXPath`, `QueryJqPath`, `QueryJsonToken` or `QueryXmlToken`. |
 | `variables` | `variable(name, query)` | Variables computed with a query on each entry, as strings. Required (may be `{}`). |
 | `pipes` | `pipe(NodeBuilder)` | Steps run for each entry, in order. |
-| `publish` | `publish(publish(...))` | Read and written, but not used by `ParallelHandler`. Put `Publish` in `pipes`. |
 
 For each entry the handler evaluates `variables`, then runs `pipes` as one task on the worker thread pool. Steps of one
 entry run in order and see the variables produced by earlier steps. Different entries run concurrently. When an entry
@@ -525,11 +523,11 @@ with `bodyContains(xpath("/feil/kode"), "SM-001")` and `bodyContains(xpath("/fei
 its body has either code, and fails with any other.
 
 Only the status codes in `io.descoped.dc.api.http.HttpStatus` are known: 200 to 206, 300 to 305, 400 to 415 and 500 to
-505. Building a validator with another code fails with `HttpStatusCode is not supported`, and so does a response with
-another code that is not accepted.
+505. Building a validator with another code fails with `HttpStatusCode is not supported`. A response with another
+code is not accepted, and is reported with its number as any refused response is.
 
-In Java, `success` and `fail` with exactly two arguments are ranges: `success(200, 299)` accepts every known code from
-200 to 299. With one argument or three or more, they are lists.
+In Java, `success(...)` and `fail(...)` are always lists of codes. A range has its own name: `successRange(200, 299)`
+accepts every known code from 200 to 299, and `failRange(300, 599)` names every known code from 300 to 599.
 
 ```json
 "responseValidators": [ {
@@ -905,7 +903,7 @@ SpecificationBuilder specificationBuilder = Specification.start("test", "getPage
         )
         .function(get("page")
                 .url("${baseURL}/api/events?position=${fromPosition}&pageSize=10")
-                .validate(status().success(200, 299).fail(300, 599))
+                .validate(status().successRange(200, 299).failRange(300, 599))
                 .pipe(sequence(xpath("/feed/entry"))
                         .expected(xpath("/entry/id"))
                 )
@@ -953,7 +951,7 @@ ExecutionContext output2 = worker2.run();
 [`data-collector-server/src/main/resources/worker.config/page-test.json`](../data-collector-server/src/main/resources/worker.config/page-test.json)
 is the same specification written by `serialize()`, with id `TEST` and name `paging`. `baseURL` holds the placeholder
 `PORT`, which `DockerServerTest` replaces before it sends the file to `PUT /tasks`. The range
-`success(200, 299)` is written as the known codes 200 to 206, and `fail(300, 599)` as the known codes from 300 to 505.
+`successRange(200, 299)` is written as the known codes 200 to 206, and `failRange(300, 599)` as the known codes from 300 to 505.
 The `event-doc` function has no `responseValidators`; when it is built, it gets `status().success(200)`.
 
 ```json
