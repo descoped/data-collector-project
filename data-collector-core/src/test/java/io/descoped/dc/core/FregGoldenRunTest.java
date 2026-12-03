@@ -177,8 +177,8 @@ class FregGoldenRunTest {
                 .toList();
     }
 
-    // the requests of a complete extract: the job, then each batch of up to 4 documents with the documents' lookups,
-    // then the batch that answers {}
+    // The requests of a complete extract: the job, then each batch of up to 4 documents with the lookups of its
+    // documents, then the empty batch that ends it.
     static List<String> extractRequests(String api, int feedSequence, int documents) {
         List<String> requests = new ArrayList<>();
         requests.add("GET " + api + "/uttrekk/komplett?feedsekvensnr=" + feedSequence);

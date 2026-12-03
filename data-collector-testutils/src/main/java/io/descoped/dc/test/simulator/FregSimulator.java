@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -213,9 +214,9 @@ public final class FregSimulator implements SimulatedSource {
         String entity = entity(type);
         Map<String, Object> change = new LinkedHashMap<>();
         Map<String, Object> value = switch (type) {
-            case NAME_CHANGED -> name(person, count(person, type, sequence));
-            case MOVED -> address(person, count(person, type, sequence));
-            case MARITAL_STATUS_CHANGED -> maritalStatus(count(person, type, sequence));
+            case NAME_CHANGED -> nameOf(person, count(person, type, sequence));
+            case MOVED -> addressOf(person, count(person, type, sequence));
+            case MARITAL_STATUS_CHANGED -> maritalStatusOf(count(person, type, sequence));
             default -> ordered("foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk");
         };
         Map<String, Object> property = ordered("gyldighetstidspunkt", time(sequence), "kilde", "simulert");
@@ -274,8 +275,9 @@ public final class FregSimulator implements SimulatedSource {
         return property;
     }
 
-    // which properties the parts ask for (the data minimising page): with person-basis, or without any property or
-    // group, the basis set; each property named, with identifikasjonsnummer; the properties of the extended groups
+    // Which properties the parts ask for, as the data minimising page says. The basis set comes with person-basis, and
+    // when no property or group is named. A named property comes with the identity number. Each extended group
+    // brings its own properties.
     record Selection(List<String> parts) {
 
         boolean history() {
@@ -283,7 +285,7 @@ public final class FregSimulator implements SimulatedSource {
         }
 
         Set<String> properties() {
-            Set<String> properties = new java.util.LinkedHashSet<>();
+            Set<String> properties = new LinkedHashSet<>();
             boolean named = false;
             for (String part : parts) {
                 if (PROPERTIES.contains(part)) {
@@ -320,7 +322,8 @@ public final class FregSimulator implements SimulatedSource {
         return document;
     }
 
-    // the properties the made-up person has, in the order the basis set names them
+    // the properties the made-up person has, in the order the basis set names them, and foedselINorge (not in the
+    // basis set) last
     static Map<String, Supplier<Object>> values(int person, int asOf, boolean history) {
         int created = person + 1;
         Map<String, Supplier<Object>> values = new LinkedHashMap<>();
@@ -328,21 +331,21 @@ public final class FregSimulator implements SimulatedSource {
                 "foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk"))));
         values.put(IDENTITY, () -> List.of(property(created, true, ordered("identitetsgrunnlagstatus", "ikkeKontrollert"))));
         values.put(STATUS, () -> List.of(property(created, true, ordered(STATUS, "bosatt"))));
-        values.put(MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history, version -> maritalStatus(version)));
+        values.put(MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history, FregSimulator::maritalStatusOf));
         values.put(BIRTH, () -> List.of(property(created, true, ordered(
                 "foedselsdato", String.format("1990-01-%02d", person + 1), "foedselsaar", "1990"))));
         values.put(GENDER, () -> List.of(property(created, true, ordered(GENDER, person % 2 == 0 ? "kvinne" : "mann"))));
-        values.put(NAME_PROPERTY, () -> versions(person, NAME_CHANGED, asOf, history, version -> name(person, version)));
-        values.put(ADDRESS, () -> versions(person, MOVED, asOf, history, version -> address(person, version)));
+        values.put(NAME_PROPERTY, () -> versions(person, NAME_CHANGED, asOf, history, version -> nameOf(person, version)));
+        values.put(ADDRESS, () -> versions(person, MOVED, asOf, history, version -> addressOf(person, version)));
         values.put(BIRTH_IN_NORWAY, () -> List.of(property(created, true, ordered("foedekommuneINorge", "0301"))));
         return values;
     }
 
-    static Map<String, Object> name(int person, int version) {
+    static Map<String, Object> nameOf(int person, int version) {
         return ordered("fornavn", GIVEN_NAMES.get(person), "etternavn", version == 0 ? "Simulert" : "Simulert-Endret" + version);
     }
 
-    static Map<String, Object> address(int person, int version) {
+    static Map<String, Object> addressOf(int person, int version) {
         return ordered("vegadresse", ordered(
                 "kommunenummer", "0301",
                 "adressenavn", "Simuleringsveien",
@@ -350,7 +353,7 @@ public final class FregSimulator implements SimulatedSource {
                 "poststed", ordered("poststedsnavn", "OSLO", "postnummer", "0001")));
     }
 
-    static Map<String, Object> maritalStatus(int version) {
+    static Map<String, Object> maritalStatusOf(int version) {
         return ordered(MARITAL_STATUS, version % 2 == 0 ? "ugift" : "gift");
     }
 
@@ -521,21 +524,21 @@ public final class FregSimulator implements SimulatedSource {
     }
 
     void createJob(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
-        Long upTo = number(Documents.first(parameters, "feedsekvensnr"));
-        if (upTo == null) {
+        Long from = number(Documents.first(parameters, "feedsekvensnr"));
+        if (from == null) {
             error(exchange, 400, BAD_PARAMETER);
             return;
         }
-        int capped = Math.clamp(upTo, 0, EVENTS);
+        int capped = Math.clamp(from, 0, EVENTS);
         String job = UUID.nameUUIDFromBytes(("freg-job-" + base + "-" + capped).getBytes(StandardCharsets.UTF_8)).toString();
         jobs.put(job, capped);
         send(exchange, 200, JSON, Documents.toJson(ordered("jobbId", job, "feilmelding", null)));
     }
 
     void batch(HttpServerExchange exchange, String job, String number) {
-        Integer upTo = jobs.get(job);
+        Integer from = jobs.get(job);
         Long batch = number(number);
-        if (upTo == null) {
+        if (from == null) {
             error(exchange, 410, "Jobb med jobbid eller batch med batch id eksisterer ikke");
             return;
         }
@@ -543,13 +546,13 @@ public final class FregSimulator implements SimulatedSource {
             error(exchange, 400, BAD_PARAMETER);
             return;
         }
-        List<String> documents = extract(upTo);
-        long from = batch * BATCH_SIZE;
-        if (from >= documents.size()) {
+        List<String> documents = extract(from);
+        long first = batch * BATCH_SIZE;
+        if (first >= documents.size()) {
             send(exchange, 200, JSON, "{}");
             return;
         }
-        int start = (int) from;
+        int start = (int) first;
         List<String> slice = documents.subList(start, Math.min(documents.size(), start + BATCH_SIZE));
         send(exchange, 200, JSON, Documents.toJson(ordered("dokumentidentifikator", slice)));
     }

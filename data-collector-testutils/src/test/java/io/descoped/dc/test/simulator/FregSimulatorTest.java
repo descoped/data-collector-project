@@ -83,7 +83,8 @@ class FregSimulatorTest {
         assertEquals("{}", get(OMH + "/uttrekk/" + jobId + "/batch/3").body(), "from the last event: the 10 documents valid then");
         String all = get(OMH + "/uttrekk/komplett?feedsekvensnr=0").body();
         String allId = all.substring(all.indexOf("\"jobbId\":\"") + 10, all.indexOf("\",\"feilmelding\""));
-        assertTrue(get(OMH + "/uttrekk/" + allId + "/batch/6").body().startsWith("{\"dokumentidentifikator\":["), "from 0: all 25 documents");
+        String last = get(OMH + "/uttrekk/" + allId + "/batch/6").body();
+        assertTrue(last.matches("\\{\"dokumentidentifikator\":\\[\"[0-9a-f]{32}\"]}"), "from 0: 25 documents, so batch 6 holds one: " + last);
         assertEquals("{}", get(OMH + "/uttrekk/" + allId + "/batch/7").body());
         assertEquals(410, get(OMH + "/uttrekk/00000000-0000-0000-0000-000000000000/batch/0").statusCode());
     }

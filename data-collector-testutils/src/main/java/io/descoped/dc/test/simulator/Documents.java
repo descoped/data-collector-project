@@ -62,7 +62,7 @@ final class Documents {
             return true;
         }
         String lower = accept.toLowerCase(Locale.ROOT);
-        return lower.contains("application/atom+xml") || lower.contains("application/xml") || lower.contains("application/json");
+        return lower.contains("application/atom+xml") || lower.contains(XML) || lower.contains(JSON);
     }
 
     static String toJson(Object document) {
