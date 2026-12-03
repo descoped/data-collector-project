@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.node.Node;
+import io.descoped.dc.api.plan.PlanStep;
 
 /**
  * The base of the handlers of {@code Node}s: its {@link #execute(ExecutionContext)} lays the context of the run's
@@ -13,12 +14,12 @@ import io.descoped.dc.api.node.Node;
 public abstract class AbstractNodeHandler<T extends Node> extends AbstractHandler<T> {
 
     /**
-     * Creates a handler for a node.
+     * Creates a handler for a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    protected AbstractNodeHandler(T node) {
-        super(node);
+    protected AbstractNodeHandler(PlanStep step) {
+        super(step);
     }
 
     /**

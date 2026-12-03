@@ -62,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * file is written and the test fails once, so a new file is read before it is committed; run with
  * {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and read their diff.
  */
-class ModelDumpTest {
+public class ModelDumpTest {
 
     private static final String UPDATE_PROPERTY = "golden.update";
     private static final Path GOLDEN = Path.of("src/test/resources/model");
@@ -137,7 +137,7 @@ class ModelDumpTest {
     }
 
     // a specification that holds every node kind and property the example documents do not use
-    static SpecificationBuilder handBuilt() {
+    public static SpecificationBuilder handBuilt() {
         return Specification.start("hand-built", "Every node kind and property the examples leave out", "loop")
                 .configure(context()
                         .topic("hand-built")

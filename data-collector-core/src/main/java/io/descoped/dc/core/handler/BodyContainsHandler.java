@@ -4,6 +4,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.BodyContains;
 import io.descoped.dc.api.node.ResponsePredicate;
+import io.descoped.dc.api.plan.PlanStep;
 
 /**
  * Executes a {@code BodyContains} predicate: the result is true when the node's query, evaluated as a string literal
@@ -12,12 +13,12 @@ import io.descoped.dc.api.node.ResponsePredicate;
 public class BodyContainsHandler extends AbstractResponsePredicateHandler<BodyContains> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public BodyContainsHandler(BodyContains node) {
-        super(node);
+    public BodyContainsHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -27,7 +28,7 @@ public class BodyContainsHandler extends AbstractResponsePredicateHandler<BodyCo
             return ExecutionContext.empty();
         }
 
-        String queryResult = Queries.from(context, node.query()).evaluateStringLiteral(response.body());
+        String queryResult = Queries.from(context, step.child("query")).evaluateStringLiteral(response.body());
 
         Boolean test = node.equalToStringLiteral().equals(queryResult);
 

@@ -23,7 +23,7 @@ class SpecificationRunTest {
 
         String text = SpecificationRun.of(specification, "run-topic").toString();
 
-        assertTrue(text.contains("run-topic") && text.contains("list") && text.contains("Authorization")
+        assertTrue(text.contains("run-topic") && text.contains("Authorization")
                 && text.contains("password") && text.contains("global.topic"), text);
         assertFalse(text.contains("s3cr3t") || text.contains("pa55word") || text.contains("k3y"), text);
     }

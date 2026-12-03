@@ -4,7 +4,6 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.FlowContext;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Security;
 
 import java.util.ArrayList;
@@ -15,19 +14,18 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What one run reads of the specification it runs: the functions by id, the topic, the security, and the context the
+ * What one run reads of the specification it runs beside its plan: the topic, the security, and the context the
  * specification declares (request headers, variables and global state). The worker registers it in the services of
  * the run's context and the handlers read it there. The specification itself is never written to, so many runs can
  * share it.
  *
- * @param functions   the specification's functions, by id
  * @param topic       the run's topic: the worker's when it was given one, else the specification's
  * @param security    the specification's security
  * @param headers     the specification's request headers, or {@code null} when it has none
  * @param variables   the specification's variables, unevaluated
  * @param globalState the specification's global state
  */
-public record SpecificationRun(Map<String, Node> functions, String topic, Security security, Headers headers,
+public record SpecificationRun(String topic, Security security, Headers headers,
                                Map<String, Object> variables, Map<Object, Object> globalState) {
 
     private static final String GLOBAL_TOPIC = "global.topic";
@@ -35,7 +33,6 @@ public record SpecificationRun(Map<String, Node> functions, String topic, Securi
     /**
      * Creates the run value.
      *
-     * @param functions   the specification's functions, by id
      * @param topic       the run's topic
      * @param security    the specification's security
      * @param headers     the specification's request headers, or {@code null}
@@ -43,7 +40,6 @@ public record SpecificationRun(Map<String, Node> functions, String topic, Securi
      * @param globalState the specification's global state
      */
     public SpecificationRun {
-        Objects.requireNonNull(functions, "functions");
         Objects.requireNonNull(topic, "topic");
         Objects.requireNonNull(variables, "variables");
         Objects.requireNonNull(globalState, "globalState");
@@ -65,23 +61,8 @@ public record SpecificationRun(Map<String, Node> functions, String topic, Securi
                 headers.asMap().put(header.getKey(), new ArrayList<>(header.getValue()));
             }
         }
-        return new SpecificationRun(specification.functions(), topic, specification.security(), headers,
+        return new SpecificationRun(topic, specification.security(), headers,
                 context.variables(), context.globalState());
-    }
-
-    /**
-     * The function an {@code Execute} names.
-     *
-     * @param id the function's id
-     * @return the function
-     * @throws IllegalStateException if the specification has no function with that id
-     */
-    public Node function(String id) {
-        Node function = functions.get(id);
-        if (function == null) {
-            throw new IllegalStateException("The specification has no function: " + id);
-        }
-        return function;
     }
 
     /**
@@ -128,14 +109,13 @@ public record SpecificationRun(Map<String, Node> functions, String topic, Securi
     }
 
     /**
-     * The topic and the names the run value holds: the function ids, the header names, the variable names and the
-     * global state keys. A header's or a variable's value may be a secret and is not printed.
+     * The topic and the names the run value holds: the header names, the variable names and the global state keys. A header's or a variable's value may be a secret and is not printed.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return "SpecificationRun[topic=" + topic + ", functions=" + functions.keySet()
+        return "SpecificationRun[topic=" + topic
                 + ", headers=" + (headers == null ? Set.of() : headers.asMap().keySet())
                 + ", variables=" + variables.keySet() + ", globalState=" + globalState.keySet() + "]";
     }

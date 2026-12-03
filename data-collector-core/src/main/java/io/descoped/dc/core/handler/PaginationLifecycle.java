@@ -204,6 +204,6 @@ class PaginationLifecycle {
         for (String nextPositionVariableName : pageContext.nextPositionVariableNames()) {
             conditionContext.variable(nextPositionVariableName, pageContext.nextPositionMap().get(nextPositionVariableName));
         }
-        return Conditions.untilCondition(paginateHandler.node.condition(), conditionContext);
+        return Conditions.untilCondition(paginateHandler.step.child("condition"), conditionContext);
     }
 }

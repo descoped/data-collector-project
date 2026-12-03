@@ -7,6 +7,7 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.HttpStatusValidation;
 import io.descoped.dc.api.node.ResponsePredicate;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.Executor;
 import org.slf4j.Logger;
@@ -27,12 +28,12 @@ public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValid
     private static final Logger LOG = LoggerFactory.getLogger(HttpStatusValidationHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public HttpStatusValidationHandler(HttpStatusValidation node) {
-        super(node);
+    public HttpStatusValidationHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -46,7 +47,8 @@ public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValid
         boolean success = false;
         for (Map.Entry<HttpStatus, List<ResponsePredicate>> entry : node.success().entrySet()) {
             if (entry.getKey().code() == statusCode) {
-                success = entry.getValue().isEmpty() || anyPredicateHolds(context, entry.getValue());
+                success = entry.getValue().isEmpty()
+                        || anyPredicateHolds(context, step.children("success", String.valueOf(entry.getKey().code())));
                 break;
             }
         }
@@ -66,8 +68,8 @@ public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValid
     }
 
     // the predicates are evaluated until one holds
-    private boolean anyPredicateHolds(ExecutionContext context, List<ResponsePredicate> responsePredicates) {
-        for (ResponsePredicate responsePredicate : responsePredicates) {
+    private boolean anyPredicateHolds(ExecutionContext context, List<PlanStep> responsePredicates) {
+        for (PlanStep responsePredicate : responsePredicates) {
             // response predicate handler must evaluate state(Response.class).body
             ExecutionContext output = Executor.execute(responsePredicate, ExecutionContext.of(context));
             if (Boolean.TRUE.equals(output.state(ResponsePredicate.RESPONSE_PREDICATE_RESULT))) {

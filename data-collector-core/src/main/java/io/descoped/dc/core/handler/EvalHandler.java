@@ -5,6 +5,7 @@ import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Eval;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.util.List;
 
@@ -15,12 +16,12 @@ import java.util.List;
 public class EvalHandler extends AbstractQueryHandler<Eval> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public EvalHandler(Eval node) {
-        super(node);
+    public EvalHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -41,7 +42,7 @@ public class EvalHandler extends AbstractQueryHandler<Eval> {
          */
 
         if (node.query() != null) {
-            String result = Queries.from(input, node.query()).evaluateStringLiteral(queryState.data());
+            String result = Queries.from(input, step.child("query")).evaluateStringLiteral(queryState.data());
             input.variable(node.bind(), result);
         }
 

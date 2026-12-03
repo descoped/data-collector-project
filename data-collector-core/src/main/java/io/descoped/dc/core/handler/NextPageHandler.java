@@ -4,9 +4,7 @@ import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.NextPage;
-import io.descoped.dc.api.node.Query;
-
-import java.util.Map;
+import io.descoped.dc.api.plan.PlanStep;
 
 /**
  * Executes a {@code NextPage} node: evaluates each output query on the response body, and sets the result both as a
@@ -15,12 +13,12 @@ import java.util.Map;
 public class NextPageHandler extends AbstractNodeHandler<NextPage> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public NextPageHandler(NextPage node) {
-        super(node);
+    public NextPageHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -33,10 +31,8 @@ public class NextPageHandler extends AbstractNodeHandler<NextPage> {
 
         PageContext.Builder pageContextBuilder = input.state(PageContext.Builder.class);
 
-        for (Map.Entry<String, Query> entry : node.outputs().entrySet()) {
-            String variableName = entry.getKey();
-            Query variableQuery = entry.getValue();
-            String variableValue = Queries.from(input, variableQuery).evaluateStringLiteral(body);
+        for (String variableName : node.outputs().keySet()) {
+            String variableValue = Queries.from(input, step.child("outputs", variableName)).evaluateStringLiteral(body);
             output.variables().put(variableName, variableValue);
             pageContextBuilder.addNextPosition(variableName, variableValue);
         }

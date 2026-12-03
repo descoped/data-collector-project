@@ -4,6 +4,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.util.Objects;
 
@@ -14,12 +15,12 @@ import java.util.Objects;
 public class StringBodyPublisherProducerHandler extends AbstractHandler<StringBodyPublisherProducer> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public StringBodyPublisherProducerHandler(StringBodyPublisherProducer node) {
-        super(node);
+    public StringBodyPublisherProducerHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

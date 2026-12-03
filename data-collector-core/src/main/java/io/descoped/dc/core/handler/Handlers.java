@@ -31,6 +31,7 @@ import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.XmlToken;
+import io.descoped.dc.api.plan.PlanStep;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -39,19 +40,19 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The table of the handlers: the handler of each node type and the support handlers (the document parsers of the
- * query types), each registered with its constructor.
+ * The table of the handlers: the handler of each node type, made with the plan step it executes, and the support
+ * handlers (the document parsers of the query types), each registered with its constructor.
  */
 public final class Handlers {
 
-    private static final Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> NODE_HANDLERS = handlers();
+    private static final Map<Class<? extends Base>, Function<PlanStep, AbstractHandler<?>>> NODE_HANDLERS = handlers();
     private static final Map<SupportKey, Supplier<?>> SUPPORT_HANDLERS = supportHandlers();
 
     private Handlers() {
     }
 
-    private static Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> handlers() {
-        Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> table = new HashMap<>();
+    private static Map<Class<? extends Base>, Function<PlanStep, AbstractHandler<?>>> handlers() {
+        Map<Class<? extends Base>, Function<PlanStep, AbstractHandler<?>>> table = new HashMap<>();
         register(table, AddContent.class, AddContentHandler::new);
         register(table, Body.class, BodyHandler::new);
         register(table, BodyContains.class, BodyContainsHandler::new);
@@ -93,10 +94,10 @@ public final class Handlers {
         return Map.copyOf(table);
     }
 
-    private static <N extends Base> void register(Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> table,
+    private static <N extends Base> void register(Map<Class<? extends Base>, Function<PlanStep, AbstractHandler<?>>> table,
                                                   Class<N> nodeClass,
-                                                  Function<N, ? extends AbstractHandler<N>> constructor) {
-        table.put(nodeClass, node -> constructor.apply(nodeClass.cast(node)));
+                                                  Function<PlanStep, ? extends AbstractHandler<N>> constructor) {
+        table.put(nodeClass, constructor::apply);
     }
 
     private static <S> void registerSupport(Map<SupportKey, Supplier<?>> table, Class<? extends Base> nodeClass,
@@ -105,21 +106,21 @@ public final class Handlers {
     }
 
     /**
-     * Creates the handler of a node, registered for the node's type: the node's class, a record.
+     * Creates the handler of a plan step, registered for the type of the step's node: the node's class, a record.
      *
-     * @param node the node
-     * @param <N>  the type of the node
-     * @return a new handler of the node
+     * @param step the step
+     * @param <N>  the type of the step's node
+     * @return a new handler of the step
      * @throws IllegalStateException if no handler is registered for the node's type
      */
     @SuppressWarnings("unchecked") // the handler registered for a node type is an AbstractHandler of that type
-    public static <N extends Base> AbstractHandler<N> createHandlerFor(N node) {
-        Class<?> nodeClass = node.getClass();
-        Function<Base, AbstractHandler<?>> constructor = NODE_HANDLERS.get(nodeClass);
+    public static <N extends Base> AbstractHandler<N> createHandlerFor(PlanStep step) {
+        Class<?> nodeClass = step.node().getClass();
+        Function<PlanStep, AbstractHandler<?>> constructor = NODE_HANDLERS.get(nodeClass);
         if (constructor == null) {
             throw new IllegalStateException("No handler is registered for the node type " + nodeClass.getName());
         }
-        return (AbstractHandler<N>) constructor.apply(node);
+        return (AbstractHandler<N>) constructor.apply(step);
     }
 
     /**

@@ -12,6 +12,7 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -99,13 +100,13 @@ public class SimpleMoveItTest {
 
     static String jq(byte[] data, String expression) {
         JqPath jqPathAccessToken = Builders.jqpath(expression).build();
-        QueryFeature jqAccessToken = Queries.from(jqPathAccessToken);
+        QueryFeature jqAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
         return jqAccessToken.evaluateStringLiteral(new String(data));
     }
 
     static String jq(JsonNode node, String expression) {
         JqPath jqPathAccessToken = Builders.jqpath(expression).build();
-        QueryFeature jqAccessToken = Queries.from(jqPathAccessToken);
+        QueryFeature jqAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
         return jqAccessToken.evaluateStringLiteral(node);
     }
 

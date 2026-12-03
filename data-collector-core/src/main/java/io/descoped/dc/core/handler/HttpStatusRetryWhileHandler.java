@@ -5,6 +5,7 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,12 +21,12 @@ public class HttpStatusRetryWhileHandler extends AbstractHandler<HttpStatusRetry
     static String TRY_AGAIN = "TRY_AGAIN";
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public HttpStatusRetryWhileHandler(HttpStatusRetryWhile node) {
-        super(node);
+    public HttpStatusRetryWhileHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

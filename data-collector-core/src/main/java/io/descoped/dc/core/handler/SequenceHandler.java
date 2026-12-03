@@ -8,6 +8,7 @@ import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Sequence;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
 import org.slf4j.Logger;
@@ -30,14 +31,15 @@ import java.util.concurrent.atomic.AtomicLong;
 public class SequenceHandler extends AbstractNodeHandler<Sequence> {
 
     private static final Logger LOG = LoggerFactory.getLogger(SequenceHandler.class);
+    private static final String EXPECTED_QUERY = "expectedQuery";
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public SequenceHandler(Sequence node) {
-        super(node);
+    public SequenceHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -88,7 +90,7 @@ public class SequenceHandler extends AbstractNodeHandler<Sequence> {
 
     void doTokenizerQuery(ExecutionContext input, Response response, List<String> positionList, BufferedReordering<String> bufferedReordering) {
         try {
-            final QueryFeature expectedQuery = Queries.from(input, node.expectedQuery());
+            final QueryFeature expectedQuery = Queries.from(input, step.child(EXPECTED_QUERY));
             final DocumentParserFeature parser = Queries.parserFor(node.splitToListQuery().getClass());
             final BodyHandler<Path> fileBodyHandler = response.<Path>bodyHandler().orElseThrow();
 
@@ -110,8 +112,8 @@ public class SequenceHandler extends AbstractNodeHandler<Sequence> {
     }
 
     void doSplitQuery(ExecutionContext input, Response response, List<String> positionList, BufferedReordering<String> bufferedReordering) {
-        final List<?> splitToListItemList = Queries.from(input, node.splitToListQuery()).evaluateList(response.body());
-        final QueryFeature queryFeature = Queries.from(input, node.expectedQuery());
+        final List<?> splitToListItemList = Queries.from(input, step.child("splitToListQuery")).evaluateList(response.body());
+        final QueryFeature queryFeature = Queries.from(input, step.child(EXPECTED_QUERY));
 
         for (Object item : splitToListItemList) {
             String position = queryFeature.evaluateStringLiteral(item);

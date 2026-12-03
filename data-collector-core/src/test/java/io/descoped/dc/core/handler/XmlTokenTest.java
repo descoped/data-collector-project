@@ -4,6 +4,7 @@ import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.node.XmlToken;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -26,7 +27,7 @@ class XmlTokenTest {
         parser.tokenDeserializer(new ByteArrayInputStream(XML.getBytes()), entries::add);
         // each child element of the root is an entry, read as a document of its own
         assertEquals(2, entries.size());
-        QueryFeature id = Queries.from(Builders.xpath("/entry/id").build());
+        QueryFeature id = Queries.from(PlanSteps.of(Builders.xpath("/entry/id").build()));
         assertEquals("1", id.evaluateStringLiteral(entries.get(0)));
         assertEquals("2", id.evaluateStringLiteral(entries.get(1)));
     }
@@ -43,9 +44,9 @@ class XmlTokenTest {
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), entries::add);
         assertEquals(2, entries.size());
-        assertEquals("41", Queries.from(Builders.xpath("/hendelse/sekvensnummer").build()).evaluateStringLiteral(entries.get(0)));
-        assertEquals("b", Queries.from(Builders.xpath("/hendelse/@type").build()).evaluateStringLiteral(entries.get(1)));
-        assertEquals("x < y", Queries.from(Builders.xpath("/hendelse/tekst").build()).evaluateStringLiteral(entries.get(0)));
+        assertEquals("41", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/sekvensnummer").build())).evaluateStringLiteral(entries.get(0)));
+        assertEquals("b", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/@type").build())).evaluateStringLiteral(entries.get(1)));
+        assertEquals("x < y", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/tekst").build())).evaluateStringLiteral(entries.get(0)));
         String serialized = new String(parser.serialize(entries.get(1)), StandardCharsets.UTF_8);
         // the entry carries the root's namespace declaration
         assertTrue(serialized.contains("<hendelse xmlns=\"urn:no:example\" type=\"b\"><sekvensnummer>42</sekvensnummer></hendelse>"), serialized);

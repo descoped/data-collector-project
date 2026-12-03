@@ -30,6 +30,16 @@ may change. Every such change is listed here.
   expression of `WhenExpressionIsTrue` and the position of `AddContent` and `Publish` are an `Expression`; the URL of
   `Get`, `Post`, `Put` and `Delete`, the content key of `AddContent`, the text of a `StringBodyPublisherProducer` and
   the token of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged.
+- **A plan sits between the specification and the engine** (`io.descoped.dc.api.plan`). `Plans.compile(specification)`
+  expands a specification from its start function along its `execute` calls into a tree of steps (`PlanStep`): each
+  node at each place it is reached, with its flow steps, its parts (queries, conditions, validators, body, producers,
+  response predicates) and, for an `Execute`, the function it calls as its child steps. A function reached from two
+  places has two subtrees. Each step has an address (`StepAddress`): the function ids on the call path joined by
+  `/`, then `#` and the step's index path, then the field of a part, as in `loop#0/fetch-page#1:splitQuery`. The
+  compile gives its findings as `Diagnostic`s (a severity, a code, the address, the field, an offset range, a message
+  and an origin), and no plan when one is an error: a start function the specification does not have
+  (`specification.no-start-function`), an `execute` of an id that is no function (`execute.unknown-function`), and
+  functions that execute each other in a cycle (`execute.cycle`).
 
 ### Changed
 
@@ -40,10 +50,19 @@ may change. Every such change is listed here.
 - **A built specification is immutable.** A run writes nothing into it, so one `Specification` can be run many times,
   also by several workers at once. `FlowContext` is plain data: `headers()`, `variables()` and `globalState()` are
   unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
-  the functions, the run's topic, the security, and the specification's headers, variables and global state. The
-  handlers read the specification there. How the specification's variables, headers and global state reach a run is
+  the run's topic, the security, and the specification's headers, variables and global state. The handlers read the
+  specification there. How the specification's variables, headers and global state reach a run is
   unchanged.
-- **An `Execute` holds the id of its function**, and the run looks the function up when the `Execute` runs.
+- **An `Execute` holds the id of its function.** The plan expands the call, so the function is the child step of the
+  `Execute`'s step, and nothing looks a function up while the specification runs.
+- **The engine runs plan steps.** `WorkerBuilder.build()` compiles the specification, and the worker runs the plan's
+  root step. `Executor.execute` takes a `PlanStep`, each handler is made with its step and reads its node from it,
+  and a handler runs a child (a step, a target, a query, a condition, a validator, a body, a producer, a response
+  predicate, the function an `Execute` calls) by its child step. `Queries.from` and `Conditions.untilCondition` take
+  the step of the query or the condition. What a run does, and the events the engine observers get, are unchanged.
+- **A specification that does not compile is refused by `WorkerBuilder.build()`** with a `PlanException`, which
+  carries the diagnostics and lists them in its message, one per line. A start function the specification does not
+  have is one of them; before, it was an `IllegalStateException` (`Start function is incorrect!`).
 - **`SpecificationBuilder.end()` refuses functions that execute each other in a cycle**, with a message that names
   the cycle (`a -> b -> a`). Before, building such a specification ended in a `StackOverflowError`.
 - `printConfiguration()` logs the specification as its model dump, not as YAML, with the value masked of every
@@ -150,6 +169,9 @@ may change. Every such change is listed here.
 - **`GET /health` no longer fails while a task starts.** The server lists a worker before the worker has set its
   content stream's monitor, and a request in between ended in a `NullPointerException` (a 500). Such a worker does
   not count towards the service's status yet and is rendered without its content stream figures.
+- **`PUT /tasks` creates its task on a worker thread.** When the body of the request came after the first read,
+  Undertow handed it over on the connection's I/O thread, and the specification was read and the worker built there,
+  which can block. The controller now goes to a worker thread first.
 
 ## [3.0.0] - Unreleased
 

@@ -4,12 +4,12 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Get;
-import io.descoped.dc.api.node.HttpStatusRetryWhile;
 import io.descoped.dc.api.node.JsonToken;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.Sequence;
 import io.descoped.dc.api.node.XmlToken;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,12 +27,12 @@ public class GetHandler extends OperationHandler<Get> {
     private static final Logger LOG = LoggerFactory.getLogger(GetHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public GetHandler(Get node) {
-        super(node);
+    public GetHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -68,7 +68,7 @@ public class GetHandler extends OperationHandler<Get> {
 
         // TODO needs to be fixed. RetryWhile is limited to one rule only.
         if (!node.retryWhile().isEmpty()) {
-            input.state(HttpStatusRetryWhile.class, node.retryWhile().get(0));
+            input.state(RETRY_WHILE, step.children("retryWhile").getFirst());
         }
 
         Response response = doRequest(input, requestTimeout, requestBuilder);

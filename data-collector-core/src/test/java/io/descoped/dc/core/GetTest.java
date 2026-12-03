@@ -10,7 +10,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.Process;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Executor;
@@ -18,6 +18,7 @@ import io.descoped.dc.core.executor.ProcessorRegistry;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
 import io.descoped.dc.core.metrics.MetricSamples;
+import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.service.provider.api.ProviderConfigurator;
@@ -392,7 +393,7 @@ class GetTest {
     void thatProcessorReturnsNextPagePosition() {
         ExecutionContext input = processInput("[{\"id\": \"1\"}, {\"id\": \"2\"}]");
 
-        ExecutionContext output = Executor.execute(process(ReturnNextPagePosition.class).output("nextPosition").build(), input);
+        ExecutionContext output = Executor.execute(PlanSteps.of(process(ReturnNextPagePosition.class).output("nextPosition").build()), input);
         assertNotNull(output);
 
         assertEquals(3L, output.variables().get("nextPosition"));
@@ -401,17 +402,17 @@ class GetTest {
     @Test
     void thatProcessorWithoutRequiredOutputFails() {
         ExecutionContext input = processInput("[{\"id\": \"1\"}]");
-        Process node = process(ReturnNextPagePosition.class).output("missing").build();
+        PlanStep step = PlanSteps.of(process(ReturnNextPagePosition.class).output("missing").build());
 
-        assertThrows(IllegalStateException.class, () -> Executor.execute(node, input));
+        assertThrows(IllegalStateException.class, () -> Executor.execute(step, input));
     }
 
     // #57: every required output must be present, and a process without required outputs passes the check
     @Test
     void thatEveryRequiredOutputMustBePresent() {
         ExecutionContext input = processInput("[{\"id\": \"1\"}]");
-        Process oneOfTwo = process(ReturnNextPagePosition.class).output("nextPosition").output("missing").build();
-        Process none = process(ReturnNextPagePosition.class).build();
+        PlanStep oneOfTwo = PlanSteps.of(process(ReturnNextPagePosition.class).output("nextPosition").output("missing").build());
+        PlanStep none = PlanSteps.of(process(ReturnNextPagePosition.class).build());
 
         assertThrows(IllegalStateException.class, () -> Executor.execute(oneOfTwo, input));
         assertNotNull(Executor.execute(none, input));
@@ -419,15 +420,15 @@ class GetTest {
 
     @Test
     void thatXpathReturnsList() {
-        List<?> list = Queries.from(xpath("/feed/entry").build()).evaluateList(xml.getBytes());
+        List<?> list = Queries.from(PlanSteps.of(xpath("/feed/entry").build())).evaluateList(xml.getBytes());
 
         assertEquals(3, list.size());
     }
 
     @Test
     void thatXpathReturnsItem() {
-        List<?> list = Queries.from(xpath("/feed/entry").build()).evaluateList(xml.getBytes());
-        List<String> positionsList = list.stream().map(item -> Queries.from(xpath("/entry/id").build()).evaluateStringLiteral(item)).toList();
+        List<?> list = Queries.from(PlanSteps.of(xpath("/feed/entry").build())).evaluateList(xml.getBytes());
+        List<String> positionsList = list.stream().map(item -> Queries.from(PlanSteps.of(xpath("/entry/id").build())).evaluateStringLiteral(item)).toList();
 
         assertEquals(3, positionsList.size());
     }

@@ -12,10 +12,8 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.HttpStatusRetryWhile;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Operation;
-import io.descoped.dc.api.node.Validator;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Executor;
@@ -39,6 +37,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public abstract class OperationHandler<T extends Operation> extends AbstractNodeHandler<T> {
 
+    // the state that holds the plan step of the retry-while rule of a GET
+    static final String RETRY_WHILE = "RETRY_WHILE";
+
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
 
     private static final String NAP_ON_RETRY = "data.collector.http.request.napOnRetryInMillis";
@@ -46,12 +47,12 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
     private static final Logger LOG = LoggerFactory.getLogger(OperationHandler.class);
 
     /**
-     * Creates a handler for an operation node.
+     * Creates a handler for the plan step of an operation.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    protected OperationHandler(T node) {
-        super(node);
+    protected OperationHandler(PlanStep step) {
+        super(step);
     }
 
     static void copyInputHeadersToRequestBuilder(ExecutionContext input, Request.Builder requestBuilder) {
@@ -181,7 +182,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
 
         // handle step nodes and captures exceptions
         AtomicReference<Throwable> failureCause = new AtomicReference<>();
-        for (Node step : node.steps()) {
+        for (PlanStep child : step.children("steps")) {
             ExecutionContext stepInput = ExecutionContext.of(input).merge(accumulated);
             stepInput.state(PageContext.Builder.class, pageContextBuilder);
             // the body handler belongs to this operation: a request in a step reads its own response, and must not
@@ -192,7 +193,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
             }
 
             try {
-                ExecutionContext stepOutput = Executor.execute(step, stepInput);
+                ExecutionContext stepOutput = Executor.execute(child, stepInput);
                 accumulated.merge(stepOutput);
             } catch (Exception e) {
                 // the first failure ends the operation: the steps after it would run on what the failed step left
@@ -232,7 +233,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
                                                 AtomicReference<Exception> lastFailure) {
         for (int retry = 0; retry < retryCount; retry++) {
             try {
-                if (context.state(HttpStatusRetryWhile.class) != null) {
+                if (context.state(RETRY_WHILE) != null) {
                     return sendWhileTheRuleMatches(context, client, request, requestTimeout);
                 }
                 // default handling
@@ -260,7 +261,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
             response = executeRequest(context, client, request, requestTimeout, true);
 
             // execute RetryWhileHandler (match criteria and wait)
-            HttpStatusRetryWhile retryWhile = context.state(HttpStatusRetryWhile.class);
+            PlanStep retryWhile = context.state(RETRY_WHILE);
             ExecutionContext retryWhileOutput = Executor.execute(retryWhile, ExecutionContext.empty().state(Request.class, request).state(Response.class, response));
             tryAgain = retryWhileOutput.state(HttpStatusRetryWhileHandler.TRY_AGAIN);
         }
@@ -343,7 +344,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
     private void validateResponse(ExecutionContext context, Request request, Response response) {
         // fire validation handlers
         if (response != null) {
-            for (Validator responseValidator : node.responseValidators()) {
+            for (PlanStep responseValidator : step.children("responseValidators")) {
                 Executor.execute(responseValidator, ExecutionContext.of(context).state(Request.class, request).state(Response.class, response));
             }
         }

@@ -4,6 +4,7 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Console;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,12 +21,12 @@ public class ConsoleHandler extends AbstractNodeHandler<Console> {
     private static final Logger LOG = LoggerFactory.getLogger(ConsoleHandler.class);
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public ConsoleHandler(Console node) {
-        super(node);
+    public ConsoleHandler(PlanStep step) {
+        super(step);
     }
 
     @Override

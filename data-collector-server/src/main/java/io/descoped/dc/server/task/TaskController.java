@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -65,13 +66,23 @@ public class TaskController implements Controller {
 
 
     private void createWorkerTask(HttpServerExchange exchange) {
-        // a specification is UTF-8, whatever the request says: Undertow reads a body without a charset as ISO-8859-1
+        // a specification is UTF-8, whatever the request says: Undertow reads a body without a charset as ISO-8859-1.
+        // Undertow calls back on the connection's I/O thread when the body was not all there at the first read (S2);
+        // parsing, compiling and building the worker may block, so they go to a worker thread
         exchange.getRequestReceiver().receiveFullString((httpServerExchange, payload) -> {
-            SpecificationBuilder specificationBuilder = Specification.deserialize(payload);
-            String workerId = workerService.createOrRejectTask(specificationBuilder);
-            int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
-            exchange.setStatusCode(statusCode);
+            if (httpServerExchange.isInIoThread()) {
+                httpServerExchange.dispatch((HttpHandler) dispatched -> createWorkerTask(dispatched, payload));
+                return;
+            }
+            createWorkerTask(httpServerExchange, payload);
         }, StandardCharsets.UTF_8);
+    }
+
+    private void createWorkerTask(HttpServerExchange exchange, String payload) {
+        SpecificationBuilder specificationBuilder = Specification.deserialize(payload);
+        String workerId = workerService.createOrRejectTask(specificationBuilder);
+        int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
+        exchange.setStatusCode(statusCode);
     }
 
 

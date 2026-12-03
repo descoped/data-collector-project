@@ -7,7 +7,9 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.builder.XmlTokenBuilder;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -68,7 +70,7 @@ class QueryResultHandlersTest {
     }
 
     static Object result(Base node, Response response) {
-        ExecutionContext output = Executor.execute(node, ExecutionContext.empty().state(Response.class, response));
+        ExecutionContext output = Executor.execute(PlanSteps.of(node), ExecutionContext.empty().state(Response.class, response));
         QueryResult<?> queryResult = output.state(QueryResult.class);
         return queryResult.getResult();
     }
@@ -92,9 +94,9 @@ class QueryResultHandlersTest {
 
     @Test
     void thatHandlerOfANodeMustBeANodeHandler() {
-        Base node = get("page").url("http://localhost/").build();
+        PlanStep step = PlanSteps.of(get("page").url("http://localhost/").build());
 
-        assertThrows(IllegalStateException.class, () -> new AbstractHandler<>(node) {
+        assertThrows(IllegalStateException.class, () -> new AbstractHandler<>(step) {
             @Override
             public ExecutionContext execute(ExecutionContext input) {
                 return input;

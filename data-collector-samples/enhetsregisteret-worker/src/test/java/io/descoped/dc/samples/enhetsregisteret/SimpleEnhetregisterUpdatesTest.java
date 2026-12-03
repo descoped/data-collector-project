@@ -13,6 +13,7 @@ import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.builder.JqPathBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,7 +70,7 @@ public class SimpleEnhetregisterUpdatesTest {
             String json = jsonParser.toPrettyJSON(jsonParser.fromJson(body, JsonNode.class));
 
             JqPath jqPath = new JqPathBuilder("._embedded.oppdaterteEnheter[0]?.oppdateringsid").build();
-            QueryFeature jq = Queries.from(jqPath);
+            QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
             String updateId = jq.evaluateStringLiteral(json);
 
             LOG.trace("updateId: {}", updateId);
@@ -111,7 +112,7 @@ public class SimpleEnhetregisterUpdatesTest {
                 """;
 
         JqPath jqPath = new JqPathBuilder("._embedded.oppdaterteEnheter[-1]?.oppdateringsid").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         String updateId = jq.evaluateStringLiteral(json);
         assertEquals(9400341L, Long.valueOf(updateId));
     }
@@ -378,7 +379,7 @@ public class SimpleEnhetregisterUpdatesTest {
         ObjectNode source = (ObjectNode) jsonParser.mapper().readTree(json.getBytes(StandardCharsets.UTF_8));
 
 //        JqPath jqPath = new JqPathBuilder("._embedded.oppdaterteEnheter[-1] | select(.[]) | .oppdateringsid)").build();
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
         String updateId = jq.evaluateStringLiteral(source);
         LOG.trace("{}", updateId);
         // the last update in the page
@@ -394,7 +395,7 @@ public class SimpleEnhetregisterUpdatesTest {
         JqPath jqPath = new JqPathBuilder("._embedded | .oppdaterteEnheter[]?").build();
 
         ObjectNode source = (ObjectNode) jsonParser.mapper().readTree(json.getBytes(StandardCharsets.UTF_8));
-        QueryFeature jq = Queries.from(jqPath);
+        QueryFeature jq = Queries.from(PlanSteps.of(jqPath));
 
         String result = jq.evaluateStringLiteral(source);
         LOG.trace("{}", result);

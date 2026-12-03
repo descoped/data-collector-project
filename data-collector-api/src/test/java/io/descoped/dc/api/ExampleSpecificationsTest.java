@@ -32,7 +32,7 @@ public class ExampleSpecificationsTest {
     }
 
     /** The example documents: every {@code examples/specs/*.json}, sorted, then the server's {@code page-test.json}. */
-    static List<Path> documents() throws IOException {
+    public static List<Path> documents() throws IOException {
         List<Path> specifications;
         try (Stream<Path> files = Files.list(REPOSITORY.resolve("examples").resolve("specs"))) {
             specifications = files.filter(path -> path.toString().endsWith(".json")).sorted().toList();
@@ -43,7 +43,7 @@ public class ExampleSpecificationsTest {
     }
 
     /** A document's path from the repository root, as a test's name. */
-    static String name(Path document) {
+    public static String name(Path document) {
         return REPOSITORY.relativize(document).toString();
     }
 

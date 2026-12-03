@@ -14,6 +14,7 @@ import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.handler.Queries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
 import org.apache.tika.io.TikaInputStream;
@@ -240,15 +241,15 @@ public class SimpleAltinn3Test {
 
     @SuppressWarnings("unchecked") // evaluateList returns the nodes of a JSON document
     List<JsonNode> jqQueryList(Object data, String expression) {
-        return (List<JsonNode>) Queries.from(Builders.jqpath(expression).build()).evaluateList(data);
+        return (List<JsonNode>) Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateList(data);
     }
 
     Object jqQueryObject(Object data, String expression) {
-        return Queries.from(Builders.jqpath(expression).build()).evaluateObject(data);
+        return Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateObject(data);
     }
 
     String jqQueryStringLiteral(Object data, String expression) {
-        return Queries.from(Builders.jqpath(expression).build()).evaluateStringLiteral(data);
+        return Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateStringLiteral(data);
     }
 
     byte[] getEncodedCertificate(X509Certificate crt) {

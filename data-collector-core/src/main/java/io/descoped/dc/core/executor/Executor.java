@@ -2,13 +2,13 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Execution;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.observer.Observation;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.handler.Handlers;
 import io.descoped.dc.core.observer.EngineObservers;
 
 /**
- * Runs a node with the handler made for it.
+ * Runs a step of a plan with the handler made for it.
  */
 public class Executor {
 
@@ -16,16 +16,16 @@ public class Executor {
     }
 
     /**
-     * Creates the handler for the node and executes it with the input, observed by the engine observers.
+     * Creates the handler for the step and executes it with the input, observed by the engine observers as the step's
+     * node.
      *
-     * @param node  the node
+     * @param step  the plan step
      * @param input the input context
-     * @param <N>   the node's type
      * @return the output context
      */
-    public static <N extends Base> ExecutionContext execute(N node, ExecutionContext input) {
-        Execution executionHandler = Handlers.createHandlerFor(node);
-        Observation observation = EngineObservers.instance().nodeStarted(EngineObservers.nodeEvent(node));
+    public static ExecutionContext execute(PlanStep step, ExecutionContext input) {
+        Execution executionHandler = Handlers.createHandlerFor(step);
+        Observation observation = EngineObservers.instance().nodeStarted(EngineObservers.nodeEvent(step.node()));
         try {
             return executionHandler.execute(input);
         } catch (RuntimeException e) {

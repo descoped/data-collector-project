@@ -4,25 +4,23 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
-import io.descoped.dc.api.node.Query;
+import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
-import io.descoped.dc.core.executor.SpecificationRun;
-
-import java.util.Map;
 
 /**
  * Executes an {@code Execute} node: evaluates the node's input variable queries on the current page entry (or the
- * response body), checks that every required input variable is set, and executes the target node with them.
+ * response body), checks that every required input variable is set, and executes the function it calls with them: the child step
+ * the plan expanded the call into.
  */
 public class ExecuteHandler extends AbstractNodeHandler<Execute> {
 
     /**
-     * Creates the handler of a node.
+     * Creates the handler of a plan step.
      *
-     * @param node the node to execute
+     * @param step the step to execute, whose node is of the handler's type
      */
-    public ExecuteHandler(Execute node) {
-        super(node);
+    public ExecuteHandler(PlanStep step) {
+        super(step);
     }
 
     @Override
@@ -30,9 +28,7 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
         ExecutionContext executeTargetInput = ExecutionContext.of(super.execute(input));
 
         // process inputVariable
-        for (Map.Entry<String, Query> inlineVariableEntry : node.inputVariables().entrySet()) {
-            String inputVariableName = inlineVariableEntry.getKey();
-            Query inputVariableQuery = inlineVariableEntry.getValue();
+        for (String inputVariableName : node.inputVariables().keySet()) {
 
             // PageEntry is propagated by ParallelHandler; used to resolve Entry document. Or else, fallback to response content
             Object content = null;
@@ -47,7 +43,7 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
 
             if (content != null) {
                 // TODO inputVariable state aggregation needs to be verified wrt side effects
-                String inputVariableValue = Queries.from(executeTargetInput, inputVariableQuery).evaluateStringLiteral(content);
+                String inputVariableValue = Queries.from(executeTargetInput, step.child("inputVariables", inputVariableName)).evaluateStringLiteral(content);
                 executeTargetInput.variables().put(inputVariableName, inputVariableValue);
             }
         }
@@ -59,11 +55,7 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
             }
         }
 
-        // execute the function, looked up in the run's specification
-        SpecificationRun run = input.services().get(SpecificationRun.class);
-        if (run == null) {
-            throw new IllegalStateException("An Execute runs in a worker: the context has no specification to find the function in: " + node.executeId());
-        }
-        return Executor.execute(run.function(node.executeId()), executeTargetInput);
+        // execute the function: the plan has it as the child step of this one
+        return Executor.execute(step.target(), executeTargetInput);
     }
 }

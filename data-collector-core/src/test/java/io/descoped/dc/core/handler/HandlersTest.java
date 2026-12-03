@@ -34,6 +34,10 @@ import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.XmlToken;
 import io.descoped.dc.api.node.builder.XmlTokenBuilder;
+import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.api.plan.Plans;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -90,10 +94,14 @@ class HandlersTest {
 
     private static final String URL = "http://localhost/";
 
-    record Case(Class<? extends Base> nodeType, Base node, Class<?> handlerClass) {
+    record Case(Class<? extends Base> nodeType, PlanStep step, Class<?> handlerClass) {
+        Base node() {
+            return step.node();
+        }
     }
 
-    // one node of every type that has a handler, built as a specification builds it, with its expected handler
+    // the step of one node of every type that has a handler, built as a specification builds it, with its expected
+    // handler
     static List<Case> cases() {
         // the nodes that need other nodes of the specification: an execute's target, a JWT identity
         Specification specification = Specification.start("handlers", "handlers", "page-loop")
@@ -107,42 +115,41 @@ class HandlersTest {
                         .url(URL)
                         .data(bodyPublisher().urlEncoded(jwtToken().identityId("identity").bindTo("JWT").token("${JWT}"))))
                 .end();
-        Paginate paginateNode = (Paginate) specification.startFunction();
-        Execute executeNode = paginateNode.targets().getFirst();
-        JwtTokenBodyPublisherProducer jwtTokenNode = (JwtTokenBodyPublisherProducer) ((Post) specification.functions().get(executeNode.executeId()))
-                .bodyPublisher().urlEncodedData();
-        BodyPublisher bodyPublisherNode = bodyPublisher().plainText("text").build();
+        PlanStep paginateStep = Plans.compile(specification).orElseThrow().root();
+        PlanStep executeStep = paginateStep.children("targets").getFirst();
+        PlanStep jwtTokenStep = executeStep.target().child("bodyPublisher").child("urlEncodedData");
+        PlanStep bodyPublisherStep = PlanSteps.of(bodyPublisher().plainText("text").build());
 
         List<Case> cases = new ArrayList<>();
-        cases.add(new Case(AddContent.class, addContent("position", "entry").build(), AddContentHandler.class));
-        cases.add(new Case(Body.class, body().build(), BodyHandler.class));
-        cases.add(new Case(BodyContains.class, bodyContains(xpath("/a"), "text").build(), BodyContainsHandler.class));
-        cases.add(new Case(BodyPublisher.class, bodyPublisherNode, BodyPublisherHandler.class));
-        cases.add(new Case(Console.class, console().build(), ConsoleHandler.class));
-        cases.add(new Case(Delete.class, delete("delete").url(URL).build(), DeleteHandler.class));
-        cases.add(new Case(Eval.class, eval("${1}").build(), EvalHandler.class));
-        cases.add(new Case(Execute.class, executeNode, ExecuteHandler.class));
-        cases.add(new Case(ForEach.class, forEach(xpath("/a")).build(), ForEachHandler.class));
-        cases.add(new Case(Get.class, get("get").url(URL).build(), GetHandler.class));
-        cases.add(new Case(HttpStatusRetryWhile.class, statusCode().is(404, TimeUnit.SECONDS, 1).build(), HttpStatusRetryWhileHandler.class));
-        cases.add(new Case(HttpStatusValidation.class, status().success(200).build(), HttpStatusValidationHandler.class));
-        cases.add(new Case(JqPath.class, jqpath(".a").build(), JqPathHandler.class));
-        cases.add(new Case(JsonToken.class, jsonToken().build(), JsonTokenHandler.class));
-        cases.add(new Case(JwtTokenBodyPublisherProducer.class, jwtTokenNode, JwtTokenBodyPublisherProducerHandler.class));
-        cases.add(new Case(NextPage.class, nextPage().output("next-position", xpath("/a")).build(), NextPageHandler.class));
-        cases.add(new Case(Paginate.class, paginateNode, PaginateHandler.class));
-        cases.add(new Case(Parallel.class, parallel(xpath("/a")).build(), ParallelHandler.class));
-        cases.add(new Case(Post.class, post("post").url(URL).build(), PostHandler.class));
-        cases.add(new Case(Process.class, process("processor").build(), ProcessHandler.class));
-        cases.add(new Case(Publish.class, publish("position").build(), PublishHandler.class));
-        cases.add(new Case(Put.class, put("put").url(URL).build(), PutHandler.class));
-        cases.add(new Case(RegEx.class, regex(xpath("/a"), "a").build(), RegExHandler.class));
-        cases.add(new Case(Sequence.class, sequence(xpath("/a")).expected(xpath("/a/id")).build(), SequenceHandler.class));
-        cases.add(new Case(StringBodyPublisherProducer.class, bodyPublisherNode.plainText(), StringBodyPublisherProducerHandler.class));
-        cases.add(new Case(WhenExpressionIsTrue.class, whenExpressionIsTrue("${true}").build(), WhenExpressionIsNotTrueHandler.class));
-        cases.add(new Case(WhenVariableIsNull.class, whenVariableIsNull("next-position").build(), WhenVariableIsNullHandler.class));
-        cases.add(new Case(XPath.class, xpath("/a").build(), XPathHandler.class));
-        cases.add(new Case(XmlToken.class, new XmlTokenBuilder().build(), XmlTokenHandler.class));
+        cases.add(new Case(AddContent.class, PlanSteps.of(addContent("position", "entry").build()), AddContentHandler.class));
+        cases.add(new Case(Body.class, PlanSteps.of(body().build()), BodyHandler.class));
+        cases.add(new Case(BodyContains.class, PlanSteps.of(bodyContains(xpath("/a"), "text").build()), BodyContainsHandler.class));
+        cases.add(new Case(BodyPublisher.class, bodyPublisherStep, BodyPublisherHandler.class));
+        cases.add(new Case(Console.class, PlanSteps.of(console().build()), ConsoleHandler.class));
+        cases.add(new Case(Delete.class, PlanSteps.of(delete("delete").url(URL).build()), DeleteHandler.class));
+        cases.add(new Case(Eval.class, PlanSteps.of(eval("${1}").build()), EvalHandler.class));
+        cases.add(new Case(Execute.class, executeStep, ExecuteHandler.class));
+        cases.add(new Case(ForEach.class, PlanSteps.of(forEach(xpath("/a")).build()), ForEachHandler.class));
+        cases.add(new Case(Get.class, PlanSteps.of(get("get").url(URL).build()), GetHandler.class));
+        cases.add(new Case(HttpStatusRetryWhile.class, PlanSteps.of(statusCode().is(404, TimeUnit.SECONDS, 1).build()), HttpStatusRetryWhileHandler.class));
+        cases.add(new Case(HttpStatusValidation.class, PlanSteps.of(status().success(200).build()), HttpStatusValidationHandler.class));
+        cases.add(new Case(JqPath.class, PlanSteps.of(jqpath(".a").build()), JqPathHandler.class));
+        cases.add(new Case(JsonToken.class, PlanSteps.of(jsonToken().build()), JsonTokenHandler.class));
+        cases.add(new Case(JwtTokenBodyPublisherProducer.class, jwtTokenStep, JwtTokenBodyPublisherProducerHandler.class));
+        cases.add(new Case(NextPage.class, PlanSteps.of(nextPage().output("next-position", xpath("/a")).build()), NextPageHandler.class));
+        cases.add(new Case(Paginate.class, paginateStep, PaginateHandler.class));
+        cases.add(new Case(Parallel.class, PlanSteps.of(parallel(xpath("/a")).build()), ParallelHandler.class));
+        cases.add(new Case(Post.class, PlanSteps.of(post("post").url(URL).build()), PostHandler.class));
+        cases.add(new Case(Process.class, PlanSteps.of(process("processor").build()), ProcessHandler.class));
+        cases.add(new Case(Publish.class, PlanSteps.of(publish("position").build()), PublishHandler.class));
+        cases.add(new Case(Put.class, PlanSteps.of(put("put").url(URL).build()), PutHandler.class));
+        cases.add(new Case(RegEx.class, PlanSteps.of(regex(xpath("/a"), "a").build()), RegExHandler.class));
+        cases.add(new Case(Sequence.class, PlanSteps.of(sequence(xpath("/a")).expected(xpath("/a/id")).build()), SequenceHandler.class));
+        cases.add(new Case(StringBodyPublisherProducer.class, bodyPublisherStep.child("plainText"), StringBodyPublisherProducerHandler.class));
+        cases.add(new Case(WhenExpressionIsTrue.class, PlanSteps.of(whenExpressionIsTrue("${true}").build()), WhenExpressionIsNotTrueHandler.class));
+        cases.add(new Case(WhenVariableIsNull.class, PlanSteps.of(whenVariableIsNull("next-position").build()), WhenVariableIsNullHandler.class));
+        cases.add(new Case(XPath.class, PlanSteps.of(xpath("/a").build()), XPathHandler.class));
+        cases.add(new Case(XmlToken.class, PlanSteps.of(new XmlTokenBuilder().build()), XmlTokenHandler.class));
         return cases;
     }
 
@@ -151,8 +158,9 @@ class HandlersTest {
         for (Case c : cases()) {
             // every node is a record, whose class is its type
             assertEquals(c.nodeType(), c.node().getClass(), c.nodeType().getName());
-            AbstractHandler<Base> handler = Handlers.createHandlerFor(c.node());
+            AbstractHandler<Base> handler = Handlers.createHandlerFor(c.step());
             assertEquals(c.handlerClass(), handler.getClass(), c.nodeType().getName());
+            assertSame(c.step(), handler.step, c.nodeType().getName());
             assertSame(c.node(), handler.node, c.nodeType().getName());
         }
     }
@@ -183,7 +191,9 @@ class HandlersTest {
     @Test
     void thatANodeTypeWithoutHandlerFails() {
         JwtIdentity node = jwt("identity", headerClaims().alg("RS256").x509CertChain("bundle"), claims()).build();
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> Handlers.createHandlerFor(node));
+        // an identity is never a step of a plan: the step is made by hand
+        PlanStep step = new PlanStep(StepAddress.of("identity"), node, "identity", List.of());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> Handlers.createHandlerFor(step));
         assertTrue(e.getMessage().contains(JwtIdentity.class.getName()), e.getMessage());
     }
 
