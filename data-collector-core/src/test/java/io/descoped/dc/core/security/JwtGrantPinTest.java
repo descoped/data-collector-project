@@ -234,7 +234,8 @@ class JwtGrantPinTest {
         assertEquals(CLIENT_ID, grantedClaims(2).get(1).get("iss"));
     }
 
-    // the examples' form: the issuer and the time to live are variables the specification declares as ${ENV...}
+    // as the examples have it: the issuer and the time to live are variables the specification declares, each read
+    // from the configuration
     @Test
     void thatDeclaredEnvironmentVariablesAreEvaluated() {
         worker(specification(context()
@@ -268,7 +269,8 @@ class JwtGrantPinTest {
         assertEquals(OTHER_CLIENT_ID, grantedClaims(1).getFirst().get("iss"));
     }
 
-    // a variable given to the worker that does not parse refuses the worker, with a diagnostic that says whose it is
+    // a variable given to the worker that does not parse refuses the worker of a specification with a grant, with a
+    // diagnostic that says whose it is and shows no part of it
     @Test
     void thatAVariableGivenToTheWorkerThatDoesNotParseRefusesTheWorker() {
         Worker.WorkerBuilder builder = worker(specification(identityClaims("30")), Map.of())
@@ -281,9 +283,9 @@ class JwtGrantPinTest {
         assertEquals("expression.syntax", diagnostic.code());
         assertNull(diagnostic.address());
         assertEquals("variables[clientId]", diagnostic.field());
-        assertTrue(diagnostic.message().startsWith(
-                        "A variable given to the worker: The expression ${ENV.'worker.clientId' +} does not parse"),
-                diagnostic::message);
+        assertEquals(new Diagnostic.Range(24, 25), diagnostic.range());
+        assertEquals("A variable given to the worker holds an expression that is not valid; its text is not shown",
+                diagnostic.message());
         assertEquals(List.of(), Simulator.maskinporten().grants());
     }
 }

@@ -100,9 +100,8 @@ class CompiledTextsTest {
     void thatTheTableHoldsEachTextOfASpecificationOnce() {
         CompiledTexts texts = texts(specification());
 
-        assertEquals(Set.of(START_URL, URL, "${pageSize}", ".items[]", ".id", ".next", "entry", "nextPage", "10",
-                        "${cast.toLong(pageSize) + 1}"), texts.templateTexts(),
-                "the URLs, the header, the queries, the content key, the until variable, the specification's variables");
+        assertEquals(Set.of(START_URL, URL, "${pageSize}", ".items[]", ".id", ".next", "entry", "nextPage"),
+                texts.templateTexts(), "the URLs, the header, the queries, the content key, the until variable");
         assertEquals(Set.of("${position}", "${nextPage}", "10", "${cast.toLong(pageSize) + 1}"),
                 texts.expressionTexts(), "the position, the paginate's variable, the specification's variables");
 
@@ -110,7 +109,17 @@ class CompiledTextsTest {
         assertSame(texts.expression("${position}"), texts.expression("${position}"));
         // a text the table does not hold is compiled each time and not kept
         assertNotSame(texts.template("${pageSize}-x"), texts.template("${pageSize}-x"));
-        assertEquals(10, texts.templateTexts().size());
+        assertEquals(8, texts.templateTexts().size());
+    }
+
+    // only a JWT grant evaluates a variable given to the worker: without one in the plan its text is not looked at
+    @Test
+    void thatAVariableGivenToTheWorkerIsNotCompiledWithoutAJwtGrant() {
+        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification()).orElseThrow(),
+                Map.of("password", "pa${ss +}word"));
+
+        assertEquals(List.of(), compiled.diagnostics());
+        assertEquals(8, compiled.texts().templateTexts().size());
     }
 
     // the threads of two runs evaluate one compiled template at once, each in its own scope; two workers of one

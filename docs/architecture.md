@@ -183,14 +183,14 @@ flowchart LR
 `Plans.compile(Specification)` builds the plan and returns it with its diagnostics (`Compilation`). A `Diagnostic` has
 a severity (`ERROR`, `WARNING`), a code, the step's address (or none, for the whole specification), the field, an
 offset range in the field's text, a message, and an origin (file, line, column) that a front end fills; it names
-ids, kinds and fields, never a node's text, except the text of a wrong expression, which is the specification's or a
-variable's given to the worker.
+ids, kinds and fields, never a node's text, except the text of a wrong expression of the specification. A variable
+given to the worker is a value the caller gave, and no part of it is shown.
 
 Two passes compile a specification. The first, `Plans.compile` (data-collector-api), expands it into the plan and
 finds four errors, and then gives no plan. The second, `CompiledPlan.compile(plan, workerVariables)`
 (data-collector-core, `io.descoped.dc.core.compile`), runs on the plan and the variables given to the worker: it
-compiles what a run needs of them, the texts the plan's steps evaluate, the specification's variables and the text
-variables given to the worker (see the [expression language](specification-dsl.md#expression-language)), and finds
+compiles what a run needs of them, the texts the plan's steps evaluate, the specification's variables and, when the
+plan has a JWT grant, the text variables given to the worker (see the [expression language](specification-dsl.md#expression-language)), and finds
 what does not compile. A
 function reached from two places is compiled at both, and a wrong text in it is reported once, at the first place.
 
@@ -200,7 +200,7 @@ function reached from two places is compiled at both, and a wrong text in it is 
 | `execute.unknown-function` | plan | an `Execute` names an id that is no function, reported once at the first address that reaches it |
 | `execute.cycle` | plan | functions execute each other in a cycle, reported once with its path of ids (`a -> b -> a`) |
 | `plan.too-large` | plan | the plan has more than 100 000 steps: a function is expanded at every place that executes it, so a chain of functions that each execute the next twice doubles at every link |
-| `expression.syntax` | core | an expression of a text a step evaluates, of a variable of the specification, or of a variable given to the worker, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification or of the worker has no address, and its field is `variables[name]`; the message of a variable given to the worker starts with `A variable given to the worker: ` |
+| `expression.syntax` | core | an expression of a text a step evaluates, of a variable of the specification, or of a variable given to the worker, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem; a variable of the specification or of the worker has no address, and its field is `variables[name]`; the message of a variable given to the worker, which is checked only when the plan has a JWT grant, shows no part of it |
 | `expression.unterminated` | core | a `${` that nothing closes; the range runs from the `${` to the end of the field's text |
 
 `SpecificationBuilder.end()` refuses an unknown function and a cycle itself, with an `IllegalStateException`, so a

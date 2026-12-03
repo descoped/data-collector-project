@@ -603,10 +603,11 @@ public class Worker {
         }
 
         /**
-         * Sets a variable of the execution context. It wins over a variable of the specification of the same name. A
-         * text value is compiled as a template when the worker is built: the JWT grant evaluates it for the issuer and
-         * the time to live, as it does the specification's variables, and {@link #build()} refuses one that holds an
-         * expression that is not valid.
+         * Sets a variable of the execution context. It wins over a variable of the specification of the same name. Its
+         * value is used as it is, except in a JWT grant, which evaluates a text value as a template for the issuer and
+         * the time to live, as it does the specification's variables. So when the specification has a JWT grant, a text
+         * value is compiled when the worker is built, and {@link #build()} refuses one that holds an expression that
+         * is not valid; the diagnostic names the variable and shows no part of its value.
          *
          * @param name  the variable's name
          * @param value the variable's value

@@ -777,8 +777,8 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 When the condition of a `Paginate` holds, the paginate also fills the condition's text as a template for a log line.
 
 Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
-evaluates, of the specification's variables, and of the text variables given to the worker, into a table that the
-threads of the run share. No value a run gives a variable is ever compiled. Every text of a step run without a worker,
+evaluates, of the specification's variables, and, when the specification has a JWT grant, of the text variables
+given to the worker, into a table that the threads of the run share. No value a run gives a variable is ever compiled. Every text of a step run without a worker,
 and a text a step evaluates in a context without the run's table (the split query of a `ForEach`, the until condition
 a `Paginate` checks before it fetches the next page), is compiled when it is evaluated and not kept; a wrong
 expression in a step run without a worker fails there, with an `ExpressionSyntaxException`.
@@ -787,7 +787,8 @@ expression in a step run without a worker fails there, with an `ExpressionSyntax
 
 A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`, as it
 does a specification whose plan does not compile ([architecture](architecture.md#the-plan)). Every `${...}` of every
-text the plan's steps evaluate, of the specification's variables, and of the text variables given to the worker, is
+text the plan's steps evaluate, of the specification's variables, and, when the specification has a JWT grant, of the
+text variables given to the worker (nothing else evaluates one, so without a grant its text is not looked at), is
 checked, also those after the first in a
 field that uses only the first. A text without `${...}` is checked only where it is evaluated as JEXL itself: a
 position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, with
@@ -800,8 +801,8 @@ position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, 
 - the offsets in the field's text of the character where JEXL found the problem (by its line and column in the
   expression), of the whole expression when the expression is empty, or from the `${` to the end of the text when
   nothing closes it;
-- a message that shows the expression and says what is wrong; for a variable given to the worker, it starts with
-  `A variable given to the worker: `. An expression that nothing closes is named by its offset and not shown: what
+- a message that shows the expression and says what is wrong; for a variable given to the worker, it says whose it
+  is and shows no part of it, since it is a value the caller gave. An expression that nothing closes is named by its offset and not shown: what
   follows its `${` is the rest of the field's text, which may be a credential.
 
 A function that is reached from two places is checked at both, and a wrong text in it is reported once, at the first.
@@ -812,8 +813,8 @@ For example, a `Get` that is the start function `start` with the URL
 ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) +} does not parse: parsing error in '+', at line 1, column 19 of the expression
 ```
 
-The message shows the expression, which is the specification's text or a variable's given to the worker, and never
-a value a run gives.
+The message shows the expression, which is the specification's text, and never a value a run gives or any part of
+a variable given to the worker.
 
 ### Variables
 

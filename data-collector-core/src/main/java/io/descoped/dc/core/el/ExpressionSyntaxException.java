@@ -10,7 +10,7 @@ import java.io.Serial;
  * never closed ({@value ExpressionCompiler#UNTERMINATED}), an empty {@code ${}}, or an expression JEXL does not parse
  * ({@value ExpressionCompiler#SYNTAX}). It names where the problem is by offsets in the text. Its message holds no
  * part of the text, which may hold a secret; {@link #describe(String)} gives a message that shows the
- * expression, for a text of a specification or of a variable given to the worker.
+ * expression, for a text of a specification.
  */
 public final class ExpressionSyntaxException extends RuntimeException {
 

@@ -161,9 +161,11 @@ may change. Every such change is listed here.
   response gave, and evaluated it as a template, so text that came from outside could run as an expression, and a
   variable that was not text failed the grant with a `ClassCastException`. A declared variable is now its written
   text, evaluated, also when the run has given it another value. The examples' grants, which declare `clientId` and
-  the time to live as `${ENV...}`, send what they sent. A variable given to the worker is compiled when the worker is
-  built, and one that holds a wrong expression refuses it with a `PlanException`: a diagnostic with the field
-  `variables[name]`, no address, and a message that starts with `A variable given to the worker: `.
+  the time to live as `${ENV...}`, send what they sent. When the specification has a JWT grant, a text variable given
+  to the worker is compiled when the worker is built, and one that holds a wrong expression refuses it with a
+  `PlanException`: a diagnostic with the field `variables[name]`, no address, and a message that says whose the
+  variable is and shows no part of it. Without a JWT grant nothing evaluates a variable given to the worker, and its
+  text is not looked at.
 
 ### Removed
 
