@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.services.ObjectCreator;
@@ -12,7 +11,6 @@ import io.descoped.dc.api.services.ObjectCreator;
  * response, and returns its output. It throws {@code IllegalStateException} when the output lacks any of the node's
  * required output variables.
  */
-@Handler(forClass = Process.class)
 public class ProcessHandler extends AbstractNodeHandler<Process> {
 
     /**

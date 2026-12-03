@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
@@ -23,7 +22,6 @@ import java.util.stream.Collectors;
  * success list and has no response predicates or one of them holds; any other status code throws
  * {@code HttpErrorException}, with secret headers masked.
  */
-@Handler(forClass = HttpStatusValidation.class)
 public class HttpStatusValidationHandler extends AbstractHandler<HttpStatusValidation> {
 
     private static final Logger LOG = LoggerFactory.getLogger(HttpStatusValidationHandler.class);

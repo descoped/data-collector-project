@@ -4,7 +4,6 @@ import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.PositionObserver;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
@@ -28,7 +27,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * and registers the positions as expected in the reordering buffer, the position observer and the page context. It
  * throws {@code EndOfStreamException} when the page has no entries.
  */
-@Handler(forClass = Sequence.class)
 public class SequenceHandler extends AbstractNodeHandler<Sequence> {
 
     private static final Logger LOG = LoggerFactory.getLogger(SequenceHandler.class);

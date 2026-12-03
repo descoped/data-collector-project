@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
@@ -12,7 +11,6 @@ import java.nio.file.Path;
 /**
  * Executes an {@code XmlToken} query: the result is the file the response body was written to.
  */
-@Handler(forClass = XmlToken.class)
 public class XmlTokenHandler extends AbstractHandler<XmlToken> {
 
     /**

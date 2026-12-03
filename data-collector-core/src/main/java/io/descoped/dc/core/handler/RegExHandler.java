@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.RegEx;
@@ -18,7 +17,6 @@ import java.util.regex.PatternSyntaxException;
  * Executes a {@code RegEx} query: evaluates the node's sub-query as a string literal, and returns the first match of
  * the node's regular expression in it, or {@code null}. Only string literal queries are supported.
  */
-@Handler(forClass = RegEx.class)
 public class RegExHandler extends AbstractQueryHandler<RegEx> {
 
     static final Map<String, Pattern> patternCache = new ConcurrentHashMap<>();

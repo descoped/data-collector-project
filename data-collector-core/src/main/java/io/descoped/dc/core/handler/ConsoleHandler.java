@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Console;
 import io.descoped.dc.api.security.Masking;
@@ -16,7 +15,6 @@ import java.util.stream.Collectors;
  * Executes a {@code Console} node: logs at debug level the response's URL and status code, the context's variables
  * (masked) and the current entry's content or the response body.
  */
-@Handler(forClass = Console.class)
 public class ConsoleHandler extends AbstractNodeHandler<Console> {
 
     private static final Logger LOG = LoggerFactory.getLogger(ConsoleHandler.class);

@@ -5,7 +5,6 @@ import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.JwtIdentity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
@@ -35,7 +34,6 @@ import java.util.UUID;
  * expiry of the evaluated time-to-live. It binds the token to the node's variable and returns the evaluated token
  * expression as bytes, the {@code BodyPublisherProducer} state.
  */
-@Handler(forClass = JwtTokenBodyPublisherProducer.class)
 public class JwtTokenBodyPublisherProducerHandler extends AbstractHandler<JwtTokenBodyPublisherProducer> {
 
     private static final Logger LOG = LoggerFactory.getLogger(JwtTokenBodyPublisherProducerHandler.class);

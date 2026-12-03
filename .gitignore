@@ -12,6 +12,7 @@ dependency-reduced-pom.xml
 hs_err_pid*
 
 # IDEs and OS
+.claude/worktrees/
 .idea/
 *.iml
 .sonarlint/

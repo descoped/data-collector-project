@@ -3,8 +3,6 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.handler.SupportHandler;
-import io.descoped.dc.api.node.XPath;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
@@ -31,7 +29,6 @@ import java.util.function.Consumer;
  * The document parser of {@code XPath} queries: serializes and deserializes XML documents without DTDs or external
  * entities, namespace-unaware. It does not deserialize by tokens.
  */
-@SupportHandler(forClass = XPath.class, selectorClass = DocumentParserFeature.class)
 public class XPathParser implements DocumentParserFeature {
 
     /**

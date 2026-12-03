@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.core.handler.state.ConditionType;
 
@@ -9,7 +8,6 @@ import io.descoped.dc.core.handler.state.ConditionType;
  * Executes a {@code WhenVariableIsNull} condition: the until-condition result is true when the node's variable is
  * missing from the context or {@code null}.
  */
-@Handler(forClass = WhenVariableIsNull.class)
 public class WhenVariableIsNullHandler extends AbstractHandler<WhenVariableIsNull> {
 
     /**

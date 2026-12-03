@@ -3,8 +3,6 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.handler.SupportHandler;
-import io.descoped.dc.api.node.XmlToken;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -39,7 +37,6 @@ import java.util.function.Consumer;
  * The document parser of {@code XmlToken} queries: serializes and deserializes XML documents without DTDs or external
  * entities, namespace-unaware, and reads each child element of the root as a document of its own, one at a time.
  */
-@SupportHandler(forClass = XmlToken.class, selectorClass = DocumentParserFeature.class)
 public class XmlTokenParser implements DocumentParserFeature {
 
     /**

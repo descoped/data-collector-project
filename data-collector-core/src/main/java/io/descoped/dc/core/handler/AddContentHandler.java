@@ -4,7 +4,6 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.AddContent;
 
@@ -17,7 +16,6 @@ import java.util.Map;
  * document; otherwise it buffers the current page entry's content as a pagination entry, with the node's state
  * evaluated.
  */
-@Handler(forClass = AddContent.class)
 public class AddContentHandler extends AbstractNodeHandler<AddContent> {
 
     /**

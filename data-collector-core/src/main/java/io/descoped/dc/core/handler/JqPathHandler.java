@@ -3,7 +3,6 @@ package io.descoped.dc.core.handler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.JqPath;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
@@ -25,7 +24,6 @@ import static java.util.Optional.ofNullable;
  * Executes a {@code JqPath} query: evaluates the node's jq expression (jq 1.6), with its expressions evaluated first,
  * on a JSON document given as an {@code ObjectNode}, bytes or a string.
  */
-@Handler(forClass = JqPath.class)
 public class JqPathHandler extends AbstractQueryHandler<JqPath> {
 
     private static final Logger LOG = LoggerFactory.getLogger(JqPathHandler.class);

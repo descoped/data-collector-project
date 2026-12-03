@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.BodyPublisherProducer;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
 
@@ -12,7 +11,6 @@ import java.util.Objects;
  * Executes a {@code StringBodyPublisherProducer} node: evaluates the expressions in the node's text and returns it as
  * bytes, the {@code BodyPublisherProducer} state.
  */
-@Handler(forClass = StringBodyPublisherProducer.class)
 public class StringBodyPublisherProducerHandler extends AbstractHandler<StringBodyPublisherProducer> {
 
     /**

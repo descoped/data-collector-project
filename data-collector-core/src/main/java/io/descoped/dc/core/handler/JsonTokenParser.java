@@ -3,8 +3,6 @@ package io.descoped.dc.core.handler;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.SupportHandler;
-import io.descoped.dc.api.node.JsonToken;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.io.BufferedInputStream;
@@ -16,7 +14,6 @@ import java.util.function.Consumer;
  * The document parser of {@code JsonToken} queries: serializes and deserializes JSON documents, and reads a JSON
  * array as a stream of tokens, one object at a time.
  */
-@SupportHandler(forClass = JsonToken.class, selectorClass = DocumentParserFeature.class)
 public class JsonTokenParser implements DocumentParserFeature {
 
     private final JsonParser jsonParser;

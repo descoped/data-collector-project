@@ -1,8 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.SupportHandler;
-import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.io.IOException;
@@ -13,7 +11,6 @@ import java.util.function.Consumer;
  * The document parser of {@code JqPath} queries: serializes and deserializes JSON documents. It does not deserialize
  * by tokens.
  */
-@SupportHandler(forClass = JqPath.class, selectorClass = DocumentParserFeature.class)
 public class JqPathParser implements DocumentParserFeature {
 
     private final JsonParser jsonParser;

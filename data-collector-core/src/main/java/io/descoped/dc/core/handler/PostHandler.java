@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.BodyPublisher;
@@ -17,7 +16,6 @@ import java.util.concurrent.Flow;
  * without one, and handles its response.
  */
 @SuppressWarnings("unchecked")
-@Handler(forClass = Post.class)
 public class PostHandler extends OperationHandler<Post> {
 
     /**
