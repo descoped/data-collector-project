@@ -499,7 +499,8 @@ public class Collect {
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
 | `stopAtNumberOfIterations(Integer)` | End the stream early: the count adds one for each page and each entry, and once it has reached the limit, the stream ends before the next entry. The page it ends in is not committed, so a later run writes the rest of it. Meant for tests. |
-| `printExecutionPlan()`, `printConfiguration()` | Log the execution plan, or the specification as its model dump (`ModelDump`), with the values of secret names masked. |
+| `processor(Class)` | Registers a processor's class, under its qualified name, for a specification built in Java with `process(Class)` from a class no `ProcessorProvider` registers. Without it, `build()` fails for such a class. |
+| `printConfiguration()` | Log the specification as its model dump (`ModelDump`), with the values of secret names masked. |
 
 `run()` blocks and returns the output context. `runAsync()` returns a `CompletableFuture<ExecutionContext>`.
 `terminate()` asks a running worker to stop; the run then ends with status `CANCELED`.

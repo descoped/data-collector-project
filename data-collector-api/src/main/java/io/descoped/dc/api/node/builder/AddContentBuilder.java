@@ -4,9 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Node;
 
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -82,7 +80,7 @@ public class AddContentBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class AddContentNode extends FlowNode implements AddContent {
+    static class AddContentNode implements AddContent {
 
         final String positionVariableExpression;
         final String contentKey;
@@ -107,11 +105,6 @@ public class AddContentBuilder extends NodeBuilder {
         @Override
         public Map<String, Object> state() {
             return state;
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
         }
 
         @Override

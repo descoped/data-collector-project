@@ -20,6 +20,11 @@ may change. Every such change is listed here.
   `SpecificationBuilder` builds it first. The server builds a task's specification once and runs that.
 - **`Specification` shows what it holds:** `startFunctionId()`, `functions()` (the functions by id, in the order they
   were declared), `flowContext()` and `security()`.
+- **`NodeWalker` visits the nodes a function reaches** (`io.descoped.dc.api.node.NodeWalker`), through the
+  specification's function table: depth first, into the steps of an HTTP function, a `Parallel` and a `ForEach`, the
+  targets of a `Paginate`, and the function an `Execute` names. Each function is visited once, known by its id.
+- **`WorkerBuilder.processor(Class)`** registers a processor's class for a specification built in Java with
+  `process(Class)`.
 
 ### Changed
 
@@ -40,6 +45,16 @@ may change. Every such change is listed here.
   header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
   masking)`). Before, the log held a literal `Authorization` value as the specification gave it.
 - `BuildContext.of(Security)` gives the identities a node is built with; it replaces `BuildContext.of(Map, Map)`.
+- **The node interfaces are data only.** A node has its properties and nothing that acts; `Base` has no members.
+- **A `Process` names its processor and holds no class.** `processor()` is the name of the processor's provider, or,
+  for `process(Class)` with a class no provider registers, the class's qualified name (before: its simple name). The
+  worker resolves every name once, when it is built, among the `ProcessorProvider`s and the classes registered with
+  `WorkerBuilder.processor(Class)`, and `build()` fails for a name that is neither. Before, the name was looked up when
+  the step ran, and a class given to `process(Class)` ran without being registered. No name is turned into a class by
+  loading it.
+- **`printConfiguration()` is the one way to log the specification.** The server's key for it is
+  `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked model
+  dump of each task's specification.
 
 ### Removed
 
@@ -50,6 +65,12 @@ may change. Every such change is listed here.
 - `FlowContext.globalContext()`, `Execute.target()`, `WorkerBuilder.getSpecificationBuilder()`, the public `Worker`
   constructor, and `WorkerBuilder.specification(NodeBuilder)`: a single node runs as a specification with one
   function.
+- `Node.iterator()` and `Node.traverse(...)`: a node does not walk the specification.
+- `Node.toPrintableExecutionPlan()`, the class `PrintableExecutionPlan` and `WorkerBuilder.printExecutionPlan()`.
+- `Base.instanceOf`, `Base.cast` and both `Base.given`, and the class `AbstractBaseNode` that implemented them, and
+  `NodeBuilder.FlowNode`, the base class of the flow nodes that implemented the traversal.
+- `Console.log()`, which did nothing.
+- `Process.processorClass()`.
 
 ### Fixed
 
@@ -61,6 +82,10 @@ may change. Every such change is listed here.
 - **A `globalState` value that is not text is refused when the specification is read**, with a message that names
   the key. Before, a number (`"MAX_NUMBER_OF_ITERATIONS": 499`) was read as nothing and the build failed with a
   `NullPointerException`.
+- **A paginate reached through a `ForEach` has its page topic opened** before the run and closed when it ends, as a
+  paginate reached any other way has. Before, the worker's traversal did not go into the steps of a `ForEach`: the
+  producer of `<topic>-pages` was opened only when the store wrote the first page, after the run had read what was
+  committed, and the worker did not close it when the run ended.
 
 ## [3.0.0] - Unreleased
 

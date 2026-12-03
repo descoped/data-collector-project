@@ -5,11 +5,9 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Execute;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Paginate;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,11 +205,6 @@ public class PaginateBuilder extends NodeWithIdBuilder {
         @Override
         public Condition condition() {
             return conditionNode;
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            return children.iterator();
         }
 
         @Override

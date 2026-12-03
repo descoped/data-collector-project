@@ -6,14 +6,11 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Process;
 
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Builds a {@link Process} node, which runs a {@link Processor} on the current response and returns the variables it
@@ -22,7 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ProcessBuilder extends NodeBuilder {
 
-    // a class from the Java DSL, or the name of a ProcessorProvider; a specification only ever names a provider
+    // a class from the Java DSL, or the name of a ProcessorProvider; a specification only ever names a provider, and
+    // the built node holds a name only
     @JsonIgnore
     Class<? extends Processor> processorClass;
     @JsonIgnore
@@ -81,7 +79,8 @@ public class ProcessBuilder extends NodeBuilder {
     @SuppressWarnings("unchecked")
     @Override
     <R extends Base> R build(BuildContext buildContext) {
-        return (R) new ProcessNode(processorClass, processor, requiredOutputs);
+        String name = processor != null ? processor : ProcessorProvider.nameOf(processorClass).orElse(processorClass.getName());
+        return (R) new ProcessNode(name, requiredOutputs);
     }
 
     @Override
@@ -109,38 +108,19 @@ public class ProcessBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class ProcessNode extends FlowNode implements Process {
+    static class ProcessNode implements Process {
 
-        final Class<? extends Processor> processorClass;
         final String processor;
         final Set<String> requiredOutputs;
-        private final AtomicReference<Class<? extends Processor>> resolvedProcessorClass = new AtomicReference<>();
 
-        ProcessNode(Class<? extends Processor> processorClass, String processor, Set<String> requiredOutputs) {
-            this.processorClass = processorClass;
+        ProcessNode(String processor, Set<String> requiredOutputs) {
             this.processor = processor;
             this.requiredOutputs = requiredOutputs;
         }
 
-        // a named processor is looked up when it first runs, so a specification can be read and built without its
-        // providers; the class is kept, so the providers are not loaded again for every page and entry
-        @Override
-        public Class<? extends Processor> processorClass() {
-            if (processorClass != null) {
-                return processorClass;
-            }
-            Class<? extends Processor> resolved = resolvedProcessorClass.get();
-            if (resolved == null) {
-                resolved = ProcessorProvider.find(processor).orElseThrow(() ->
-                        new IllegalStateException("No ProcessorProvider is named: " + processor));
-                resolvedProcessorClass.compareAndSet(null, resolved);
-            }
-            return resolved;
-        }
-
         @Override
         public String processor() {
-            return processor != null ? processor : processorClass.getSimpleName();
+            return processor;
         }
 
         @Override
@@ -149,30 +129,23 @@ public class ProcessBuilder extends NodeBuilder {
         }
 
         @Override
-        public Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
-        }
-
-        @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             ProcessNode that = (ProcessNode) o;
-            return Objects.equals(processorClass, that.processorClass) &&
-                    Objects.equals(processor, that.processor) &&
+            return Objects.equals(processor, that.processor) &&
                     Objects.equals(requiredOutputs, that.requiredOutputs);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(processorClass, processor, requiredOutputs);
+            return Objects.hash(processor, requiredOutputs);
         }
 
         @Override
         public String toString() {
             return "ProcessNode{" +
-                    "processorClass=" + processorClass +
-                    ", processor=" + processor +
+                    "processor=" + processor +
                     ", requiredOutputs=" + requiredOutputs +
                     '}';
         }

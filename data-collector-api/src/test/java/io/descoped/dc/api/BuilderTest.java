@@ -39,7 +39,6 @@ import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BuilderTest {
 
@@ -146,13 +145,6 @@ class BuilderTest {
                     .validate(status().success(200).success(404, bodyContains(jqpath(".kode"), "SP-002")))
                     .pipe(process("processor").output("event-id"))
             );
-
-    @Test
-    void printExecutionPlan() {
-        String plan = SPECIFICATION_BUILDER.end().startFunction().toPrintableExecutionPlan();
-        System.out.printf("Execution-plan:%n%n%s%n", plan);
-        assertTrue(plan.contains("get(getstartposition)"), plan);
-    }
 
     @Test
     void thatFlowBuilderIsSerializedThenDeserialized() {

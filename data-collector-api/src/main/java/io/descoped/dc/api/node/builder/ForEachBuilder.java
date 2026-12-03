@@ -81,7 +81,7 @@ public class ForEachBuilder extends NodeBuilder {
                 '}';
     }
 
-    static class ForEachNode extends FlowNode implements ForEach {
+    static class ForEachNode implements ForEach {
 
         final QueryBuilder.QueryNode splitNode;
         final List<Node> stepNodeList;
@@ -99,11 +99,6 @@ public class ForEachBuilder extends NodeBuilder {
         @Override
         public List<? extends Node> steps() {
             return stepNodeList;
-        }
-
-        @Override
-        public java.util.Iterator<? extends Node> iterator() {
-            return createNodeList().iterator();
         }
 
         @Override

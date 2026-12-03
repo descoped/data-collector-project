@@ -57,7 +57,6 @@ class WorkerTest {
                         "data.collector.http.followRedirects", "normal",
                         "data.collector.worker.threads", "2"))
                 .printConfiguration()
-                .printExecutionPlan()
                 .build();
 
         Client client = worker.context().services().get(Client.class);

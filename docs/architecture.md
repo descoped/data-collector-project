@@ -120,6 +120,13 @@ specification's order. A specification built without a context gets the topic `t
 the function it runs, not the function. `end()` refuses an `Execute` of a function the specification does not have,
 and functions that execute each other in a cycle.
 
+A node is data: its interface has the node's properties and nothing that acts. `Base`, the supertype of every node,
+has no members. `io.descoped.dc.api.node.NodeWalker` visits the nodes a function reaches through the specification's
+function table: depth first, in pre-order, it goes into the steps of a `Get`, `Post`, `Put`, `Delete`, `Parallel` and
+`ForEach`, the targets of a `Paginate`, and the function an `Execute` names, looked up by id. Each function is visited
+once, told apart by its id, so the walk ends also on functions that execute each other in a cycle. The worker walks
+the specification to find the paginates that add page content and the processors its `Process` nodes name.
+
 ### Worker
 
 `io.descoped.dc.core.executor.Worker` runs one specification. `Worker.newBuilder()` returns a `WorkerBuilder`;
@@ -131,33 +138,39 @@ and functions that execute each other in a cycle.
    threads (default: available processors + 2).
 2. Takes the `Specification` given to `WorkerBuilder.specification(Specification)`, or builds it from the
    `SpecificationBuilder` given to `specification(SpecificationBuilder)`.
-3. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
+3. Resolves the processors: for each `Process` node the start function reaches, the name it gives is looked up among
+   the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
+   (each under its qualified name). The classes are registered as a `ProcessorRegistry`, which `ProcessHandler` reads.
+   A name that is neither fails `build()`; a name is never turned into a class by loading it.
+4. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
    connect timeout and, when a certificate bundle is selected, its `SSLContext`. See
    [The HTTP client](developer-guide.md#the-http-client).
-4. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
+5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's `FlowContext` topic.
    It is the topic of everything the run does: the producers it opens, the committed positions it reads, the
    variables a paginate evaluates, and what it publishes. It registers the run value, `SpecificationRun`: the
    specification's functions, this topic, the security, and the specification's headers, variables and global
    state. The handlers read the specification through it.
-5. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
+6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
    makes its own, and the worker closes it when the run ends.
-6. Builds the root `ExecutionContext`.
+7. Builds the root `ExecutionContext`.
 
 `Worker.run()` executes the start node on the calling thread. `Worker.runAsync()` runs it with
 `CompletableFuture.supplyAsync`, on the common fork-join pool. A run:
 
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
 2. Fills the `HealthWorkerMonitor`, if one is registered in the services (the server registers one per worker).
-3. Executes the start node with `Executor.execute(node, context)`.
-4. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
-5. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
+3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when a paginate the start function reaches
+   (`NodeWalker`) adds page content, and reads what earlier runs of the topic committed.
+4. Executes the start node with `Executor.execute(node, context)`.
+5. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
+6. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
    `FAILED` the monitor gets a thread dump and the stack trace.
-6. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
+7. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
    was set, closes the topic and the page topic (`<topic>-pages`) on the content store, and closes the content store
    if the worker made it. A store given to the builder is never closed by the worker.
-7. Calls each `WorkerObserver.finish(WorkerObservable, WorkerStatus)`, in reverse order.
+8. Calls each `WorkerObserver.finish(WorkerObservable, WorkerStatus)`, in reverse order.
 
 `Worker.terminate()` sets the `Termination` flag. The pagination loop and the parallel tasks check the flag and throw
 `TerminationException`.
@@ -168,7 +181,7 @@ and functions that execute each other in a cycle.
 
 | Part | Content |
 |---|---|
-| `services()` | A `Services` registry keyed by class, twelve in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
+| `services()` | A `Services` registry keyed by class, thirteen in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `ProcessorRegistry`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
 | global state | Shared for the whole run: `global.topic`, the request `Headers` given to the worker. |
 | `variables()` | Named values that expressions read, such as `${fromPosition}`. |
 | state | Per-step values keyed by object or class: the `Response`, the `PageContext`, the `PositionObserver`. `state(key)` falls back to the global state. |
@@ -356,8 +369,8 @@ or on the last page.
 It also holds across a crash of the process. rawdata-client 3.2 guarantees in every provider that a publish that
 returned survives a crash of the process, and that once a producer of a topic exists, its last message holds
 everything published before, a crashed process's publishes included. So the worker opens the producers of its topic,
-and of the page topic when a paginate adds page content, before it or the specification's `contentStream` expressions
-read what is committed.
+and of the page topic when a paginate it reaches adds page content (behind an `Execute`, a `Parallel` or a `ForEach`
+alike), before it or the specification's `contentStream` expressions read what is committed.
 
 This rests on one assumption about deployment: with the `filesystem`, `gcs` and `s3` providers, `local-temp-folder` is on
 durable, persistent storage, such as a persistent block device (AWS EBS, a GCE persistent disk) or a
@@ -630,9 +643,7 @@ classDiagram
     direction BT
     class Base
     <<interface>> Base
-    class Node {
-        toPrintableExecutionPlan()
-    }
+    class Node
     <<interface>> Node
     class NodeWithId {
         id()
@@ -698,7 +709,6 @@ classDiagram
     }
     <<interface>> Execute
     class Process {
-        processorClass()
         processor()
         requiredOutputs()
     }
@@ -976,10 +986,6 @@ classDiagram
     <<interface>> Operation
     class Get
     <<interface>> Get
-    class AbstractBaseNode
-    <<abstract>> AbstractBaseNode
-    class FlowNode["NodeBuilder.FlowNode"]
-    <<abstract>> FlowNode
     class FlowNodeWithId["NodeWithIdBuilder.FlowNodeWithId"]
     <<abstract>> FlowNodeWithId
     class OperationNode["OperationBuilder.OperationNode"]
@@ -987,10 +993,6 @@ classDiagram
     class GetNode["GetBuilder.GetNode"]
     class GetBuilder
 
-    AbstractBaseNode ..|> Base
-    FlowNode --|> AbstractBaseNode
-    FlowNode ..|> Node
-    FlowNodeWithId --|> FlowNode
     FlowNodeWithId ..|> NodeWithId
     OperationNode --|> FlowNodeWithId
     OperationNode ..|> Operation

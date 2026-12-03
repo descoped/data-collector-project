@@ -4,11 +4,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Execute;
-import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Query;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +71,7 @@ public class ExecuteBuilder extends NodeBuilder {
         }
         buildContext.executes(executeId);
 
-        return (R) new ExecuteNode(executeId, requiredInputs, inputVariableMap, buildContext.nodeInstanceById());
+        return (R) new ExecuteNode(executeId, requiredInputs, inputVariableMap);
     }
 
     @Override
@@ -92,19 +90,16 @@ public class ExecuteBuilder extends NodeBuilder {
         return Objects.hash(super.hashCode(), executeId, requiredInputs, inputVariables);
     }
 
-    static class ExecuteNode extends FlowNode implements Execute {
+    static class ExecuteNode implements Execute {
 
         final String executeId;
         final List<String> requiredInputs;
         final Map<String, QueryBuilder.QueryNode> inputVariables;
-        // the specification's functions, which the build fills; read only to traverse into the function (iterator)
-        final Map<String, Node> functions;
 
-        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, QueryBuilder.QueryNode> inputVariables, Map<String, Node> functions) {
+        ExecuteNode(String executeId, List<String> requiredInputs, Map<String, QueryBuilder.QueryNode> inputVariables) {
             this.executeId = executeId;
             this.requiredInputs = requiredInputs;
             this.inputVariables = inputVariables;
-            this.functions = functions;
         }
 
         @Override
@@ -120,13 +115,6 @@ public class ExecuteBuilder extends NodeBuilder {
         @Override
         public Map<String, Query> inputVariable() {
             return inputVariables.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (x, y) -> y, LinkedHashMap::new));
-        }
-
-        @Override
-        public Iterator<? extends Node> iterator() {
-            List<Node> nodeList = createNodeList();
-            nodeList.add(Objects.requireNonNull(functions.get(executeId), executeId));
-            return nodeList.iterator();
         }
 
         // within one specification, the id names one function, so the function is not compared

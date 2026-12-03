@@ -27,8 +27,8 @@ class ProvidersTest {
 
         ProcessBuilder deserialized = Specification.deserialize(json, ProcessBuilder.class);
         Process node = deserialized.build();
-        assertEquals(TestProviders.NextPageProcessor.class, node.processorClass());
         assertEquals("test-next-page", node.processor());
+        assertEquals(TestProviders.NextPageProcessor.class, ProcessorProvider.find(node.processor()).orElseThrow());
         assertEquals(json, deserialized.serialize());
     }
 
@@ -37,6 +37,21 @@ class ProvidersTest {
         String json = Builders.process(TestProviders.NextPageProcessor.class).output("next").serialize();
         assertTrue(json.contains("\"processor\" : \"test-next-page\""), json);
         assertEquals(TestProviders.NextPageProcessor.class, ProcessorProvider.find("test-next-page").orElseThrow());
+    }
+
+    // the node of a class names the class's provider, so the run finds it without a registration on the worker
+    @Test
+    void thatAJavaClassBuildsToItsProvidersName() {
+        Process node = Builders.process(TestProviders.NextPageProcessor.class).build();
+        assertEquals("test-next-page", node.processor());
+    }
+
+    // the node of a class no provider registers names the class, which a run finds only when it is registered on the
+    // worker
+    @Test
+    void thatAJavaClassWithoutAProviderBuildsToItsQualifiedName() {
+        Process node = Builders.process(UnregisteredProcessor.class).build();
+        assertEquals(UnregisteredProcessor.class.getName(), node.processor());
     }
 
     @Test
@@ -51,10 +66,12 @@ class ProvidersTest {
         assertThrows(RuntimeException.class, () -> Specification.deserialize(json, ProcessBuilder.class));
     }
 
+    // a specification is read and built without its providers; the worker refuses a name nobody provides
     @Test
-    void thatAnUnknownProviderFailsWhenTheProcessRuns() {
+    void thatAnUnknownProviderIsNotFound() {
         Process node = Builders.process("no-such-provider").build();
-        assertThrows(IllegalStateException.class, node::processorClass);
+        assertEquals("no-such-provider", node.processor());
+        assertTrue(ProcessorProvider.find(node.processor()).isEmpty());
     }
 
     @Test
