@@ -5,13 +5,11 @@ import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.BodyPublisher;
-import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.Post;
 import io.descoped.dc.core.executor.Executor;
 
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
-import java.util.Optional;
 import java.util.concurrent.Flow;
 
 /**
@@ -38,12 +36,6 @@ public class PostHandler extends OperationHandler<Post> {
         int requestTimeout = beforeRequest(input);
 
         Request.Builder requestBuilder = Request.newRequestBuilder();
-
-        // resolve security identity by name
-        Optional<Identity> securityIdentity = node.configurations().security().identities().stream().filter(identity -> "some-prop".equals(identity.id())).findFirst();
-        if (securityIdentity.isPresent()) {
-            input.state(Identity.class, securityIdentity.get());
-        }
 
         Flow.Publisher<ByteBuffer> byteBufferPublisher;
         if (node.bodyPublisher() != null) {

@@ -204,12 +204,13 @@ which reads the last position of the topic) and the functions of the `Expression
    `data.collector.http.request.napOnRetryInMillis` between them. A failed validation is an exception, so it is retried
    too. A body streamed to a file gets a new handler of the same file for each attempt: the abandoned attempt is
    cancelled and writes no more, and the file is written from the start. With a `retryWhile(...)` rule, `GetHandler`
-   repeats the request while the rule matches; only the first rule is used.
+   repeats the request while the rule matches; only the first rule is used. When no attempt gives a response that
+   passes validation, the function fails with `No response received` and the last failure as its cause.
 6. When the request is a page of a `paginate` with `addPageContent(...)`, keeps the response body as the page's
    document (content key `page`) on its `PageContext`. `PaginationLifecycle` commits it to `<topic>-pages` with
    `addPaginationDocument` when the page is complete (see [Durable stream](#durable-stream)).
 7. Runs the node's steps (`pipe(...)`) in order, each with the response in its state, and returns the variables named
-   in `returnVariables(...)`.
+   in `returnVariables(...)`. The first step that fails ends the function; the steps after it are not run.
 
 When a `get` has a `sequence` step whose split query is `jsonToken()` or an `XmlToken` query (`new XmlTokenBuilder()`;
 `Builders` has no `xmlToken()`), `GetHandler` streams the response body to a temporary file (`TempFileBodyHandler`).

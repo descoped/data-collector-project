@@ -199,13 +199,10 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatBundleWithoutCertificatesIsKeptWithItsPassphrase(@TempDir Path scanDir) throws IOException {
+    void thatBundleWithoutCertificatesSkipsTheBundle(@TempDir Path scanDir) throws IOException {
         bundle(scanDir, "empty-bundle", Map.of("secret.passphrase", PASSPHRASE), Map.of());
 
-        CertificateBundle bundle = scan(scanDir).get("empty-bundle");
-
-        assertNotNull(bundle);
-        assertArrayEquals(PASSPHRASE.toCharArray(), bundle.passphrase);
+        assertTrue(scan(scanDir).isEmpty(), "a bundle that is neither PEM nor an archive is not added");
     }
 
     @Test

@@ -109,6 +109,11 @@ class ObservedClientTest {
             public Object getDelegate() {
                 return this;
             }
+
+            @Override
+            public void close() {
+                // nothing to close
+            }
         });
     }
 

@@ -98,7 +98,7 @@ class ParallelHandlerTest {
                                         .validate(status().success(200, 299)))));
         Worker worker = Worker.newBuilder()
                 .specification(specification)
-                .configuration(Map.of("data.collector.http.request.napOnRetry", "1"))
+                .configuration(Map.of("data.collector.http.request.napOnRetryInMillis", "1"))
                 .header("Accept", "application/xml")
                 .build();
 

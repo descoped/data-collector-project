@@ -35,6 +35,9 @@ import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.statusCode;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -107,16 +110,25 @@ class EngineShapePinsTest {
                 .toList();
     }
 
+    // the failure of a request that got no response it could use, wherever it is in the chain of causes
+    static Throwable noResponse(Throwable failure) {
+        Throwable cause = failure;
+        while (cause != null && !String.valueOf(cause.getMessage()).startsWith("No response received")) {
+            cause = cause.getCause();
+        }
+        return cause;
+    }
+
     // "list" has the rule, "doc" under it has none. The document of 1002 answers 404, then 500. The 404 is waited on
     // and asked again, which only the rule does (a 404 that failed validation would be one of the three attempts, and
-    // the run would fail after three requests). Then 500 fails validation on each of the three attempts, and the last
-    // answer is stored as the document.
+    // the run would fail after three requests). Then 500 fails validation on each of the three attempts, and the run
+    // fails at that entry with the refusal as the cause; before, the last answer was stored as the document (C4).
     @Test
     @Timeout(60)
     void thatAGetUnderAGetWithRetryWhileFollowsTheRuleToo() throws Exception {
         RecordedSource.reset(RECORDING);
         try (ContentStore contentStore = store()) {
-            run(Specification.start("SHAPES", "nested retryWhile", "list")
+            SpecificationBuilder specification = Specification.start("SHAPES", "nested retryWhile", "list")
                     .configure(context().topic("n2"))
                     .function(get("list")
                             .url(ORIGIN + "/n2/list")
@@ -131,7 +143,15 @@ class EngineShapePinsTest {
                     .function(get("doc")
                             .url(ORIGIN + "/n2/doc/${id}")
                             .validate(status().success(200))
-                            .pipe(addContent(POSITION_EXPRESSION, "doc"))), contentStore, null);
+                            .pipe(addContent(POSITION_EXPRESSION, "doc")));
+
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(specification, contentStore, null));
+
+            Throwable noResponse = noResponse(failure);
+            assertNotNull(noResponse, () -> "the request that was refused on every attempt fails the run: " + failure);
+            Throwable refusal = noResponse.getCause();
+            assertNotNull(refusal, "and the last refusal is its cause (C7)");
+            assertTrue(String.valueOf(refusal.getMessage()).contains("500"), () -> "the refusal names the status: " + refusal);
 
             List<String> requests = RecordedSource.requests(RECORDING);
             assertEquals(1, Collections.frequency(requests, "GET /n2/list"), requests::toString);
@@ -140,14 +160,30 @@ class EngineShapePinsTest {
                     () -> "one 404 the inherited rule waits on, then 500 on each of three attempts: " + requests);
 
             String snapshot = StreamSnapshot.read(contentStore, "n2");
-            assertEquals(List.of("position 1001", "position 1002"), lines(snapshot, POSITION_LINE), "the run completes");
-            List<String> documents = lines(snapshot, MANIFEST_LINE).stream()
-                    .filter(line -> line.contains("\"content-key\":\"doc\""))
-                    .toList();
-            assertEquals(2, documents.size(), snapshot);
-            assertTrue(documents.get(0).contains("\"statusCode\":200"), documents.get(0));
-            assertTrue(documents.get(1).contains("\"statusCode\":500"),
-                    () -> "the answer that failed validation three times is stored (C4): " + documents.get(1));
+            assertEquals(List.of("position 1001"), lines(snapshot, POSITION_LINE), "the entry before it is published, the refused one is not");
+            assertFalse(snapshot.contains("\"statusCode\":500"), "the refused answer is not stored");
+        }
+    }
+
+    // an answer with no items is the end of the stream: not a failure, and the steps after the sequence are not run
+    // on the empty answer (before row 0.6 they were)
+    @Test
+    @Timeout(60)
+    void thatAnEndOfStreamEndsTheStepsWithoutFailingTheRun() throws Exception {
+        RecordedSource.reset(RECORDING);
+        try (ContentStore contentStore = store()) {
+            run(Specification.start("SHAPES", "end of stream", "empty")
+                    .configure(context().topic("eos"))
+                    .function(get("empty")
+                            .url(ORIGIN + "/c11/items?from=1002")
+                            .validate(status().success(200))
+                            .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)))
+                            .pipe(execute("after")))
+                    .function(get("after")
+                            .url(ORIGIN + "/n5/list")
+                            .validate(status().success(200))), contentStore, null);
+
+            assertEquals(List.of("GET /c11/items?from=1002"), RecordedSource.requests(RECORDING), "the step after the sequence is not run");
         }
     }
 

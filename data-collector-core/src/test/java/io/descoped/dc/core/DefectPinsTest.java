@@ -50,13 +50,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * Defects of the engine that were found by reading, reproduced (plan row 0.5c). Each test pins the defect as it is,
  * so the row that fixes it changes the test on purpose. C4 is in EngineShapePinsTest; N7 and K2 need the server module
- * (DisagreeingMarksPinTest, SharedTopicPinTest).
+ * (DisagreeingMarksPinTest, SharedTopicPinTest). C9 and C10 are fixed (plan row 0.6): their tests now hold the fix.
  *
  * - C3: a paginate without prefetchThreshold (the default, 0) never reads ahead, so it stops after a first page that
  *   is not the last, and waits for ever. C6 shows too: terminate() does not end the wait.
  * - C5: a position that stores no content is never completed. The positions after it stay buffered and are dropped
  *   at the end, and the run still reports COMPLETED.
- * - C10: a start observer that throws leaves the observers before it without their finish.
+ * - C9: the steps after a failed step of an operation ran on. Now the first failure ends the operation.
+ * - C10: a start observer that throws left the observers before it without their finish. Now each observer that
+ *   started hears the end.
  */
 @ExtendWith(TestServerExtension.class)
 class DefectPinsTest {
@@ -195,6 +197,43 @@ class DefectPinsTest {
         }
     }
 
+    // the first step of "list" asks for a part the source does not have (404, refused by validation on each attempt),
+    // so the operation fails there: the step after it is not run, and the refusal is the cause of the failure
+    @Test
+    @Timeout(60)
+    void thatTheFirstFailedStepEndsTheOperation() {
+        String recording = "defects";
+        RecordedSource.reset(recording);
+        Map<String, String> configuration = configuration(recording);
+        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker worker = Worker.newBuilder()
+                    .specification(Specification.start("C9", "a step after a failed step", "list")
+                            .configure(context().topic("c9"))
+                            .function(get("list")
+                                    .url(ORIGIN + "/c5/list")
+                                    .validate(status().success(200))
+                                    .pipe(execute("part").inputVariable("name", jqpath(".items[0].id")))
+                                    .pipe(execute("part").inputVariable("name", jqpath(".items[0].parts[0].name"))))
+                            .function(get("part")
+                                    .url(ORIGIN + "/c5/part/${name}")
+                                    .validate(status().success(200))))
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build();
+
+            RuntimeException failure = assertThrows(RuntimeException.class, worker::run);
+
+            Throwable noResponse = EngineShapePinsTest.noResponse(failure);
+            assertNotNull(noResponse, () -> "the request that was refused on every attempt fails the run: " + failure);
+            assertNotNull(noResponse.getCause(), "with the last refusal as its cause (C7)");
+            List<String> requests = RecordedSource.requests(recording);
+            assertEquals(3, Collections.frequency(requests, "MISS GET /c5/part/1001"), () -> "three attempts: " + requests);
+            assertEquals(0, Collections.frequency(requests, "GET /c5/part/a"), () -> "the step after the failed one is not run: " + requests);
+        }
+    }
+
     // the finishes the engine has counted for the specification C10, of every outcome
     static double finished() {
         return List.of("COMPLETED", "FAILED", "CANCELED").stream()
@@ -202,11 +241,12 @@ class DefectPinsTest {
                 .sum();
     }
 
-    // the second observer throws at start: the first has started and is never told that the run ended, and the
-    // engine's own observer, which is before both, has counted a start and no finish
+    // the second observer throws at start: the first has started and is told that the run failed, and so is the
+    // engine's own observer, which is before both. The one that threw never started, so it hears nothing. Before, no
+    // observer heard the end, and the server kept the specification as running until it was restarted (C10)
     @Test
     @Timeout(60)
-    void thatAStartObserverThatThrowsLeavesTheObserversBeforeItWithoutFinish() {
+    void thatAStartObserverThatThrowsStillEndsTheRunForTheObserversBeforeIt() {
         String recording = "defects";
         RecordedSource.reset(recording);
         Map<String, String> configuration = configuration(recording);
@@ -231,10 +271,39 @@ class DefectPinsTest {
 
             IllegalStateException failure = assertThrows(IllegalStateException.class, worker::run);
             assertEquals("the second start observer fails", failure.getMessage());
-            assertEquals(List.of("first start"), events, "no finish for the observer that started");
+            assertEquals(List.of("first start", "first finish FAILED"), events, "the observer that started hears the end, the one that threw does not");
             assertEquals(List.of(), RecordedSource.requests(recording), "the specification never ran");
             assertEquals(1, MetricSamples.value("dc_worker_started_total", label, value) - startedBefore, "the engine counted the start");
-            assertEquals(0, finished() - finishedBefore, "and no finish, however it ended");
+            assertEquals(1, finished() - finishedBefore, "and the finish");
+        }
+    }
+
+    // a finish observer that throws an Error does not keep the observers before it from hearing the end; the Error
+    // reaches the caller as it is
+    @Test
+    @Timeout(60)
+    void thatAFinishObserverThatThrowsAnErrorStillEndsTheRunForTheObserversBeforeIt() {
+        String recording = "defects";
+        RecordedSource.reset(recording);
+        Map<String, String> configuration = configuration(recording);
+        List<String> events = Collections.synchronizedList(new ArrayList<>());
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker worker = Worker.newBuilder()
+                    .specification(Specification.start("C10-ERROR", "a finish observer that throws an Error", "list")
+                            .configure(context().topic("c10-error"))
+                            .function(get("list").url(ORIGIN + "/c5/list")))
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .workerObserver(new WorkerObserver(observable -> events.add("first start"), (observable, outcome) -> events.add("first finish " + outcome)))
+                    .workerObserver(new WorkerObserver(observable -> events.add("second start"), (observable, outcome) -> {
+                        throw new LinkageError("the second finish observer fails");
+                    }))
+                    .build();
+
+            LinkageError failure = assertThrows(LinkageError.class, worker::run);
+            assertEquals("the second finish observer fails", failure.getMessage());
+            assertEquals(List.of("first start", "second start", "first finish COMPLETED"), events, "the first observer hears the end");
         }
     }
 }

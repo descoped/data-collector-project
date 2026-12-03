@@ -694,7 +694,8 @@ public.certificate=testauth-public.pem
 ```
 
 When a PEM or PKCS#12 bundle lacks `secret.passphrase` or one of its files (`trust.certificates` included, when it is
-set), or a second bundle has the same name, the server logs a warning, skips that bundle and stops scanning. The image declares `/certs` as a volume; set `data.collector.certs.directory=/certs`,
+set), a `secret.properties` names neither a PEM key and certificate nor an archive, or a second bundle has the same
+name, the server logs a warning, skips that bundle and stops scanning. The image declares `/certs` as a volume; set `data.collector.certs.directory=/certs`,
 as the example profiles do.
 
 ### From Google Secret Manager

@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -194,6 +195,49 @@ public class Worker {
         }
     }
 
+    // the run's failure is the first one; a later one is suppressed under it
+    private static void addFailure(AtomicReference<Throwable> failure, Throwable e) {
+        if (!failure.compareAndSet(null, e)) {
+            failure.get().addSuppressed(e);
+        }
+    }
+
+    // tells the observers that started, last one first, that the run ended; one that throws does not keep the others
+    // from hearing it: its exception is the run's failure when the run had none, and an Error goes on to the caller
+    // after the others have heard
+    private void finishObservers(List<WorkerObserver> startedObservers, WorkerStatus workerStatus, AtomicReference<Throwable> failure) {
+        WorkerObservable workerObservable = new WorkerObservable(workerId, specificationId, context);
+        finishObservers(startedObservers.reversed().iterator(), workerObservable, workerStatus, failure);
+    }
+
+    private static void finishObservers(Iterator<WorkerObserver> observers, WorkerObservable workerObservable, WorkerStatus workerStatus, AtomicReference<Throwable> failure) {
+        if (!observers.hasNext()) {
+            return;
+        }
+        try {
+            observers.next().finish(workerObservable, workerStatus);
+        } catch (RuntimeException e) {
+            addFailure(failure, e);
+        } finally {
+            finishObservers(observers, workerObservable, workerStatus, failure);
+        }
+    }
+
+    // the client is the worker's own: closed when the run ends, so its threads and connections do not outlive it
+    // (half of C8); a request a server never answered is aborted. A client that fails to close does not keep the
+    // topics and the store from closing
+    private void closeClient(AtomicReference<Throwable> failure) {
+        Client client = context.services().get(Client.class);
+        if (client == null) {
+            return;
+        }
+        try {
+            client.close();
+        } catch (RuntimeException e) {
+            addFailure(failure, e);
+        }
+    }
+
     /**
      * Runs the worker on the calling thread: tells the observers it starts, executes the start node, waits for the
      * tasks it left running ({@link WorkerTasks}; the first that failed fails the worker), closes the topic
@@ -205,7 +249,8 @@ public class Worker {
      * @return the output context of the start node
      */
     public ExecutionContext run() {
-        AtomicBoolean startWorkerObserverIsFired = new AtomicBoolean(false);
+        // the observers whose start returned: each is told once that the run ended, also when a later one threw
+        List<WorkerObserver> startedObservers = new ArrayList<>();
         AtomicBoolean finishWorkerObserverIsFired = new AtomicBoolean(false);
         AtomicBoolean threadPoolIsTerminated = new AtomicBoolean(false);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -215,8 +260,8 @@ public class Worker {
                 WorkerObservable workerObservable = new WorkerObservable(workerId, specificationId, context);
                 for (WorkerObserver workerObserver : workerObservers) {
                     workerObserver.start(workerObservable);
+                    startedObservers.add(workerObserver);
                 }
-                startWorkerObserverIsFired.set(true);
             }
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Initialize worker monitor", workerId);
@@ -304,6 +349,8 @@ public class Worker {
                     threadPoolIsTerminated.set(true);
                 }
 
+                closeClient(failure);
+
                 ContentStore contentStore = context.services().get(ContentStore.class);
                 // content this run buffered and did not publish is never published by a later run (#72): after the
                 // pool is terminated, so no entry of this run buffers more, and before onFinish, so a run the
@@ -336,15 +383,9 @@ public class Worker {
                     }
                 }
 
-                if (startWorkerObserverIsFired.get() && !workerObservers.isEmpty()) {
+                if (finishWorkerObserverIsFired.compareAndSet(false, true)) {
                     if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally fire observer onFinish", workerId);
-                    WorkerObservable workerObservable = new WorkerObservable(workerId, specificationId, context);
-                    List<WorkerObserver> workerObserverList = new ArrayList<>(workerObservers);
-                    Collections.reverse(workerObserverList);
-                    for (WorkerObserver workerObserver : workerObserverList) {
-                        workerObserver.finish(workerObservable, workerStatus);
-                    }
-                    finishWorkerObserverIsFired.set(true);
+                    finishObservers(startedObservers, workerStatus, failure);
                 }
 
             } catch (Exception e) {
@@ -357,14 +398,8 @@ public class Worker {
                     failure.set(e);
                 }
 
-                if (startWorkerObserverIsFired.get() && !finishWorkerObserverIsFired.get() && !workerObservers.isEmpty()) {
-                    WorkerObservable workerObservable = new WorkerObservable(workerId, specificationId, context);
-                    List<WorkerObserver> workerObserverList = new ArrayList<>(workerObservers);
-                    Collections.reverse(workerObserverList);
-                    for (WorkerObserver workerObserver : workerObserverList) {
-                        workerObserver.finish(workerObservable, workerStatus);
-                    }
-                    finishWorkerObserverIsFired.set(true);
+                if (finishWorkerObserverIsFired.compareAndSet(false, true)) {
+                    finishObservers(startedObservers, workerStatus, failure);
                 }
             }
 

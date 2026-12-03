@@ -29,8 +29,10 @@ import static io.descoped.dc.api.Builders.paginate;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(TestServerExtension.class)
 class WorkerTest {
@@ -61,6 +63,20 @@ class WorkerTest {
         Client client = worker.context().services().get(Client.class);
         assertEquals(Client.Version.HTTP_1_1, client.version());
         assertEquals("test", worker.getSpecificationId());
+    }
+
+    // the client is the worker's own, so the run closes it: its threads and connections do not outlive the worker
+    @Test
+    void thatTheRunClosesTheWorkersClient() throws InterruptedException {
+        Worker worker = Worker.newBuilder()
+                .specification(specification("/api/events?position=1&pageSize=1"))
+                .build();
+        java.net.http.HttpClient httpClient = (java.net.http.HttpClient) worker.context().services().get(Client.class).getDelegate();
+        assertFalse(httpClient.isTerminated());
+
+        worker.run();
+
+        assertTrue(httpClient.awaitTermination(java.time.Duration.ofSeconds(20)), "the client is closed when the run ends");
     }
 
     @Test

@@ -95,7 +95,9 @@ class CertificateScanner {
             }
 
         } else {
+            // neither a PEM bundle nor an archive: not added, and as for an incomplete bundle the scan ends
             LOG.warn("Skipping bundle '{}'. Error with configuration!", bundleName);
+            return FileVisitResult.TERMINATE;
         }
 
         // secrets-client 2 read a missing passphrase as empty; 3 throws

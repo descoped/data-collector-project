@@ -117,7 +117,8 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         /*
          * Execute Request
          */
-        Response response = sendAndRetryRequestOnError(input, client, request, requestTimeout, retryCount, napOnRetryInMillis);
+        AtomicReference<Exception> lastFailure = new AtomicReference<>();
+        Response response = sendAndRetryRequestOnError(input, client, request, requestTimeout, retryCount, napOnRetryInMillis, lastFailure);
 
         long futureMillisSeconds = System.currentTimeMillis();
         long durationMillisSeconds = futureMillisSeconds - currentMillisSeconds;
@@ -130,7 +131,8 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         }
 
         if (response == null) {
-            throw new IllegalStateException("No response received. An unhandled error occurred: " + Masking.url(request.url()));
+            // the failure of the last attempt is the cause, so the run's failure says why
+            throw new IllegalStateException("No response received. An unhandled error occurred: " + Masking.url(request.url()), lastFailure.get());
         }
 
         // prepare http-request-info used by content producer; the manifest keeps the names of secret headers, not their values
@@ -193,9 +195,9 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
                 ExecutionContext stepOutput = Executor.execute(step, stepInput);
                 accumulated.merge(stepOutput);
             } catch (Exception e) {
-                if (!failureCause.compareAndSet(null, e)) {
-                    failureCause.get().addSuppressed(e);
-                }
+                // the first failure ends the operation: the steps after it would run on what the failed step left
+                failureCause.set(e);
+                break;
             }
         }
 
@@ -225,46 +227,59 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         return output;
     }
 
-    private Response sendAndRetryRequestOnError(ExecutionContext context, Client client, Request request, int requestTimeout, int retryCount, int napOnRetryInMillis) {
-        Response response = null;
+    // null when every attempt failed: an error, or a response its validators refused; lastFailure then holds the last one
+    private Response sendAndRetryRequestOnError(ExecutionContext context, Client client, Request request, int requestTimeout, int retryCount, int napOnRetryInMillis,
+                                                AtomicReference<Exception> lastFailure) {
         for (int retry = 0; retry < retryCount; retry++) {
             try {
-                // retryWhile handling
                 if (context.state(HttpStatusRetryWhile.class) != null) {
-                    boolean tryAgain = true;
-                    while (tryAgain) {
-                        // execute request
-                        response = executeRequest(context, client, request, requestTimeout, true);
-
-                        // execute RetryWhileHandler (match criteria and wait)
-                        HttpStatusRetryWhile retryWhile = context.state(HttpStatusRetryWhile.class);
-                        ExecutionContext retryWhileOutput = Executor.execute(retryWhile, ExecutionContext.empty().state(Request.class, request).state(Response.class, response));
-                        tryAgain = retryWhileOutput.state(HttpStatusRetryWhileHandler.TRY_AGAIN);
-                    }
-                    validateResponse(context, request, response);
-
-                } else {
-                    // default handling
-                    response = executeRequest(context, client, request, requestTimeout, false);
+                    return sendWhileTheRuleMatches(context, client, request, requestTimeout);
                 }
-                break;
+                // default handling
+                return executeRequest(context, client, request, requestTimeout, false);
+
             } catch (Exception e) {
                 // an interrupted thread (the worker is being stopped) does not try again
                 if (Thread.currentThread().isInterrupted()) {
                     throw e instanceof RuntimeException runtimeException ? runtimeException : new ExecutionException(e);
                 }
-                HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
-                if (monitor != null) {
-                    monitor.request().incrementRequestRetryOnFailureCount();
-                }
-                if (retry + 1 < retryCount) {
-                    EngineObservers.instance().requestRetried(EngineObservers.requestEvent(request.url()), retry + 1);
-                }
-                LOG.error("Request error occurred - retrying {} of {}: {}\nCause: {}", retry + 1, retryCount, Masking.url(request.url()), CommonUtils.captureStackTrace(e));
+                lastFailure.set(e);
+                attemptFailed(context, request, retry, retryCount, e);
                 nap(napOnRetryInMillis);
             }
         }
+        return null;
+    }
+
+    // With retryWhile the request is sent again while the rule matches its response, and the rule's handler waits.
+    // The response the rule lets through is returned only when it passes its validators, as without retryWhile.
+    private Response sendWhileTheRuleMatches(ExecutionContext context, Client client, Request request, int requestTimeout) {
+        Response response = null;
+        boolean tryAgain = true;
+        while (tryAgain) {
+            response = executeRequest(context, client, request, requestTimeout, true);
+
+            // execute RetryWhileHandler (match criteria and wait)
+            HttpStatusRetryWhile retryWhile = context.state(HttpStatusRetryWhile.class);
+            ExecutionContext retryWhileOutput = Executor.execute(retryWhile, ExecutionContext.empty().state(Request.class, request).state(Response.class, response));
+            tryAgain = retryWhileOutput.state(HttpStatusRetryWhileHandler.TRY_AGAIN);
+        }
+        validateResponse(context, request, response);
         return response;
+    }
+
+    // counts, reports and logs an attempt that failed
+    private static void attemptFailed(ExecutionContext context, Request request, int retry, int retryCount, Exception e) {
+        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
+        if (monitor != null) {
+            monitor.request().incrementRequestRetryOnFailureCount();
+        }
+        if (retry + 1 < retryCount) {
+            EngineObservers.instance().requestRetried(EngineObservers.requestEvent(request.url()), retry + 1);
+        }
+        if (LOG.isErrorEnabled()) {
+            LOG.error("Request error occurred - retrying {} of {}: {}\nCause: {}", retry + 1, retryCount, Masking.url(request.url()), CommonUtils.captureStackTrace(e));
+        }
     }
 
     // propagate bodyHandler; a file handler receives one request's body, so a retry gets a new one of the same file
