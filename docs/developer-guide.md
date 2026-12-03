@@ -240,6 +240,12 @@ text. A sole proprietorship (organisasjonsform ENK, or a foreign one) is named a
 where the recording ends; the count adds one for each page and one for each entry, so with pages of 20 entries,
 `21 * k` publishes k pages.
 
+**`page-test.json`** (`PageTestGoldenRunTest`), the example task the server ships in `worker.config`, runs against the
+synthetic feed of `/api/events`, with its `PORT` placeholder filled by a fixed origin that the host mapping sends to
+the test server. Only its entry stream has a golden file: a page's content holds the feed's "next" link, which names
+the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retryWhile` on its
+own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
+
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
 `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
