@@ -35,4 +35,16 @@ public record Paginate(String id, Map<String, String> variables, List<Execute> t
         variables = NodeCollections.map(variables);
         targets = NodeCollections.list(targets);
     }
+
+    /**
+     * The id, the names of the variables and the ids of the targets, without a variable's value: a start value is
+     * text a person wrote.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "Paginate[id=" + id + ", variables=" + variables.keySet() + ", targets="
+                + targets.stream().map(target -> target == null ? null : target.executeId()).toList() + "]";
+    }
 }

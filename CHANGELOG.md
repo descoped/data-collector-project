@@ -71,7 +71,7 @@ may change. Every such change is listed here.
   `Put`, `Delete` and `Paginate` left out their id, `Get` its retry rules, and `Security` compared only its bundle
   name. Their lists and maps are unmodifiable copies, in the order given, and may hold `null`, so a change to a
   builder after `build` does not reach what it built (before, a `Get`, `Post`, `Put` or `Delete` shared its request
-  headers with its builder). The interfaces `Node`, `NodeWithId`, `Operation`, `Query`, `Condition`, `Validator`,
+  headers with its builder). A state value of an `AddContent` is kept as the object it was given. The interfaces `Node`, `NodeWithId`, `Operation`, `Query`, `Condition`, `Validator`,
   `ResponsePredicate`, `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration`
   are the families of these records. `Configuration` is a `Leaf`, as the nodes built from it already were.
 - **The request headers of an operation are a map** of names to values (`Operation.headers()`), unmodifiable and in
@@ -91,7 +91,8 @@ may change. Every such change is listed here.
 - **A record that may hold a secret prints no value of it:** `StringBodyPublisherProducer`,
   `JwtTokenBodyPublisherProducer`, `BodyPart`, `JwtIdentity` and `Security` print their names and ids only, as
   `FlowContext` does. `Get`, `Post`, `Put` and `Delete` print their kind and id only, not their URL, headers or
-  steps, and `AddContent` prints its position, its content key and the keys of its state, not the state's values.
+  steps, `AddContent` prints its position, its content key and the keys of its state, not the state's values, and
+  `Paginate` prints its id, the names of its variables and the ids of its targets.
   `Specification` and the run value `SpecificationRun` print ids, names and keys only. A collection a record is not
   given is an empty one.
 - **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,

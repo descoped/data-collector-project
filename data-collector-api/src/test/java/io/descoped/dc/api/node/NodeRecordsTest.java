@@ -516,9 +516,12 @@ class NodeRecordsTest {
         Put put = buildFlow(put("put-function").url(secretUrl).header("Authorization", "Bearer s3cr3t"), Put.class);
         Delete delete = buildFlow(delete("delete-function").url(secretUrl).header("Authorization", "Bearer s3cr3t"), Delete.class);
         AddContent addContent = buildFlow(addContent("${position}", "entry-${kind}").storeState("password", "pa55word"), AddContent.class);
+        Paginate paginate = buildFlow(paginate("loop").variable("apiKey", "s3cr3t").iterate(execute(TARGET))
+                .until(whenVariableIsNull("next")), Paginate.class);
 
         String text = String.join(" ", security.toString(), plain.toString(), parts.toString(), token.toString(),
-                get.toString(), post.toString(), put.toString(), delete.toString(), addContent.toString());
+                get.toString(), post.toString(), put.toString(), delete.toString(), addContent.toString(),
+                paginate.toString());
 
         assertFalse(text.contains("cl1ent-id") || text.contains("sc0pe") || text.contains("s3cr3t")
                 || text.contains("pa55word") || text.contains("assertion="), text);
@@ -527,5 +530,6 @@ class NodeRecordsTest {
         assertTrue(text.contains("Get[id=get-function]") && text.contains("Post[id=post-function]")
                 && text.contains("Put[id=put-function]") && text.contains("Delete[id=delete-function]"), text);
         assertTrue(text.contains("${position}") && text.contains("entry-${kind}") && text.contains("password"), text);
+        assertTrue(text.contains("Paginate[id=loop, variables=[apiKey], targets=[" + TARGET + "]]"), text);
     }
 }
