@@ -9,13 +9,20 @@ import io.descoped.dc.api.util.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import static io.descoped.dc.api.Builders.context;
 import static io.descoped.dc.api.Builders.delete;
+import static io.descoped.dc.api.Builders.get;
 import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.put;
 import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -78,6 +85,23 @@ class SpecificationReadTest {
 
         assertEquals(status().fail(400).fail(500), status().fail(400, 500));
         assertEquals(List.of(500, 501, 502, 503, 504, 505), HttpStatus.range(500, 599).stream().map(HttpStatus::code).toList());
+    }
+
+    // a number as a global state value was read as null, which the build then failed on without a message
+    @Test
+    void thatAGlobalStateValueThatIsNotTextIsRefused() {
+        String source = Specification.start("id", "name", "list")
+                .configure(context().topic("topic").globalState("MAX_NUMBER_OF_ITERATIONS", "499"))
+                .function(get("list").url(URL))
+                .serialize();
+        assertEquals("499", Specification.deserialize(source).end().flowContext().globalState().get("MAX_NUMBER_OF_ITERATIONS"));
+
+        String number = source.replace("\"499\"", "499");
+        assertNotEquals(source, number);
+        Throwable refused = assertThrows(RuntimeException.class, () -> Specification.deserialize(number));
+        String messages = Stream.iterate(refused, Objects::nonNull, Throwable::getCause)
+                .map(Throwable::getMessage).collect(Collectors.joining(" / "));
+        assertTrue(messages.contains("The value of a global state key is text: MAX_NUMBER_OF_ITERATIONS"), messages);
     }
 
     // A8: a code that is not known has no status, and asking does not throw

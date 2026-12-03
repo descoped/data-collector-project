@@ -286,6 +286,9 @@ public class NodeBuilderDeserializer extends StdDeserializer<AbstractBuilder> {
         JsonNode globalStateNode = currentNode.get("globalState");
         if (globalStateNode != null) {
             globalStateNode.properties().forEach(entry -> {
+                if (!entry.getValue().isTextual()) {
+                    throw new IllegalArgumentException("The value of a global state key is text: " + entry.getKey());
+                }
                 builder.globalState(entry.getKey(), entry.getValue().textValue());
             });
         }

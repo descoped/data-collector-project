@@ -45,9 +45,9 @@ may change. Every such change is listed here.
   `Handlers.createCompositionHandlerFor`, which no handler used.
 - `Node.configurations()`, the class `Configurations` and `SpecificationBuilder.GLOBAL_CONFIGURATION`: no node holds
   the specification's configuration any more.
-- `FlowContext.globalContext()`, `Execute.target()`, `WorkerBuilder.getSpecificationBuilder()` (use
-  `getSpecification()`), the public `Worker` constructor (use `Worker.newBuilder()`), and
-  `WorkerBuilder.specification(NodeBuilder)`: a single node runs as a specification with one function.
+- `FlowContext.globalContext()`, `Execute.target()`, `WorkerBuilder.getSpecificationBuilder()`, the public `Worker`
+  constructor, and `WorkerBuilder.specification(NodeBuilder)`: a single node runs as a specification with one
+  function.
 
 ### Fixed
 
@@ -56,6 +56,9 @@ may change. Every such change is listed here.
   others) and publishes on that topic. Before, everything a run read before its first node ran used the
   specification's topic, so a specification that starts with a paginate read its resume mark from the
   specification's empty topic, started over, and published every position again on the worker's topic.
+- **A `globalState` value that is not text is refused when the specification is read**, with a message that names
+  the key. Before, a number (`"MAX_NUMBER_OF_ITERATIONS": 499`) was read as nothing and the build failed with a
+  `NullPointerException`.
 
 ## [3.0.0] - Unreleased
 
