@@ -61,6 +61,10 @@ class SiriusSimulatorTest {
         assertCode(400, "SM-012", get(BASE + "/ssb/2018/" + person + "?gjelderPaaTidspunkt=igaar"));
         assertCode(404, "SM-004", get("/simulated/sirius" + SiriusSimulator.BASE + "/endelig/hendelser/?fraSekvensnummer=1&antall=1"));
         assertEquals(200, get(BASE + "/ssb/2018/" + person).statusCode());
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            assertCode(405, "FA-405", client.send(HttpRequest.newBuilder(URI.create(testServer.testURL(BASE + "/hendelser/")))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString()));
+        }
     }
 
     static void assertCode(int status, String code, HttpResponse<String> response) {

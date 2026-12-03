@@ -40,7 +40,7 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * {@value #EVERY}th event, from the 7th, names an unknown person, from the 17th a year without a tax return, and from
  * the 27th a deleted one.</li>
  * </ul>
- * Errors are {@code feil} ({@code kode}, {@code melding}, {@code korrelasjonsid}), in XML when the Accept header
+ * A method other than GET gets 405 (its code made up). Errors are {@code feil} ({@code kode}, {@code melding}, {@code korrelasjonsid}), in XML when the Accept header
  * names XML. The client certificate is the credential, which plain HTTP on the test server cannot show, so no request
  * is refused for its credentials. The state (requests) is shared by every test in the JVM, which is safe while test
  * classes run one at a time.
@@ -65,6 +65,7 @@ public final class SiriusSimulator implements SimulatedSource {
     static final OffsetDateTime FIRST = OffsetDateTime.parse("2026-03-02T08:00:00Z");
     static final String DELETED = "slettet";
     static final String NEW = "ny";
+    static final String EVENT_LIST = "hendelser";
     static final String BAD_INPUT = "Ugyldig input";
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
@@ -108,7 +109,7 @@ public final class SiriusSimulator implements SimulatedSource {
         return sequence % EVERY == 17;
     }
 
-    static boolean deleted(int sequence) {
+    static boolean deletion(int sequence) {
         return sequence % EVERY == 27;
     }
 
@@ -134,7 +135,7 @@ public final class SiriusSimulator implements SimulatedSource {
         event.put("identifikator", noReturnThatYear(sequence) ? personId(personOfNoReturn(sequence)) : identifier(sequence));
         event.put("gjelderPeriode", year(sequence));
         event.put("registreringstidspunkt", FIRST.plusMinutes(sequence).toString());
-        event.put("hendelsetype", deleted(sequence) ? DELETED : NEW);
+        event.put("hendelsetype", deletion(sequence) ? DELETED : NEW);
         return event;
     }
 
@@ -187,10 +188,12 @@ public final class SiriusSimulator implements SimulatedSource {
             resource = resource.substring(0, resource.length() - 1);
         }
         String[] segments = resource.split("/");
-        if (!"GET".equals(exchange.getRequestMethod().toString()) || !STAGES.contains(segments[0])) {
+        if (!"GET".equals(exchange.getRequestMethod().toString())) {
+            error(exchange, 405, "FA-405", "Bare GET er støttet");
+        } else if (!STAGES.contains(segments[0])) {
             error(exchange, 404, "SM-004", "Prosesstype må være fastsatt eller utkast");
-        } else if (segments.length == 2 && "hendelser".equals(segments[1])) {
-            events(exchange, Documents.query(query));
+        } else if (segments.length == 2 && EVENT_LIST.equals(segments[1])) {
+            eventList(exchange, Documents.query(query));
         } else if (segments.length == 4) {
             lookup(exchange, segments, Documents.query(query));
         } else {
@@ -198,7 +201,7 @@ public final class SiriusSimulator implements SimulatedSource {
         }
     }
 
-    static void events(HttpServerExchange exchange, Map<String, List<String>> parameters) {
+    static void eventList(HttpServerExchange exchange, Map<String, List<String>> parameters) {
         Long from = FregSimulator.number(Documents.first(parameters, "fraSekvensnummer"));
         Long count = FregSimulator.number(Documents.first(parameters, "antall"));
         if (from == null) {
@@ -215,9 +218,9 @@ public final class SiriusSimulator implements SimulatedSource {
                 events.add(event((int) sequence));
             }
             if (Documents.wantsXml(exchange)) {
-                send(exchange, 200, XML, Documents.toXml("hendelser", EVENT_NAMESPACE, null, Map.of("hendelse", events)));
+                send(exchange, 200, XML, Documents.toXml(EVENT_LIST, EVENT_NAMESPACE, null, Map.of("hendelse", events)));
             } else {
-                send(exchange, 200, JSON, Documents.toJson(Map.of("hendelser", events)));
+                send(exchange, 200, JSON, Documents.toJson(Map.of(EVENT_LIST, events)));
             }
         }
     }
@@ -253,7 +256,7 @@ public final class SiriusSimulator implements SimulatedSource {
         try {
             OffsetDateTime.parse(time);
             return true;
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             return false;
         }
     }

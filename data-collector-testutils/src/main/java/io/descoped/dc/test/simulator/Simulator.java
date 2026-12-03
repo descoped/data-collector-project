@@ -41,21 +41,21 @@ public final class Simulator {
     }
 
     /**
-     * The simulated Sirius tax return sharing, to read the requests it saw.
-     *
-     * @return the source
-     */
-    public static SiriusSimulator sirius() {
-        return SIRIUS;
-    }
-
-    /**
      * The simulated Folkeregisteret, to read the requests it saw.
      *
      * @return the register
      */
     public static FregSimulator freg() {
         return FREG;
+    }
+
+    /**
+     * The simulated Sirius tax return sharing, to read the requests it saw.
+     *
+     * @return the source
+     */
+    public static SiriusSimulator sirius() {
+        return SIRIUS;
     }
 
     /**

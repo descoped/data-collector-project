@@ -285,7 +285,7 @@ the specification matches its source. As with a recording, the specification is 
   `fromFeedSequence` given to the worker, whose variable wins over the specification's.
 - **Sirius** (`SiriusSimulator`, from the event lists' OpenAPI 1.0.0 on SwaggerHub and the archived 2019 page on the
   tax return, the old open API the examples were written for): 40 made-up persons and 150 events per stage
-  (`utkast`, `fastsatt`). The event list (`.../{stage}/hendelser/?fraSekvensnummer=&antall=`, `hendelser` XML when
+  (`utkast`, `fastsatt`). It serves the event list (`.../{stage}/hendelser/?fraSekvensnummer=&antall=`, `hendelser` XML when
   the Accept header names XML, else JSON; a short page is the end) and the tax return
   (`.../{stage}/{rettighetspakke}/{inntektsaar}/{id}?gjelderPaaTidspunkt=`). Some events lead to the answers the
   specifications accept: 404 SM-001 (an unknown person), 404 SM-002 (no tax return that year) and 410 SM-013 (deleted
