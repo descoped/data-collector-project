@@ -1,6 +1,5 @@
 package io.descoped.dc.api;
 
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.AddContent;
@@ -8,7 +7,6 @@ import io.descoped.dc.api.node.Body;
 import io.descoped.dc.api.node.BodyContains;
 import io.descoped.dc.api.node.BodyPart;
 import io.descoped.dc.api.node.BodyPublisher;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Console;
 import io.descoped.dc.api.node.Delete;
 import io.descoped.dc.api.node.Eval;
@@ -39,11 +37,13 @@ import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.XmlToken;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.node.builder.JwtClaims;
 import io.descoped.dc.api.node.builder.JwtHeaderClaims;
 
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
@@ -73,7 +73,7 @@ import java.util.stream.Collectors;
  * security), then its functions: the start function, then the functions it executes, in the order the dump meets
  * their {@code Execute}, each once, and then any function nothing reaches, the smallest id first, with the functions
  * it executes. An {@code Execute} prints the id of its target, never the target. The global state of the flow
- * context, which the model keeps in hash order, is printed sorted by key.
+ * context is printed sorted by key, so the text does not depend on the order the specification gives it in.
  */
 public final class ModelDump {
 
@@ -89,7 +89,11 @@ public final class ModelDump {
     // the ids the Execute nodes of the function being dumped name, in the order they are met
     private final List<String> executed = new ArrayList<>();
 
-    private ModelDump() {
+    // null for the canonical text; else the values of secret names are masked
+    private final Masking masking;
+
+    private ModelDump(Masking masking) {
+        this.masking = masking;
     }
 
     /**
@@ -102,21 +106,37 @@ public final class ModelDump {
      */
     public static String dump(Specification specification) {
         Objects.requireNonNull(specification, "specification");
-        ModelDump dump = new ModelDump();
+        ModelDump dump = new ModelDump(null);
+        dump.specification(specification);
+        return dump.text.toString();
+    }
+
+    /**
+     * The text of a built specification for a log: as {@link #dump(Specification)}, with the value masked of every
+     * header, variable, global state key, content state key, claim and URL query parameter whose name is secret.
+     * A secret written into another text (a URL's path, a body) is printed as written.
+     *
+     * @param specification the specification
+     * @param masking       what decides, by its name, that a value is secret
+     * @return the text, each line ended by a line feed
+     * @throws IllegalArgumentException if the specification holds a node of a kind the dump does not know
+     */
+    public static String dump(Specification specification, Masking masking) {
+        Objects.requireNonNull(specification, "specification");
+        ModelDump dump = new ModelDump(Objects.requireNonNull(masking, "masking"));
         dump.specification(specification);
         return dump.text.toString();
     }
 
     private void specification(Specification specification) {
         line(0, "Specification");
-        property(1, "id", specification.specificationId);
-        property(1, "name", specification.name);
-        String startFunctionId = specification.startFunction instanceof NodeWithId start ? start.id() : null;
+        property(1, "id", specification.id());
+        property(1, "name", specification.name());
+        String startFunctionId = specification.startFunction() instanceof NodeWithId start ? start.id() : null;
         property(1, "startFunction", startFunctionId);
-        Configurations configurations = specification.configurations;
-        node(1, "flowContext", configurations == null ? null : configurations.flowContext());
-        node(1, "security", configurations == null ? null : configurations.security());
-        functions(specification.nodeById, startFunctionId);
+        node(1, "flowContext", specification.flowContext());
+        node(1, "security", specification.security());
+        functions(specification.functions(), startFunctionId);
     }
 
     private void functions(Map<String, ?> nodeById, String startFunctionId) {
@@ -146,7 +166,7 @@ public final class ModelDump {
         }
     }
 
-    // the function table also holds the global configuration, under its own key: only the nodes with an id are read
+    // only the nodes with an id are functions
     private static Map<String, NodeWithId> functionsOf(Map<String, ?> nodeById) {
         Map<String, NodeWithId> functionById = new LinkedHashMap<>();
         if (nodeById != null) {
@@ -341,28 +361,16 @@ public final class ModelDump {
 
     private void flowContext(int depth, FlowContext flowContext) {
         line(depth, "FlowContext");
-        ExecutionContext context = flowContext.globalContext();
-        if (context == null) {
-            property(depth + 1, "headers", null);
-            property(depth + 1, VARIABLES, null);
-            property(depth + 1, "globalState", null);
-            return;
-        }
-        // the context keeps no headers when the specification has none
-        Headers headers = context.state(Headers.class);
-        values(depth + 1, "headers", headers == null ? Map.of() : headers.asMap());
-        values(depth + 1, VARIABLES, context.variables());
-        values(depth + 1, "globalState", globalState(context));
+        values(depth + 1, "headers", flowContext.headers());
+        values(depth + 1, VARIABLES, flowContext.variables());
+        values(depth + 1, "globalState", sortedByKey(flowContext.globalState()));
     }
 
-    // ExecutionContext gives no view of its global state: a context of the dump's own joins it, which copies the
-    // global state into the dump's map and leaves the specification's context as it was (the dump's adds nothing)
-    private static Map<Object, Object> globalState(ExecutionContext context) {
-        Map<Object, Object> copy = new LinkedHashMap<>();
-        new ExecutionContext.Builder().globalState(copy).build().join(context);
-        return copy.entrySet().stream()
+    // the global state is printed sorted by key, so the dump does not depend on the order it was given in
+    private static Map<Object, Object> sortedByKey(Map<Object, Object> globalState) {
+        return globalState.entrySet().stream()
                 .sorted(Comparator.comparing(entry -> String.valueOf(entry.getKey())))
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (x, y) -> y, LinkedHashMap::new));
+                .collect(LinkedHashMap::new, (sorted, entry) -> sorted.put(entry.getKey(), entry.getValue()), Map::putAll);
     }
 
     private void jwtIdentity(int depth, JwtIdentity identity) {
@@ -383,8 +391,26 @@ public final class ModelDump {
     private void operation(int depth, String kind, String id, String url, Headers headers) {
         line(depth, kind);
         property(depth + 1, "id", id);
-        property(depth + 1, "url", url);
+        property(depth + 1, "url", url(url));
         values(depth + 1, "requestHeaders", headers == null ? null : headers.asMap());
+    }
+
+    // the URL as written, or for a log: with the value masked of every query parameter whose name is secret
+    private String url(String url) {
+        int query = url == null ? -1 : url.indexOf('?');
+        if (masking == null || query < 0) {
+            return url;
+        }
+        return url.substring(0, query + 1) + Arrays.stream(url.substring(query + 1).split("&", -1))
+                .map(this::parameter)
+                .collect(Collectors.joining("&"));
+    }
+
+    private String parameter(String parameter) {
+        int equals = parameter.indexOf('=');
+        return equals >= 0 && masking.isSecret(parameter.substring(0, equals))
+                ? parameter.substring(0, equals + 1) + Masking.MASK
+                : parameter;
     }
 
     private void operationResult(int depth, List<?> validators, List<?> pipes, List<String> returnVariables) {
@@ -462,7 +488,8 @@ public final class ModelDump {
         } else {
             line(depth, name);
             for (Map.Entry<?, ?> entry : valueByKey.entrySet()) {
-                line(depth + 1, value(entry.getKey()) + " " + value(entry.getValue()));
+                boolean secret = masking != null && entry.getKey() instanceof String key && masking.isSecret(key);
+                line(depth + 1, value(entry.getKey()) + " " + value(secret ? Masking.MASK : entry.getValue()));
             }
         }
     }

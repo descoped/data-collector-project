@@ -64,7 +64,7 @@ public class WorkManager {
     }
 
     JobId run(Worker.WorkerBuilder workerBuilder) {
-        String specificationId = workerBuilder.getSpecificationBuilder().getId();
+        String specificationId = workerBuilder.getSpecification().id();
         Worker worker = workerBuilder.build();
         JobId jobId = new JobId(worker.getWorkerId(), specificationId, worker.getSpecificationName(), worker, topics(worker.topic()));
 

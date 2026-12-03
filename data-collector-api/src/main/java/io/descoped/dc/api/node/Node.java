@@ -7,16 +7,9 @@ import java.util.function.BiConsumer;
 
 // implements FlowNode and step-nodes
 /**
- * A node of the specification's flow, with its configurations and children.
+ * A node of the specification's flow, with its children.
  */
 public interface Node extends Base {
-
-    /**
-     * The specification's configurations.
-     *
-     * @return the configurations
-     */
-    Configurations configurations();
 
     /**
      * The node's children.

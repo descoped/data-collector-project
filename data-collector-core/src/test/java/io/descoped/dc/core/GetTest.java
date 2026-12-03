@@ -85,12 +85,13 @@ class GetTest {
     @Test
     void thatGetConsumesAndProcessTheEndpoint() {
         ExecutionContext output = Worker.newBuilder()
-                .specification(get("list")
-                        .url(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10"))
-                        .pipe(process(ReturnNextPagePosition.class)
-                                .output("nextPosition")
-                        )
-                )
+                .specification(Specification.start("test", "getList", "list")
+                        .function(get("list")
+                                .url(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10"))
+                                .pipe(process(ReturnNextPagePosition.class)
+                                        .output("nextPosition")
+                                )
+                        ))
                 .variable("fromPosition", 1)
                 .build()
                 .run();

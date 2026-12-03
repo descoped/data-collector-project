@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Get;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
 import io.descoped.dc.api.node.Node;
@@ -156,7 +155,7 @@ public class GetBuilder extends OperationBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new GetNode(getId(), buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), url, requestHeaders, retryWhileNodes, validatorNodes, stepNodeList, returnVariables);
+        return (R) new GetNode(getId(), url, requestHeaders, retryWhileNodes, validatorNodes, stepNodeList, returnVariables);
     }
 
     @Override
@@ -199,8 +198,8 @@ public class GetBuilder extends OperationBuilder {
         final List<Node> pipes;
         final List<String> returnVariables;
 
-        GetNode(String id, Configurations configurations, String url, Headers headers, List<HttpStatusRetryWhile> retryWhileList, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
-            super(configurations, id);
+        GetNode(String id, String url, Headers headers, List<HttpStatusRetryWhile> retryWhileList, List<Validator> validateResponse, List<Node> pipes, List<String> returnVariables) {
+            super(id);
             this.url = url;
             this.headers = headers;
             this.retryWhileList = retryWhileList;

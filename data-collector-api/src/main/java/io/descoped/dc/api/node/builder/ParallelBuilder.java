@@ -3,7 +3,6 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
 
@@ -78,7 +77,7 @@ public class ParallelBuilder extends NodeBuilder {
             stepList.add(node);
         }
 
-        return (R) new ParallelNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), splitToListQueryNode, contextVariablesMap, stepList);
+        return (R) new ParallelNode(splitToListQueryNode, contextVariablesMap, stepList);
     }
 
     @Override
@@ -112,8 +111,7 @@ public class ParallelBuilder extends NodeBuilder {
         final Map<String, QueryBuilder.QueryNode> variables;
         final List<Node> steps;
 
-        ParallelNode(Configurations configurations, QueryBuilder.QueryNode splitQueryNode, Map<String, QueryBuilder.QueryNode> variables, List<Node> steps) {
-            super(configurations);
+        ParallelNode(QueryBuilder.QueryNode splitQueryNode, Map<String, QueryBuilder.QueryNode> variables, List<Node> steps) {
             this.splitQueryNode = splitQueryNode;
             this.variables = variables;
             this.steps = steps;

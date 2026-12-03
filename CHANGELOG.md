@@ -16,6 +16,10 @@ may change. Every such change is listed here.
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or
   built shows as a diff.
+- **A worker takes a built specification:** `WorkerBuilder.specification(Specification)`. The entry that takes a
+  `SpecificationBuilder` builds it first. The server builds a task's specification once and runs that.
+- **`Specification` shows what it holds:** `startFunctionId()`, `functions()` (the functions by id, in the order they
+  were declared), `flowContext()` and `security()`.
 
 ### Changed
 
@@ -23,11 +27,40 @@ may change. Every such change is listed here.
   the document parsers to theirs. Start-up scans nothing and creates no handler by reflection. A node type without a
   handler fails with an `IllegalStateException` that names the type.
 - Core no longer depends on ClassGraph.
+- **A built specification is immutable.** A run writes nothing into it, so one `Specification` can be run many times,
+  also by several workers at once. `FlowContext` is plain data: `headers()`, `variables()` and `globalState()` are
+  unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
+  the functions, the run's topic, the security, and the specification's headers, variables and global state. The
+  handlers read the specification there. How the specification's variables, headers and global state reach a run is
+  unchanged.
+- **An `Execute` holds the id of its function**, and the run looks the function up when the `Execute` runs.
+- **`SpecificationBuilder.end()` refuses functions that execute each other in a cycle**, with a message that names
+  the cycle (`a -> b -> a`). Before, building such a specification ended in a `StackOverflowError`.
+- `printConfiguration()` logs the specification as its model dump, not as YAML, with the value masked of every
+  header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
+  masking)`). Before, the log held a literal `Authorization` value as the specification gave it.
+- `BuildContext.of(Security)` gives the identities a node is built with; it replaces `BuildContext.of(Map, Map)`.
 
 ### Removed
 
 - The annotations `@Handler`, `@SupportHandler` and `@CompositionHandler` (`io.descoped.dc.api.handler`), and
   `Handlers.createCompositionHandlerFor`, which no handler used.
+- `Node.configurations()`, the class `Configurations` and `SpecificationBuilder.GLOBAL_CONFIGURATION`: no node holds
+  the specification's configuration any more.
+- `FlowContext.globalContext()`, `Execute.target()`, `WorkerBuilder.getSpecificationBuilder()`, the public `Worker`
+  constructor, and `WorkerBuilder.specification(NodeBuilder)`: a single node runs as a specification with one
+  function.
+
+### Fixed
+
+- **A topic given to the worker is the topic of the whole run** (`WorkerBuilder.topic`). The worker opens its
+  producers, reads the committed positions, evaluates a paginate's variables (`contentStream.lastPosition()` and the
+  others) and publishes on that topic. Before, everything a run read before its first node ran used the
+  specification's topic, so a specification that starts with a paginate read its resume mark from the
+  specification's empty topic, started over, and published every position again on the worker's topic.
+- **A `globalState` value that is not text is refused when the specification is read**, with a message that names
+  the key. Before, a number (`"MAX_NUMBER_OF_ITERATIONS": 499`) was read as nothing and the build failed with a
+  `NullPointerException`.
 
 ## [3.0.0] - Unreleased
 

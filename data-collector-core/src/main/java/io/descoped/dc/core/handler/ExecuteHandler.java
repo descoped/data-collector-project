@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.executor.SpecificationRun;
 
 import java.util.Map;
 
@@ -58,7 +59,11 @@ public class ExecuteHandler extends AbstractNodeHandler<Execute> {
             }
         }
 
-        // execute node
-        return Executor.execute(node.target(), executeTargetInput);
+        // execute the function, looked up in the run's specification
+        SpecificationRun run = input.services().get(SpecificationRun.class);
+        if (run == null) {
+            throw new IllegalStateException("An Execute runs in a worker: the context has no specification to find the function in: " + node.executeId());
+        }
+        return Executor.execute(run.function(node.executeId()), executeTargetInput);
     }
 }

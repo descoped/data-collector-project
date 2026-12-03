@@ -157,7 +157,7 @@ class BuilderTest {
     @Test
     void thatFlowBuilderIsSerializedThenDeserialized() {
         SpecificationBuilder actual = SPECIFICATION_BUILDER;
-        FlowContext actualFlowContext = actual.end().configurations.flowContext();
+        FlowContext actualFlowContext = actual.end().flowContext();
         String serialized = actual.serialize();
         assertNotNull(serialized);
         System.out.printf("serialized:%n%s%n", serialized);
@@ -168,7 +168,7 @@ class BuilderTest {
         assertEquals(serialized, deserialized.serialize());
         assertEquals(actual, deserialized);
 
-        FlowContext deserializedFlowContext = deserialized.end().configurations.flowContext();
+        FlowContext deserializedFlowContext = deserialized.end().flowContext();
         assertEquals(actualFlowContext, deserializedFlowContext);
     }
 

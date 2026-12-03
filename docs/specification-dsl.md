@@ -61,13 +61,14 @@ In Java, `Specification.start(id, name, startFunctionId)` returns a `Specificati
 |---|---|
 | `configure(ConfigurationBuilder)` | Adds a configuration node (`context()` or `security()`). |
 | `function(NodeWithIdBuilder)` | Adds a function, keyed by its id. |
-| `end()` | Builds the `Specification`: configuration nodes first, then every function. An `Execute` that points to an id not in `functions` fails here. |
+| `end()` | Builds the `Specification`: configuration nodes first, then every function. An `Execute` that points to an id not in `functions` fails here, and so do functions that execute each other in a cycle (`The functions execute each other in a cycle: a -> b -> a`). The built `Specification` is immutable: a run never writes to it, so one object can be run many times, also by several workers at once. |
 | `get(String id)` | Returns the builder of a function. |
 | `serialize()` / `serializeAsYaml()` | See [Serialization](#serialization). |
 
-When a specification has no `SpecificationContext`, `Configurations.Builder` adds one with topic `topic`, and adds an
-empty `Security`. When a `SpecificationContext` is present but sets no topic, and the worker sets none either
-(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`.
+When a specification has no `SpecificationContext`, `end()` adds one with topic `topic`, and adds an empty
+`Security`. When a `SpecificationContext` is present but sets no topic, and the worker sets none either
+(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`. A topic given to the worker
+replaces the specification's for the whole run: the run reads its resume marks from it and publishes to it.
 
 ## Serialization
 
@@ -115,8 +116,9 @@ other. It holds:
 - **state**: internal values passed between handlers, such as the current `Response` and the current page entry.
 - **global state**: values shared by the whole run, such as `global.topic`.
 
-Flow node handlers (`AbstractNodeHandler`) first join the specification's global context into their input: variables, state and headers
-from the `SpecificationContext` are added, and values already in the input win.
+Flow node handlers (`AbstractNodeHandler`) first lay the `SpecificationContext` under their input: its variables, its
+headers (in the state) and its global state are added, and values already in the input win. The specification itself
+is not written to.
 
 An HTTP function (`Get`, `Post`, `Put`, `Delete`) makes one request, validates the response, then runs its `pipes` in
 order on the response. Each step sees the variables produced by the steps before it. If a step throws, the function

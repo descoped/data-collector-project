@@ -80,15 +80,17 @@ class WorkerTest {
     }
 
     @Test
-    void thatBuilderTakesANodeBuilderAsStart() {
-        Worker worker = Worker.newBuilder()
-                .specification(get("page").url(testServer.testURL("/api/events?position=1&pageSize=1")))
-                .topic("topic")
-                .printConfiguration()
-                .build();
+    void thatBuilderTakesABuiltSpecification() {
+        Specification specification = specification("/api/events?position=1&pageSize=1").end();
+        Worker.WorkerBuilder builder = Worker.newBuilder()
+                .specification(specification)
+                .printConfiguration();
+        Worker worker = builder.build();
 
-        assertEquals("GetBuilder", worker.getSpecificationId());
-        assertEquals("GetBuilder", worker.getSpecificationName());
+        assertEquals(specification, builder.getSpecification());
+        assertEquals("test", worker.getSpecificationId());
+        assertEquals("page", worker.getSpecificationName());
+        assertEquals("topic", worker.topic());
     }
 
     @Test

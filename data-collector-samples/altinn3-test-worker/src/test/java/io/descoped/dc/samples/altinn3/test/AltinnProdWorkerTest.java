@@ -5,8 +5,6 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.Configuration;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.BuildContext;
 import io.descoped.dc.api.node.builder.JwtIdentityBuilder;
@@ -30,11 +28,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import static io.descoped.dc.api.Builders.*;
-import static io.descoped.dc.api.node.builder.SpecificationBuilder.GLOBAL_CONFIGURATION;
 
 class AltinnProdWorkerTest {
 
@@ -189,11 +184,7 @@ class AltinnProdWorkerTest {
         securityBuilder.identity(jwtIdentityBuilder);
         Security security = securityBuilder.build();
 
-        LinkedHashMap<String, Object> nodeInstanceById = new LinkedHashMap<>();
-        Map<Class<? extends Configuration>, Configuration> configurationMap = new LinkedHashMap<>();
-        configurationMap.put(Security.class, security);
-        nodeInstanceById.put(GLOBAL_CONFIGURATION, new Configurations(configurationMap));
-        BuildContext buildContext = BuildContext.of(new LinkedHashMap<>(), nodeInstanceById);
+        BuildContext buildContext = BuildContext.of(security);
 
         JwtIdentityTokenBodyPublisherProducerBuilder jwtIdentityTokenBuilder = new JwtIdentityTokenBodyPublisherProducerBuilder();
         jwtIdentityTokenBuilder.identityId("test").bindTo("JWT_GRANT").token("grantType=${JWT_GRANT}");

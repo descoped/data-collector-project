@@ -3,7 +3,6 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.NextPage;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Query;
@@ -50,7 +49,7 @@ public class NextPageBuilder extends NodeBuilder {
         for (Map.Entry<String, QueryBuilder> entry : outputMap.entrySet()) {
             queryNodeMap.put(entry.getKey(), entry.getValue().build(buildContext));
         }
-        return (R) new NextPageNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), queryNodeMap);
+        return (R) new NextPageNode(queryNodeMap);
     }
 
     @Override
@@ -78,8 +77,7 @@ public class NextPageBuilder extends NodeBuilder {
 
         private final Map<String, QueryBuilder.QueryNode> queryNodeMap;
 
-        NextPageNode(Configurations configurations, Map<String, QueryBuilder.QueryNode> queryNodeMap) {
-            super(configurations);
+        NextPageNode(Map<String, QueryBuilder.QueryNode> queryNodeMap) {
             this.queryNodeMap = queryNodeMap;
         }
 

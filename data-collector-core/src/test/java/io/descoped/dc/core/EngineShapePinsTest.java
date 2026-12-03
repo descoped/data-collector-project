@@ -52,9 +52,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   attempt is used as if it had passed.
  * - N5: what addContent stores is decided by the path to it. One function gives the item when a paginate reaches it,
  *   and the whole answer when a parallel entry reaches it through an execute.
- * - C11: a worker topic that differs from the specification's. The first node that runs writes the worker's topic
- *   over the specification's, so publishing follows the worker's topic; what is read before that (the producers, the
- *   committed positions, and a paginate's variables) follows the specification's.
+ * - C11: a worker topic that differs from the specification's is the topic of everything the run does: the producers,
+ *   the committed positions, a paginate's variables and publishing (row 1.2; before it, what was read before the first
+ *   node ran followed the specification's topic).
  */
 @ExtendWith(TestServerExtension.class)
 class EngineShapePinsTest {
@@ -272,13 +272,13 @@ class EngineShapePinsTest {
         }
     }
 
-    // the specification starts with a paginate, which evaluates the specification's variables before any node has
-    // written the worker's topic over the specification's: the resume mark is read from the specification's topic,
-    // which stays empty, so the second run asks from 0 again. The committed positions were read from that topic too,
-    // so nothing stops the second run from publishing the same positions again.
+    // the specification starts with a paginate, which evaluates the specification's variables at its start: the resume
+    // mark is read from the worker's topic, so the second run asks from the last position, and the specification's
+    // topic stays empty. Before row 1.2 (C11) the paginate read the specification's topic, which stays empty, so the
+    // second run asked from 0 again and published 1001 and 1002 a second time.
     @Test
     @Timeout(60)
-    void thatAPaginateReadsItsResumeMarkFromTheSpecificationsTopicAndPublishesToTheWorkers() throws Exception {
+    void thatAPaginateReadsItsResumeMarkFromTheWorkersTopicAndPublishesToIt() throws Exception {
         RecordedSource.reset(RECORDING);
         SpecificationBuilder specification = Specification.start("SHAPES", "worker topic, paginate", "loop")
                 .configure(context()
@@ -300,8 +300,8 @@ class EngineShapePinsTest {
             run(specification, contentStore, "c11-paginate-worker");
             run(specification, contentStore, "c11-paginate-worker");
 
-            assertEquals(List.of("GET /c11/items?from=0", "GET /c11/items?from=0"), RecordedSource.requests(RECORDING));
-            assertEquals(List.of("1001", "1002", "1001", "1002"), positions(contentStore, "c11-paginate-worker"));
+            assertEquals(List.of("GET /c11/items?from=0", "GET /c11/items?from=1002"), RecordedSource.requests(RECORDING));
+            assertEquals(List.of("1001", "1002"), positions(contentStore, "c11-paginate-worker"));
             assertEquals(List.of(), positions(contentStore, "c11-paginate-specification"));
         }
     }

@@ -3,7 +3,6 @@ package io.descoped.dc.api.node.builder;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Configurations;
 import io.descoped.dc.api.node.ForEach;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Query;
@@ -56,7 +55,7 @@ public class ForEachBuilder extends NodeBuilder {
             stepNodeList.add(stepNode);
         }
 
-        return (R) new ForEachNode(buildContext.getInstance(SpecificationBuilder.GLOBAL_CONFIGURATION), splitToListQueryNode, stepNodeList);
+        return (R) new ForEachNode(splitToListQueryNode, stepNodeList);
     }
 
     @Override
@@ -87,8 +86,7 @@ public class ForEachBuilder extends NodeBuilder {
         final QueryBuilder.QueryNode splitNode;
         final List<Node> stepNodeList;
 
-        public ForEachNode(Configurations configurations, QueryBuilder.QueryNode splitNode, List<Node> stepNodeList) {
-            super(configurations);
+        public ForEachNode(QueryBuilder.QueryNode splitNode, List<Node> stepNodeList) {
             this.splitNode = splitNode;
             this.stepNodeList = stepNodeList;
         }
