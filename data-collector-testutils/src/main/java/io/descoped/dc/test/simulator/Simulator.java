@@ -20,11 +20,13 @@ public final class Simulator {
     private static final MaskinportenSimulator MASKINPORTEN = new MaskinportenSimulator();
     private static final TollSimulator TOLL = new TollSimulator(MASKINPORTEN);
     private static final FregSimulator FREG = new FregSimulator(MASKINPORTEN);
+    private static final SiriusSimulator SIRIUS = new SiriusSimulator();
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
             TollSimulator.NAME, TOLL,
-            FregSimulator.NAME, FREG);
+            FregSimulator.NAME, FREG,
+            SiriusSimulator.NAME, SIRIUS);
 
     private Simulator() {
     }
@@ -36,6 +38,15 @@ public final class Simulator {
      */
     public static MaskinportenSimulator maskinporten() {
         return MASKINPORTEN;
+    }
+
+    /**
+     * The simulated Sirius tax return sharing, to read the requests it saw.
+     *
+     * @return the source
+     */
+    public static SiriusSimulator sirius() {
+        return SIRIUS;
     }
 
     /**
