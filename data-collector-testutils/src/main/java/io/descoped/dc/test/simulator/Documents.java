@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -51,7 +52,7 @@ final class Documents {
     // whether the request asks for XML: an Accept header that names xml
     static boolean wantsXml(HttpServerExchange exchange) {
         String accept = exchange.getRequestHeaders().getFirst(Headers.ACCEPT);
-        return accept != null && accept.toLowerCase().contains("xml");
+        return accept != null && accept.toLowerCase(Locale.ROOT).contains("xml");
     }
 
     // whether the Accept header allows JSON or XML: absent, */*, or naming json or xml
@@ -60,11 +61,11 @@ final class Documents {
         if (accept == null || accept.isBlank()) {
             return true;
         }
-        String lower = accept.toLowerCase();
+        String lower = accept.toLowerCase(Locale.ROOT);
         return lower.contains("*/*") || lower.contains("json") || lower.contains("xml");
     }
 
-    static String json(Object document) {
+    static String toJson(Object document) {
         try {
             return MAPPER.writeValueAsString(document);
         } catch (JsonProcessingException e) {
@@ -73,7 +74,7 @@ final class Documents {
     }
 
     // the document under a root element; namespace null for none; prefix null for a default namespace
-    static String xml(String root, String namespace, String prefix, Map<String, ?> document) {
+    static String toXml(String root, String namespace, String prefix, Map<String, ?> document) {
         StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
         element(xml, root, namespace, prefix, document);
         return xml.toString();

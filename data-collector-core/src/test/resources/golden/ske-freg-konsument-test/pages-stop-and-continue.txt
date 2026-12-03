@@ -1,3 +1,3 @@
 position 12
   manifest {"http-info":{"request-headers":{"accept":"application/xml"},"response-headers":{"connection":"keep-alive","content-length":"11825","content-type":"application/xml","date":"*"},"statusCode":200},"metadata":{"content-key":"page","content-length":11825,"content-type":"application/xml","correlation-id":"*","position":"12","request-duration-nano-time":"*","resource-type":"page","topic":"freg-konsument-test-pages","url":"https://folkeregisteret-api-konsument.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=12"}}
-  content page sha256:20476c8e216925228f72e9b3aa3c056d596d5281e0cc447b678cfa60ab00cf6f 11825 bytes
+  content page sha256:f431418ce31a860d539dbe14db6a8fb04a7ed5172176e9e3eb015b80d5cc0fa1 11825 bytes

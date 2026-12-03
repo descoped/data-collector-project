@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -177,7 +178,7 @@ class FregGoldenRunTest {
     }
 
     static List<String> extractRequests(String api, int batches, int documents) {
-        List<String> requests = new java.util.ArrayList<>();
+        List<String> requests = new ArrayList<>();
         requests.add("GET " + api + "/uttrekk/komplett?feedsekvensnr=" + (documents == 0 ? 0 : 25));
         for (int batch = 0; batch <= batches; batch++) {
             requests.add("GET " + api + "/uttrekk/<job>/batch/" + batch);
