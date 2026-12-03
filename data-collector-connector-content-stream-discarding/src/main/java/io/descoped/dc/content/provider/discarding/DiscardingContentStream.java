@@ -1,60 +1,123 @@
 package io.descoped.dc.content.provider.discarding;
 
+import io.descoped.dc.api.content.ClosedContentStreamException;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
+import io.descoped.dc.api.content.ContentTopics;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A content stream that keeps nothing: it has no last position or message, and its producers and consumers discard.
+ * The content stream of the {@code discarding} store: it keeps the last position written to each topic, in memory,
+ * and nothing else. It has no last message and its consumers receive nothing.
  */
 public class DiscardingContentStream implements ContentStream {
 
-    final Map<String, ContentStreamBuffer> buffersByName = new ConcurrentHashMap<>();
+    private final ContentStoreLimits limits;
+    private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
+    private final Map<String, DiscardingContentStreamProducer> producerMap = new ConcurrentHashMap<>();
+    private final Map<String, DiscardingContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
-     * Creates the stream.
+     * Creates a stream with the default limits.
      */
     public DiscardingContentStream() {
-        // the stream keeps nothing
+        this(ContentStoreLimits.DEFAULT);
+    }
+
+    /**
+     * Creates a stream whose producers check a publish against the given limits.
+     *
+     * @param limits the limits
+     */
+    public DiscardingContentStream(ContentStoreLimits limits) {
+        this.limits = Objects.requireNonNull(limits, "limits");
     }
 
     @Override
     public String lastPosition(String topic) {
-        return null;
+        if (isClosed()) {
+            throw new ClosedContentStreamException();
+        }
+        return lastPositions.get(ContentTopics.requireValid(topic));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return {@code null}: the content is dropped
+     */
     @Override
     public ContentStreamBuffer lastMessage(String topic) {
+        if (isClosed()) {
+            throw new ClosedContentStreamException();
+        }
+        ContentTopics.requireValid(topic);
         return null;
     }
 
     @Override
     public ContentStreamProducer producer(String topic) {
-        return new DiscardingContentStreamProducer();
+        if (isClosed()) {
+            throw new ClosedContentStreamException();
+        }
+        ContentTopics.requireValid(topic);
+        return producerMap.computeIfAbsent(topic, t -> new DiscardingContentStreamProducer(t, lastPositions::put, this::closeAndRemoveProducer, limits));
     }
 
     @Override
     public ContentStreamConsumer consumer(String topic, ContentStreamCursor cursor) {
-        return new DiscardingContentStreamConsumer();
+        if (isClosed()) {
+            throw new ClosedContentStreamException();
+        }
+        ContentTopics.requireValid(topic);
+        return consumerMap.computeIfAbsent(topic, t -> new DiscardingContentStreamConsumer(t, this::closeAndRemoveConsumer));
     }
 
     @Override
     public void closeAndRemoveProducer(String topic) {
-        // no producers are kept
+        DiscardingContentStreamProducer producer = producerMap.remove(topic);
+        if (producer != null) {
+            producer.close();
+        }
     }
 
     @Override
     public void closeAndRemoveConsumer(String topic) {
-        // no consumers are kept
+        DiscardingContentStreamConsumer consumer = consumerMap.remove(topic);
+        if (consumer != null) {
+            consumer.close();
+        }
+    }
+
+    /**
+     * Whether the stream is closed.
+     *
+     * @return {@code true} once closed
+     */
+    public boolean isClosed() {
+        return closed.get();
     }
 
     @Override
     public void close() {
-        // nothing to close
+        if (closed.compareAndSet(false, true)) {
+            for (DiscardingContentStreamProducer producer : producerMap.values()) {
+                producer.close();
+            }
+            for (DiscardingContentStreamConsumer consumer : consumerMap.values()) {
+                consumer.close();
+            }
+            producerMap.clear();
+            consumerMap.clear();
+        }
     }
 }

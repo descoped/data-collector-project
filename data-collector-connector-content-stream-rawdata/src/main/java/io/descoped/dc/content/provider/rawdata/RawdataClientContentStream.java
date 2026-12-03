@@ -6,6 +6,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamCursor;
 import io.descoped.dc.api.content.ContentStreamProducer;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.spi.RawdataLimits;
@@ -67,6 +68,13 @@ public class RawdataClientContentStream implements ContentStream {
     public String lastPosition(String topic) {
         if (isClosed()) {
             throw new ClosedContentStreamException();
+        }
+        // what this store has published to the topic is its last position at once, in every provider; the client
+        // shows it only once it is visible, which on disk or in a bucket is after an upload
+        RawdataClientContentStreamProducer producer = producerMap.get(ContentTopics.requireValid(topic));
+        String published = producer == null ? null : producer.lastPublished();
+        if (published != null) {
+            return published;
         }
         RawdataMessage message = client.lastMessage(topic);
         return message != null ? message.position() : null;

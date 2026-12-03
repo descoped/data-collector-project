@@ -37,7 +37,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
 | `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the expression language, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces. |
 | `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
-| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: keeps the last published position in memory and drops the content. The engine's default connector. |
+| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
@@ -362,8 +362,47 @@ checks the keys it requires, and calls `initialize(configuration)`. The name com
 
 | Provider name | Initializer | Required keys | Behaviour |
 |---|---|---|---|
-| `discarding` | `DiscardingContentStoreInitializer` | none | Remembers the last published position in memory. Content is dropped. Lock and unlock do nothing. |
+| `discarding` | `DiscardingContentStoreInitializer` | none | Does what `rawdata` does, and drops the content: it checks topic names, positions, entry state and the limits of a publish, counts what it is given, and remembers the last published position of each topic in memory. |
 | `rawdata` | `RawdataClientContentStoreInitializer` | `rawdata.client.provider` | Creates a `RawdataClient` with `RawdataClient.create(configuration)` and writes each published position as one rawdata message. |
+
+Every connector behaves the same from the caller's view. `ContentStoreContract` in data-collector-testutils is the
+test of it, and each connector's tests extend it (`rawdata` on the memory provider, on the filesystem provider and with
+encryption on; `discarding`). What the contract says:
+
+- **Topic names** are 1 to 100 of `A-Z a-z 0-9 _ . -`, starting with a letter or a digit (`ContentTopics`). Another name
+  is refused with `IllegalArgumentException` wherever the store reads or writes the topic. A page topic is the topic's
+  name with `-pages` added, so a topic that has pages is at most 94 characters.
+- **Buffering** takes a document under a position and a content key, in the order given. A content key buffered again
+  replaces the content and adds a manifest entry. A document without a position, a content key, content or a request
+  is refused with `NullPointerException`; an entry state that is not a string, an integer or a boolean with
+  `IllegalStateException`. Nothing of a refused document is buffered.
+- **Publishing** writes the positions in the order given and drops their buffers. A position with nothing buffered, or
+  named twice, is refused with `IllegalArgumentException` before anything is written.
+- **Limits** (`ContentStore.limits()`, a `ContentStoreLimits`): the longest position, in UTF-8 bytes
+  (`rawdata.limits.max-position-bytes`, 2000), and the most one write carries (`rawdata.limits.max-publish-bytes`,
+  256 MiB). They are rawdata-client's keys and defaults, and every connector reads them. A position counts 32 bytes,
+  its own bytes, and for each content 10 bytes, the content key's bytes and the stored length; the manifest is one of
+  the contents. A publish of many positions goes in as many writes as it needs. A position longer than the limit, or
+  one that no write can hold, is refused with `IllegalArgumentException` when its write is checked: the writes before
+  it are stored, and every buffer of the publish is dropped.
+- **The last position** of a topic is the last one written to it, as soon as the publish returns. What was written can
+  be read again, from a connector that keeps it, once the topic is closed.
+- **After `close()`**, reading the last position, buffering and publishing throw `ClosedContentStreamException`.
+- **The monitor** is one for the store's life, is up while the store is open, and counts what the store is given.
+
+What differs, by design:
+
+| | `rawdata` | `discarding` |
+|---|---|---|
+| Content | written | dropped: no last message, and a consumer receives nothing |
+| Last positions | in the topic, so they outlive the store (the memory provider: for as long as its client lives) | in memory, gone with the store |
+| Message ids | UUIDv7 | none |
+| Encryption | optional; the stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given | none |
+| Required configuration | `rawdata.client.provider` | none |
+
+`content-length` in a manifest entry is the length of the content as the connector was given it. With encryption on,
+the stored content is longer. An entry's manifest describes the request that fetched the page the entry was cut from
+(its URL, status and headers) with the entry's own length.
 
 The `rawdata` connector:
 

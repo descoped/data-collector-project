@@ -118,11 +118,33 @@ dependencies and JDK 27. dc's own behaviour stays as in 2.x, except for the chan
   Transfer (`MoveItSimulator`: the password grant, folders, files page by page and their download). The Toll, FREG,
   Sirius, Altinn and MOVEit examples have golden runs against them, and the 2019 captures of Toll's
   feed, of FREG and of Sirius are removed from the samples. See the developer guide, *Simulated sources*.
+- **One contract for every content store.** `ContentStoreContract` (data-collector-testutils) is what a content store
+  does, as tests; the `rawdata` connector passes it on the memory provider, on the filesystem provider and with
+  encryption on, and the `discarding` connector passes it too. `ContentStore.limits()` reports a store's limits as a
+  `ContentStoreLimits` (data-collector-api): the longest position and the most one write carries, with
+  rawdata-client's keys, defaults and way of counting, and the split and the check a store uses when it publishes.
+  `ContentTopics` is the rule for topic names, and `BufferingContentStore` is what every store does the same way, for a
+  connector to extend. See architecture, *Content store connectors*.
 - **`io.descoped.dc.api.el.ExpressionFunctions`** and **`io.descoped.dc.api.ProcessorProvider`**: service providers that
   add functions to expressions and processors to `Process` nodes, each under a name a specification uses.
 
 ### Changed
 
+- **The `discarding` content store behaves as `rawdata` does, and drops the content.** It checks topic names, entry
+  state and the limits of a publish (`rawdata.limits.max-position-bytes`, `rawdata.limits.max-publish-bytes`), refuses
+  what `rawdata` refuses with the same exception, throws `ClosedContentStreamException` after `close()`, locks a topic
+  for a publish, and has one stream and one monitor with real counts. Before, it took anything, its monitor counted
+  nothing and reported every worker on it as down, its stream's last position was always null, and its builders and
+  consumers answered null. What still differs is by design: no content to read back, no message ids, no encryption,
+  no required configuration, and last positions that live in memory.
+- **A content store refuses a publish it cannot make, before it writes.** A position with nothing buffered, or named
+  twice in one publish, is refused with `IllegalArgumentException` and what is buffered stays buffered; `rawdata`
+  failed half-way and left a `manifest.json` behind as the position's content. A document without a position, a
+  content key, content or a request is refused with `NullPointerException` when it is buffered, and a refused entry
+  (such as one with a state the manifest cannot hold) leaves no empty buffer behind.
+- **`lastPosition` knows what the store has published as soon as the publish returns**, with every rawdata-client
+  provider. A provider that buffers (the filesystem provider, for one) shows a position as the topic's last only once
+  it is uploaded, so the last position stood still during a run there and moved with the memory provider.
 - **Javadoc for api and core.** Every public element of their exported packages is documented, and Javadoc's doclint
   checks them in full (`missing` is no longer excluded).
 - **`close()` of `ContentStore`, `ContentStream`, `ContentStreamConsumer` and `ContentStreamProducer`** throws no

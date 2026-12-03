@@ -2,6 +2,7 @@ package io.descoped.dc.content.provider.rawdata;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.content.ClosedContentStreamException;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.util.JsonParser;
@@ -10,11 +11,13 @@ import io.descoped.rawdata.api.RawdataProducer;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -30,7 +33,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private final Function<byte[], byte[]> tryEncryptContent;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Map<String, List<RawdataMessage>> bufferMap;
-    private final RawdataLimits limits;
+    private final ContentStoreLimits contentStoreLimits;
+    private final AtomicReference<String> lastPublished = new AtomicReference<>();
 
     /**
      * Creates the producer for a client with the default limits ({@link RawdataLimits#DEFAULT}). For a client
@@ -55,7 +59,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      */
     public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
                                               RawdataLimits limits) {
-        this.limits = Objects.requireNonNull(limits, "limits");
+        Objects.requireNonNull(limits, "limits");
+        this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
         this.producer = producer;
         this.closeAndRemoveProducer = closeAndRemoveProducer;
         this.tryEncryptContent = tryEncryptContent;
@@ -112,22 +117,37 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         publishInCalls(messages);
     }
 
-    // in order, in as many calls as the publish limit needs; a message the limit cannot hold is refused alone
+    // in order, in as many calls as the publish limit needs; a message the limit cannot hold is refused alone. The
+    // store checks each call itself, as every content store does, before the client is given it
     private void publishInCalls(List<RawdataMessage> messages) {
-        int start = 0;
-        long size = 0;
-        for (int i = 0; i < messages.size(); i++) {
-            long next = RawdataLimits.size(messages.get(i));
-            if (i > start && size + next > limits.maxPublishBytes()) {
-                producer.publish(messages.subList(start, i).toArray(new RawdataMessage[0]));
-                start = i;
-                size = 0;
+        for (List<RawdataMessage> call : contentStoreLimits.calls(messages, RawdataClientContentStreamProducer::size)) {
+            for (RawdataMessage message : call) {
+                contentStoreLimits.requirePublishable(message.position(), size(message));
             }
-            size += next;
+            producer.publish(call.toArray(new RawdataMessage[0]));
+            lastPublished.set(call.getLast().position());
         }
-        if (start < messages.size()) {
-            producer.publish(messages.subList(start, messages.size()).toArray(new RawdataMessage[0]));
+    }
+
+    /**
+     * The last position this producer has published. The client shows it as the topic's last message once it is
+     * visible, which depends on the provider (at once in memory, after an upload on disk or in a bucket); the
+     * producer knows it when the publish returns.
+     *
+     * @return the position, or {@code null} if this producer has published nothing
+     */
+    public String lastPublished() {
+        return lastPublished.get();
+    }
+
+    // what a message counts toward the publish limit, as every content store counts it; the same number as
+    // RawdataLimits.size for a message without an ordering group, and the store sets none
+    static long size(RawdataMessage message) {
+        Map<String, Integer> storedLengths = new LinkedHashMap<>();
+        for (String key : message.keys()) {
+            storedLengths.put(key, message.length(key));
         }
+        return ContentStoreLimits.size(message.position(), storedLengths);
     }
 
     private ContentStreamBuffer prepareContentBuffer(ContentStreamBuffer.Builder bufferBuilder) {

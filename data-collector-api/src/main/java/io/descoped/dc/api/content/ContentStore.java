@@ -6,6 +6,26 @@ import java.util.Set;
 /**
  * Where the engine buffers each position's documents and publishes them to a topic of the content stream. A
  * content store provider implements it.
+ * <p>
+ * Every store behaves the same from the caller's view; {@code ContentStoreContract} in data-collector-testutils is the
+ * test of it, and every provider runs it. In short:
+ * <ul>
+ *     <li>A topic has a name {@link ContentTopics} takes. Another name is refused with an
+ *     {@link IllegalArgumentException}, a missing one with a {@link NullPointerException}, wherever the store reads
+ *     or writes the topic.</li>
+ *     <li>A document is buffered under a position with a content key, in the order given; buffering a content key
+ *     again replaces the content and adds a manifest entry. A missing position, content key, content or request is
+ *     refused with a {@link NullPointerException}, and nothing is buffered.</li>
+ *     <li>{@link #publish} writes positions in the order given and drops their buffers. A position with nothing
+ *     buffered, or named twice, is refused with an {@link IllegalArgumentException} before anything is written. A
+ *     position that breaks the {@link #limits() limits} is refused when its write is checked: the writes before it
+ *     are stored, and the buffers of every position of the publish are dropped.</li>
+ *     <li>{@link #lastPosition} is the last position written to a topic, as soon as the publish returns; a page
+ *     document moves the last position of the topic's page topic. What was written can be read again, from a store
+ *     that keeps it, once the topic is closed ({@link #closeTopic}).</li>
+ *     <li>After {@link #close()}, reading the last position, buffering and publishing throw a
+ *     {@link ClosedContentStreamException}.</li>
+ * </ul>
  */
 public interface ContentStore extends AutoCloseable {
 
@@ -105,6 +125,14 @@ public interface ContentStore extends AutoCloseable {
      * @param topic the topic
      */
     void discard(String topic);
+
+    /**
+     * The limits the store checks when it publishes: the longest position, and the most one write carries. A publish
+     * that breaks them is refused with an {@link IllegalArgumentException}, the same in every store.
+     *
+     * @return the limits
+     */
+    ContentStoreLimits limits();
 
     /**
      * The store's health monitor.

@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Connector Content Stream Discarding</name>
-    <description>Content store provider `discarding`: keeps the last published position in memory and drops the content; the engine's default.</description>
+    <description>Content store provider `discarding`: behaves as the rawdata store does and drops the content; the default of a Worker built without a connector setting.</description>
 
     <dependencies>
         <dependency>
@@ -22,9 +22,16 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>${slf4j.version}</version>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testutils</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.content;
 
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.content.HttpRequestInfo;
@@ -107,6 +108,11 @@ public final class ObservedContentStore implements ContentStore {
         } finally {
             observation.close();
         }
+    }
+
+    @Override
+    public ContentStoreLimits limits() {
+        return delegate.limits();
     }
 
     @Override

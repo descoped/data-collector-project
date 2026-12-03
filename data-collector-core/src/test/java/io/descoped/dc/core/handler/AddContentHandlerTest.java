@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
@@ -126,6 +127,11 @@ class AddContentHandlerTest {
         @Override
         public void discard(String topic) {
             delegate.discard(topic);
+        }
+
+        @Override
+        public ContentStoreLimits limits() {
+            return delegate.limits();
         }
 
         @Override

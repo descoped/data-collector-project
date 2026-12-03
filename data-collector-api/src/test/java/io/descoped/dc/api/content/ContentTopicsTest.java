@@ -1,0 +1,39 @@
+package io.descoped.dc.api.content;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ContentTopicsTest {
+
+    @Test
+    void thatATopicNameIsLettersDigitsAndThreeMarks() {
+        for (String topic : List.of("a", "7", "topic", "Topic-1", "ske.freg_2026-pages", "x".repeat(100))) {
+            assertTrue(ContentTopics.isValid(topic), topic);
+            assertEquals(topic, ContentTopics.requireValid(topic));
+        }
+    }
+
+    @Test
+    void thatAnotherNameIsRefused() {
+        for (String name : List.of("", " ", "bad name", "-dash-first", ".dot-first", "_first", "a/b", "../up", "a\\b", "blåbær", "a;drop", "a\n", "x".repeat(101))) {
+            assertFalse(ContentTopics.isValid(name), name);
+            assertThrows(IllegalArgumentException.class, () -> ContentTopics.requireValid(name), name);
+        }
+        assertFalse(ContentTopics.isValid(null));
+        assertThrows(NullPointerException.class, () -> ContentTopics.requireValid(null));
+    }
+
+    // a name is input: the message shows at most its first hundred characters
+    @Test
+    void thatTheMessageShowsOnlyTheStartOfALongName() {
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ContentTopics.requireValid("x".repeat(5000)));
+        assertTrue(refused.getMessage().length() < 250, refused.getMessage());
+        assertTrue(refused.getMessage().endsWith("'" + "x".repeat(100) + "...'"), refused.getMessage());
+    }
+}

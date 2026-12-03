@@ -520,7 +520,8 @@ The whole map is also passed to the content store provider; expressions see its 
 
 The content store decides where published positions go:
 
-- `discarding`: nothing is written. Use it for tests and dry runs.
+- `discarding`: nothing is written; everything else is as with `rawdata` (the same checks, limits, counts and last
+  positions; see [architecture](architecture.md)). Use it for tests and dry runs.
 - `rawdata` with `rawdata.client.provider` set to a rawdata-client provider (`memory`, `discard`, `filesystem`,
   `postgres`, `gcs`, `s3`, if on the path) and that provider's configuration. Add `rawdata.encryption.*` keys to encrypt
   content; see [Administration](administration.md).
@@ -669,6 +670,7 @@ The engine calls a `ContentStore` from many threads at once. What it calls and w
 | `discard(topic, positions...)` | `publish`, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | `contentStream.lastPosition()` and related expressions | The last published position, or null. |
+| `limits()` | the connector's producers, when they publish | The longest position and the most one write carries. |
 | `contentStream()` | the server (integrity check, recovery, raw data dump) | Producers and consumers per topic. |
 | `monitor()` | the worker's health monitor | A `HealthContentStreamMonitor`. |
 | `closeTopic(topic)` | the worker, at the end of a run unless kept open, for the topic and `<topic>-pages` | Release the topic's resources. |
@@ -680,8 +682,13 @@ resource type (`PAGE`, `ENTRY` or `DOCUMENT`), content type and length, URL, sta
 request duration and state. The `rawdata` connector stores these in each message's
 `manifest.json`. `ContentStateKey` is a (topic, position) key for buffers.
 
-`DiscardingContentStore` (module `data-collector-connector-content-stream-discarding`) is the smallest implementation;
-`RawdataClientContentStore` is the complete one.
+`BufferingContentStore` (data-collector-api) is what every content store does the same way: buffering, the checks,
+the counts, publishing and closing. A connector extends it and gives it a `ContentStream`; its producers check each
+write against the limits with `ContentStoreLimits.calls` and `requirePublishable` before they store it.
+`DiscardingContentStore` (module `data-collector-connector-content-stream-discarding`) is the smallest connector,
+`RawdataClientContentStore` the complete one. A new connector's tests extend `ContentStoreContract`
+(data-collector-testutils, `io.descoped.dc.test.content`): the test class says how its store is made and whether it
+keeps the content, and then has to pass what every content store passes.
 
 ### Registration
 
