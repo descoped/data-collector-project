@@ -554,7 +554,7 @@ carry ids, node types, the request's location and topics; never headers, bodies 
 that takes time returns an `Observation`, closed when the work ends: a timer here, a span for a tracing provider.
 
 2.x measured the client and the content store with ByteBuddy agents that rewrote their methods; under JDK 27's named
-modules they recorded nothing (#25), and 3.0.0 has no agent.
+modules they recorded nothing (#25), and dc has no agent.
 
 | Metric | Type | Labels | Measures |
 |---|---|---|---|
