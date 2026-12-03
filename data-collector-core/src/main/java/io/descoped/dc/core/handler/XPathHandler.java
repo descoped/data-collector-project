@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.XPath;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -37,7 +36,6 @@ import static org.w3c.dom.Node.TEXT_NODE;
  * XML document given as a {@code Document}, bytes or a string. A list or an object result is given as documents, one
  * per node; a string literal is the text of an element, or the value of an attribute or a text node.
  */
-@Handler(forClass = XPath.class)
 public class XPathHandler extends AbstractQueryHandler<XPath> {
 
     private final XPathFactory xpathFactory;

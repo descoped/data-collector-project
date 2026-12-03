@@ -10,6 +10,18 @@ The modernisation of dc. It starts from 3.0.0 (the tag `base-4.0.0`) and breaks 
 can do is kept, and how a specification is written, the Java API, and names of configuration, endpoints and metrics
 may change. Every such change is listed here.
 
+### Changed
+
+- **The handlers are found from an explicit table.** `Handlers` maps each node type to its handler's constructor, and
+  the document parsers to theirs. Start-up scans nothing and creates no handler by reflection. A node type without a
+  handler fails with an `IllegalStateException` that names the type.
+- Core no longer depends on ClassGraph.
+
+### Removed
+
+- The annotations `@Handler`, `@SupportHandler` and `@CompositionHandler` (`io.descoped.dc.api.handler`), and
+  `Handlers.createCompositionHandlerFor`, which no handler used.
+
 ## [3.0.0] - Unreleased
 
 Not released; its last commit on master is the tag `base-4.0.0`. The first version built from this repository. Until

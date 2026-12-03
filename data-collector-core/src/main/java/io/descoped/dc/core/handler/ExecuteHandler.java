@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Query;
@@ -14,7 +13,6 @@ import java.util.Map;
  * Executes an {@code Execute} node: evaluates the node's input variable queries on the current page entry (or the
  * response body), checks that every required input variable is set, and executes the target node with them.
  */
-@Handler(forClass = Execute.class)
 public class ExecuteHandler extends AbstractNodeHandler<Execute> {
 
     /**

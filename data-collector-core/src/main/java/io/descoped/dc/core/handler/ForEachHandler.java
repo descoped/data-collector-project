@@ -3,7 +3,6 @@ package io.descoped.dc.core.handler;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.ForEach;
@@ -17,7 +16,6 @@ import java.util.List;
  * node's split query, and executes the node's steps for each item, with the item as the page entry and the
  * {@link #ADD_BODY_CONTENT} state set to true.
  */
-@Handler(forClass = ForEach.class)
 public class ForEachHandler extends AbstractNodeHandler<ForEach> {
 
     /**

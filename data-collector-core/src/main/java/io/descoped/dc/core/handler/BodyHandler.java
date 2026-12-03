@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Body;
@@ -11,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 /**
  * Executes a {@code Body} query: the result is the whole response body as a UTF-8 string.
  */
-@Handler(forClass = Body.class)
 public class BodyHandler extends AbstractHandler<Body> {
 
     /**

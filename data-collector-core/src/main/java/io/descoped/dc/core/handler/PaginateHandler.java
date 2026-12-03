@@ -3,7 +3,6 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.core.executor.Executor;
@@ -19,7 +18,6 @@ import java.util.Map;
  * after another, prefetching the next page when the number of pending positions falls below the node's threshold, until
  * the end of the stream or the node's until condition.
  */
-@Handler(forClass = Paginate.class)
 public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 
     static final String ADD_PAGE_CONTENT = "ADD_PAGE_CONTENT";

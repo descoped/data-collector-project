@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryResult;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
@@ -12,7 +11,6 @@ import java.nio.file.Path;
 /**
  * Executes a {@code JsonToken} query: the result is the file the response body was written to.
  */
-@Handler(forClass = JsonToken.class)
 public class JsonTokenHandler extends AbstractHandler<JsonToken> {
 
     /**

@@ -106,7 +106,7 @@ The JSON `type` names are: `Specification`, `SpecificationContext`, `Security`, 
 ## How a specification runs
 
 The `Worker` (`data-collector-core`) builds the specification, then runs the start function. Each node type has a
-handler in `io.descoped.dc.core.handler`, found by the `@Handler` annotation. Handlers pass an `ExecutionContext` to each
+handler in `io.descoped.dc.core.handler`, found in the table of `Handlers`. Handlers pass an `ExecutionContext` to each
 other. It holds:
 
 - **variables**: named values that expressions read. They come from the `SpecificationContext`, from the worker

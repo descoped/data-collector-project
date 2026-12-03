@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.handler.QueryState;
 import io.descoped.dc.api.node.Eval;
@@ -13,7 +12,6 @@ import java.util.List;
  * Executes an {@code Eval} query: when the node has a query, it evaluates it on the data and binds the result to the
  * node's variable, then evaluates the node's expression. Only string literal queries are supported.
  */
-@Handler(forClass = Eval.class)
 public class EvalHandler extends AbstractQueryHandler<Eval> {
 
     /**

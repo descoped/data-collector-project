@@ -4,7 +4,6 @@ import io.descoped.dc.api.PositionObserver;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.el.ExpressionLanguage;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.node.Publish;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
@@ -21,7 +20,6 @@ import java.util.Set;
  * position completed and publishes, in order, the positions that the reordering buffer releases, then reports them
  * to the position observer and the health monitor.
  */
-@Handler(forClass = Publish.class)
 public class PublishHandler extends AbstractNodeHandler<Publish> {
 
     private static final Logger LOG = LoggerFactory.getLogger(PublishHandler.class);

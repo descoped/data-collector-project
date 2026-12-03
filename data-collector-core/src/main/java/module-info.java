@@ -25,7 +25,6 @@ module io.descoped.dc.core {
 
     requires transitive java.xml;
 
-    requires io.github.classgraph;
     requires org.bouncycastle.pkix;
     requires org.bouncycastle.provider;
     requires net.thisptr.jackson.jq;
@@ -43,7 +42,6 @@ module io.descoped.dc.core {
 
     opens io.descoped.dc.core;
     opens io.descoped.dc.core.server;
-    opens io.descoped.dc.core.handler;
 
     exports io.descoped.dc.core.content;
     exports io.descoped.dc.core.executor;

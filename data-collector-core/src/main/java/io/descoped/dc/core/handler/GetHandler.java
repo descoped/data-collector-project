@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Get;
@@ -23,7 +22,6 @@ import java.util.Optional;
  * retry-while rule of the node, if any, applies to the request.
  */
 @SuppressWarnings("unchecked")
-@Handler(forClass = Get.class)
 public class GetHandler extends OperationHandler<Get> {
 
     private static final Logger LOG = LoggerFactory.getLogger(GetHandler.class);

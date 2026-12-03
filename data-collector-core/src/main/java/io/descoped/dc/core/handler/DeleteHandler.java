@@ -1,7 +1,6 @@
 package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Delete;
@@ -10,7 +9,6 @@ import io.descoped.dc.api.node.Delete;
  * Executes a {@code Delete} node: sends an HTTP DELETE request and handles its response.
  */
 @SuppressWarnings("unchecked")
-@Handler(forClass = Delete.class)
 public class DeleteHandler extends OperationHandler<Delete> {
 
     /**

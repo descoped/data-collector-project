@@ -172,16 +172,17 @@ specification's global context into the input context.
 ### Node handlers
 
 `io.descoped.dc.core.executor.Executor.execute(node, context)` asks `io.descoped.dc.core.handler.Handlers` for a
-handler and calls its `execute(ExecutionContext)`. A handler is a class in the package `io.descoped.dc.core.handler`
-annotated with `@Handler(forClass = ...)`, with a constructor that takes the node interface. The first call to
-`Handlers` scans that package with ClassGraph and registers every annotated class. A node's handler is looked up by the
-first interface the node's class implements. Each call creates a new handler instance.
+handler and calls its `execute(ExecutionContext)`. `Handlers` is an explicit table: it maps each node interface to the
+constructor of its handler (`Get.class` to `GetHandler::new`), and nothing is scanned or loaded by name. A handler is
+a class in the package `io.descoped.dc.core.handler` with a constructor that takes the node interface. A node's handler
+is looked up by the first interface the node's class implements; a node type that is not in the table fails with an
+`IllegalStateException` that names it. Each call creates a new handler instance. A new node type is added to the
+table; `HandlersTest` fails when a handler class of the package is missing from it.
 
-| Annotation | Purpose | Classes |
+| Table | Key | Classes |
 |---|---|---|
-| `@Handler` | Executes one node type | `GetHandler`, `PostHandler`, `PutHandler`, `DeleteHandler`, `PaginateHandler`, `SequenceHandler`, `NextPageHandler`, `ParallelHandler`, `ForEachHandler`, `ExecuteHandler`, `ProcessHandler`, `AddContentHandler`, `PublishHandler`, `ConsoleHandler`, the query, condition, validator and body publisher handlers |
-| `@SupportHandler` | A helper selected by node type and feature | `JqPathParser`, `JsonTokenParser`, `XPathParser`, `XmlTokenParser` (all `DocumentParserFeature`) |
-| `@CompositionHandler` | Registered by `Handlers`, used by no class today | none |
+| Handlers | The node type | `GetHandler`, `PostHandler`, `PutHandler`, `DeleteHandler`, `PaginateHandler`, `SequenceHandler`, `NextPageHandler`, `ParallelHandler`, `ForEachHandler`, `ExecuteHandler`, `ProcessHandler`, `AddContentHandler`, `PublishHandler`, `ConsoleHandler`, the query, condition, validator and body publisher handlers (29 in all) |
+| Support handlers | The node type and a feature | `JqPathParser`, `JsonTokenParser`, `XPathParser`, `XmlTokenParser` (all `DocumentParserFeature`) |
 
 Query nodes (`jqpath`, `xpath`, `regex`, `eval`, `body`, `jsonToken`, `xmlToken`) are evaluated through
 `io.descoped.dc.core.handler.Queries`: `Queries.from(context, query)` returns a `QueryFeature` with

@@ -1,217 +1,151 @@
 package io.descoped.dc.core.handler;
 
-import io.descoped.dc.api.handler.CompositionHandler;
-import io.descoped.dc.api.handler.Handler;
-import io.descoped.dc.api.handler.SupportHandler;
+import io.descoped.dc.api.handler.DocumentParserFeature;
+import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
-import io.github.classgraph.ClassGraph;
-import io.github.classgraph.ClassInfo;
-import io.github.classgraph.ClassInfoList;
-import io.github.classgraph.ScanResult;
+import io.descoped.dc.api.node.Body;
+import io.descoped.dc.api.node.BodyContains;
+import io.descoped.dc.api.node.BodyPublisher;
+import io.descoped.dc.api.node.Console;
+import io.descoped.dc.api.node.Delete;
+import io.descoped.dc.api.node.Eval;
+import io.descoped.dc.api.node.Execute;
+import io.descoped.dc.api.node.ForEach;
+import io.descoped.dc.api.node.Get;
+import io.descoped.dc.api.node.HttpStatusRetryWhile;
+import io.descoped.dc.api.node.HttpStatusValidation;
+import io.descoped.dc.api.node.JqPath;
+import io.descoped.dc.api.node.JsonToken;
+import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
+import io.descoped.dc.api.node.NextPage;
+import io.descoped.dc.api.node.Paginate;
+import io.descoped.dc.api.node.Parallel;
+import io.descoped.dc.api.node.Post;
+import io.descoped.dc.api.node.Process;
+import io.descoped.dc.api.node.Publish;
+import io.descoped.dc.api.node.Put;
+import io.descoped.dc.api.node.RegEx;
+import io.descoped.dc.api.node.Sequence;
+import io.descoped.dc.api.node.StringBodyPublisherProducer;
+import io.descoped.dc.api.node.WhenExpressionIsTrue;
+import io.descoped.dc.api.node.WhenVariableIsNull;
+import io.descoped.dc.api.node.XPath;
+import io.descoped.dc.api.node.XmlToken;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
- * The registry of the handlers: it finds the handler classes of this package by their {@code Handler},
- * {@code SupportHandler} and {@code CompositionHandler} annotations, and creates a handler for a node.
+ * The table of the handlers: the handler of each node type and the support handlers (the document parsers of the
+ * query types), each registered with its constructor.
  */
-public class Handlers {
+public final class Handlers {
 
-    private final Map<Class<? extends Base>, Class<?>> handlerFactory = new ConcurrentHashMap<>();
-    private final Map<String, Class<?>> supportHandlerFactory = new ConcurrentHashMap<>();
-    private final Map<String, Class<?>> compositionHandlerFactory = new ConcurrentHashMap<>();
+    private static final Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> HANDLERS = handlers();
+    private static final Map<SupportKey, Supplier<?>> SUPPORT_HANDLERS = supportHandlers();
 
-    /**
-     * Creates the class; the handlers are reached through its static methods.
-     */
-    public Handlers() {
-        // the state is in the fields
+    private Handlers() {
     }
 
-    private static Handlers instance() {
-        return NodeFactoryHolder.INSTANCE;
+    private static Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> handlers() {
+        Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> table = new HashMap<>();
+        register(table, AddContent.class, AddContentHandler::new);
+        register(table, Body.class, BodyHandler::new);
+        register(table, BodyContains.class, BodyContainsHandler::new);
+        register(table, BodyPublisher.class, BodyPublisherHandler::new);
+        register(table, Console.class, ConsoleHandler::new);
+        register(table, Delete.class, DeleteHandler::new);
+        register(table, Eval.class, EvalHandler::new);
+        register(table, Execute.class, ExecuteHandler::new);
+        register(table, ForEach.class, ForEachHandler::new);
+        register(table, Get.class, GetHandler::new);
+        register(table, HttpStatusRetryWhile.class, HttpStatusRetryWhileHandler::new);
+        register(table, HttpStatusValidation.class, HttpStatusValidationHandler::new);
+        register(table, JqPath.class, JqPathHandler::new);
+        register(table, JsonToken.class, JsonTokenHandler::new);
+        register(table, JwtTokenBodyPublisherProducer.class, JwtTokenBodyPublisherProducerHandler::new);
+        register(table, NextPage.class, NextPageHandler::new);
+        register(table, Paginate.class, PaginateHandler::new);
+        register(table, Parallel.class, ParallelHandler::new);
+        register(table, Post.class, PostHandler::new);
+        register(table, Process.class, ProcessHandler::new);
+        register(table, Publish.class, PublishHandler::new);
+        register(table, Put.class, PutHandler::new);
+        register(table, RegEx.class, RegExHandler::new);
+        register(table, Sequence.class, SequenceHandler::new);
+        register(table, StringBodyPublisherProducer.class, StringBodyPublisherProducerHandler::new);
+        register(table, WhenExpressionIsTrue.class, WhenExpressionIsNotTrueHandler::new);
+        register(table, WhenVariableIsNull.class, WhenVariableIsNullHandler::new);
+        register(table, XPath.class, XPathHandler::new);
+        register(table, XmlToken.class, XmlTokenHandler::new);
+        return Map.copyOf(table);
     }
 
-    // the handlers are registered by their annotations: the class of a node's handler is an AbstractHandler of that node
+    private static Map<SupportKey, Supplier<?>> supportHandlers() {
+        Map<SupportKey, Supplier<?>> table = new HashMap<>();
+        registerSupport(table, JqPath.class, DocumentParserFeature.class, JqPathParser::new);
+        registerSupport(table, JsonToken.class, DocumentParserFeature.class, JsonTokenParser::new);
+        registerSupport(table, XPath.class, DocumentParserFeature.class, XPathParser::new);
+        registerSupport(table, XmlToken.class, DocumentParserFeature.class, XmlTokenParser::new);
+        return Map.copyOf(table);
+    }
+
+    private static <N extends Base> void register(Map<Class<? extends Base>, Function<Base, AbstractHandler<?>>> table,
+                                                  Class<N> nodeClass,
+                                                  Function<N, ? extends AbstractHandler<N>> constructor) {
+        table.put(nodeClass, node -> constructor.apply(nodeClass.cast(node)));
+    }
+
+    private static <S> void registerSupport(Map<SupportKey, Supplier<?>> table, Class<? extends Base> nodeClass,
+                                            Class<S> selectorClass, Supplier<? extends S> constructor) {
+        table.put(new SupportKey(nodeClass, selectorClass), constructor);
+    }
+
     /**
-     * Creates the handler of a node, registered for the node's type.
+     * Creates the handler of a node, registered for the node's type: the first interface of the node's class.
      *
      * @param node the node
      * @param <N>  the type of the node
      * @return a new handler of the node
      * @throws IllegalStateException if no handler is registered for the node's type
-     * @throws RuntimeException      if the handler cannot be created
      */
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings("unchecked") // the handler registered for a node type is an AbstractHandler of that type
     public static <N extends Base> AbstractHandler<N> createHandlerFor(N node) {
-        try {
-            Class<? extends Base> nodeClass = (Class<? extends Base>) node.getClass().getInterfaces()[0];
-            Class<?> handlerClass = instance().handlerFactory.get(nodeClass);
-            if (handlerClass == null) {
-                throw new IllegalStateException("unable to resolve handler for: " + nodeClass);
-            }
-
-            Constructor<?> constructor = handlerClass.getDeclaredConstructor(nodeClass);
-            return (AbstractHandler<N>) constructor.newInstance(node);
-
-        } catch (NoSuchMethodException | InstantiationException | IllegalAccessException |
-                 InvocationTargetException e) {
-            throw new RuntimeException(e);
+        Class<?> nodeClass = node.getClass().getInterfaces()[0];
+        Function<Base, AbstractHandler<?>> constructor = HANDLERS.get(nodeClass);
+        if (constructor == null) {
+            throw new IllegalStateException("No handler is registered for the node type " + nodeClass.getName());
         }
+        return (AbstractHandler<N>) constructor.apply(node);
     }
 
     /**
-     * Creates the support handler registered for a node type and a selector class, with its no-argument constructor.
+     * Creates the support handler registered for a node type and a selector class.
      *
      * @param forNodeClass  the node type
      * @param selectorClass the selector class
      * @param <R>           the type of the support handler
      * @return a new support handler
      * @throws IllegalStateException if no support handler is registered for the pair
-     * @throws RuntimeException      if the support handler cannot be created
      */
     @SuppressWarnings("unchecked") // the caller names the support handler's type
     public static <R> R createSupportHandlerFor(Class<? extends Base> forNodeClass, Class<?> selectorClass) {
-        try {
-            String classes = createHandlerClasses(forNodeClass, selectorClass);
-            Class<?> supportHandlerClass = instance().supportHandlerFactory.get(classes);
-            if (supportHandlerClass == null) {
-                throw new IllegalStateException("unable to resolve handler for: " + forNodeClass);
-            }
-            /*
-             * Create new node handler
-             */
-            Constructor<?> constructor = supportHandlerClass.getDeclaredConstructor();
-            return (R) constructor.newInstance();
-
-        } catch (NoSuchMethodException | InstantiationException | IllegalAccessException |
-                 InvocationTargetException e) {
-            throw new RuntimeException(e);
+        Supplier<?> constructor = SUPPORT_HANDLERS.get(new SupportKey(forNodeClass, selectorClass));
+        if (constructor == null) {
+            throw new IllegalStateException("No " + selectorClass.getName() + " is registered for the node type "
+                    + forNodeClass.getName());
         }
+        return (R) constructor.get();
     }
 
-    /**
-     * Creates the composition handler registered for a node type and a selector node type, for a node.
-     *
-     * @param node              the node
-     * @param forNodeClass      the node type
-     * @param selectorNodeClass the selector node type
-     * @param <N>               the type of the node
-     * @return a new composition handler of the node
-     * @throws IllegalStateException if no composition handler is registered for the pair
-     * @throws RuntimeException      if the composition handler cannot be created
-     */
-    @SuppressWarnings("unchecked") // as createHandlerFor
-    public static <N extends Base> AbstractHandler<N> createCompositionHandlerFor(N node,
-                                                                                  Class<? extends Base> forNodeClass,
-                                                                                  Class<? extends Base> selectorNodeClass) {
-        try {
-            String classes = createHandlerClasses(forNodeClass, selectorNodeClass);
-            Class<?> compositionHandlerClass = instance().compositionHandlerFactory.get(classes);
-            if (compositionHandlerClass == null) {
-                throw new IllegalStateException("unable to resolve handler for: " + forNodeClass);
-            }
-            /*
-             * Create new node handler
-             */
-            Constructor<?> constructor = compositionHandlerClass.getDeclaredConstructor(forNodeClass);
-            return (AbstractHandler<N>) constructor.newInstance(node);
-
-        } catch (NoSuchMethodException | InstantiationException | IllegalAccessException |
-                 InvocationTargetException e) {
-            throw new RuntimeException(e);
-        }
+    // the node types that have a handler; the test checks the table against the handler classes of this package
+    static Set<Class<? extends Base>> nodeTypes() {
+        return HANDLERS.keySet();
     }
 
-    private static String createHandlerClasses(Class<?> nodeClass, Class<?> byClass) {
-        return nodeClass.getName() + " " + byClass.getName();
-    }
-
-    private void registerHandler(Class<? extends Base> nodeClass, Class<?> nodeHandlerClass) {
-        handlerFactory.put(nodeClass, nodeHandlerClass);
-    }
-
-    private void registerSupportHandler(String nodeAndSelectorClass, Class<?> nodeSupportHandlerClass) {
-        supportHandlerFactory.put(nodeAndSelectorClass, nodeSupportHandlerClass);
-    }
-
-    private void registerCompositionHandler(String nodeClasses, Class<?> nodeHandlerClass) {
-        compositionHandlerFactory.put(nodeClasses, nodeHandlerClass);
-    }
-
-    private static final class NodeFactoryHolder {
-        private static final Handlers INSTANCE = new Handlers();
-
-        /*
-         * Discover node handlers
-         */
-        static {
-            nodeHandlerDiscovery(Handlers.class.getPackageName()).forEach(nodeHandlerClass -> {
-                if (!(nodeHandlerClass.isAnnotationPresent(Handler.class) || nodeHandlerClass.isAnnotationPresent(SupportHandler.class) || nodeHandlerClass.isAnnotationPresent(CompositionHandler.class))) {
-                    throw new IllegalStateException("Handler is not declared for clazz: " + nodeHandlerClass);
-                }
-
-                if (nodeHandlerClass.isAnnotationPresent(Handler.class)) {
-                    Class<? extends Base> nodeClass = nodeHandlerClass.getAnnotation(Handler.class).forClass();
-                    instance().registerHandler(nodeClass, nodeHandlerClass);
-                }
-
-                if (nodeHandlerClass.isAnnotationPresent(SupportHandler.class)) {
-                    SupportHandler supportHandlerAnnotation = nodeHandlerClass.getAnnotation(SupportHandler.class);
-                    Class<? extends Base> nodeClass = supportHandlerAnnotation.forClass();
-                    Class<?> byClass = supportHandlerAnnotation.selectorClass();
-                    String classes = createHandlerClasses(nodeClass, byClass);
-                    instance().registerSupportHandler(classes, nodeHandlerClass);
-                }
-
-                if (nodeHandlerClass.isAnnotationPresent(CompositionHandler.class)) {
-                    CompositionHandler compositionHandlerAnnotation = nodeHandlerClass.getAnnotation(CompositionHandler.class);
-                    Class<? extends Base> nodeClass = compositionHandlerAnnotation.forClass();
-                    Class<? extends Base> byClass = compositionHandlerAnnotation.selectorClass();
-                    String classes = createHandlerClasses(nodeClass, byClass);
-                    instance().registerCompositionHandler(classes, nodeHandlerClass);
-                }
-            });
-        }
-
-        static Set<Class<?>> nodeHandlerDiscovery(String... packageNames) {
-            // ClassGraph 6 scans only the sources it is given: the class path and the module path, as 4.x did
-            try (ScanResult scanResult = new ClassGraph().enableClasspath().enableNonSystemModules().enableClassInfo().enableAnnotationInfo()
-                    .acceptPackages(packageNames).scan()) {
-
-                ClassInfoList classInfoHandlerList = scanResult.getClassesWithAnnotation(Handler.class.getName());
-                ClassInfoList classInfoSupportHandlerList = scanResult.getClassesWithAnnotation(SupportHandler.class.getName());
-                ClassInfoList classInfoCompositionHandlerList = scanResult.getClassesWithAnnotation(CompositionHandler.class.getName());
-
-                Set<Class<?>> classes = new HashSet<>();
-
-                for (ClassInfo classInfo : classInfoHandlerList) {
-                    classes.add(loadClass(classInfo.getName()));
-                }
-
-                for (ClassInfo classInfo : classInfoSupportHandlerList) {
-                    classes.add(loadClass(classInfo.getName()));
-                }
-
-                for (ClassInfo classInfo : classInfoCompositionHandlerList) {
-                    classes.add(loadClass(classInfo.getName()));
-                }
-                return classes;
-            }
-        }
-
-        // ClassGraph 6 does not load classes; these are dc's own handlers, found by the scan
-        private static Class<?> loadClass(String name) {
-            try {
-                return Class.forName(name, false, Handlers.class.getClassLoader());
-            } catch (ClassNotFoundException e) {
-                throw new IllegalStateException("Could not load " + name, e);
-            }
-        }
+    private record SupportKey(Class<?> nodeClass, Class<?> selectorClass) {
     }
 }

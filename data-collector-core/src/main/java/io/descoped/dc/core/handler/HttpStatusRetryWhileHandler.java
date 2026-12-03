@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
@@ -14,7 +13,6 @@ import org.slf4j.LoggerFactory;
  * Executes an {@code HttpStatusRetryWhile} rule: when the response has the rule's status code, it sleeps for the
  * rule's duration and returns {@code TRY_AGAIN} true; otherwise {@code TRY_AGAIN} false.
  */
-@Handler(forClass = HttpStatusRetryWhile.class)
 public class HttpStatusRetryWhileHandler extends AbstractHandler<HttpStatusRetryWhile> {
 
     static final Logger LOG = LoggerFactory.getLogger(HttpStatusRetryWhileHandler.class);

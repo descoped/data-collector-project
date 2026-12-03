@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.PageContext;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.NextPage;
 import io.descoped.dc.api.node.Query;
@@ -13,7 +12,6 @@ import java.util.Map;
  * Executes a {@code NextPage} node: evaluates each output query on the response body, and sets the result both as a
  * variable of the output context and as a next position of the page context.
  */
-@Handler(forClass = NextPage.class)
 public class NextPageHandler extends AbstractNodeHandler<NextPage> {
 
     /**

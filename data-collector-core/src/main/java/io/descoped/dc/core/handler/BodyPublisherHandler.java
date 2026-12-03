@@ -2,7 +2,6 @@ package io.descoped.dc.core.handler;
 
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.node.BodyPart;
 import io.descoped.dc.api.node.BodyPublisher;
@@ -21,7 +20,6 @@ import java.util.concurrent.Flow;
  * form data or multipart form data), sets the {@code Content-Type} header on the request builder for the form
  * encodings, and returns the publisher as the {@code BODY_PUBLISHER_RESULT} state.
  */
-@Handler(forClass = BodyPublisher.class)
 public class BodyPublisherHandler extends AbstractHandler<BodyPublisher> {
 
     private static final Logger LOG = LoggerFactory.getLogger(BodyPublisherHandler.class);

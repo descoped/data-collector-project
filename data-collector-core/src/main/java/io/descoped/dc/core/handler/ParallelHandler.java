@@ -6,7 +6,6 @@ import io.descoped.dc.api.Termination;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.Handler;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.Execute;
@@ -36,7 +35,6 @@ import java.util.function.Consumer;
  * entry, and executes the node's steps for each entry on the worker's thread pool. It returns the page context with
  * the futures of the entries.
  */
-@Handler(forClass = Parallel.class)
 public class ParallelHandler extends AbstractNodeHandler<Parallel> {
 
     private static final Logger LOG = LoggerFactory.getLogger(ParallelHandler.class);
