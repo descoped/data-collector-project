@@ -20,8 +20,8 @@ import org.slf4j.LoggerFactory;
 import java.util.Map;
 
 /**
- * Executes a {@code Paginate} node: fetches pages one after another, prefetching the next page when the number of pending positions falls below the node's
- * threshold, until the end of the stream or the node's until condition.
+ * Executes a {@code Paginate} node: fetches pages one after another, prefetching the next page when the number of
+ * pending positions falls below the node's threshold, until the end of the stream or the node's until condition.
  */
 public class PaginateHandler extends AbstractNodeHandler<Paginate> {
 

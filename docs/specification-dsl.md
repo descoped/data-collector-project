@@ -791,6 +791,9 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
   that names the field and shows the expression, never a value
   (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
   URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
+  The field is named as a diagnostic names it (`url`, `headers[name]`, `contentKey`). A header the specification
+  declares is named `the specification's headers[name]` here; its diagnostic has the field `headers[name]` and no
+  address.
 - **value**: the first `${...}` is evaluated and its value is returned with its type; the text around it is dropped.
   A text without `${...}` is evaluated as JEXL itself, so a bare name is a variable.
 - **position**: a value that must be a string (a number fails with `ClassCastException`).

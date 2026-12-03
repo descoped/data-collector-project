@@ -54,8 +54,8 @@ import java.util.regex.Pattern;
  * error ({@value ExpressionCompiler#SYNTAX}, {@value ExpressionCompiler#UNTERMINATED}) at the step's address, with the
  * field (the node's record component, with the key of a map entry, as {@code headers[Accept]}) and the offsets in the
  * field's text. A header or a variable of the specification has no step: its address is {@code null}, its field
- * {@code headers[name]} or {@code variables[name]}. A function reached from two places is compiled at each; a wrong text in it is reported
- * once, at the first place.
+ * {@code headers[name]} or {@code variables[name]}. A function reached from two places is compiled at each; a wrong
+ * text in it is reported once, at the first place.
  * <p>
  * A run needs the table of its queries too ({@link CompiledQueries}): every jq query and every regular expression of
  * a step, each compiled once; an XPath expression is checked and is compiled when it is evaluated. A query text that

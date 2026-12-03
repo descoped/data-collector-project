@@ -33,8 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The base of the handlers of HTTP operations: it sends the request with the specification's headers (or, when it has
- * none, the worker's) and the node's headers to the evaluated URL, retries on errors, validates the response, adds the page to the content store when the paginate
- * handler asks for it, and executes the node's steps on the response.
+ * none, the worker's) and the node's headers to the evaluated URL, retries on errors, validates the response, adds the
+ * page to the content store when the paginate handler asks for it, and executes the node's steps on the response.
  *
  * @param <T> the type of operation node the handler executes
  */
