@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.exc.StreamReadException;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.core.executor.SpecificationCheck;
 import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 
@@ -13,7 +14,8 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * A specification sent as the body of a request: received off the I/O thread, and read into a {@link Specification}.
+ * A specification sent as the body of a request, or given as a file: received off the I/O thread, read into a
+ * {@link Specification}, and checked.
  */
 public final class SpecificationBody {
 
@@ -91,6 +93,27 @@ public final class SpecificationBody {
             missing.add(Diagnostic.error(NO_TOPIC, null, null, e.getMessage()));
         }
         return missing;
+    }
+
+    /**
+     * Checks a specification's text without running it: reads it ({@link #read(String)}), then lists what a task
+     * needs of it and it does not have ({@link #missing(Specification)}), then what its compile finds
+     * ({@link SpecificationCheck}). {@code POST /specifications/validate} answers with this, and the image's command
+     * {@code CheckSpecifications} prints it.
+     *
+     * @param text the specification as JSON or YAML
+     * @return the diagnostics: {@value #UNREADABLE} alone when the text is not a readable specification; empty when
+     * the specification has nothing to report
+     */
+    public static List<Diagnostic> check(String text) {
+        try {
+            Specification specification = read(text);
+            List<Diagnostic> diagnostics = new ArrayList<>(missing(specification));
+            diagnostics.addAll(SpecificationCheck.of(specification).diagnostics());
+            return diagnostics;
+        } catch (RefusedSpecificationException e) {
+            return e.diagnostics();
+        }
     }
 
     // the kind of problem, and where the parser found it, never the reader's message: a message of the YAML parser

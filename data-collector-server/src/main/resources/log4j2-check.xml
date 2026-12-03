@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The logging of CheckSpecifications: warnings and errors on standard error, no file. Standard output holds the
+     check's result, which a script reads, so nothing is logged there. -->
+<Configuration status="WARN" monitorInterval="0">
+    <Appenders>
+        <Console name="Console" target="SYSTEM_ERR">
+            <PatternLayout pattern="%level %logger{1} - %msg%n"/>
+        </Console>
+    </Appenders>
+
+    <Loggers>
+        <Root level="WARN">
+            <AppenderRef ref="Console"/>
+        </Root>
+    </Loggers>
+</Configuration>

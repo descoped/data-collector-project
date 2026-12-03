@@ -1,0 +1,19 @@
+{
+  "type" : "Specification",
+  "name" : "A wrong expression in the URL",
+  "startFunctionId" : "list",
+  "id" : "wrong-expression",
+  "configure" : [ {
+    "type" : "SpecificationContext",
+    "globalState" : {
+      "global.topic" : "wrong-expression"
+    }
+  } ],
+  "functions" : {
+    "list" : {
+      "type" : "Get",
+      "id" : "list",
+      "url" : "http://localhost/list?from=${}"
+    }
+  }
+}

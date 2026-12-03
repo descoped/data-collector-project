@@ -1,0 +1,4 @@
+--add-modules ALL-MODULE-PATH
+--module-path /opt/dc/lib
+--class-path /opt/dc/classpath/*
+--module io.descoped.dc.server/io.descoped.dc.server.CheckSpecifications

@@ -49,6 +49,13 @@ may change. Every such change is listed here.
   for `PUT /tasks`. The answer is `200` with `{"valid":...,"diagnostics":[...]}`, also for a body that is not a
   specification. It creates no task, opens no topic and sends no request, and needs authentication as every endpoint
   does.
+- **The image checks specification files without a server:**
+  `docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java <image> @/opt/dc/check.args /spec.json`
+  runs the check of `POST /specifications/validate` on each file named and prints one line for each diagnostic, the
+  file's path first, or `<path>: valid`. It ends with `0` when no file has an error, `1` when one has, `2` when a
+  file cannot be read or none is named, and `3` when the check itself failed. A control character in a message is
+  printed as text. It needs no configuration and no token, starts no server and works in all
+  three images. The main class is `io.descoped.dc.server.CheckSpecifications`; CI runs it in each image.
 
 ### Changed
 

@@ -314,7 +314,8 @@ plan](architecture.md#the-plan)), the check `PUT /tasks` runs before it starts a
 topic and sends no request to a source. The body is received off the I/O thread as for `PUT /tasks`, with the same
 limits. A missing `id` (`specification.no-id`) or topic (`specification.no-topic`) is reported first, as `PUT /tasks`
 does. What only a run on this server needs is not looked at: a processor and a certificate bundle, which `PUT /tasks`
-refuses with their own codes.
+refuses with their own codes. The server image runs the same check on files, without a server, and prints each
+diagnostic as a line of text ([Administration: checking a specification file](administration.md#checking-a-specification-file)).
 
 | | |
 |---|---|
