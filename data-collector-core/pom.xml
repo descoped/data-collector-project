@@ -118,6 +118,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the tests read each example's text into the model and lower it to the engine's nodes -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl-model</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

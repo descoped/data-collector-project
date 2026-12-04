@@ -290,6 +290,17 @@ source map, and checks that every function and step of the 15 models has a place
 word. `RobustnessTest` damages each document, seeded, and checks that the reader never throws. `-Dgolden.update=true`
 rewrites the golden files.
 
+**Text and JSON give the same run.** Every golden run of data-collector-core is a parameterized test that runs twice,
+once for each `SpecificationSource`: `JSON` reads the example from `examples/specs` (or the server's
+`page-test.json`), and `TEXT` reads the example's document from data-collector-dsl, reads it into the model and
+lowers it to the engine's nodes (`Lowering`, `io.descoped.dc.core.lower`). Both must give the same golden files. A
+run from text that gives a different file is a defect of the lowering, the reader or the document, never a reason
+to change the golden file. `ExampleLoweringTest` lowers each of the 15 documents and compares the `ModelDump` of the
+nodes with the dump of its JSON example in `data-collector-api/src/test/resources/model`. Two things are made alike on
+both sides first, each with its reason in the test: the `failed` list of a status validation, which the model does
+not have, and the order of the success codes, which means nothing to the engine. `LoweringDiagnosticsTest` has a
+test for each code of `LoweringCodes`.
+
 `BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.

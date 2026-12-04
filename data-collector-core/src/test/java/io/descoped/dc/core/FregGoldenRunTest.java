@@ -1,9 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.test.server.TestServer;
@@ -15,15 +13,14 @@ import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Folkeregisteret (FregSimulator, built from Skatteetaten's public documentation: 10 made-up persons, 25 events) and
  * the simulated Maskinporten. The Svalbard register (BRSV) is not publicly documented, so its runs are regression only.
  * The certificate bundles the specifications name are made by TestCertificates; plain HTTP does not use them.
+ *
+ * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
+ * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -73,14 +73,6 @@ class FregGoldenRunTest {
         Simulator.freg().reset();
     }
 
-    static SpecificationBuilder example(String name) {
-        try {
-            return Specification.deserialize(Files.readString(BrregGoldenRunTest.REPOSITORY.resolve("examples/specs/" + name + "-spec.json")));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     Map<String, String> configuration() {
         StringBuilder mapping = new StringBuilder();
         mapping.append(Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME));
@@ -104,9 +96,10 @@ class FregGoldenRunTest {
     }
 
     // one run on a given store, which stays open; null for no iteration limit
-    void run(String specification, ContentStore contentStore, Integer stopAtNumberOfIterations, Map<String, String> variables) {
+    void run(SpecificationSource source, String specification, ContentStore contentStore, Integer stopAtNumberOfIterations,
+             Map<String, String> variables) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(example(specification))
+                .specification(source.example(specification))
                 .configuration(configuration())
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
@@ -123,10 +116,11 @@ class FregGoldenRunTest {
     }
 
     // the feed's one page of 25 events and the page past the end; each event's document and person
-    @Test
-    void konsumentTest() throws Exception {
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
+    void konsumentTest(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-konsument-test", contentStore, null, Map.of());
+            run(source, "ske-freg-konsument-test", contentStore, null, Map.of());
             assertEquals(2 + 25 + 25, Simulator.freg().requests().size(), Simulator.freg().requests().toString());
             assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream.txt");
             assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages.txt");
@@ -136,22 +130,24 @@ class FregGoldenRunTest {
     // the first run is cut inside the feed's only page, after 11 entries; the second asks for the feed from the last
     // position + 1. Positions and contents are those of one run; the manifests of the entries after the cut name the
     // second page, so the stream has golden files of its own
-    @Test
-    void konsumentTestStopAndContinue() throws Exception {
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
+    void konsumentTestStopAndContinue(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-konsument-test", contentStore, 11, Map.of());
+            run(source, "ske-freg-konsument-test", contentStore, 11, Map.of());
             int firstRun = Simulator.freg().requests().size();
-            run("ske-freg-konsument-test", contentStore, null, Map.of());
+            run(source, "ske-freg-konsument-test", contentStore, null, Map.of());
             assertEquals("GET " + OMH + "/hendelser/feed/?seq=12", Simulator.freg().requests().get(firstRun));
             assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream-stop-and-continue.txt");
             assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages-stop-and-continue.txt");
         }
     }
 
-    @Test
-    void playground() throws Exception {
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
+    void playground(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-playground", contentStore, null, Map.of());
+            run(source, "ske-freg-playground", contentStore, null, Map.of());
             assertEquals(2 + 25 + 25, Simulator.freg().requests().size(), Simulator.freg().requests().toString());
             assertGolden(contentStore, "freg-playground", "ske-freg-playground", "stream.txt");
             assertGolden(contentStore, "freg-playground-pages", "ske-freg-playground", "pages.txt");
@@ -159,10 +155,11 @@ class FregGoldenRunTest {
     }
 
     // the Svalbard register with a Maskinporten token; each person with its history
-    @Test
-    void brsvKonsumentTest() throws Exception {
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
+    void brsvKonsumentTest(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-brsv-konsument-test", contentStore, null, Map.of());
+            run(source, "ske-freg-brsv-konsument-test", contentStore, null, Map.of());
             assertEquals(1, Simulator.maskinporten().grants().size());
             assertGolden(contentStore, "freg-brsv-konsument-test", "ske-freg-brsv-konsument-test", "stream.txt");
             assertGolden(contentStore, "freg-brsv-konsument-test-pages", "ske-freg-brsv-konsument-test", "pages.txt");
@@ -200,11 +197,12 @@ class FregGoldenRunTest {
     // and every later change, so all 25 documents in batches of 4, then {} ends the run (the paginate's next batch is
     // never null; the batch with no documents ends it). The order of the requests varies, as the next batch is asked
     // for while the documents of the last are still fetched
-    @Test
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
     @Timeout(120)
-    void bulkUttrekk() throws Exception {
+    void bulkUttrekk(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-bulk-uttrekk", contentStore, null, Map.of());
+            run(source, "ske-freg-bulk-uttrekk", contentStore, null, Map.of());
             assertEquals(extractRequests(OMH, 0, 25), sortedFregRequests());
             assertGolden(contentStore, "freg-uttrekk-komplett", "ske-freg-bulk-uttrekk", "stream.txt");
         }
@@ -212,32 +210,35 @@ class FregGoldenRunTest {
 
     // a variable given to the worker wins over the specification's context variable of the same name; from the last
     // event, the extract is the 10 persons' documents valid then, and no later change
-    @Test
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
     @Timeout(120)
-    void bulkUttrekkFromTheLastEvent() throws Exception {
+    void bulkUttrekkFromTheLastEvent(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
+            run(source, "ske-freg-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
             assertEquals(extractRequests(OMH, 25, 10), sortedFregRequests());
             assertGolden(contentStore, "freg-uttrekk-komplett", "ske-freg-bulk-uttrekk", "stream-feedsekvensnr-25.txt");
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
     @Timeout(120)
-    void brsvBulkUttrekk() throws Exception {
+    void brsvBulkUttrekk(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of());
+            run(source, "ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of());
             assertEquals(1, Simulator.maskinporten().grants().size());
             assertEquals(extractRequests(BRSV, 0, 25), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream.txt");
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(SpecificationSource.class)
     @Timeout(120)
-    void brsvBulkUttrekkFromTheLastEvent() throws Exception {
+    void brsvBulkUttrekkFromTheLastEvent(SpecificationSource source) throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
+            run(source, "ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
             assertEquals(1, Simulator.maskinporten().grants().size());
             assertEquals(extractRequests(BRSV, 25, 10), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream-feedsekvensnr-25.txt");
