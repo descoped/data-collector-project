@@ -1,0 +1,120 @@
+Specification
+  id "TOLL-TVINN-TEST"
+  name "Collect Tvinn Test"
+  topic "tvinn-test"
+  entryLimit null
+  headers {}
+  variables
+    "TestURL"
+      Template "https://api-test.toll.no"
+    "clientId"
+      Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
+    "jwtGrantTimeToLiveInSeconds"
+      Template "30"
+    "nextMarker"
+      Expression "contentStream.hasLastPosition() ? contentStream.lastPosition() : \"last\""
+  certificate null
+  identities
+    JwtIdentity
+      id "maskinporten"
+      bundle "ssb-test-certs"
+      issuer
+        Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
+      audience
+        Template "https://ver2.maskinporten.no/"
+      scope
+        Template "toll:declaration/clearance/feed.read"
+      timeToLive
+        Template "30"
+      claims {}
+  functions
+    Request
+      id "maskinporten-jwt-grant"
+      method POST
+      url
+        Template "https://ver2.maskinporten.no/token/v1/token"
+      headers {}
+      body
+        Form
+          value
+            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+          sign
+            Sign
+              identity "maskinporten"
+              bind "JWT_GRANT"
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments
+            "accessToken"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+          require []
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromMarker"
+          variable "nextMarker"
+      until
+        IsNull
+          variable "nextMarker"
+      readAhead 150
+      keepPages true
+      page
+        Call
+          target "event-list"
+          arguments {}
+          require ["accessToken"]
+    Request
+      id "event-list"
+      method GET
+      url
+        Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=10&direction=forward"
+      headers
+        "Content-Type"
+          Template "application/xml"
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/feed/entry"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+        Next
+          name "nextMarker"
+          query
+            LanguageQuery
+              language "regex"
+              text "(?<=[?&]marker=)[^&]*"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link[@rel=\"previous\"]/@href"
+                  input null
+                  bindings {}
+              bindings {}
+  start "maskinporten-jwt-grant"

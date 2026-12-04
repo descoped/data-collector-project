@@ -1,0 +1,2 @@
+5:41 [112-114] model.as-without-expression: 'as id' names a result that only an expression after '|' reads, and no expression follows
+6:40 [173-177] model.as-without-expression: 'as name' names a result that only an expression after '|' reads, and no expression follows

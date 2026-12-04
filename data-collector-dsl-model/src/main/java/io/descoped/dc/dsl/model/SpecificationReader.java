@@ -1,0 +1,93 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.dsl.ParseResult;
+import io.descoped.dc.dsl.SpecificationParser;
+import io.descoped.dc.dsl.syntax.Span;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Reads the text of a specification into the model ({@code io.descoped.dc.api.model}).
+ * <p>
+ * The text is parsed first ({@link SpecificationParser}). When the parser reports a mistake, the reading stops there:
+ * each mistake is a {@link Diagnostic} with the parser's code, message and place, and there is no model, since a tree
+ * read after a mistake can lack parts. Otherwise the tree is turned into the model, one reading for each production,
+ * and what the syntax allows but the model cannot hold (a name written twice, a second line of a kind a block has one
+ * of, a number out of its range; {@link ModelCodes}) is reported in the same way, each at the part of the text it is
+ * about. A model is given only for a text without a diagnostic, with its {@link SourceMap}.
+ * <p>
+ * The start function of the model is the first function of the text. The reader checks only what the model holds,
+ * one function at a time; whether the functions fit together (a call of a function the specification has, a
+ * <code>store</code> inside <code>items</code>) is for the compile of the model.
+ * <p>
+ * It never throws for anything in the text. A message never shows the text of a string, a raw literal or an
+ * expression, since a specification may hold a secret there: such a part is named by its kind. A name, a word or a
+ * number is shown, at most 40 characters of it.
+ */
+public final class SpecificationReader {
+
+    private SpecificationReader() {
+    }
+
+    /**
+     * Reads a text.
+     *
+     * @param file the name of the file the text comes from, which each diagnostic and place names
+     * @param text the text
+     * @return the model with its source map, or the diagnostics
+     * @throws NullPointerException if the file or the text is {@code null}
+     */
+    public static ReadResult read(String file, String text) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(text, "text");
+        ParseResult parsed = SpecificationParser.parse(file, text);
+        if (parsed.hasErrors()) {
+            return new ReadResult(null, parsed.diagnostics().stream().map(Reading::diagnostic).toList(), null);
+        }
+        Reading reading = new Reading(file);
+        Specification specification = specification(reading, parsed.tree().specification());
+        List<Diagnostic> diagnostics = reading.diagnostics();
+        if (!diagnostics.isEmpty()) {
+            return new ReadResult(null, diagnostics, null);
+        }
+        return new ReadResult(specification, List.of(), reading.sourceMap());
+    }
+
+    private static Specification specification(Reading reading, io.descoped.dc.dsl.syntax.Specification syntax) {
+        reading.put(SourceMap.Key.of(SourceMap.Key.SPECIFICATION), syntax.span());
+        String name = ValueReader.name(reading, syntax.name(), "the name of the specification");
+        HeaderReader headers = new HeaderReader(reading);
+        headers.read(syntax.headers());
+        String topic = headers.topic();
+        if (topic == null) {
+            reading.report(ModelCodes.MISSING_TOPIC, syntax.id().span(), "the specification has no topic");
+        }
+        FunctionReader functions = new FunctionReader(reading);
+        Map<String, Function> byId = new LinkedHashMap<>();
+        Map<String, Span> seen = new HashMap<>();
+        for (io.descoped.dc.dsl.syntax.Function function : syntax.functions()) {
+            Function read = functions.function(function);
+            if (reading.unique(seen, name(function), ModelCodes.DUPLICATE_FUNCTION, "the function")) {
+                byId.put(read.id(), read);
+            }
+        }
+        // the parser gives no tree without a function, so there is a first one
+        String start = name(syntax.functions().getFirst()).text();
+        return new Specification(syntax.id().text(), name, topic == null ? "-" : topic, headers.entryLimit(),
+                headers.headers(), headers.variables(), headers.certificate(), headers.identities(), byId, start);
+    }
+
+    private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {
+        return switch (function) {
+            case io.descoped.dc.dsl.syntax.Request request -> request.name();
+            case io.descoped.dc.dsl.syntax.Paginate paginate -> paginate.name();
+        };
+    }
+}

@@ -1,0 +1,11 @@
+specification S "s" {
+  topic "t"
+
+  get page "https://example.org/a" {
+    items jq '.items[]' key jq '.id' {
+      var name = jq '.name'
+      var name = jq '.title'
+      store entry
+    }
+  }
+}

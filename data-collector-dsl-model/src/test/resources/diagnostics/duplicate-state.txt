@@ -1,0 +1,1 @@
+8:9 [167-171] model.duplicate-state: the state entry 'name' is written twice; the first is at 7:9

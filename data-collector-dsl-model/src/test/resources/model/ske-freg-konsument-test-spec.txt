@@ -1,0 +1,129 @@
+Specification
+  id "SKE-FREG-KONSUMENT-TEST"
+  name "Collect FREG Konsument Test"
+  topic "freg-konsument-test"
+  entryLimit null
+  headers
+    "accept"
+      Template "application/xml"
+  variables
+    "ProdusentTestURL"
+      Template "https://folkeregisteret-api-ekstern.sits.no"
+    "KonsumentTestURL"
+      Template "https://folkeregisteret-api-konsument.sits.no"
+    "ProduksjonURL"
+      Template "https://folkeregisteret.api.skatteetaten.no"
+    "PlaygroundURL"
+      Template "https://folkeregisteret-api-konsument-playground.sits.no"
+    "nextSequence"
+      Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
+  certificate "ske-test-certs"
+  identities []
+  functions
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromSequence"
+          variable "nextSequence"
+      until
+        IsNull
+          variable "nextSequence"
+      readAhead 1500
+      keepPages true
+      page
+        Call
+          target "event-list"
+          arguments {}
+          require []
+    Request
+      id "event-list"
+      method GET
+      url
+        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${fromSequence}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/feed/entry"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/content/lagretHendelse/sekvensnummer"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "event-document"
+              arguments
+                "eventId"
+                  LanguageQuery
+                    language "xpath"
+                    text "/entry/content/lagretHendelse/hendelse/hendelsesdokument"
+                    input null
+                    bindings {}
+              require []
+            Call
+              target "person-document"
+              arguments
+                "personId"
+                  LanguageQuery
+                    language "xpath"
+                    text "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                    input null
+                    bindings {}
+              require []
+        Next
+          name "nextSequence"
+          query
+            LanguageQuery
+              language "regex"
+              text "(?<=[?&]seq=)[^&]*"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link[@rel=\"next\"]/@href"
+                  input null
+                  bindings {}
+              bindings {}
+    Request
+      id "event-document"
+      method GET
+      url
+        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "event"
+          state {}
+    Request
+      id "person-document"
+      method GET
+      url
+        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "person"
+          state {}
+  start "loop"

@@ -1,0 +1,9 @@
+specification S "s ${name}" {
+  topic "t-${suffix}"
+  certificate "${bundle}"
+
+  get page "https://example.org/a" {
+    accept 404 when jq '.code' is "A", "${b}"
+    process "${processor}" yields x
+  }
+}

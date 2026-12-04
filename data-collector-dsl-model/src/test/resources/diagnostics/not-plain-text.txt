@@ -1,0 +1,5 @@
+1:20 [19-26] model.not-plain-text: the name of the specification is plain text and cannot hold an expression
+2:12 [41-50] model.not-plain-text: the topic is plain text and cannot hold an expression
+3:16 [67-76] model.not-plain-text: the certificate is plain text and cannot hold an expression
+6:41 [156-160] model.not-plain-text: a value of an accept line is plain text and cannot hold an expression
+7:14 [175-187] model.not-plain-text: the processor is plain text and cannot hold an expression

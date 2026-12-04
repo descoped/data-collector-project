@@ -1,0 +1,144 @@
+Specification
+  id "ENHETSREGISTERET-UPDATE"
+  name "Collect Enhetsregiseret Updates"
+  topic "enhetsregister-update"
+  entryLimit null
+  headers
+    "accept"
+      Template "application/json"
+  variables
+    "baseURL"
+      Template "https://data.brreg.no/enhetsregisteret/api"
+    "offsetDate"
+      Template "2021-03-11T00:00:00.000Z"
+    "page"
+      Template "0"
+    "pageSize"
+      Template "20"
+  certificate null
+  identities []
+  functions
+    Request
+      id "find-first-position"
+      method GET
+      url
+        Template "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Console
+        Call
+          target "loop-pages-until-done"
+          arguments
+            "fromStartPosition"
+              Eval
+                input null
+                bind null
+                expression
+                  Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
+            "nextPosition"
+              Eval
+                input
+                  LanguageQuery
+                    language "jq"
+                    text "._embedded.oppdaterteEnheter[0]?.oppdateringsid"
+                    input null
+                    bindings {}
+                bind "updateId"
+                expression
+                  Expression "fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition"
+          require []
+    Paginate
+      id "loop-pages-until-done"
+      cursor
+        Cursor
+          alias "fromPosition"
+          variable "nextPosition"
+      until
+        IsNull
+          variable "nextPosition"
+      readAhead 30
+      keepPages true
+      page
+        Call
+          target "fetch-page"
+          arguments {}
+          require ["nextPosition"]
+    Request
+      id "fetch-page"
+      method GET
+      url
+        Template "${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text "._embedded.oppdaterteEnheter[]?"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".oppdateringsid"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "event-document"
+              arguments
+                "eventURL"
+                  LanguageQuery
+                    language "jq"
+                    text "._links.enhet.href"
+                    input null
+                    bindings {}
+              require ["position"]
+        Next
+          name "nextPosition"
+          query
+            Eval
+              input
+                LanguageQuery
+                  language "jq"
+                  text "._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
+                  input null
+                  bindings {}
+              bind "lastUpdateId"
+              expression
+                Expression "cast.toLong(lastUpdateId) + 1L"
+    Request
+      id "event-document"
+      method GET
+      url
+        Expression "eventURL"
+      headers {}
+      body null
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 200
+            StatusRange
+              from 410
+              to 410
+          when null
+      steps
+        Store
+          key
+            Template "event"
+          state {}
+  start "find-first-position"

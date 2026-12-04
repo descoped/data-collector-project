@@ -1,0 +1,105 @@
+Specification
+  id "TEST"
+  name "paging"
+  topic "topic"
+  entryLimit null
+  headers
+    "accept"
+      Template "application/xml"
+  variables
+    "baseURL"
+      Template "http://0.0.0.0:PORT"
+    "nextPosition"
+      Expression "contentStream.lastOrInitialPosition(1)"
+  certificate null
+  identities []
+  functions
+    Paginate
+      id "page-loop"
+      cursor
+        Cursor
+          alias "fromPosition"
+          variable "nextPosition"
+      until
+        IsNull
+          variable "nextPosition"
+      readAhead 5
+      keepPages true
+      page
+        Call
+          target "page"
+          arguments {}
+          require []
+    Request
+      id "page"
+      method GET
+      url
+        Template "${baseURL}/api/events?position=${fromPosition}&pageSize=10"
+      headers {}
+      body null
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 206
+          when null
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/feed/entry"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "event-doc"
+              arguments
+                "eventId"
+                  LanguageQuery
+                    language "xpath"
+                    text "/entry/event-id"
+                    input null
+                    bindings {}
+              require []
+        Next
+          name "nextPosition"
+          query
+            LanguageQuery
+              language "regex"
+              text "(?<=[?&]position=)[^&]*"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link[@rel=\"next\"]/@href"
+                  input null
+                  bindings {}
+              bindings {}
+    Request
+      id "event-doc"
+      method GET
+      url
+        Template "${baseURL}/api/events/${eventId}?type=event"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "event-doc"
+          state {}
+  start "page-loop"

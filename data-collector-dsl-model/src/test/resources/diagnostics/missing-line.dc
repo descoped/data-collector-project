@@ -1,0 +1,18 @@
+specification S "s" {
+  topic "t"
+
+  identity grant jwt {
+    bundle "certs"
+    issuer "me"
+    ttl    "30"
+  }
+
+  paginate loop {
+    read-ahead 5
+    call page()
+  }
+
+  get page "https://example.org/items" {
+    store entry
+  }
+}

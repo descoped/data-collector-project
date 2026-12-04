@@ -1,0 +1,18 @@
+specification S "s" {
+  topic "t"
+  var nextPage = "0"
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    call page()
+  }
+
+  get page "https://example.org/items?page=${fromPage}" {
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next nextPage = jq '.next'
+    next nextPage = jq '.following'
+  }
+}

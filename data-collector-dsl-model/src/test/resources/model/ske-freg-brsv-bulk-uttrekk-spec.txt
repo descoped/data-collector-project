@@ -1,0 +1,169 @@
+Specification
+  id "SKE-FREG-BRSV-UTTREKK-BATCH"
+  name "Collect FREG BRSV Bulk Uttrekk"
+  topic "freg-brsv-uttrekk-komplett"
+  entryLimit null
+  headers {}
+  variables
+    "clientId"
+      Expression "ENV.'ssb.ske.freg.prod.clientId'"
+    "jwtGrantTimeToLiveInSeconds"
+      Expression "ENV.'ssb.jwtGrant.expiration'"
+    "ProduksjonURL"
+      Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
+    "fromFeedSequence"
+      Template "0"
+    "nextBatch"
+      Template "0"
+  certificate null
+  identities
+    JwtIdentity
+      id "maskinporten"
+      bundle "ske-p12-certs"
+      issuer
+        Expression "clientId"
+      audience
+        Template "https://maskinporten.no/"
+      scope
+        Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+      timeToLive
+        Expression "jwtGrantTimeToLiveInSeconds"
+      claims {}
+  functions
+    Request
+      id "maskinporten-jwt-grant"
+      method POST
+      url
+        Template "https://maskinporten.no/token/v1/token"
+      headers {}
+      body
+        Form
+          value
+            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+          sign
+            Sign
+              identity "maskinporten"
+              bind "JWT_GRANT"
+      retry null
+      accept []
+      steps
+        Call
+          target "create-job"
+          arguments
+            "accessToken"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+          require []
+    Request
+      id "create-job"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Console
+        Call
+          target "loop"
+          arguments
+            "jobId"
+              LanguageQuery
+                language "jq"
+                text ".jobbId"
+                input null
+                bindings {}
+          require ["accessToken", "jobId"]
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromBatch"
+          variable "nextBatch"
+      until
+        IsNull
+          variable "nextBatch"
+      readAhead 100000
+      keepPages false
+      page
+        Call
+          target "batch-list"
+          arguments {}
+          require ["accessToken", "jobId", "fromBatch"]
+    Request
+      id "batch-list"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry
+        Retry
+          status 404
+          every PT15S
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".dokumentidentifikator[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text "."
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "person-document"
+              arguments
+                "personDocumentId"
+                  LanguageQuery
+                    language "jq"
+                    text "."
+                    input null
+                    bindings {}
+              require ["accessToken"]
+        Next
+          name "nextBatch"
+          query
+            Eval
+              input null
+              bind null
+              expression
+                Expression "cast.toLong(fromBatch) + 1"
+    Request
+      id "person-document"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+        "Accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "person"
+          state {}
+  start "maskinporten-jwt-grant"

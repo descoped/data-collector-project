@@ -279,6 +279,17 @@ to a text that reads back to the same tree, with every comment, and formats to i
 [Specification language](specification-language.md#grammar), and checks that none is missing. A missing golden
 file is written and the test fails once; `-Dgolden.update=true` rewrites them.
 
+**Models read from the text** (data-collector-dsl-model) have golden files as well. `DocumentsTest` reads the 15
+documents where data-collector-dsl keeps them, which must give no diagnostic, and compares the
+`SpecificationDump` of each model with `src/test/resources/model/<name>.txt`; the dumps of
+`enhetsregisteret-test-spec` and `altinn3-test-spec` must also equal, byte for byte, the models built by hand in
+`data-collector-api/src/test/resources/page-model`. `DiagnosticsTest` compares the diagnostics of each
+`diagnostics/<code>.dc`, one text for each code of `ModelCodes`, with `diagnostics/<code>.txt`, and checks that the
+parser's mistakes come through as the parser gives them. `SourceMapTest` has a test for each kind of lookup of the
+source map, and checks that every function and step of the 15 models has a place in the text that starts with its
+word. `RobustnessTest` damages each document, seeded, and checks that the reader never throws. `-Dgolden.update=true`
+rewrites the golden files.
+
 `BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.

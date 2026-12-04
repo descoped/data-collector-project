@@ -1,0 +1,155 @@
+Specification
+  id "SKE-FREG-BRSV-KONSUMENT"
+  name "Collect FREG Svalbard"
+  topic "freg-brsv-konsument-test"
+  entryLimit null
+  headers {}
+  variables
+    "clientId"
+      Expression "ENV.'ssb.ske.freg.clientId'"
+    "jwtGrantTimeToLiveInSeconds"
+      Expression "ENV.'ssb.jwtGrant.expiration'"
+    "ProdusentTestURL"
+      Template "https://folkeregisteret-api-ekstern.sits.no"
+    "KonsumentTestURL"
+      Template "https://folkeregisteret-api-konsument.sits.no"
+    "ProduksjonURL"
+      Template "https://folkeregisteret.api.skatteetaten.no"
+    "PlaygroundURL"
+      Template "https://folkeregisteret-api-konsument-playground.sits.no"
+    "nextSequence"
+      Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
+  certificate null
+  identities
+    JwtIdentity
+      id "maskinporten"
+      bundle "ssb-test-certs"
+      issuer
+        Expression "clientId"
+      audience
+        Template "https://ver2.maskinporten.no/"
+      scope
+        Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+      timeToLive
+        Expression "jwtGrantTimeToLiveInSeconds"
+      claims {}
+  functions
+    Request
+      id "maskinporten-jwt-grant"
+      method POST
+      url
+        Template "https://ver2.maskinporten.no/token/v1/token"
+      headers {}
+      body
+        Form
+          value
+            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+          sign
+            Sign
+              identity "maskinporten"
+              bind "JWT_GRANT"
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments
+            "accessToken"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+          require []
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromSequence"
+          variable "nextSequence"
+      until
+        IsNull
+          variable "nextSequence"
+      readAhead 1500
+      keepPages true
+      page
+        Call
+          target "event-list"
+          arguments {}
+          require ["accessToken"]
+    Request
+      id "event-list"
+      method GET
+      url
+        Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+        "accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/feed/entry"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/content/lagretHendelse/sekvensnummer"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "person-document"
+              arguments
+                "personId"
+                  LanguageQuery
+                    language "xpath"
+                    text "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                    input null
+                    bindings {}
+              require ["accessToken"]
+        Next
+          name "nextSequence"
+          query
+            LanguageQuery
+              language "regex"
+              text "(?<=[?&]seq=)[^&]*"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link[@rel=\"next\"]/@href"
+                  input null
+                  bindings {}
+              bindings {}
+    Request
+      id "person-document"
+      method GET
+      url
+        Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+        "accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "person"
+          state {}
+        Console
+  start "maskinporten-jwt-grant"

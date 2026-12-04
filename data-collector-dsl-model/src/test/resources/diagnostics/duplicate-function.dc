@@ -1,0 +1,11 @@
+specification S "s" {
+  topic "t"
+
+  get page "https://example.org/a" {
+    store a
+  }
+
+  get page "https://example.org/b" {
+    store b
+  }
+}

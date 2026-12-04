@@ -65,6 +65,7 @@ Import `data-collector-bom` to align their versions.
 |---|---|---|
 | [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The specification DSL, the expression language, and the service interfaces |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
+| [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, node handlers, HTTP client, client certificates, Maskinporten JWT, metrics |
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |

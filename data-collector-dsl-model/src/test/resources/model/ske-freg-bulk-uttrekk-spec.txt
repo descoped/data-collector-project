@@ -1,0 +1,119 @@
+Specification
+  id "SKE-FREG-UTTREKK-BATCH"
+  name "Collect FREG Bulk Uttrekk"
+  topic "freg-uttrekk-komplett"
+  entryLimit null
+  headers {}
+  variables
+    "ProduksjonURL"
+      Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
+    "fromFeedSequence"
+      Template "0"
+    "nextBatch"
+      Template "0"
+  certificate "ske-p12-certs"
+  identities []
+  functions
+    Request
+      id "create-job"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments
+            "jobId"
+              LanguageQuery
+                language "jq"
+                text ".jobbId"
+                input null
+                bindings {}
+          require ["jobId"]
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromBatch"
+          variable "nextBatch"
+      until
+        IsNull
+          variable "nextBatch"
+      readAhead 100000
+      keepPages false
+      page
+        Call
+          target "batch-list"
+          arguments {}
+          require ["jobId", "fromBatch"]
+    Request
+      id "batch-list"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${fromBatch}"
+      headers {}
+      body null
+      retry
+        Retry
+          status 404
+          every PT15S
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".dokumentidentifikator[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text "."
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "person-document"
+              arguments
+                "personDocumentId"
+                  LanguageQuery
+                    language "jq"
+                    text "."
+                    input null
+                    bindings {}
+              require []
+        Next
+          name "nextBatch"
+          query
+            Eval
+              input null
+              bind null
+              expression
+                Expression "cast.toLong(fromBatch) + 1"
+    Request
+      id "person-document"
+      method GET
+      url
+        Template "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
+      headers
+        "Accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "person"
+          state {}
+  start "create-job"

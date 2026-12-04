@@ -1,0 +1,12 @@
+specification S "s" {
+  topic "t"
+  var root = "/home"
+
+  get page "https://example.org/a" {
+    call detail(id = jq '.items[] | select(.path == $root) | .id' with { root, root = other })
+  }
+
+  get detail "https://example.org/${id}" {
+    store detail
+  }
+}

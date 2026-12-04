@@ -34,6 +34,16 @@ may change. Every such change is listed here.
   the text of a template, an expression or a query. `SpecificationDump.dump(specification)` prints a model as text,
   one line per record and per field. Nothing reads or runs this model yet: the engine runs the nodes of
   `io.descoped.dc.api.node`.
+- **The text of a specification can be read into the model.** The new module `data-collector-dsl-model`
+  (`io.descoped.dc.dsl.model`) has `SpecificationReader.read(file, text)`: it parses the text, turns it into the
+  records of `io.descoped.dc.api.model`, and gives the model with a source map, or the mistakes. A mistake is a
+  `Diagnostic` with the file, the line, the column and the offsets: the parser's, with its `syntax.` code, or what the
+  model cannot hold (a name written twice, a second `topic`, a status code out of range, a paginate without `until`),
+  with a `model.` code. The source map gives the place in the text of each function, step and field of the model. The
+  start function is the first function in the text. The reader never throws for anything in the text and never shows
+  the text of a string, a query or an expression in a message. Nothing uses it yet: the server still takes a
+  specification as JSON. See
+  [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or

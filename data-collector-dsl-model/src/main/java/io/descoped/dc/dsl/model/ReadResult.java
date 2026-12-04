@@ -1,0 +1,39 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Diagnostic;
+
+import java.util.List;
+
+/**
+ * What {@link SpecificationReader} read from a text: the model and its source map when the text has no mistake, and
+ * the diagnostics otherwise.
+ *
+ * @param specification the model, or {@code null} when there is a diagnostic
+ * @param diagnostics   the mistakes, in the order of the text: the parser's, or, when the parser found none, what the
+ *                      model cannot hold; empty when there is a model
+ * @param sourceMap     the places in the text of the model's functions, steps and fields, or {@code null} when there
+ *                      is no model
+ */
+public record ReadResult(Specification specification, List<Diagnostic> diagnostics, SourceMap sourceMap) {
+
+    /**
+     * Creates the result; the list is copied.
+     *
+     * @param specification the model, or {@code null}
+     * @param diagnostics   the mistakes
+     * @param sourceMap     the source map, or {@code null}
+     */
+    public ReadResult {
+        diagnostics = List.copyOf(diagnostics);
+    }
+
+    /**
+     * Whether the text has a mistake.
+     *
+     * @return {@code true} when there is a diagnostic, and so no model
+     */
+    public boolean hasErrors() {
+        return !diagnostics.isEmpty();
+    }
+}

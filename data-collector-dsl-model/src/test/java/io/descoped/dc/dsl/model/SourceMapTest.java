@@ -1,0 +1,309 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The source map: one test for each kind of lookup, each checking the text at the place it gives, and a test over the
+ * 15 documents that every function and every step of the model has a place that starts with its word.
+ */
+class SourceMapTest {
+
+    private static final String FILE = "every-kind.dc";
+    private static final String LOOP_ID = "loop";
+    private static final String PAGE_ID = "page";
+    private static final String STEPS = "steps";
+    private static final String MISSING = "missing";
+    private static final String GRANT = "grant";
+    private static final String DETAIL = "detail";
+    private static final String BODY = "body";
+    private static final String WHEN = "when";
+    private static final String ARGUMENTS = "arguments";
+    private static final String SPLIT = "split";
+    private static final String KEY = "key";
+    private static final String NAME = "name";
+    private static final String TEXT_FIELD = "text";
+    private static final String INPUT = "input";
+    private static final String TEXT = """
+            specification S "s" {
+              topic "t"
+              limit 10 entries
+              certificate "certs"
+              header Accept = "application/json"
+              header Accept = "text/xml"
+              var baseURL = "https://example.org"
+              var nextPage
+
+              identity grant jwt {
+                bundle   "keys"
+                issuer   "me"
+                audience "https://example.org/"
+                scope    "read"
+                ttl      "30"
+                claim resource = "r"
+              }
+
+              paginate loop {
+                cursor fromPage = nextPage
+                until nextPage is null
+                read-ahead 5
+                keep-pages
+                call page(token = body) require baseURL
+              }
+
+              post page "${baseURL}/items?page=${fromPage}" {
+                header Authorization = "Bearer ${token}"
+                part a = "x"
+                part b file "f" = "y" charset "UTF-8"
+                retry while 404 every 15s
+                accept 200, 404 when jq '.code' is "A"
+                items jq '.items[]' key jq '.id' | regex '[0-9]+' {
+                  var name = jq '.name' as n | ${n + 1}
+                  store entry with {
+                    name = ${name}
+                  }
+                  each jq '.files[]' {
+                    call detail(id = jq '$x' with { x = name })
+                  }
+                }
+                next nextPage = jq '.next'
+                process "p" yields q
+                console
+              }
+
+              get detail "${baseURL}/${id}" {
+                body text "t"
+                store detail
+              }
+            }
+            """;
+    private static final SourceMap MAP = SpecificationReader.read(FILE, TEXT).sourceMap();
+    private static final StepAddress LOOP = StepAddress.of(LOOP_ID);
+    private static final StepAddress PAGE = StepAddress.of(PAGE_ID);
+    private static final StepAddress ITEMS = PAGE.step(STEPS, 0);
+
+    // the text at the place, after checking that its line and column are those of its start
+    private static String text(Optional<SourcePlace> found) {
+        SourcePlace place = found.orElseThrow();
+        assertEquals(FILE, place.file());
+        int lineStart = TEXT.lastIndexOf('\n', place.start() - 1) + 1;
+        assertEquals(TEXT.substring(0, place.start()).chars().filter(c -> c == '\n').count() + 1, place.line());
+        assertEquals(place.start() - lineStart + 1, place.column());
+        return TEXT.substring(place.start(), place.end());
+    }
+
+    private static String find(StepAddress address) {
+        return text(MAP.find(address));
+    }
+
+    @Test
+    void theHeadersOfTheSpecification() {
+        ReadResult result = SpecificationReader.read(FILE, TEXT);
+        assertEquals(List.of(), result.diagnostics());
+        SourceMap map = result.sourceMap();
+        assertEquals(FILE, map.file());
+        assertTrue(text(map.specification()).startsWith("specification S"));
+        assertEquals("topic \"t\"", text(map.topic()));
+        assertEquals("limit 10 entries", text(map.limit()));
+        assertEquals("certificate \"certs\"", text(map.certificate()));
+        assertEquals("header Accept = \"text/xml\"", text(map.header("Accept", 1)));
+        assertTrue(map.header("Accept", 2).isEmpty());
+        assertEquals("var nextPage", text(map.variable("nextPage")));
+        assertTrue(map.variable(MISSING).isEmpty());
+    }
+
+    @Test
+    void anIdentityAndItsLines() {
+        assertTrue(text(MAP.identity(GRANT)).startsWith("identity grant jwt {"));
+        assertEquals("bundle   \"keys\"", text(MAP.identityField(GRANT, "bundle")));
+        assertEquals("issuer   \"me\"", text(MAP.identityField(GRANT, "issuer")));
+        assertEquals("ttl      \"30\"", text(MAP.identityField(GRANT, "timeToLive")));
+        assertEquals("claim resource = \"r\"", text(MAP.claim(GRANT, "resource")));
+        assertTrue(MAP.identityField(GRANT, "ttl").isEmpty());
+        assertTrue(MAP.identity("other").isEmpty());
+    }
+
+    @Test
+    void aFunctionAndItsName() {
+        assertTrue(text(MAP.function(LOOP_ID)).startsWith("paginate loop {"));
+        assertTrue(text(MAP.function(DETAIL)).endsWith("store detail\n  }"));
+        assertEquals(DETAIL, text(MAP.functionName(DETAIL)));
+        assertEquals(MAP.function(PAGE_ID), MAP.find(PAGE));
+        assertTrue(MAP.function(MISSING).isEmpty());
+    }
+
+    @Test
+    void aStepByItsIndexPath() {
+        assertTrue(text(MAP.step(PAGE_ID, 0)).startsWith("items jq '.items[]'"));
+        assertTrue(text(MAP.step(PAGE_ID, 0, 0)).startsWith("store entry with {"));
+        assertEquals("call detail(id = jq '$x' with { x = name })", text(MAP.step(PAGE_ID, 0, 1, 0)));
+        assertEquals("next nextPage = jq '.next'", text(MAP.step(PAGE_ID, 1)));
+        assertEquals("console", text(MAP.step(PAGE_ID, 3)));
+        assertEquals("call page(token = body) require baseURL", text(MAP.step(LOOP_ID, 0)));
+        assertEquals(MAP.step(PAGE_ID, 0, 1, 0), MAP.find(ITEMS.step(STEPS, 1).step(STEPS, 0)));
+        assertTrue(MAP.step(PAGE_ID, 4).isEmpty());
+        assertTrue(MAP.step(MISSING, 0).isEmpty());
+    }
+
+    @Test
+    void theFieldsOfARequest() {
+        assertEquals("\"${baseURL}/items?page=${fromPage}\"", find(PAGE.part("url")));
+        assertEquals("\"Bearer ${token}\"", find(PAGE.part("headers").key("Authorization").index(0)));
+        assertEquals("part a = \"x\"\n    part b file \"f\" = \"y\" charset \"UTF-8\"", find(PAGE.part(BODY)));
+        StepAddress part = PAGE.part(BODY).part("parts").index(1);
+        assertEquals("part b file \"f\" = \"y\" charset \"UTF-8\"", find(part));
+        assertEquals("\"f\"", find(part.part("file")));
+        assertEquals("\"y\"", find(part.part("value")));
+        assertEquals("\"UTF-8\"", find(part.part("charset")));
+        assertEquals("retry while 404 every 15s", find(PAGE.part("retry")));
+        StepAddress accept = PAGE.part("accept").index(0);
+        assertEquals("accept 200, 404 when jq '.code' is \"A\"", find(accept));
+        assertEquals("404", find(accept.part("codes").index(1)));
+        assertEquals("jq '.code' is \"A\"", find(accept.part(WHEN)));
+        assertEquals("jq '.code'", find(accept.part(WHEN).part("query")));
+        assertEquals("\"A\"", find(accept.part(WHEN).part("values").index(0)));
+        StepAddress detail = StepAddress.of(DETAIL);
+        assertEquals("body text \"t\"", find(detail.part(BODY)));
+        assertEquals("\"t\"", find(detail.part(BODY).part("value")));
+        assertTrue(MAP.find(detail.part("retry")).isEmpty());
+    }
+
+    @Test
+    void theFieldsOfAPaginate() {
+        assertEquals("cursor fromPage = nextPage", find(LOOP.part("cursor")));
+        assertEquals("until nextPage is null", find(LOOP.part("until")));
+        assertEquals("read-ahead 5", find(LOOP.part("readAhead")));
+        assertEquals("keep-pages", find(LOOP.part("keepPages")));
+        assertEquals("call page(token = body) require baseURL", find(LOOP.step(PAGE_ID, 0)));
+    }
+
+    @Test
+    void theFieldsOfACall() {
+        StepAddress call = LOOP.step(PAGE_ID, 0);
+        assertEquals(PAGE_ID, find(call.part("target")));
+        assertEquals(BODY, find(call.part(ARGUMENTS).key("token")));
+        assertEquals("baseURL", find(call.part("require").index(0)));
+        assertTrue(MAP.find(call.part(ARGUMENTS).key("other")).isEmpty());
+    }
+
+    @Test
+    void theFieldsOfItemsStoreNextAndProcess() {
+        assertEquals("jq '.items[]'", find(ITEMS.part(SPLIT)));
+        assertEquals("jq '.id' | regex '[0-9]+'", find(ITEMS.part(KEY)));
+        assertEquals("jq '.name' as n | ${n + 1}", find(ITEMS.part("variables").key(NAME)));
+        StepAddress store = ITEMS.step(STEPS, 0);
+        assertEquals("entry", find(store.part(KEY)));
+        assertEquals("${name}", find(store.part("state").key(NAME)));
+        assertEquals("jq '.files[]'", find(ITEMS.step(STEPS, 1).part(SPLIT)));
+        StepAddress next = PAGE.step(STEPS, 1);
+        assertEquals("nextPage", find(next.part(NAME)));
+        assertEquals("jq '.next'", find(next.part("query")));
+        StepAddress process = PAGE.step(STEPS, 2);
+        assertEquals("\"p\"", find(process.part("processor")));
+        assertEquals("q", find(process.part("yields").index(0)));
+    }
+
+    @Test
+    void thePartsOfAQuery() {
+        StepAddress key = ITEMS.part(KEY);
+        assertEquals("'[0-9]+'", find(key.part(TEXT_FIELD)));
+        assertEquals("jq '.id'", find(key.part(INPUT)));
+        assertEquals("'.id'", find(key.part(INPUT).part(TEXT_FIELD)));
+        StepAddress variable = ITEMS.part("variables").key(NAME);
+        assertEquals("${n + 1}", find(variable.part("expression")));
+        assertEquals("n", find(variable.part("bind")));
+        assertEquals("'.name'", find(variable.part(INPUT).part(TEXT_FIELD)));
+        StepAddress argument = ITEMS.step(STEPS, 1).step(STEPS, 0).part(ARGUMENTS).key("id");
+        assertEquals("x = name", find(argument.part("bindings").key("x")));
+    }
+
+    @Test
+    void anAddressOnACallPathIsFoundInItsLastFunction() {
+        StepAddress path = LOOP.step(PAGE_ID, 0).function(PAGE_ID).step(STEPS, 0).part(SPLIT);
+        assertEquals("jq '.items[]'", find(path));
+        assertEquals(MAP.find(ITEMS.part(SPLIT)), MAP.find(path));
+    }
+
+    @Test
+    void aPlaceIsADiagnosticsOriginAndRange() {
+        SourcePlace place = MAP.topic().orElseThrow();
+        assertEquals(new Diagnostic.Origin(FILE, 2, 3), place.origin());
+        assertEquals(new Diagnostic.Range(place.start(), place.end()), place.range());
+        assertEquals(FILE + ":2:3", place.toString());
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyFunctionAndStepOfTheDocumentsHasAPlaceThatStartsWithItsWord() {
+        return Texts.documents().stream().map(document -> DynamicTest.dynamicTest(Texts.name(document), () -> {
+            String text = Texts.read(document);
+            ReadResult result = SpecificationReader.read(document.getFileName().toString(), text);
+            Specification specification = result.specification();
+            int places = 0;
+            for (Function function : specification.functions().values()) {
+                String word = function instanceof Request request ? request.method().name().toLowerCase() : "paginate";
+                assertTrue(at(text, result.sourceMap().function(function.id())).startsWith(word + " "
+                        + function.id() + " "), function.id());
+                assertEquals(function.id(), at(text, result.sourceMap().functionName(function.id())));
+                places += steps(text, result.sourceMap(), function.id(), new ArrayList<>(), steps(function));
+            }
+            assertTrue(places > 0);
+        }));
+    }
+
+    private static List<Step> steps(Function function) {
+        return switch (function) {
+            case Request request -> request.steps();
+            case Paginate paginate -> List.of(paginate.page());
+        };
+    }
+
+    // checks every step under the path and gives their number
+    private static int steps(String text, SourceMap map, String functionId, List<Integer> path, List<Step> steps) {
+        int count = 0;
+        for (int i = 0; i < steps.size(); i++) {
+            Step step = steps.get(i);
+            path.add(i);
+            int[] nested = path.subList(1, path.size()).stream().mapToInt(Integer::intValue).toArray();
+            String found = at(text, map.step(functionId, path.getFirst(), nested));
+            assertTrue(found.startsWith(word(step)), functionId + path + ": " + found);
+            count++;
+            count += switch (step) {
+                case Items items -> steps(text, map, functionId, path, items.steps());
+                case Each each -> steps(text, map, functionId, path, each.steps());
+                default -> 0;
+            };
+            path.removeLast();
+        }
+        return count;
+    }
+
+    private static String word(Step step) {
+        return switch (step.kind()) {
+            case "Process" -> "process";
+            default -> step.kind().toLowerCase();
+        };
+    }
+
+    private static String at(String text, Optional<SourcePlace> place) {
+        SourcePlace found = place.orElseThrow();
+        return text.substring(found.start(), found.end());
+    }
+}

@@ -1,0 +1,197 @@
+Specification
+  id "ALTINN-TEST"
+  name "Altinn 3"
+  topic "altinn-test"
+  entryLimit null
+  headers {}
+  variables
+    "nextPage" null
+    "appId"
+      Expression "ENV.'ssb.altinn.appId'"
+    "clientId"
+      Expression "ENV.'maskinporten.clientId'"
+    "jwtGrantTimeToLiveInSeconds"
+      Expression "ENV.'maskinporten.jwtGrant.expiration'"
+  certificate null
+  identities
+    JwtIdentity
+      id "maskinporten"
+      bundle "ssb-test-certs"
+      issuer
+        Expression "clientId"
+      audience
+        Template "https://ver2.maskinporten.no/"
+      scope
+        Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+      timeToLive
+        Expression "jwtGrantTimeToLiveInSeconds"
+      claims
+        "resource"
+          Template "https://tt02.altinn.no/maskinporten-api/"
+  functions
+    Request
+      id "maskinporten-jwt-grant"
+      method POST
+      url
+        Template "https://ver2.maskinporten.no/token/api/v1/token"
+      headers {}
+      body
+        Form
+          value
+            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+          sign
+            Sign
+              identity "maskinporten"
+              bind "JWT_GRANT"
+      retry null
+      accept []
+      steps
+        Call
+          target "altinn-jwt-replacement-token"
+          arguments
+            "accessToken"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+          require []
+    Request
+      id "altinn-jwt-replacement-token"
+      method GET
+      url
+        Template "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten"
+      headers
+        "Content-Type"
+          Template "plain/text"
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments
+            "accessToken"
+              ResponseBody
+          require []
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromPage"
+          variable "nextPage"
+      until
+        IsNull
+          variable "nextPage"
+      readAhead 0
+      keepPages false
+      page
+        Call
+          target "page"
+          arguments {}
+          require ["accessToken"]
+    Request
+      id "page"
+      method GET
+      url
+        Template "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".instances[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "regex"
+              text "([^\\/]+$)"
+              input
+                LanguageQuery
+                  language "jq"
+                  text ".id"
+                  input null
+                  bindings {}
+              bindings {}
+          variables
+            "ownerPartyId"
+              LanguageQuery
+                language "jq"
+                text ".instanceOwner.partyId"
+                input null
+                bindings {}
+          steps
+            Store
+              key
+                Template "entry"
+              state
+                "ownerPartyId"
+                  Expression "ownerPartyId"
+                "instanceGuid"
+                  Expression "position"
+                "ackURL"
+                  Template "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}"
+            Each
+              split
+                LanguageQuery
+                  language "jq"
+                  text ".data[]"
+                  input null
+                  bindings {}
+              steps
+                Call
+                  target "download-file"
+                  arguments
+                    "dataId"
+                      LanguageQuery
+                        language "jq"
+                        text ".id"
+                        input null
+                        bindings {}
+                    "instanceGuid"
+                      LanguageQuery
+                        language "jq"
+                        text ".instanceGuid"
+                        input null
+                        bindings {}
+                  require ["accessToken"]
+    Request
+      id "download-file"
+      method GET
+      url
+        Template "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+        "Accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 200
+            StatusRange
+              from 404
+              to 404
+            StatusRange
+              from 500
+              to 500
+          when null
+      steps
+        Store
+          key
+            Template "file-${dataId}"
+          state {}
+  start "maskinporten-jwt-grant"
