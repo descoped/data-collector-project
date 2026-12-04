@@ -12,7 +12,9 @@ import io.descoped.dc.core.handler.ParallelHandler;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -83,5 +85,18 @@ class ModelWorkerShellTest {
                 .configuration(Map.of("data.collector.worker.threads", "0"));
 
         assertThrows(IllegalArgumentException.class, builder::build);
+    }
+
+    // a model always has a security configuration on today's engine, with or without a certificate, so a certificate
+    // source without a bundle name is no refusal for a model: the worker has a client without a certificate
+    @Test
+    void aModelThatNamesNoCertificateIsBuiltWithACertificateSourceAndNoBundleName(@TempDir Path certificates) {
+        Worker worker = Worker.newBuilder()
+                .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST))
+                .buildCertificateFactory(certificates)
+                .build();
+
+        assertTrue(worker.context().services().contains(Client.class));
+        assertEquals("topic", worker.topic());
     }
 }

@@ -725,8 +725,11 @@ public class Worker {
          * @throws UnresolvedNameException  when a processor a {@code Process} node names is neither a provider's nor
          *                                  registered ({@link #processor(Class)}), or the certificate bundle the
          *                                  specification or the builder names is not among the bundles loaded
-         * @throws IllegalStateException    when no specification is set, a certificate source is set but no bundle is
-         *                                  named, no topic is set, or the development switch names another engine
+         * @throws IllegalStateException    when no specification is set, a certificate source is set for a
+         *                                  specification built from nodes that has no security configuration while
+         *                                  the builder names no bundle (a model always has one, and a model that
+         *                                  names no certificate is built with a client without one), no topic is
+         *                                  set, or the development switch names another engine
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -818,6 +821,8 @@ public class Worker {
                     ProcessorRegistry.resolve(ModelEngineRun.processorNames(model), processors));
 
             if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
+                // a model that names no certificate has no bundle, and a client without one, as on today's engine,
+                // where the lowering gives every model a security configuration
                 sslFactoryBundleName = model.certificate();
             }
 

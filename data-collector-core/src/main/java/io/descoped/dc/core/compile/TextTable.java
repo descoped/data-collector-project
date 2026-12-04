@@ -92,7 +92,9 @@ final class TextTable {
         compile(at, field, text, expressions, ExpressionCompiler::value);
     }
 
-    // a text is compiled at every place, since a field may refuse what another accepts, and kept once
+    // a text is compiled at every place, since a field may refuse what another accepts, and kept once. An expression
+    // and a value share one table: for a text both accept they compile to the same expression, so the first kept
+    // serves both
     private <T> void compile(StepAddress at, String field, String text, Map<String, T> table,
                              Function<String, T> compiler) {
         if (text == null) {
