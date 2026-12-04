@@ -8,7 +8,6 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.health.HealthResourceUtils;
-import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.PositionEvent;
@@ -45,8 +44,6 @@ import java.util.concurrent.atomic.AtomicReference;
 public class HealthWorkerMonitor implements EngineObserver {
 
     private static final Logger LOG = LoggerFactory.getLogger(HealthWorkerMonitor.class);
-    // a node's class is the record of its kind in the node package; the start node is shown by its class
-    private static final String NODE_PACKAGE = Base.class.getPackageName() + ".";
 
     private final UUID workerId;
     private final HealthContentStreamMonitor contentStreamMonitor;
@@ -218,7 +215,7 @@ public class HealthWorkerMonitor implements EngineObserver {
                 started == 0L ? null : Instant.ofEpochMilli(started).toString(),
                 ended == 0L ? null : Instant.ofEpochMilli(ended).toString(),
                 started == 0L ? null : HealthResourceUtils.durationAsString(started),
-                run == null ? null : NODE_PACKAGE + run.start().type(),
+                run == null ? null : run.start().type(),
                 run == null ? null : run.start().id(),
                 failureCauseRef.get(),
                 new SecurityInfo(settings == null ? null : settings.sslBundleName()),

@@ -446,7 +446,7 @@ Example while the Enhetsregisteret specification runs (abbreviated: `content-str
     "name" : "Collect enhetsregiseret",
     "started" : "2026-11-20T09:13:02.441Z",
     "duration" : "0 days, 0 hours, 0 minutes, 38 seconds, 636 millis",
-    "start-function" : "io.descoped.dc.api.node.Paginate",
+    "start-function" : "Paginate",
     "start-function-id" : "loop-pages-until-done",
     "security" : {
       "ssl-bundle-name" : null

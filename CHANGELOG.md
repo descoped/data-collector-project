@@ -257,11 +257,13 @@ may change. Every such change is listed here.
   `EngineObservers.instance().add(observer)` and removed with `remove`. The health output is unchanged.
 - **A worker's health is built from the engine's events.** `HealthWorkerMonitor` is an engine observer of one worker,
   known by its id; the server adds it to the engine observers when the worker starts and removes it when the worker
-  finishes. Core exports `io.descoped.dc.core.observer`, so that the server, and a test, can add one. The handlers and the worker no longer update it, and nothing registers it in the run's services. It is
-  made with the worker's id and the content store's monitor: `new HealthWorkerResource(workerId,
-  contentStore.monitor())`, added to the server's health with `HealthResourceFactory.addHealthResource(id,
-  resource)`. The health output is the same. A worker's start position is now the first position it published: when
-  the first publish fails, it stays empty instead of naming the position that was not published.
+  finishes. Core exports `io.descoped.dc.core.observer`, so that the server, and a test, can add one. The handlers
+  and the worker no longer update it, and nothing registers it in the run's services. It is made with the worker's
+  id and the content store's monitor: `new HealthWorkerResource(workerId, contentStore.monitor())`, added to the
+  server's health with `HealthResourceFactory.addHealthResource(id, resource)`. Two values of the health output
+  change. `start-function` is the kind of the start node (`Paginate`), where it was the name of a Java class
+  (`io.descoped.dc.api.node.Paginate`). A worker's start position is the first position it published: when the
+  first publish fails, it stays empty instead of naming the position that was not published.
 
 ### Removed
 

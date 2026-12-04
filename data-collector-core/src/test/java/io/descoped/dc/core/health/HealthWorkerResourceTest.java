@@ -99,7 +99,7 @@ class HealthWorkerResourceTest {
 
         assertTrue(json.contains("\"" + TOPIC + "\""), json);
         assertTrue(json.contains("\"test spec\""), json);
-        assertTrue(json.contains("\"io.descoped.dc.api.node.Paginate\""), json);
+        assertEquals("Paginate", rootNode.get(workerResource.name()).at("/start-function").asText(), json);
         ObjectNode worker = (ObjectNode) rootNode.get(workerResource.name());
         assertEquals(200, worker.at("/request-info/request-count").asInt(), json);
         assertEquals(30000, worker.at("/request-info/avg-request-duration-millis").asInt(), json);
