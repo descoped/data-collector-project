@@ -1,0 +1,315 @@
+Specification
+  id "EVERY-KIND"
+  name "Every kind"
+  topic "every-kind"
+  entryLimit 1000
+  headers
+    "accept"
+      Template "application/json"
+      Template "application/xml"
+    "X-Trace"
+      Expression "traceId"
+  variables
+    "baseURL"
+      Template "http://localhost/api"
+    "token" null
+    "start"
+      Expression "contentStream.lastOrInitialPosition(0)"
+  certificate "client-certs"
+  identities
+    JwtIdentity
+      id "signer"
+      bundle "signer-certs"
+      issuer
+        Expression "clientId"
+      audience
+        Template "https://auth.example/"
+      scope
+        Template "read write"
+      timeToLive
+        Template "30"
+      claims
+        "resource"
+          Template "https://api.example/"
+        "tenant"
+          Expression "tenantId"
+  functions
+    Request
+      id "sign-in"
+      method POST
+      url
+        Template "${baseURL}/token"
+      headers
+        "Content-Type"
+          Template "text/plain"
+      body
+        Text
+          value
+            Template "assertion=${GRANT}"
+          sign
+            Sign
+              identity "signer"
+              bind "GRANT"
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 206
+            StatusRange
+              from 304
+              to 304
+          when null
+        Accept
+          codes
+            StatusRange
+              from 404
+              to 404
+          when
+            AcceptWhen
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".code"
+                  input null
+                  bindings {}
+              values ["gone", "moved"]
+      steps
+        Call
+          target "upload"
+          arguments
+            "token"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+            "raw"
+              ResponseBody
+          require []
+    Request
+      id "upload"
+      method PUT
+      url
+        Template "${baseURL}/upload"
+      headers {}
+      body
+        Multipart
+          parts
+            Part
+              name "meta"
+              file null
+              value
+                Template "{}"
+              charset null
+            Part
+              name "file"
+              file
+                Template "${name}.csv"
+              value
+                Expression "content"
+              charset "ISO-8859-1"
+      retry
+        Retry
+          status 503
+          every PT2S
+      accept []
+      steps
+        Call
+          target "form-post"
+          arguments {}
+          require ["token"]
+    Request
+      id "form-post"
+      method POST
+      url
+        Template "${baseURL}/form"
+      headers {}
+      body
+        Form
+          value
+            Template "a=b&token=${token}"
+          sign null
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments {}
+          require []
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "from"
+          variable "start"
+      until
+        IsTrue
+          expression
+            Expression "from > 10"
+      readAhead 5
+      keepPages true
+      page
+        Call
+          target "page"
+          arguments {}
+          require ["token"]
+    Request
+      id "page"
+      method GET
+      url
+        Template "${baseURL}/page?from=${from}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".items[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".id"
+              input null
+              bindings {}
+          variables
+            "name"
+              LanguageQuery
+                language "jq"
+                text ".name"
+                input null
+                bindings {}
+          steps
+            Store
+              key
+                Template "item"
+              state
+                "name"
+                  Expression "name"
+                "url"
+                  Template "${baseURL}/items/${position}"
+            Each
+              split
+                LanguageQuery
+                  language "jq"
+                  text ".children[]"
+                  input null
+                  bindings {}
+              steps
+                ProcessStep
+                  processor "child-processor"
+                  yields ["childId", "childName"]
+                Console
+        Next
+          name "start"
+          query
+            Eval
+              input
+                LanguageQuery
+                  language "jq"
+                  text ".next"
+                  input null
+                  bindings {}
+              bind "nextFrom"
+              expression
+                Expression "cast.toLong(nextFrom) + 1"
+        Next
+          name "checked"
+          query
+            Eval
+              input null
+              bind null
+              expression
+                Expression "now()"
+        Next
+          name "selected"
+          query
+            LanguageQuery
+              language "jq"
+              text ".x[] | select(.a == $a and .b == $b)"
+              input null
+              bindings
+                "a" "a"
+                "b" "token"
+        Next
+          name "last"
+          query
+            LanguageQuery
+              language "regex"
+              text "[0-9]+"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link/@href"
+                  input null
+                  bindings {}
+              bindings {}
+        Call
+          target "stream-loop"
+          arguments {}
+          require []
+    Paginate
+      id "stream-loop"
+      cursor
+        Cursor
+          alias "marker"
+          variable "nextMarker"
+      until
+        IsNull
+          variable "nextMarker"
+      readAhead 0
+      keepPages false
+      page
+        Call
+          target "stream"
+          arguments {}
+          require []
+    Request
+      id "stream"
+      method DELETE
+      url
+        Template "${baseURL}/stream"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            StreamItems
+              format JSON
+          key
+            LanguageQuery
+              language "jq"
+              text ".id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+        Items
+          split
+            StreamItems
+              format XML
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+  start "sign-in"
