@@ -150,25 +150,8 @@ final class EngineCase implements AutoCloseable {
      * @return the run
      */
     Run start(String text, ContentStore store) {
-        AtomicReference<Status> status = new AtomicReference<>();
-        AtomicReference<HealthWorkerResource> health = new AtomicReference<>();
-        Worker worker = worker(read(text), settings.configuration(configuration), store, status, settings,
-                settings.health ? healthObserver(store, health) : null);
-        AtomicReference<Throwable> failure = new AtomicReference<>();
-        Thread thread = new Thread(() -> {
-            try {
-                worker.run();
-            } catch (RuntimeException | Error e) {
-                failure.set(e);
-            }
-        }, "engine-case-run");
-        Run run = new Run(worker, thread, status, failure);
-        runs.add(run);
-        if (settings.health) {
-            healths.put(run, health);
-        }
-        thread.start();
-        return run;
+        return begin(read(text), store, _ -> {
+        });
     }
 
     /**
@@ -202,7 +185,7 @@ final class EngineCase implements AutoCloseable {
      * @return the run
      */
     Run start(Specification model) {
-        return begin(model, worker -> {
+        return begin(model, store, _ -> {
         });
     }
 
@@ -216,13 +199,15 @@ final class EngineCase implements AutoCloseable {
      * @return the run
      */
     Run start(String text, Consumer<UUID> beforeStart) {
-        return begin(read(text), beforeStart);
+        return begin(read(text), store, beforeStart);
     }
 
-    // a run of a model on the case's store, the worker id given to beforeStart before the run's thread starts
-    private Run begin(Specification model, Consumer<UUID> beforeStart) {
+    // a run of a model on a store, the worker id given to beforeStart before the run's thread starts
+    private Run begin(Specification model, ContentStore store, Consumer<UUID> beforeStart) {
         AtomicReference<Status> status = new AtomicReference<>();
-        Worker worker = worker(model, settings.configuration(configuration), store, status, settings);
+        AtomicReference<HealthWorkerResource> health = new AtomicReference<>();
+        Worker worker = worker(model, settings.configuration(configuration), store, status, settings,
+                settings.health ? healthObserver(store, health) : null);
         beforeStart.accept(worker.getWorkerId());
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread thread = new Thread(() -> {
@@ -234,6 +219,9 @@ final class EngineCase implements AutoCloseable {
         }, "engine-case-run");
         Run run = new Run(worker, thread, status, failure);
         runs.add(run);
+        if (settings.health) {
+            healths.put(run, health);
+        }
         thread.start();
         return run;
     }
