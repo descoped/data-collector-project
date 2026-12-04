@@ -37,7 +37,7 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the model of a specification as an author writes it (`model`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
+| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the model of a specification as an author writes it (`model`), the plan and the checks on the model (`plan`), the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string, an expression or a raw literal for a tree built to be printed. It depends on nothing but the JDK. See [Specification language](specification-language.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. Only core's tests use the reader yet, and nothing uses the printer. See [Specification language](specification-language.md#reading-a-text-into-the-model) and [Printing a model](specification-language.md#printing-a-model). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. The lowering of the model of a specification to the nodes the engine runs (`io.descoped.dc.core.lower`, not exported). |
@@ -135,19 +135,26 @@ A specification takes one of two paths to the engine. As JSON or YAML, `Specific
 builders and `end()` builds the nodes; this is the path the server and the builders take. As text,
 `SpecificationReader` (`data-collector-dsl-model`) reads it into the model, and `Lowering.lower` (core,
 `io.descoped.dc.core.lower`, not exported) turns the model into the same nodes. The lowering is a function of the
-model alone. An `Items` becomes a `Sequence`, then a `Parallel` that holds the key as the variable `position` and
-ends with a `Publish`; the `Next` steps of a function become one `NextPage` between the two, and their names the
-function's `returnVariables`; a `Store` becomes an `AddContent` at `${position}`; a `Call` an `Execute`; a `Paginate`
-a `Paginate` with one variable, the cursor, and one target. A template is its text and an expression its text in
-`${` and `}`. Without an `accept`, only 200 is accepted. What the nodes cannot hold is a `Diagnostic` with a `lower.`
-code (`LoweringCodes`), addressed in the model's terms so that the source map can point into the text: a call of a
-function the specification does not have, a body signed by an identity it does not have, a `store` outside
-`items`, a `next` inside `items` or `each`, a query language other than `jq`, `xpath` and `regex`, a jq or XPath
-query with an input, a regular expression without one or with bindings, a body on a `get` or `delete`, a retry on a
-request that is not a `get`, an accepted range with no status code the nodes know, an unknown charset, a retry
-time that does not fit one time unit, and a name the nodes use for something else. The tests lower each of the 15 example
-texts and compare the dump of the nodes with the dump of its JSON example, and run every golden run from both. The
-server still takes JSON only.
+model alone. It runs `ModelChecks.check` (data-collector-api, `io.descoped.dc.api.plan`) first: whether the records
+of the model fit together, as far as its structure decides it (the start function and the target of each call are
+functions of the specification, no cycle of calls, a signed body names an identity of the specification, at most one
+`items` in a function and none inside `items` or `each`, a `next` directly in its function, a `store` inside `items`
+on every call path, `json-items` and `xml-items` only as the split of `items` directly in a request). Each finding
+is a `Diagnostic` with a `check.` code (`ModelCheckCodes`), an error or a warning (a function nothing reaches,
+header names that differ only in case); see [Specification language](specification-language.md#checks-on-the-model).
+An error of the checks is the lowering's result, and nothing is lowered; a warning comes with the lowered
+specification. The rest of the lowering relies on a checked model. An `Items` becomes a `Sequence`, then a
+`Parallel` that holds the key as the variable `position` and ends with a `Publish`; the `Next` steps of a function
+become one `NextPage` between the two, and their names the function's `returnVariables`; a `Store` becomes an
+`AddContent` at `${position}`; a `Call` an `Execute`; a `Paginate` a `Paginate` with one variable, the cursor, and
+one target. A template is its text and an expression its text in `${` and `}`. Without an `accept`, only 200 is
+accepted. What the nodes cannot hold is a `Diagnostic` with a `lower.` code (`LoweringCodes`), addressed in the
+model's terms so that the source map can point into the text: a query language other than `jq`, `xpath` and `regex`,
+a jq or XPath query with an input, a regular expression without one or with bindings, a body on a `get` or `delete`,
+a retry on a request that is not a `get`, an accepted range with no status code the nodes know, an unknown charset,
+a retry time that does not fit one time unit, and a name the nodes use for something else. The tests lower each of
+the 15 example texts and compare the dump of the nodes with the dump of its JSON example, and run every golden run
+from both. The server still takes JSON only.
 
 The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
 global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the

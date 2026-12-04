@@ -7,26 +7,6 @@ package io.descoped.dc.core.lower;
 public final class LoweringCodes {
 
     /**
-     * A call, or the start of the specification, names a function the specification does not have.
-     */
-    public static final String UNKNOWN_FUNCTION = "lower.unknown-function";
-
-    /**
-     * A signed body names an identity the specification does not have.
-     */
-    public static final String UNKNOWN_IDENTITY = "lower.unknown-identity";
-
-    /**
-     * A store is neither inside items nor in a function that a step inside items calls, so it has no position.
-     */
-    public static final String STORE_OUTSIDE_ITEMS = "lower.store-outside-items";
-
-    /**
-     * A next step is inside items or each, and not directly in its function.
-     */
-    public static final String NESTED_NEXT = "lower.nested-next";
-
-    /**
      * A query names a language today's nodes do not have: they have {@code jq}, {@code xpath} and {@code regex}.
      */
     public static final String UNKNOWN_LANGUAGE = "lower.unknown-language";

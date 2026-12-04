@@ -57,6 +57,19 @@ public record Diagnostic(Severity severity, String code, StepAddress address, St
     }
 
     /**
+     * A warning at a step's field, with no range and no origin.
+     *
+     * @param code    the code
+     * @param address the address of the step, or {@code null} for the whole specification
+     * @param field   the field, or {@code null}
+     * @param message the message
+     * @return the diagnostic
+     */
+    public static Diagnostic warning(String code, StepAddress address, String field, String message) {
+        return new Diagnostic(Severity.WARNING, code, address, field, null, message, null);
+    }
+
+    /**
      * Whether this is an error.
      *
      * @return {@code true} for an error

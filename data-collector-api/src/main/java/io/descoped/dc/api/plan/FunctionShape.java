@@ -1,0 +1,205 @@
+package io.descoped.dc.api.plan;
+
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Text;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
+ * on every function, reached or not: a call of a function the specification does not have, a body signed by an
+ * identity it does not have, more than one items step in the function, an items step or a next step inside items or
+ * each, json-items or xml-items elsewhere than as the split of items directly in the request, and headers whose names
+ * differ only in case. Its addresses start at the function: they do not depend on the call path.
+ */
+final class FunctionShape {
+
+    static final String STEPS = "steps";
+    static final String PAGE = "page";
+    static final String TARGET = "target";
+    static final String HEADERS = "headers";
+
+    private final Set<String> functionIds;
+    private final Set<String> identityIds;
+    private final CheckFindings findings;
+
+    FunctionShape(Set<String> functionIds, Set<String> identityIds, CheckFindings findings) {
+        this.functionIds = functionIds;
+        this.identityIds = identityIds;
+        this.findings = findings;
+    }
+
+    /**
+     * Checks one function.
+     *
+     * @param function the function
+     */
+    void check(Function function) {
+        StepAddress at = StepAddress.of(function.id());
+        switch (function) {
+            case Request request -> request(request, at);
+            case Paginate paginate -> call(paginate.page(), at.step(PAGE, 0));
+        }
+    }
+
+    /**
+     * Reports the names of a map of headers that differ only in upper and lower case, once for each name after the
+     * first of its kind.
+     *
+     * @param headers the headers by name
+     * @param at      the address of the function, or {@code null} for the specification's headers
+     * @param whose   whose headers they are, for the message
+     */
+    void headers(Map<String, ?> headers, StepAddress at, String whose) {
+        Map<String, String> firstByLowerCase = new LinkedHashMap<>();
+        for (String name : headers.keySet()) {
+            String first = firstByLowerCase.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+            if (first != null) {
+                findings.warning(ModelCheckCodes.HEADER_CASE, at, HEADERS, "The headers " + first + " and " + name
+                        + " of " + whose + " differ only in upper and lower case: HTTP reads them as one header");
+            }
+        }
+    }
+
+    private void request(Request request, StepAddress at) {
+        headers(request.headers(), at, "the request " + request.id());
+        Sign sign = switch (request.body()) {
+            case Text text -> text.sign();
+            case Form form -> form.sign();
+            case null, default -> null;
+        };
+        if (sign != null && !identityIds.contains(sign.identity())) {
+            findings.error(ModelCheckCodes.UNKNOWN_IDENTITY, at.part("body"), "sign",
+                    "The body is signed by the identity " + sign.identity()
+                            + ", which the specification does not have");
+        }
+        for (Accept accept : request.accept()) {
+            if (accept.when() != null) {
+                query(accept.when().query(), false, at, "accept");
+            }
+        }
+        steps(request.steps(), at);
+    }
+
+    // the steps of the request, and under its items and each steps, without recursion: a model may nest deeply
+    private void steps(List<Step> steps, StepAddress function) {
+        Deque<Placed> pending = new ArrayDeque<>();
+        pushAll(steps, function, false, pending);
+        boolean hasItems = false;
+        while (!pending.isEmpty()) {
+            Placed placed = pending.pop();
+            if (placed.step() instanceof Items && !placed.nested()) {
+                if (hasItems) {
+                    findings.error(ModelCheckCodes.MORE_THAN_ONE_ITEMS, placed.at(), null,
+                            "The function " + idOf(function) + " has more than one items step");
+                }
+                hasItems = true;
+            }
+            step(placed, pending);
+        }
+    }
+
+    private void step(Placed placed, Deque<Placed> pending) {
+        StepAddress at = placed.at();
+        switch (placed.step()) {
+            case Items items -> {
+                if (placed.nested()) {
+                    findings.error(ModelCheckCodes.NESTED_ITEMS, at, null,
+                            "An items step is inside another items step or an each step");
+                }
+                query(items.split(), !placed.nested(), at, "split");
+                query(items.key(), false, at, "key");
+                items.variables().values().forEach(query -> query(query, false, at, "variables"));
+                pushAll(items.steps(), at, true, pending);
+            }
+            case Each each -> {
+                query(each.split(), false, at, "split");
+                pushAll(each.steps(), at, true, pending);
+            }
+            case Next next -> {
+                if (placed.nested()) {
+                    findings.error(ModelCheckCodes.NESTED_NEXT, at, null, "The next step " + next.name()
+                            + " is inside an items or each step: a next step is directly in its function");
+                }
+                query(next.query(), false, at, "query");
+            }
+            case Call call -> call(call, at);
+            default -> {
+                // a store, a process or a console has no query and no call
+            }
+        }
+    }
+
+    private void call(Call call, StepAddress at) {
+        if (!functionIds.contains(call.target())) {
+            findings.error(ModelCheckCodes.UNKNOWN_FUNCTION, at, TARGET,
+                    "The call names the function " + call.target() + ", which the specification does not have");
+        }
+        call.arguments().values().forEach(query -> query(query, false, at, "arguments"));
+    }
+
+    // json-items and xml-items end a chain of inputs; the first query of the chain is the one the field holds
+    private void query(Query query, boolean streamAllowed, StepAddress at, String field) {
+        Query current = query;
+        boolean first = true;
+        while (current != null) {
+            Query input = switch (current) {
+                case LanguageQuery language -> language.input();
+                case Eval eval -> eval.input();
+                case StreamItems items -> {
+                    if (!(first && streamAllowed)) {
+                        findings.error(ModelCheckCodes.MISPLACED_STREAM_ITEMS, at, field, word(items.format())
+                                + " is only the split of an items step directly in a request");
+                    }
+                    yield null;
+                }
+                default -> null;
+            };
+            current = input;
+            first = false;
+        }
+    }
+
+    private static String word(StreamFormat format) {
+        return format == StreamFormat.JSON ? "json-items" : "xml-items";
+    }
+
+    private void pushAll(List<Step> steps, StepAddress parent, boolean nested, Deque<Placed> pending) {
+        if (parent.segments().size() >= ModelChecks.MAX_DEPTH) {
+            findings.tooLarge(ModelChecks.TOO_DEEP);
+            return;
+        }
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            pending.push(new Placed(steps.get(i), parent.step(STEPS, i), nested));
+        }
+    }
+
+    private static String idOf(StepAddress function) {
+        return ((StepAddress.Function) function.segments().getFirst()).id();
+    }
+
+    // a step, its address in its function, and whether it is inside an items or each step
+    private record Placed(Step step, StepAddress at, boolean nested) {
+    }
+}

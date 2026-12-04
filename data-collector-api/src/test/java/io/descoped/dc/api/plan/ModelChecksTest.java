@@ -1,0 +1,259 @@
+package io.descoped.dc.api.plan;
+
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Value;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static io.descoped.dc.api.plan.CheckModels.assertError;
+import static io.descoped.dc.api.plan.CheckModels.assertFinding;
+import static io.descoped.dc.api.plan.CheckModels.call;
+import static io.descoped.dc.api.plan.CheckModels.each;
+import static io.descoped.dc.api.plan.CheckModels.get;
+import static io.descoped.dc.api.plan.CheckModels.items;
+import static io.descoped.dc.api.plan.CheckModels.jq;
+import static io.descoped.dc.api.plan.CheckModels.next;
+import static io.descoped.dc.api.plan.CheckModels.only;
+import static io.descoped.dc.api.plan.CheckModels.paginate;
+import static io.descoped.dc.api.plan.CheckModels.request;
+import static io.descoped.dc.api.plan.CheckModels.specification;
+import static io.descoped.dc.api.plan.CheckModels.step;
+import static io.descoped.dc.api.plan.CheckModels.store;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/**
+ * One test per check of {@link ModelChecks} and per severity, each with a small model built by hand: the exact code,
+ * severity, address (with its call path where the finding depends on it) and field. Then the bounds and the order.
+ */
+class ModelChecksTest {
+
+    private static final String PAGE = "page";
+    private static final String LOOP = "loop";
+    private static final String LIST = "list";
+    private static final String DOCUMENT = "document";
+    private static final String MISSING = "missing";
+    private static final String UNUSED = "unused";
+    private static final String A = "a";
+    private static final String B = "b";
+    private static final String GRANT = "grant";
+    private static final String F = "f";
+    private static final String TARGET = "target";
+    private static final String SPLIT = "split";
+    private static final String HEADERS = "headers";
+    private static final Diagnostic.Severity WARNING = Diagnostic.Severity.WARNING;
+
+    @Test
+    void aWellFormedModelHasNoFinding() {
+        Specification model = specification(paginate(LOOP, PAGE),
+                get(PAGE, items(new StreamItems(StreamFormat.JSON), store(), call(DOCUMENT)), next()),
+                get(DOCUMENT, store()));
+        assertEquals(List.of(), ModelChecks.check(model));
+    }
+
+    @Test
+    void theStartIsNotAFunction() {
+        assertError(ModelCheckCodes.NO_START_FUNCTION, null, "start", only(specification(MISSING, get(PAGE))));
+    }
+
+    @Test
+    void aCallOfAFunctionTheSpecificationDoesNotHave() {
+        assertError(ModelCheckCodes.UNKNOWN_FUNCTION, step(PAGE, 0, 1), TARGET,
+                only(specification(get(PAGE, items(store(), call(MISSING))))));
+        assertError(ModelCheckCodes.UNKNOWN_FUNCTION, StepAddress.of(LOOP).step(PAGE, 0), TARGET,
+                only(specification(paginate(LOOP, MISSING))));
+    }
+
+    @Test
+    void aCycleIsReportedOnceAtTheCallThatClosesIt() {
+        // the start calls a twice, and a and b call each other: one cycle, at the first path that closes it
+        Specification model = specification(get(LIST, call(A), call(A)), get(A, call(B)), get(B, call(A)));
+        StepAddress closing = step(LIST, 0).function(A).step(CheckModels.STEPS, 0).function(B)
+                .step(CheckModels.STEPS, 0);
+        Diagnostic cycle = only(model);
+        assertError(ModelCheckCodes.CYCLE, closing, TARGET, cycle);
+        assertEquals("The functions call each other in a cycle: a -> b -> a", cycle.message());
+    }
+
+    @Test
+    void aBodySignedByAnIdentityTheSpecificationDoesNotHave() {
+        Request post = request(GRANT, Map.of(), new Form(new Template("assertion=${GRANT}"),
+                new Sign("nobody", "GRANT")), new Step[0]);
+        assertError(ModelCheckCodes.UNKNOWN_IDENTITY, StepAddress.of(GRANT).part("body"), "sign",
+                only(specification(post)));
+        JwtIdentity identity = new JwtIdentity(GRANT, "bundle", new Template("i"), new Template("a"),
+                new Template("s"), new Template("30"), Map.of());
+        Request signed = request(PAGE, Map.of(), new Text(new Template("t"), new Sign(GRANT, "GRANT")), new Step[0]);
+        assertEquals(List.of(), ModelChecks.check(specification(Map.of(), List.of(identity), PAGE, signed)));
+    }
+
+    @Test
+    void moreThanOneItemsInAFunction() {
+        assertError(ModelCheckCodes.MORE_THAN_ONE_ITEMS, step(PAGE, 2), null,
+                only(specification(get(PAGE, items(store()), next(), items(store())))));
+    }
+
+    @Test
+    void anItemsInsideItemsOrEach() {
+        assertError(ModelCheckCodes.NESTED_ITEMS, step(PAGE, 0, 0), null,
+                only(specification(get(PAGE, items(items(store()))))));
+        assertError(ModelCheckCodes.NESTED_ITEMS, step(PAGE, 0, 0), null,
+                only(specification(get(PAGE, each(items(store()))))));
+    }
+
+    @Test
+    void anItemsInsideItemsThroughACallIsReportedWithItsCallPath() {
+        Specification model = specification(get(LIST, items(store(), call(DOCUMENT))), get(DOCUMENT, items(store())));
+        assertError(ModelCheckCodes.NESTED_ITEMS, step(LIST, 0, 1).function(DOCUMENT).step(CheckModels.STEPS, 0),
+                null, only(model));
+        // an each in the called function makes the items under it nested where it is written: reported once, there
+        Specification throughEach = specification(get(LIST, each(call(DOCUMENT))), get(DOCUMENT, each(items(store()))));
+        assertError(ModelCheckCodes.NESTED_ITEMS, step(DOCUMENT, 0, 0), null, only(throughEach));
+    }
+
+    @Test
+    void aNextInsideItemsOrEach() {
+        assertError(ModelCheckCodes.NESTED_NEXT, step(PAGE, 0, 1), null,
+                only(specification(get(PAGE, items(store(), next())))));
+        assertError(ModelCheckCodes.NESTED_NEXT, step(PAGE, 0, 0), null,
+                only(specification(get(PAGE, each(next())))));
+    }
+
+    @Test
+    void aStoreOutsideItems() {
+        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, step(PAGE, 0), null, only(specification(get(PAGE, store()))));
+        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, step(PAGE, 0, 0), null,
+                only(specification(get(PAGE, each(store())))));
+        assertEquals(List.of(), ModelChecks.check(specification(get(PAGE, items(each(store()))))));
+    }
+
+    // the function document is called from inside items and from outside: only the path from outside is reported
+    @Test
+    void aStoreIsCheckedPerCallPath() {
+        Specification model = specification(get(LIST, call(DOCUMENT), items(store(), call(DOCUMENT))),
+                get(DOCUMENT, store()));
+        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, step(LIST, 0).function(DOCUMENT).step(CheckModels.STEPS, 0),
+                null, only(model));
+        Specification insideOnly = specification(get(LIST, items(store(), call(DOCUMENT))), get(DOCUMENT, store()));
+        assertEquals(List.of(), ModelChecks.check(insideOnly));
+        // through a paginate, the page function's store is outside items when the paginate is
+        Specification throughPaginate = specification(paginate(LOOP, PAGE), get(PAGE, store()));
+        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, StepAddress.of(LOOP).step(PAGE, 0).function(PAGE)
+                .step(CheckModels.STEPS, 0), null, only(throughPaginate));
+    }
+
+    @Test
+    void streamItemsElsewhereThanTheSplitOfItemsDirectlyInARequest() {
+        StreamItems json = new StreamItems(StreamFormat.JSON);
+        StreamItems xml = new StreamItems(StreamFormat.XML);
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), "key",
+                only(specification(get(PAGE, new Items(jq(".items[]"), xml, Map.of(), List.of(store()))))));
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), SPLIT,
+                only(specification(get(PAGE, new Each(json, List.of())))));
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), "query",
+                only(specification(get(PAGE, new io.descoped.dc.api.model.Next(CheckModels.NEXT, json)))));
+        Call call = new Call(PAGE, Map.of("argument", xml), List.of());
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
+                only(specification(get(LIST, call), get(PAGE))));
+        LanguageQuery afterStream = new LanguageQuery("regex", "[0-9]+", json, Map.of());
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), SPLIT,
+                only(specification(get(PAGE, items(afterStream, store())))));
+        List<Diagnostic> nested = ModelChecks.check(specification(get(PAGE, items(items(json, store())))));
+        assertEquals(List.of(ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.NESTED_ITEMS),
+                nested.stream().map(Diagnostic::code).toList());
+    }
+
+    @Test
+    void aFunctionNoCallPathReaches() {
+        Specification model = specification(get(PAGE), get(UNUSED, call(MISSING)));
+        List<Diagnostic> diagnostics = ModelChecks.check(model);
+        assertEquals(2, diagnostics.size(), diagnostics.toString());
+        assertFinding(ModelCheckCodes.UNREACHABLE_FUNCTION, WARNING, StepAddress.of(UNUSED), null,
+                diagnostics.get(0));
+        // the checks that do not depend on the call path are made on every function, reached or not
+        assertError(ModelCheckCodes.UNKNOWN_FUNCTION, step(UNUSED, 0), TARGET, diagnostics.get(1));
+    }
+
+    @Test
+    void headersWhoseNamesDifferOnlyInCase() {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        headers.put("Accept", List.of(new Template("application/json")));
+        headers.put("accept", List.of(new Template("text/xml")));
+        assertFinding(ModelCheckCodes.HEADER_CASE, WARNING, StepAddress.of(PAGE), HEADERS,
+                only(specification(request(PAGE, headers, null))));
+        assertFinding(ModelCheckCodes.HEADER_CASE, WARNING, null, HEADERS,
+                only(specification(headers, List.of(), PAGE, get(PAGE))));
+    }
+
+    // eight functions, each calling the next four times, the last with items: about 55 000 steps along the call paths
+    @Test
+    void aModelThatCallsDeeplyAndWidelyStaysWithinTheLimit() {
+        assertEquals(List.of(), ModelChecks.check(fanOut(8)));
+    }
+
+    @Test
+    void aModelLargerThanTheChecksFollowGetsTheLimitsError() {
+        // ten functions, each calling the next four times: more than 260 000 steps, and no warning of reach
+        assertError(ModelCheckCodes.TOO_LARGE, null, null, only(fanOut(10)));
+        // a chain of 600 calls has an address deeper than the limit
+        List<Function> chain = new ArrayList<>();
+        for (int i = 0; i < 600; i++) {
+            chain.add(get(F + i, call(F + (i + 1))));
+        }
+        chain.add(get("f600"));
+        assertError(ModelCheckCodes.TOO_LARGE, null, null, only(specification(chain.toArray(Function[]::new))));
+        // eaches nested 5 000 deep in one function: no recursion, so no overflow of the stack
+        Step nested = store();
+        for (int i = 0; i < 5_000; i++) {
+            nested = each(nested);
+        }
+        List<Diagnostic> deep = ModelChecks.check(specification(get(PAGE, items(nested))));
+        assertEquals(List.of(ModelCheckCodes.TOO_LARGE), deep.stream().map(Diagnostic::code).distinct().toList());
+    }
+
+    @Test
+    void theFindingsAreOrderedByAddress() {
+        Specification model = specification(MISSING, get(B, store(), call(MISSING)), get(A, items(next())));
+        List<String> order = ModelChecks.check(model).stream().map(Diagnostic::toString).toList();
+        assertEquals(List.of(
+                "ERROR check.no-start-function (specification) (start): The specification starts at the function"
+                        + " missing, which it does not have",
+                "ERROR check.nested-next a#0.0: The next step next is inside an items or each step: a next step is"
+                        + " directly in its function",
+                "ERROR check.unknown-function b#1 (target): The call names the function missing, which the"
+                        + " specification does not have"), order);
+    }
+
+    @Test
+    void aModelIsRequired() {
+        assertThrows(NullPointerException.class, () -> ModelChecks.check(null));
+    }
+
+    private static Specification fanOut(int depth) {
+        List<Function> functions = new ArrayList<>();
+        for (int i = 0; i < depth - 1; i++) {
+            String target = F + (i + 1);
+            functions.add(get(F + i, call(target), call(target), call(target), call(target)));
+        }
+        functions.add(get(F + (depth - 1), items(store())));
+        return specification(functions.toArray(Function[]::new));
+    }
+}

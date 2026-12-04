@@ -1,0 +1,101 @@
+package io.descoped.dc.api.plan;
+
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.AcceptWhen;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.IsTrue;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Value;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+/**
+ * A faulty model with a marker in every text of a template, an expression and a query: it trips every check, and the
+ * marker is in no message.
+ */
+class ModelChecksSecretsTest {
+
+    private static final String MARKER = "s3cr3t-marker";
+    private static final Template TEMPLATE = new Template(MARKER);
+    private static final Expression EXPRESSION = new Expression(MARKER);
+    private static final LanguageQuery QUERY = new LanguageQuery("jq", MARKER, null, Map.of());
+    private static final String LIST = "list";
+    private static final String DOCUMENT = "document";
+    private static final String LOOP = "loop";
+    private static final String ARGUMENT = "argument";
+
+    @Test
+    void noMessageShowsTheTextOfATemplateAnExpressionOrAQuery() {
+        List<Diagnostic> diagnostics = ModelChecks.check(faulty(LIST));
+        diagnostics.forEach(diagnostic -> assertFalse(diagnostic.message().contains(MARKER), diagnostic::toString));
+        List<Diagnostic> withoutStart = ModelChecks.check(faulty("missing"));
+        withoutStart.forEach(diagnostic -> assertFalse(diagnostic.message().contains(MARKER), diagnostic::toString));
+        Set<String> codes = new TreeSet<>();
+        diagnostics.forEach(diagnostic -> codes.add(diagnostic.code()));
+        withoutStart.forEach(diagnostic -> codes.add(diagnostic.code()));
+        Set<String> expected = new TreeSet<>(Set.of(ModelCheckCodes.NO_START_FUNCTION, ModelCheckCodes.UNKNOWN_FUNCTION,
+                ModelCheckCodes.CYCLE, ModelCheckCodes.UNKNOWN_IDENTITY, ModelCheckCodes.MORE_THAN_ONE_ITEMS,
+                ModelCheckCodes.NESTED_ITEMS, ModelCheckCodes.NESTED_NEXT, ModelCheckCodes.STORE_OUTSIDE_ITEMS,
+                ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.UNREACHABLE_FUNCTION,
+                ModelCheckCodes.HEADER_CASE));
+        assertEquals(expected, codes, () -> diagnostics.stream().map(String::valueOf)
+                .collect(Collectors.joining("\n")));
+    }
+
+    private static Specification faulty(String start) {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        headers.put("Authorization", List.of(TEMPLATE));
+        headers.put("authorization", List.of(EXPRESSION));
+        Eval eval = new Eval(QUERY, "bound", EXPRESSION);
+        Call call = new Call(DOCUMENT, Map.of(ARGUMENT, eval), List.of("required"));
+        Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
+        Request list = new Request(LIST, Method.POST, TEMPLATE, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
+                List.of(
+                        new Store(TEMPLATE, Map.of("state", EXPRESSION)),
+                        new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", eval), List.of(
+                                new Next("next", eval),
+                                new Items(QUERY, QUERY, Map.of(), List.of()),
+                                call)),
+                        new Items(QUERY, QUERY, Map.of(), List.of()),
+                        new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY), List.of()))),
+                        new Call(LOOP, Map.of(), List.of())));
+        Request document = new Request(DOCUMENT, Method.GET, EXPRESSION, Map.of(), null, null, List.of(),
+                List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of(), List.of())))));
+        Paginate loop = new Paginate(LOOP, new Cursor("from", "next"), new IsTrue(EXPRESSION), 0, false,
+                new Call(LIST, Map.of(ARGUMENT, QUERY), List.of()));
+        Request unused = new Request("unused", Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of());
+        Map<String, Function> functions = new LinkedHashMap<>();
+        for (Function function : List.of(list, document, loop, unused)) {
+            functions.put(function.id(), function);
+        }
+        return new Specification("test", "test", "topic", null, headers, Map.of("variable", EXPRESSION), null,
+                List.of(), functions, start);
+    }
+}

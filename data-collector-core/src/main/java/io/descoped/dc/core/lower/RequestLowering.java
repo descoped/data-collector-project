@@ -167,25 +167,21 @@ final class RequestLowering {
         StepAddress bodyAt = at.part(BODY);
         return switch (request.body()) {
             case null -> null;
-            case Text text -> new BodyPublisher(FormEncoding.TEXT_PLAIN, producer(text.value(), text.sign(), at),
+            case Text text -> new BodyPublisher(FormEncoding.TEXT_PLAIN, producer(text.value(), text.sign()),
                     null, List.of());
             case Form form -> new BodyPublisher(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, null,
-                    producer(form.value(), form.sign(), at), List.of());
+                    producer(form.value(), form.sign()), List.of());
             case Multipart multipart -> new BodyPublisher(FormEncoding.MULTIPART_FORM_DATA, null, null,
                     parts(multipart.parts(), bodyAt.part("parts")));
         };
     }
 
-    private BodyPublisherProducer producer(Value value, Sign sign, StepAddress at) {
+    private BodyPublisherProducer producer(Value value, Sign sign) {
         if (sign == null) {
             return new StringBodyPublisherProducer(Values.template(value));
         }
-        JwtIdentity identity = identities.get(sign.identity());
-        if (identity == null) {
-            findings.error(LoweringCodes.UNKNOWN_IDENTITY, at.part(BODY), "sign",
-                    "The body is signed by an identity the specification does not have: " + sign.identity());
-        }
-        return new JwtTokenBodyPublisherProducer(identity, sign.bind(), Values.template(value));
+        // a checked model signs with an identity it has
+        return new JwtTokenBodyPublisherProducer(identities.get(sign.identity()), sign.bind(), Values.template(value));
     }
 
     private List<BodyPart> parts(List<Part> parts, StepAddress at) {

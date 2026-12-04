@@ -1,0 +1,123 @@
+package io.descoped.dc.api.plan;
+
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.IsNull;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// small models built by hand for the checks, and the assertion of one finding
+final class CheckModels {
+
+    static final String STEPS = "steps";
+    static final String NEXT = "next";
+
+    private CheckModels() {
+    }
+
+    static LanguageQuery jq(String text) {
+        return new LanguageQuery("jq", text, null, Map.of());
+    }
+
+    static Items items(Query split, Step... steps) {
+        return new Items(split, jq(".id"), Map.of(), List.of(steps));
+    }
+
+    static Items items(Step... steps) {
+        return items(jq(".items[]"), steps);
+    }
+
+    static Each each(Step... steps) {
+        return new Each(jq(".parts[]"), List.of(steps));
+    }
+
+    static Store store() {
+        return new Store(new Template("entry"), Map.of());
+    }
+
+    static Next next() {
+        return new Next(NEXT, jq(".next"));
+    }
+
+    static Call call(String target) {
+        return new Call(target, Map.of(), List.of());
+    }
+
+    static Request get(String id, Step... steps) {
+        return request(id, Map.of(), null, steps);
+    }
+
+    static Request request(String id, Map<String, List<Value>> headers, RequestBody body, Step... steps) {
+        return new Request(id, Method.GET, new Template("https://example.test/" + id), headers, body, null, List.of(),
+                List.of(steps));
+    }
+
+    static Paginate paginate(String id, String page) {
+        return new Paginate(id, new Cursor("from", NEXT), new IsNull(NEXT), 0, false, call(page));
+    }
+
+    static Specification specification(String start, Function... functions) {
+        return specification(Map.of(), List.of(), start, functions);
+    }
+
+    static Specification specification(Function... functions) {
+        return specification(functions[0].id(), functions);
+    }
+
+    static Specification specification(Map<String, List<Value>> headers, List<JwtIdentity> identities, String start,
+                                       Function... functions) {
+        Map<String, Function> byId = new LinkedHashMap<>();
+        for (Function function : functions) {
+            byId.put(function.id(), function);
+        }
+        return new Specification("test", "test", "topic", null, headers, Map.of(), null, identities, byId, start);
+    }
+
+    // the address of a step in a function by its index path
+    static StepAddress step(String function, int... path) {
+        StepAddress address = StepAddress.of(function);
+        for (int index : path) {
+            address = address.step(STEPS, index);
+        }
+        return address;
+    }
+
+    // the one diagnostic of the checks on a model
+    static Diagnostic only(Specification model) {
+        List<Diagnostic> diagnostics = ModelChecks.check(model);
+        assertEquals(1, diagnostics.size(), diagnostics.toString());
+        return diagnostics.getFirst();
+    }
+
+    static void assertFinding(String code, Diagnostic.Severity severity, StepAddress address, String field,
+                              Diagnostic diagnostic) {
+        assertEquals(List.of(code, severity, String.valueOf(address), String.valueOf(field)),
+                List.of(diagnostic.code(), diagnostic.severity(), String.valueOf(diagnostic.address()),
+                        String.valueOf(diagnostic.field())), diagnostic.toString());
+        assertEquals(address, diagnostic.address());
+    }
+
+    static void assertError(String code, StepAddress address, String field, Diagnostic diagnostic) {
+        assertFinding(code, Diagnostic.Severity.ERROR, address, field, diagnostic);
+    }
+}

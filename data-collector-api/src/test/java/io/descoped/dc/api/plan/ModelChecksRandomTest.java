@@ -1,0 +1,185 @@
+package io.descoped.dc.api.plan;
+
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Console;
+import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.IsNull;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Value;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 500 random small models, valid by the records and wired at random (calls to any function or to none, cycles,
+ * steps anywhere, json-items anywhere, headers in any case): the checks never throw, always end, give the same
+ * diagnostics twice, and give only their own codes.
+ */
+class ModelChecksRandomTest {
+
+    private static final long SEED = 20261204L;
+    private static final int MODELS = 500;
+    private static final List<String> IDS = List.of("a", "b", "c", "d", "e");
+    private static final String UNKNOWN = "x";
+    private static final String NEXT = "next";
+    private static final String VALUE = "v";
+
+    @Test
+    void randomModelsNeverMakeTheChecksThrowAndAlwaysEnd() {
+        Set<String> codes = codes();
+        Random random = new Random(SEED);
+        List<Specification> models = new ArrayList<>();
+        for (int i = 0; i < MODELS; i++) {
+            models.add(new RandomModel(random).specification());
+        }
+        assertTimeoutPreemptively(Duration.ofMinutes(1), () -> {
+            for (Specification model : models) {
+                List<Diagnostic> diagnostics = ModelChecks.check(model);
+                assertEquals(diagnostics, ModelChecks.check(model));
+                assertTrue(diagnostics.stream().allMatch(diagnostic -> codes.contains(diagnostic.code())),
+                        diagnostics::toString);
+            }
+        });
+    }
+
+    private static Set<String> codes() {
+        return Arrays.stream(ModelCheckCodes.class.getFields())
+                .filter(field -> Modifier.isStatic(field.getModifiers()))
+                .map(ModelChecksRandomTest::value)
+                .collect(Collectors.toSet());
+    }
+
+    private static String value(Field field) {
+        try {
+            return (String) field.get(null);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // one random model
+    private static final class RandomModel {
+
+        private final Random random;
+
+        RandomModel(Random random) {
+            this.random = random;
+        }
+
+        Specification specification() {
+            int count = 1 + random.nextInt(IDS.size());
+            Map<String, Function> functions = new LinkedHashMap<>();
+            for (String id : IDS.subList(0, count)) {
+                functions.put(id, random.nextInt(4) == 0 ? paginate(id) : request(id));
+            }
+            List<JwtIdentity> identities = random.nextBoolean() ? List.of() : List.of(new JwtIdentity("grant",
+                    "bundle", new Template("i"), new Template("a"), new Template("s"), new Template("30"), Map.of()));
+            String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
+            return new Specification("random", "random", "topic", null, headers(), Map.of(), null, identities,
+                    functions, start);
+        }
+
+        private Paginate paginate(String id) {
+            return new Paginate(id, new Cursor("from", NEXT), new IsNull(NEXT), random.nextInt(3),
+                    random.nextBoolean(), call());
+        }
+
+        private Request request(String id) {
+            RequestBody body = switch (random.nextInt(4)) {
+                case 0 -> new Text(new Template("t"), sign());
+                case 1 -> new Form(new Expression("f"), sign());
+                default -> null;
+            };
+            return new Request(id, Method.POST, new Template("u"), headers(), body, null, List.of(), steps(0));
+        }
+
+        private Sign sign() {
+            return random.nextBoolean() ? null : new Sign(random.nextBoolean() ? "grant" : "nobody", "GRANT");
+        }
+
+        private Map<String, List<Value>> headers() {
+            Map<String, List<Value>> headers = new LinkedHashMap<>();
+            for (String name : List.of("Accept", "accept", "ACCEPT", "Authorization")) {
+                if (random.nextInt(3) == 0) {
+                    headers.put(name, List.of(new Template(VALUE)));
+                }
+            }
+            return headers;
+        }
+
+        private List<Step> steps(int depth) {
+            List<Step> steps = new ArrayList<>();
+            int count = random.nextInt(4);
+            for (int i = 0; i < count; i++) {
+                steps.add(step(depth));
+            }
+            return steps;
+        }
+
+        private Step step(int depth) {
+            int kind = random.nextInt(depth < 3 ? 8 : 6);
+            return switch (kind) {
+                case 0, 5 -> call();
+                case 1 -> new Store(new Template("k"), Map.of());
+                case 2 -> new Next(NEXT, query(0));
+                case 3 -> new ProcessStep("processor", List.of("yielded"));
+                case 4 -> new Console();
+                case 6 -> new Items(query(0), query(0), Map.of(VALUE, query(0)), steps(depth + 1));
+                default -> new Each(query(0), steps(depth + 1));
+            };
+        }
+
+        private Call call() {
+            String target = random.nextInt(8) == 0 ? UNKNOWN : IDS.get(random.nextInt(IDS.size()));
+            return new Call(target, random.nextBoolean() ? Map.of() : Map.of("argument", query(0)), List.of());
+        }
+
+        private Query query(int depth) {
+            Query input = depth < 2 && random.nextBoolean() ? query(depth + 1) : null;
+            return switch (random.nextInt(5)) {
+                case 0 -> new LanguageQuery("jq", ".q", input, Map.of());
+                case 1 -> new Eval(input, input == null ? null : "n", new Expression("n"));
+                case 2 -> new ResponseBody();
+                case 3 -> new StreamItems(random.nextBoolean() ? StreamFormat.JSON : StreamFormat.XML);
+                default -> new LanguageQuery("regex", "[0-9]+", input, Map.of("b", VALUE));
+            };
+        }
+    }
+}

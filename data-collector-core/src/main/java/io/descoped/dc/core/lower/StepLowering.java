@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Lowers the steps of a request to today's nodes. An {@code Items} becomes a {@code Sequence} with its split and key,
@@ -43,14 +42,10 @@ final class StepLowering {
     private static final String SPLIT = "split";
     private static final String VARIABLES = "variables";
 
-    private final Set<String> functionIds;
-    private final Set<String> insideItems;
     private final QueryLowering queries;
     private final Findings findings;
 
-    StepLowering(Set<String> functionIds, Set<String> insideItems, QueryLowering queries, Findings findings) {
-        this.functionIds = functionIds;
-        this.insideItems = insideItems;
+    StepLowering(QueryLowering queries, Findings findings) {
         this.queries = queries;
         this.findings = findings;
     }
@@ -67,7 +62,6 @@ final class StepLowering {
         Map<String, Query> outputs = outputs(function, steps);
         boolean hasItems = steps.stream().anyMatch(Items.class::isInstance);
         NextPage nextPage = outputs.isEmpty() ? null : new NextPage(outputs);
-        boolean inside = insideItems.contains(functionId);
         List<Node> nodes = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
             Step step = steps.get(i);
@@ -81,7 +75,7 @@ final class StepLowering {
                     nextPage = null;
                 }
             } else {
-                step(step, at, inside, nodes);
+                step(step, at, nodes);
             }
         }
         return new FunctionSteps(nodes, List.copyOf(outputs.keySet()));
@@ -106,10 +100,6 @@ final class StepLowering {
      * @return the {@code Execute}
      */
     Execute call(Call call, StepAddress at) {
-        if (!functionIds.contains(call.target())) {
-            findings.error(LoweringCodes.UNKNOWN_FUNCTION, at, "target",
-                    "The call names a function the specification does not have: " + call.target());
-        }
         Map<String, Query> arguments = new LinkedHashMap<>();
         call.arguments().forEach((name, query) ->
                 arguments.put(name, queries.query(query, at.part("arguments").key(name))));
@@ -117,23 +107,23 @@ final class StepLowering {
     }
 
     // the steps under an Items or an Each
-    private List<Node> steps(List<Step> steps, StepAddress parent, boolean inside) {
+    private List<Node> steps(List<Step> steps, StepAddress parent) {
         List<Node> nodes = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
-            step(steps.get(i), parent.step(STEPS, i), inside, nodes);
+            step(steps.get(i), parent.step(STEPS, i), nodes);
         }
         return nodes;
     }
 
-    private void step(Step step, StepAddress at, boolean inside, List<Node> into) {
+    // a next step is directly in its function in a checked model, and the function lowers it
+    private void step(Step step, StepAddress at, List<Node> into) {
         switch (step) {
             case Items items -> items(items, at, null, into);
-            case Next _ -> findings.error(LoweringCodes.NESTED_NEXT, at, null,
-                    "A next step is for the next page of its function, and is not inside items or each");
+            case Next _ -> throw new IllegalStateException("A next step of a checked model is in its function");
             case Call call -> into.add(call(call, at));
-            case Store store -> into.add(store(store, at, inside));
+            case Store store -> into.add(store(store));
             case Each each -> into.add(new ForEach(queries.query(each.split(), at.part(SPLIT)),
-                    steps(each.steps(), at, inside)));
+                    steps(each.steps(), at)));
             case ProcessStep process ->
                     into.add(new Process(process.processor(), new LinkedHashSet<>(process.yields())));
             case io.descoped.dc.api.model.Console _ -> into.add(new Console());
@@ -154,7 +144,7 @@ final class StepLowering {
                 variables.put(name, queries.query(query, at.part(VARIABLES).key(name)));
             }
         });
-        List<Node> pipes = steps(items.steps(), at, true);
+        List<Node> pipes = steps(items.steps(), at);
         pipes.add(new Publish(position()));
         into.add(new Sequence(split, key));
         if (nextPage != null) {
@@ -163,11 +153,7 @@ final class StepLowering {
         into.add(new Parallel(split, variables, pipes));
     }
 
-    private AddContent store(Store store, StepAddress at, boolean inside) {
-        if (!inside) {
-            findings.error(LoweringCodes.STORE_OUTSIDE_ITEMS, at, null,
-                    "A store is inside items, or in a function a step inside items calls");
-        }
+    private static AddContent store(Store store) {
         Map<String, Object> state = new LinkedHashMap<>();
         store.state().forEach((name, value) -> state.put(name, Values.text(value)));
         return new AddContent(position(), Values.template(store.key()), state);
