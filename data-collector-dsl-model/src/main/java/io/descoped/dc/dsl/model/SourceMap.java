@@ -25,9 +25,10 @@ import java.util.Optional;
  *   <li>a field of a function or a step is {@code .part(field)}, with the name of the model record's component, an
  *       element of a list field {@code .part(field).index(i)} and an entry of a map field
  *       {@code .part(field).key(name)}; the headers of a request are {@code .part("headers").key(name).index(i)}. A
- *       field that holds a value, a query or a name is the text of that value, query or name; a field that holds a record the author writes as a line of
- *       its own ({@code body}, {@code retry}, an element of {@code accept}, a part of a multipart body, {@code cursor},
- *       {@code until}, {@code readAhead}, {@code keepPages}) is that line;</li>
+ *       field that holds a value, a query or a name is the text of that value, query or name; a field that holds a
+ *       record the author writes as a line of its own ({@code body}, {@code retry}, an element of {@code accept}, a
+ *       part of a multipart body, {@code cursor}, {@code until}, {@code readAhead}, {@code keepPages}) is that
+ *       line;</li>
  *   <li>the parts of a query are found under the query's own address: {@code .part("input")} for its input (the text
  *       from its first term to the input's last term), {@code .part("text")} for the raw literal of a language query,
  *       {@code .part("bindings").key(name)}, {@code .part("expression")} and {@code .part("bind")} for the name after

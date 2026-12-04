@@ -351,7 +351,8 @@ a string, a raw literal or an expression.
 
 The reader checks one function at a time and only what the model holds. Whether the functions fit together (a call
 of a function the specification does not have, a `store` outside `items`, more than one `items` in a function, a
-variable that nothing writes) is checked when the model is compiled, not here.
+variable that nothing writes) is checked when the model is compiled, not here. So is a header written twice with
+names that differ only in upper and lower case (`Accept` and `accept`): the reader keeps each name as written.
 
 ### What the text means in the model
 

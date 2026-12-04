@@ -33,6 +33,8 @@ final class ValueReader {
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> {
+                    // the lexer gives the text between two expressions as one part, so an escaped '${' is never
+                    // split over two parts
                     if (textPart.text().contains(EXPRESSION_START)) {
                         reading.report(ModelCodes.ESCAPED_EXPRESSION, textPart.span(), "a string holds an escaped"
                                 + " '${', which a template cannot hold yet");
