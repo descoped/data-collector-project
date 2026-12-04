@@ -32,7 +32,7 @@ public record Request(String id, Method method, Value url, Map<String, List<Valu
      * @param accept  the answers the request accepts
      * @param steps   the steps
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
-     * @throws IllegalArgumentException if the id or a header's name is blank
+     * @throws IllegalArgumentException if the id or a header's name is blank, or if a header has no value
      */
     public Request {
         ModelCollections.name(id, "id");

@@ -59,11 +59,17 @@ final class ModelCollections {
         return Collections.unmodifiableMap(copy);
     }
 
-    // a map from names to lists: the map and each list copied, without a null list or element
+    // a map from names to lists: the map and each list copied, without a null or empty list and without a null element
     static <V> Map<String, List<V>> mapOfLists(Map<String, ? extends List<V>> map, String what) {
         Objects.requireNonNull(map, what);
         Map<String, List<V>> copy = new LinkedHashMap<>();
-        map.forEach((key, values) -> copy.put(name(key, what), list(values, what)));
+        map.forEach((key, values) -> {
+            List<V> list = list(values, what);
+            if (list.isEmpty()) {
+                throw new IllegalArgumentException(what + " has a name without a value");
+            }
+            copy.put(name(key, what), list);
+        });
         return Collections.unmodifiableMap(copy);
     }
 }

@@ -41,8 +41,8 @@ public record Specification(String id, String name, String topic, Long entryLimi
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list, a header's list of
      *                                  values or the map of functions holds {@code null}
      * @throws IllegalArgumentException if the id, the name, the topic, the certificate, the start or a name in a map
-     *                                  is blank, the entry limit is less than 1, or a function is under a key that is
-     *                                  not its id
+     *                                  is blank, a header has no value, the entry limit is less than 1, or a function
+     *                                  is under a key that is not its id
      */
     public Specification {
         ModelCollections.name(id, "id");

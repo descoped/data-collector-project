@@ -146,7 +146,7 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new ProcessStep("p", List.of("")));
         assertThrows(IllegalArgumentException.class, () -> new Sign("i", " "));
         assertThrows(IllegalArgumentException.class, () -> new Part(NAME, null, TEMPLATE, " "));
-        assertThrows(IllegalArgumentException.class, () -> new Eval(null, " ", EXPRESSION));
+        assertThrows(IllegalArgumentException.class, () -> new Eval(QUERY, " ", EXPRESSION));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(" ", ".", null, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(Models.JQ, ".", null, ordered(entry("a", " "))));
         assertThrows(IllegalArgumentException.class, () -> new JwtIdentity(ID, " ", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
@@ -166,6 +166,20 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new AcceptWhen(QUERY, List.of()));
         assertEquals(new StatusRange(100, 599), new StatusRange(100, 599));
         assertEquals(1L, new Specification(ID, NAME, "t", 1L, Map.of(), Map.of(), null, List.of(), Map.of(), ID).entryLimit());
+    }
+
+    @Test
+    void anInputAndItsNameGoTogether() {
+        assertThrows(IllegalArgumentException.class, () -> new Eval(QUERY, null, EXPRESSION));
+        assertThrows(IllegalArgumentException.class, () -> new Eval(null, NAME, EXPRESSION));
+        assertEquals(NAME, new Eval(QUERY, NAME, EXPRESSION).bind());
+    }
+
+    @Test
+    void aHeaderHasAValue() {
+        Map<String, List<Value>> empty = ordered(entry("accept", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, Method.GET, TEMPLATE, empty, null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, empty, Map.of(), null, List.of(), Map.of(), "f"));
     }
 
     @Test

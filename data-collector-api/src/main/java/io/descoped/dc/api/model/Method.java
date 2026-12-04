@@ -6,22 +6,22 @@ package io.descoped.dc.api.model;
 public enum Method {
 
     /**
-     * {@code GET}: sends no body.
+     * {@code GET}. A request with this method is not meant to have a body; the record does not check it.
      */
     GET,
 
     /**
-     * {@code POST}: may send a body.
+     * {@code POST}. It may have a body.
      */
     POST,
 
     /**
-     * {@code PUT}: may send a body.
+     * {@code PUT}. It may have a body.
      */
     PUT,
 
     /**
-     * {@code DELETE}: sends no body.
+     * {@code DELETE}. A request with this method is not meant to have a body; the record does not check it.
      */
     DELETE
 }
