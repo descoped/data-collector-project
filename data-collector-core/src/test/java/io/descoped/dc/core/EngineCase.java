@@ -18,6 +18,7 @@ import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +62,8 @@ final class EngineCase implements AutoCloseable {
     private static final String NODE_ENGINE = "nodes";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
+    // how long close waits for a run once it has interrupted the run's thread
+    private static final long INTERRUPTED_SECONDS = 10;
 
     /**
      * How a run ended, as its observers hear it.
@@ -260,8 +263,24 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
+     * Sets a configuration key for the runs the case starts from now on, such as the number of worker threads
+     * ({@code data.collector.worker.threads}) or the request timeout: {@code settings().configure(key, value)},
+     * returning the case.
+     *
+     * @param key   the key
+     * @param value its value
+     * @return this case
+     */
+    EngineCase configure(String key, String value) {
+        settings.configure(key, value);
+        return this;
+    }
+
+    /**
      * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
-     * the store. An interrupt ends the wait, and is kept.
+     * the store. A run that a stop does not end within its wait (a paginate that waits for a page nobody asks for)
+     * has its thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An
+     * interrupt of the closing thread ends the wait, and is kept.
      */
     @Override
     public void close() {
@@ -271,6 +290,10 @@ final class EngineCase implements AutoCloseable {
                 if (run.thread().isAlive()) {
                     run.stop();
                     run.thread().join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
+                }
+                if (run.thread().isAlive()) {
+                    run.thread().interrupt();
+                    run.thread().join(TimeUnit.SECONDS.toMillis(INTERRUPTED_SECONDS));
                 }
             }
             source().reset();
@@ -318,6 +341,19 @@ final class EngineCase implements AutoCloseable {
             assertFalse(thread.isAlive(), "the run ends");
             return new Ending(status.get(), failure.get());
         }
+
+        /**
+         * Waits at most a given time for the run's thread to end, and tells whether it did: a run that hangs is shown
+         * with a bounded wait. Unlike {@link #awaitEnd()} it does not fail the test.
+         *
+         * @param bound how long to wait
+         * @return whether the run's thread has ended
+         * @throws InterruptedException when the test is interrupted
+         */
+        boolean endsWithin(Duration bound) throws InterruptedException {
+            thread.join(bound.toMillis());
+            return !thread.isAlive();
+        }
     }
 
     /**
@@ -337,6 +373,19 @@ final class EngineCase implements AutoCloseable {
             List<String> chain = new ArrayList<>();
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 chain.add(cause.getClass().getSimpleName() + ": " + cause.getMessage());
+            }
+            return chain;
+        }
+
+        /**
+         * The failure and its causes, outermost first, each as its class's simple name only.
+         *
+         * @return the classes
+         */
+        List<String> kinds() {
+            List<String> chain = new ArrayList<>();
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                chain.add(cause.getClass().getSimpleName());
             }
             return chain;
         }
