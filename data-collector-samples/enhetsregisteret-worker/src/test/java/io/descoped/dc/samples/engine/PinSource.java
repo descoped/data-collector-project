@@ -1,0 +1,60 @@
+package io.descoped.dc.samples.engine;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * A made-up source on localhost for the pins of this package: pages of two, two and no entries under
+ * {@code /items?page=<n>}, and the same under {@code /refused/items?page=<n>} except that page 1 answers 404.
+ */
+final class PinSource implements AutoCloseable {
+
+    private static final Map<String, String> PAGES = Map.of(
+            "0", "{\"page\": {\"number\": 0}, \"items\": [{\"id\": \"1001\"}, {\"id\": \"1002\"}]}",
+            "1", "{\"page\": {\"number\": 1}, \"items\": [{\"id\": \"1003\"}, {\"id\": \"1004\"}]}",
+            "2", "{\"page\": {\"number\": 2}, \"items\": []}");
+
+    private final HttpServer server;
+
+    PinSource() {
+        try {
+            server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        server.createContext("/", PinSource::answer);
+        server.start();
+    }
+
+    // the base URL of the source
+    String url() {
+        return "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort();
+    }
+
+    private static void answer(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        String query = exchange.getRequestURI().getQuery();
+        String page = query == null || !query.startsWith("page=") ? null : query.substring("page=".length());
+        String body = PAGES.get(page);
+        int status = body == null || ("/refused/items".equals(path) && "1".equals(page)) ? 404 : 200;
+        byte[] bytes = (status == 200 ? body : "{\"error\": \"not found\"}").getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+    }
+}
