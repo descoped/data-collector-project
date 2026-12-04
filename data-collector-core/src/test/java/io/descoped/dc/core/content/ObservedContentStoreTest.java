@@ -4,7 +4,6 @@ import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.HttpRequestInfo;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.service.provider.api.ProviderConfigurator;
@@ -20,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ObservedContentStoreTest {
 
-    static final HttpRequestInfo HTTP_REQUEST_INFO = new HttpRequestInfo(CorrelationIds.create(ExecutionContext.empty()), null, -1, new Headers(), new Headers(), -1);
+    static final HttpRequestInfo HTTP_REQUEST_INFO = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
 
     @AfterAll
     static void afterAll() {
