@@ -1,0 +1,8 @@
+specification ENDS "Line ends" {   
+  topic "t"		
+  // a comment with white space at its end   	
+
+  get page "u" {  
+    store entry // at the end, with white space after it  
+  }
+}

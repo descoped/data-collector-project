@@ -1,5 +1,5 @@
-SpecificationFile 0-1530 1:1
-  specification Specification 0-1529 1:1
+SpecificationFile 0-1514 1:1
+  specification Specification 0-1513 1:1
     id Name 14-37 1:15 text="SKE-FREG-KONSUMENT-TEST"
     name StringLiteral 38-67 1:39 written="\"Collect FREG Konsument Test\""
       parts
@@ -59,7 +59,7 @@ SpecificationFile 0-1530 1:1
           function Name 684-694 17:10 text="event-list"
           arguments []
           require []
-      Request 704-1261 20:3 method=GET
+      Request 704-1245 20:3 method=GET
         trivia blankLines=1
         name Name 708-718 20:7 text="event-list"
         url StringLiteral 719-821 20:18 written="\"${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${fromSequence}\""
@@ -69,7 +69,7 @@ SpecificationFile 0-1530 1:1
             Expression 805-820 20:104 written="${fromSequence}" source="fromSequence"
         lines []
         steps
-          Items 828-1166 21:5
+          Items 828-1150 21:5
             split Query 834-853 21:11
               terms
                 LanguageTerm 834-853 21:11
@@ -103,58 +103,58 @@ SpecificationFile 0-1530 1:1
                           bindings []
                           as null
                 require []
-              Call 1038-1160 24:7
+              Call 1038-1144 24:7
                 function Name 1043-1058 24:12 text="person-document"
                 arguments
-                  Argument 1068-1152 25:9
-                    name Name 1068-1076 25:9 text="personId"
-                    query Query 1079-1152 25:20
+                  Argument 1059-1143 24:28
+                    name Name 1059-1067 24:28 text="personId"
+                    query Query 1070-1143 24:39
                       terms
-                        LanguageTerm 1079-1152 25:20
-                          language Name 1079-1084 25:20 text="xpath"
-                          text RawLiteral 1085-1152 25:26 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                        LanguageTerm 1070-1143 24:39
+                          language Name 1070-1075 24:39 text="xpath"
+                          text RawLiteral 1076-1143 24:45 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                           bindings []
                           as null
                 require []
-          Next 1171-1257 28:5
-            name Name 1176-1188 28:10 text="nextSequence"
-            query Query 1191-1257 28:25
+          Next 1155-1241 26:5
+            name Name 1160-1172 26:10 text="nextSequence"
+            query Query 1175-1241 26:25
               terms
-                LanguageTerm 1191-1228 28:25
-                  language Name 1191-1196 28:25 text="xpath"
-                  text RawLiteral 1197-1228 28:31 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
+                LanguageTerm 1175-1212 26:25
+                  language Name 1175-1180 26:25 text="xpath"
+                  text RawLiteral 1181-1212 26:31 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
                   as null
-                LanguageTerm 1231-1257 28:65
-                  language Name 1231-1236 28:65 text="regex"
-                  text RawLiteral 1237-1257 28:71 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
+                LanguageTerm 1215-1241 26:65
+                  language Name 1215-1220 26:65 text="regex"
+                  text RawLiteral 1221-1241 26:71 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
                   bindings []
                   as null
-      Request 1265-1393 31:3 method=GET
+      Request 1249-1377 29:3 method=GET
         trivia blankLines=1
-        name Name 1269-1283 31:7 text="event-document"
-        url StringLiteral 1284-1371 31:22 written="\"${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}\""
+        name Name 1253-1267 29:7 text="event-document"
+        url StringLiteral 1268-1355 29:22 written="\"${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}\""
           parts
-            Expression 1285-1304 31:23 written="${KonsumentTestURL}" source="KonsumentTestURL"
-            TextPart 1304-1360 31:42 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/"
-            Expression 1360-1370 31:98 written="${eventId}" source="eventId"
+            Expression 1269-1288 29:23 written="${KonsumentTestURL}" source="KonsumentTestURL"
+            TextPart 1288-1344 29:42 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/"
+            Expression 1344-1354 29:98 written="${eventId}" source="eventId"
         lines []
         steps
-          Store 1378-1389 32:5
-            name Name 1384-1389 32:11 text="event"
+          Store 1362-1373 30:5
+            name Name 1368-1373 30:11 text="event"
             value null
             state null
-      Request 1397-1527 35:3 method=GET
+      Request 1381-1511 33:3 method=GET
         trivia blankLines=1
-        name Name 1401-1416 35:7 text="person-document"
-        url StringLiteral 1417-1504 35:23 written="\"${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}\""
+        name Name 1385-1400 33:7 text="person-document"
+        url StringLiteral 1401-1488 33:23 written="\"${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}\""
           parts
-            Expression 1418-1437 35:24 written="${KonsumentTestURL}" source="KonsumentTestURL"
-            TextPart 1437-1492 35:43 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/"
-            Expression 1492-1503 35:98 written="${personId}" source="personId"
+            Expression 1402-1421 33:24 written="${KonsumentTestURL}" source="KonsumentTestURL"
+            TextPart 1421-1476 33:43 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/"
+            Expression 1476-1487 33:98 written="${personId}" source="personId"
         lines []
         steps
-          Store 1511-1523 36:5
-            name Name 1517-1523 36:11 text="person"
+          Store 1495-1507 34:5
+            name Name 1501-1507 34:11 text="person"
             value null
             state null

@@ -1,0 +1,23 @@
+specification VARS "Aligned variables" {
+  topic "t"
+  var a = "1"
+  var longer = "2"
+  var none
+  var b = ${b}
+
+  var after-a-blank-line = "3"
+  var c = "4"
+  // a comment line ends the run
+  var d = "5"
+  var e = "6" // a comment at the end of a line does not
+  var ef = "7"
+  header accept = "application/json"
+  var f = "8"
+
+  get page "u" {
+    items body key body {
+      var x = body
+      var longer = body
+    }
+  }
+}

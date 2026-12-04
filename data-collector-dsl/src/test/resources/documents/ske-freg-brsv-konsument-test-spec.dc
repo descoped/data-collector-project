@@ -36,9 +36,7 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
     header accept = "application/xml"
     items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
       store entry
-      call person-document(
-        personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'
-      ) require accessToken
+      call person-document(personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator') require accessToken
     }
     next nextSequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }

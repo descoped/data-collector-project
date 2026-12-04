@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector DSL</name>
-    <description>Reads the text language of specifications: a lexer and a parser that give a syntax tree, which keeps the comments, and the mistakes in the text as diagnostics. It stands alone: it depends on nothing but the JDK.</description>
+    <description>Reads and formats the text language of specifications: a lexer and a parser that give a syntax tree, which keeps the comments, and the mistakes in the text as diagnostics, and a formatter that prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK.</description>
 
     <dependencies>
         <dependency>

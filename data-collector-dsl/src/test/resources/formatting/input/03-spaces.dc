@@ -1,0 +1,9 @@
+specification SPACES "Spaces"{topic"t"
+  var a="1"
+  get page"u"{
+    accept 200,202..206 when jq'.s'is"ok","done"
+    call loop ( a=jq'.a' with{x,y=z}as b|${b} ) require a,b
+    call none ( )
+    process"p"yields a,b
+  }
+}

@@ -1,0 +1,2 @@
+# The input of the rule on line ends keeps its \r\n line ends: the formatter turns them into \n.
+14-line-ends.dc -text

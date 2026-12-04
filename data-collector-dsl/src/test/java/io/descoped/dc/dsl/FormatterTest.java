@@ -1,0 +1,211 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.SpecificationFile;
+import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.dsl.syntax.Step;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.Timeout;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The formatter: the 15 documents are in its layout, so each formats to itself, byte for byte; each of them and the
+ * file with a comment in every place formats to a text that reads back to the same tree, with every comment, and
+ * formats to itself again ({@link FormatCheck}); each rule of the layout has a pair of golden files,
+ * {@code src/test/resources/formatting/input/<rule>.dc} and its formatted text
+ * {@code src/test/resources/formatting/output/<rule>.dc}, named for the rule's number and name in
+ * {@code docs/specification-language.md}; a text with mistakes is not formatted; and the limits hold.
+ */
+class FormatterTest {
+
+    private static final Path EVERY_PLACE = Texts.RESOURCES.resolve("comments/every-place.dc");
+    private static final Path FORMATTING = Texts.RESOURCES.resolve("formatting");
+    private static final Path INPUT = FORMATTING.resolve("input");
+    private static final Path OUTPUT = FORMATTING.resolve("output");
+
+    static List<Path> rules() {
+        return Texts.files(INPUT, ".dc");
+    }
+
+    /** The formatted text of a text without mistakes. */
+    static String format(String text) {
+        FormatResult result = SpecificationFormatter.format("test.dc", text);
+        assertFalse(result.hasErrors(), () -> result.diagnostics().toString());
+        return result.text();
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyDocumentFormatsToItself() {
+        return DocumentsTest.documents().stream().map(document -> DynamicTest.dynamicTest(Texts.name(document),
+                () -> {
+                    String text = Texts.read(document);
+                    assertEquals(text, format(text));
+                }));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyDocumentAndEveryPlaceFormatToTheSameTreeWithEveryComment() {
+        List<Path> files = Stream.concat(DocumentsTest.documents().stream(), Stream.of(EVERY_PLACE)).toList();
+        return files.stream().map(file -> DynamicTest.dynamicTest(Texts.name(file), () -> {
+            String text = Texts.read(file);
+            String formatted = FormatCheck.assertFormats(text, Texts.valid(text).tree());
+            assertEquals(formatted, format(text));
+        }));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyRuleFormatsItsInputToItsGoldenOutput() {
+        return rules().stream().map(input -> DynamicTest.dynamicTest(Texts.name(input), () -> {
+            String text = Texts.read(input);
+            Texts.valid(text);
+            Texts.assertGolden(format(text), OUTPUT.resolve(input.getFileName()));
+        }));
+    }
+
+    @Test
+    void theFileWithEveryPlaceFormatsToItsGoldenOutput() {
+        String text = Texts.read(EVERY_PLACE);
+        Texts.assertGolden(format(text), OUTPUT.resolve("every-place.dc"));
+    }
+
+    @Test
+    void theRulesInTheDocumentEachHaveTheirGoldenFiles() {
+        Matcher matcher = Pattern.compile("(?m)^(\\d+)\\. \\*\\*([^*]+)\\.\\*\\*").matcher(formattingSection());
+        List<String> expected = matcher.results().map(rule -> "%02d-%s".formatted(Integer.parseInt(rule.group(1)),
+                rule.group(2).toLowerCase(Locale.ROOT).replace(' ', '-'))).toList();
+        assertEquals(14, expected.size());
+        assertEquals(expected, rules().stream().map(Texts::name).toList());
+        assertTrue(expected.stream().allMatch(name -> Files.isRegularFile(OUTPUT.resolve(name + ".dc"))));
+    }
+
+    @Test
+    void theExampleInTheDocumentFormatsAsShown() {
+        String[] blocks = formattingSection().split("Before and after", 2)[1].split("```");
+        String before = blocks[1].substring(1);
+        String after = blocks[3].substring(1);
+        assertEquals(after, format(before));
+    }
+
+    private static String formattingSection() {
+        try {
+            String document = Files.readString(GrammarTest.repository().resolve("docs/specification-language.md"));
+            return document.split("## Formatting", 2)[1].split("\n## ", 2)[0];
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void aTextWithMistakesGivesItsDiagnosticsAndNoText() {
+        for (String name : List.of("trial-01-missing-closing-brace", "trial-10-two-mistakes", "lex-unclosed-string",
+                "header-out-of-order", "file-only-comments")) {
+            String text = Texts.read(Texts.MISTAKES.resolve(name + ".dc"));
+            FormatResult result = SpecificationFormatter.format(name + ".dc", text);
+            assertTrue(result.hasErrors(), name);
+            assertNull(result.text(), name);
+            assertEquals(SpecificationParser.parse(name + ".dc", text).diagnostics(), result.diagnostics(), name);
+        }
+    }
+
+    @Test
+    void aResultHasEitherATextOrMistakes() {
+        List<SyntaxDiagnostic> none = List.of();
+        assertThrows(IllegalArgumentException.class, () -> new FormatResult(null, none));
+        SyntaxDiagnostic mistake = SpecificationParser.parse("x.dc", "").diagnostics().getFirst();
+        List<SyntaxDiagnostic> one = List.of(mistake);
+        assertThrows(IllegalArgumentException.class, () -> new FormatResult("text", one));
+    }
+
+    @Test
+    void aTreeThatLacksAPartIsRefused() {
+        Specification specification = Texts.valid("specification S \"s\" { get f \"u\" {} }").tree().specification();
+        Request request = (Request) specification.functions().getFirst();
+        Request withoutUrl = new Request(request.span(), request.trivia(), request.method(), request.name(), null,
+                request.lines(), request.steps(), request.close());
+        Specification broken = new Specification(specification.span(), specification.trivia(), specification.id(),
+                specification.name(), specification.headers(), List.of(withoutUrl), specification.close());
+        SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), broken, Leading.NONE);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> SpecificationFormatter.format(file));
+        assertEquals("the tree lacks the URL of a request: only a tree without mistakes is printed",
+                refused.getMessage());
+        SpecificationFile empty = new SpecificationFile(new Span(0, 0, 1, 1), null, Leading.NONE);
+        assertThrows(IllegalArgumentException.class, () -> SpecificationFormatter.format(empty));
+    }
+
+    @Test
+    void aTreeNestedDeeperThanTheParserAllowsIsRefused() {
+        Specification specification = Texts.valid("specification S \"s\" { get f \"u\" { each body {} } }").tree()
+                .specification();
+        Request request = (Request) specification.functions().getFirst();
+        Each each = (Each) request.steps().getFirst();
+        Step step = each;
+        for (int i = 1; i <= SpecificationParser.MAX_NESTING; i++) {
+            step = new Each(each.span(), each.trivia(), each.query(), List.of(step), each.close());
+        }
+        Request deep = new Request(request.span(), request.trivia(), request.method(), request.name(), request.url(),
+                request.lines(), List.of(step), request.close());
+        SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), new Specification(specification.span(),
+                specification.trivia(), specification.id(), specification.name(), specification.headers(),
+                List.of(deep), specification.close()), Leading.NONE);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> SpecificationFormatter.format(file));
+        assertEquals("the tree nests items and each blocks deeper than 64", refused.getMessage());
+    }
+
+    // ---- limits
+
+    @Test
+    @Timeout(60)
+    void aTwoMegabyteTextFormats() {
+        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  topic \"large\"\n\n");
+        for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
+            text.append("  // function ").append(i).append('\n')
+                    .append("  get f").append(i).append(" \"https://example.org/items/").append(i)
+                    .append("?page=${page}\" {\n")
+                    .append("    header Authorization = \"Bearer ${accessToken}\"\n")
+                    .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
+                    .append("      store entry with {\n        index = ${").append(i).append("}\n      }\n")
+                    .append("      call f").append(i + 1).append("(\n        id = jq '.id',\n        all = body\n")
+                    .append("      )\n")
+                    .append("    }\n    next page = jq '.next' as n | ${n + 1}\n  }\n\n");
+        }
+        text.setLength(text.length() - 1);
+        String large = text.append("}\n").toString();
+        assertEquals(large, format(large));
+    }
+
+    @Test
+    void sixtyFourNestedBlocksFormat() {
+        StringBuilder text = new StringBuilder("specification S \"s\" {\n  get f \"u\" {\n");
+        int depth = SpecificationParser.MAX_NESTING;
+        for (int i = 0; i < depth; i++) {
+            text.append("  ".repeat(i + 2)).append(i % 2 == 0 ? "items body key body {\n" : "each jq '.a' {\n");
+        }
+        for (int i = depth - 1; i >= 0; i--) {
+            text.append("  ".repeat(i + 2)).append("}\n");
+        }
+        String nested = text.append("  }\n}\n").toString();
+        assertEquals(nested, format(nested));
+    }
+}

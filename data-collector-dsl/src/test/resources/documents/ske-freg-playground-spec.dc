@@ -21,9 +21,7 @@ specification SKE-FREG-PLAYGROUND "Collect FREG" {
     items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
       store entry
       call event-document(eventId = xpath '/entry/content/lagretHendelse/hendelse/hendelsesdokument')
-      call person-document(
-        personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'
-      )
+      call person-document(personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
     }
     next nextSequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }

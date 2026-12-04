@@ -1,5 +1,5 @@
-SpecificationFile 0-2165 1:1
-  specification Specification 0-2164 1:1
+SpecificationFile 0-2149 1:1
+  specification Specification 0-2148 1:1
     id Name 14-37 1:15 text="SKE-FREG-BRSV-KONSUMENT"
     name StringLiteral 38-61 1:39 written="\"Collect FREG Svalbard\""
       parts
@@ -106,7 +106,7 @@ SpecificationFile 0-2165 1:1
           arguments []
           require
             Name 1363-1374 31:31 text="accessToken"
-      Request 1382-1929 34:3 method=GET
+      Request 1382-1913 34:3 method=GET
         trivia blankLines=1
         name Name 1386-1396 34:7 text="event-list"
         url StringLiteral 1397-1482 34:18 written="\"${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}\""
@@ -127,7 +127,7 @@ SpecificationFile 0-2165 1:1
               parts
                 TextPart 1557-1572 36:22 written="application/xml" text="application/xml"
         steps
-          Items 1578-1834 37:5
+          Items 1578-1818 37:5
             split Query 1584-1603 37:11
               terms
                 LanguageTerm 1584-1603 37:11
@@ -148,58 +148,58 @@ SpecificationFile 0-2165 1:1
                 name Name 1674-1679 38:13 text="entry"
                 value null
                 state null
-              Call 1686-1828 39:7
+              Call 1686-1812 39:7
                 function Name 1691-1706 39:12 text="person-document"
                 arguments
-                  Argument 1716-1800 40:9
-                    name Name 1716-1724 40:9 text="personId"
-                    query Query 1727-1800 40:20
+                  Argument 1707-1791 39:28
+                    name Name 1707-1715 39:28 text="personId"
+                    query Query 1718-1791 39:39
                       terms
-                        LanguageTerm 1727-1800 40:20
-                          language Name 1727-1732 40:20 text="xpath"
-                          text RawLiteral 1733-1800 40:26 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                        LanguageTerm 1718-1791 39:39
+                          language Name 1718-1723 39:39 text="xpath"
+                          text RawLiteral 1724-1791 39:45 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                           bindings []
                           as null
                 require
-                  Name 1817-1828 41:17 text="accessToken"
-          Next 1839-1925 43:5
-            name Name 1844-1856 43:10 text="nextSequence"
-            query Query 1859-1925 43:25
+                  Name 1801-1812 39:122 text="accessToken"
+          Next 1823-1909 41:5
+            name Name 1828-1840 41:10 text="nextSequence"
+            query Query 1843-1909 41:25
               terms
-                LanguageTerm 1859-1896 43:25
-                  language Name 1859-1864 43:25 text="xpath"
-                  text RawLiteral 1865-1896 43:31 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
+                LanguageTerm 1843-1880 41:25
+                  language Name 1843-1848 41:25 text="xpath"
+                  text RawLiteral 1849-1880 41:31 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
                   as null
-                LanguageTerm 1899-1925 43:65
-                  language Name 1899-1904 43:65 text="regex"
-                  text RawLiteral 1905-1925 43:71 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
+                LanguageTerm 1883-1909 41:65
+                  language Name 1883-1888 41:65 text="regex"
+                  text RawLiteral 1889-1909 41:71 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
                   bindings []
                   as null
-      Request 1933-2162 46:3 method=GET
+      Request 1917-2146 44:3 method=GET
         trivia blankLines=1
-        name Name 1937-1952 46:7 text="person-document"
-        url StringLiteral 1953-2038 46:23 written="\"${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk\""
+        name Name 1921-1936 44:7 text="person-document"
+        url StringLiteral 1937-2022 44:23 written="\"${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk\""
           parts
-            Expression 1954-1973 46:24 written="${KonsumentTestURL}" source="KonsumentTestURL"
-            TextPart 1973-2011 46:43 written="/folkeregisteret/api/brsv/v1/personer/" text="/folkeregisteret/api/brsv/v1/personer/"
-            Expression 2011-2022 46:81 written="${personId}" source="personId"
-            TextPart 2022-2037 46:92 written="?part=historikk" text="?part=historikk"
+            Expression 1938-1957 44:24 written="${KonsumentTestURL}" source="KonsumentTestURL"
+            TextPart 1957-1995 44:43 written="/folkeregisteret/api/brsv/v1/personer/" text="/folkeregisteret/api/brsv/v1/personer/"
+            Expression 1995-2006 44:81 written="${personId}" source="personId"
+            TextPart 2006-2021 44:92 written="?part=historikk" text="?part=historikk"
         lines
-          HeaderLine 2045-2091 47:5
-            name Name 2052-2065 47:12 text="Authorization"
-            value StringLiteral 2068-2091 47:28 written="\"Bearer ${accessToken}\""
+          HeaderLine 2029-2075 45:5
+            name Name 2036-2049 45:12 text="Authorization"
+            value StringLiteral 2052-2075 45:28 written="\"Bearer ${accessToken}\""
               parts
-                TextPart 2069-2076 47:29 written="Bearer " text="Bearer "
-                Expression 2076-2090 47:36 written="${accessToken}" source="accessToken"
-          HeaderLine 2096-2129 48:5
-            name Name 2103-2109 48:12 text="accept"
-            value StringLiteral 2112-2129 48:21 written="\"application/xml\""
+                TextPart 2053-2060 45:29 written="Bearer " text="Bearer "
+                Expression 2060-2074 45:36 written="${accessToken}" source="accessToken"
+          HeaderLine 2080-2113 46:5
+            name Name 2087-2093 46:12 text="accept"
+            value StringLiteral 2096-2113 46:21 written="\"application/xml\""
               parts
-                TextPart 2113-2128 48:22 written="application/xml" text="application/xml"
+                TextPart 2097-2112 46:22 written="application/xml" text="application/xml"
         steps
-          Store 2134-2146 49:5
-            name Name 2140-2146 49:11 text="person"
+          Store 2118-2130 47:5
+            name Name 2124-2130 47:11 text="person"
             value null
             state null
-          Console 2151-2158 50:5
+          Console 2135-2142 48:5

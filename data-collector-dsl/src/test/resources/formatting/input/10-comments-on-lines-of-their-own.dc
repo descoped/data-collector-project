@@ -1,0 +1,15 @@
+// before the specification
+
+// after a blank line
+specification OWN "Comments on lines of their own" {
+// before the topic, indented as the topic
+      topic "t"
+
+  get page "u" {
+            // before a step
+    store entry
+                // before the closing brace, indented as the content
+  }
+  // before the closing brace of the specification
+}
+    // after the specification
