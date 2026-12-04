@@ -151,16 +151,16 @@ class WorkerHealthEventsTest {
     @Test
     @Timeout(60)
     void thatTheHealthOfARunThatFailsShowsTheFailureAndTheFailedAttempts() {
-        RecordedSource.reset(EngineEdgePinsTest.RECORDING);
+        RecordedSource.reset(OldEngineOnlyPinsTest.RECORDING);
         Map<String, String> configuration = Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.request.napOnRetryInMillis", "0",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, EngineEdgePinsTest.ORIGIN, EngineEdgePinsTest.RECORDING));
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, OldEngineOnlyPinsTest.ORIGIN, OldEngineOnlyPinsTest.RECORDING));
         Observed observed = new Observed();
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker worker = Worker.newBuilder()
-                    .specification(EngineEdgePinsTest.pages(EngineEdgePinsTest.FAILURE, "health-of-a-failure", false))
+                    .specification(OldEngineOnlyPinsTest.pages(OldEngineOnlyPinsTest.FAILURE, "health-of-a-failure", false))
                     .configuration(configuration)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
