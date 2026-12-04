@@ -73,12 +73,16 @@ class LeftBehindPinsTest {
         COMPLETED, FAILED, STOPPED
     }
 
-    // the threads alive now that were not alive before, but the test server's; each name with its numbers as N
+    // threads that are not a run's: the test server's, and those the JVM starts by itself at any time
+    static final List<String> NOT_A_RUNS = List.of("XNIO", "Attach Listener", "ForkJoinPool.commonPool", "Common-Cleaner");
+
+    // the threads alive now that were not alive before, but those that are not a run's; each name with its numbers
+    // as N
     static Set<String> started(Set<Thread> before) {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(thread -> !before.contains(thread) && thread.isAlive())
                 .map(Thread::getName)
-                .filter(name -> !name.startsWith("XNIO"))
+                .filter(name -> NOT_A_RUNS.stream().noneMatch(name::startsWith))
                 .map(name -> name.replaceAll("[0-9]+", "N"))
                 .collect(Collectors.toCollection(TreeSet::new));
     }

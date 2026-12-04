@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import javax.inject.Inject;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
@@ -88,7 +89,7 @@ class RequestStatusPinsTest {
 
     static Answer xmlPage(int status, String code) {
         return new Answer(status, "application/xml", """
-                <page><code>%s</code><item><id>1</id></item></page>""".formatted(code).getBytes(java.nio.charset.StandardCharsets.UTF_8), Duration.ZERO);
+                <page><code>%s</code><item><id>1</id></item></page>""".formatted(code).getBytes(StandardCharsets.UTF_8), Duration.ZERO);
     }
 
     static List<String> times(String line, int count) {

@@ -141,8 +141,6 @@ public final class ScriptedSource implements SimulatedSource {
         }
     }
 
-    // ---- added for the pins of requests, queries, threads and what is left behind ----
-
     /**
      * Holds back every request whose line (its method and target, such as {@code GET /doc/7}) the test picks, until
      * the hold is released, the source is reset, or for at most 30 seconds, as {@link #hold(String, String)} holds

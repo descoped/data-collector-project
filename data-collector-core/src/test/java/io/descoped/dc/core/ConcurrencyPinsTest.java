@@ -22,9 +22,9 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
@@ -105,7 +105,8 @@ class ConcurrencyPinsTest {
     TestServer testServer;
 
     Set<Path> tempFiles;
-    final List<byte[]> served = new ArrayList<>();
+    // the script adds to it on the source's threads
+    final List<byte[]> served = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void snapshot() {
@@ -221,9 +222,9 @@ class ConcurrencyPinsTest {
             try (EngineCase engineCase = quietCase()) {
                 engineCase.source().script(ConcurrencyPinsTest::pagesOfTwo);
                 int pages = readAhead == 1 ? 1 : 3;
-            // sixteen threads: more than the six held documents and the pages beside them, so only the read-ahead
-            // holds the pages back
-            engineCase.settings().configure(THREADS, "16");
+                // sixteen threads: more than the six held documents and the pages beside them, so only the read-ahead
+                // holds the pages back
+                engineCase.settings().configure(THREADS, "16");
                 ScriptedSource.Hold hold = holdDocuments(engineCase);
                 EngineCase.Run run = engineCase.start(PAGES.formatted(readAhead, JQ_ITEMS, NEXT));
                 List<String> whileHeld;
