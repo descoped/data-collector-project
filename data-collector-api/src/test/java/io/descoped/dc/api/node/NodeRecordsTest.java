@@ -153,7 +153,9 @@ class NodeRecordsTest {
     }
 
     @Test
-    void thatBuildingTwiceGivesEqualRecordsAndLeavesTheBuilderAsItWas() {
+    // a build that changed its builder the same way every time would pass here; the default validator of an
+    // operation, the one such default, has its own test below
+    void thatBuildingTwiceGivesEqualRecordsAndWhatAFreshBuilderGives() {
         for (Kind kind : kinds()) {
             Object builder = kind.builder().get();
             Object first = build(builder);

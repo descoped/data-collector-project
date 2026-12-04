@@ -257,8 +257,8 @@ own (a GET that gets 404 twice waits after each and then goes on), since the sim
 
 **Model dumps** hold what a specification reads to, not what it publishes. `ModelDump.dump(specification)`
 (data-collector-api) prints a built specification as text: one line per node and per property, every property also
-when it is empty, in a fixed order, with text quoted and escaped. It reads the nodes' accessors only, not the JSON
-writer and not the nodes' `equals` or `toString`, so it stays the same while the model's classes change.
+when it is empty, in a fixed order, with text quoted and escaped. It reads the nodes' accessors only, not
+the nodes' `equals` or `toString`, so it stays the same while the model's classes change.
 `ModelDumpTest` compares the dump of a specification built in Java that holds every node kind and property the
 examples leave out with `data-collector-api/src/test/resources/model/hand-built.txt`, and `ExampleLoweringTest`
 (data-collector-core) the dump of each of the 15 examples, read and lowered, with
@@ -724,8 +724,8 @@ passphrase, and optional trust anchors, `trustCertificates()`). The server's imp
 
 A specification selects a bundle in two places:
 
-- For the TLS connection: `security().sslBundleName("<bundle>")` in `configure(...)`, in JSON
-  `{"type": "Security", "bundleName": "<bundle>"}`. The worker builds its `Client` with that bundle's `SSLContext`.
+- For the TLS connection: `certificate "<bundle>"` in the text of a specification, and
+  `security().sslBundleName("<bundle>")` in `configure(...)` of a Java builder. The worker builds its `Client` with that bundle's `SSLContext`.
   `buildCertificateFactory(Path, String)` names the bundle from code instead. Without a bundle name, the client uses the
   JDK's default `SSLContext`.
 - For a Maskinporten JWT grant: the JWT identity's header claim `sslBundleName`, set with
