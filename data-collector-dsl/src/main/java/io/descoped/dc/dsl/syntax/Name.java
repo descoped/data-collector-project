@@ -2,7 +2,9 @@ package io.descoped.dc.dsl.syntax;
 
 /**
  * A name or a word. In the four places where a name is read by another system (a header, a claim, a part, an entry
- * of a store's state) it may also be written as a string of plain text, <code>"X-Api.Version"</code>.
+ * of a store's state) it may also be written as a string of plain text, <code>"X-Api.Version"</code>. The record does
+ * not check that the text and the written form agree: {@code Tokens.name} gives a name whose written form reads back
+ * as its text.
  *
  * @param span    where it is in the text
  * @param text    the name: the word, or the text of the string with each escape replaced by the character it stands

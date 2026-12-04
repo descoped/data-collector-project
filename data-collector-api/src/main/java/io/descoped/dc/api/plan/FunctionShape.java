@@ -39,6 +39,8 @@ final class FunctionShape {
     static final String PAGE = "page";
     static final String TARGET = "target";
     static final String HEADERS = "headers";
+    private static final String TOKEN_MARKS = "!#$%&'*+-.^_`|~";
+    private static final int MAX_SHOWN = 40;
 
     private final Set<String> functionIds;
     private final Set<String> identityIds;
@@ -64,8 +66,8 @@ final class FunctionShape {
     }
 
     /**
-     * Reports the names of a map of headers that differ only in upper and lower case, once for each name after the
-     * first of its kind.
+     * Reports the names of a map of headers that are not tokens of HTTP, and the names that differ only in upper and
+     * lower case, once for each name after the first of its kind.
      *
      * @param headers the headers by name
      * @param at      the address of the function, or {@code null} for the specification's headers
@@ -74,12 +76,30 @@ final class FunctionShape {
     void headers(Map<String, ?> headers, StepAddress at, String whose) {
         Map<String, String> firstByLowerCase = new LinkedHashMap<>();
         for (String name : headers.keySet()) {
+            if (!isToken(name)) {
+                findings.error(ModelCheckCodes.HEADER_NAME, at, HEADERS, "The header " + shown(name) + " of " + whose
+                        + " has a name that HTTP does not allow: a header name is letters, digits and the characters"
+                        + " " + TOKEN_MARKS + ", with no space");
+            }
             String first = firstByLowerCase.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
             if (first != null) {
                 findings.warning(ModelCheckCodes.HEADER_CASE, at, HEADERS, "The headers " + first + " and " + name
                         + " of " + whose + " differ only in upper and lower case: HTTP reads them as one header");
             }
         }
+    }
+
+    // a token of HTTP (RFC 9110): ASCII letters, digits and the marks
+    private static boolean isToken(String name) {
+        return !name.isEmpty() && name.chars().allMatch(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9') || TOKEN_MARKS.indexOf(c) >= 0);
+    }
+
+    // a name for a message: at most 40 characters, and every character that is not visible ASCII as a question mark
+    private static String shown(String name) {
+        StringBuilder shown = new StringBuilder();
+        name.chars().limit(MAX_SHOWN).forEach(c -> shown.append(c > ' ' && c < 0x7f ? (char) c : c == ' ' ? ' ' : '?'));
+        return name.length() > MAX_SHOWN ? shown + "..." : shown.toString();
     }
 
     private void request(Request request, StepAddress at) {

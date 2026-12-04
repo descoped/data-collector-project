@@ -67,7 +67,8 @@ may change. Every such change is listed here.
   from the model's structure alone: a start or a call that names no function, a cycle of calls, a body signed by an
   identity the specification does not have, more than one `items` in a function, an `items` inside `items` or `each`,
   a `next` that is not directly in its function, a `store` that a call path reaches outside `items`, and `json-items`
-  or `xml-items` anywhere but as the split of `items` directly in a request. Each is an error, a `Diagnostic` with a
+  or `xml-items` anywhere but as the split of `items` directly in a request, and a header whose name is not a token
+  of HTTP. Each is an error, a `Diagnostic` with a
   `check.` code at the step's address, with the call path where the finding depends on it. A function nothing reaches
   and two header names that differ only in case are warnings. `Lowering.lower` runs the checks first and lowers
   nothing when they give an error. The 15 example texts give no diagnostic. See

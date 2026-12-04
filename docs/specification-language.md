@@ -128,8 +128,8 @@ data-name  = name | string ;
 ```
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
-The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines of an items block before its steps,
-the call last in a paginate. A line out of order is reported and read all the same. A file holds one specification.
+The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines
+of an items block before its steps, the call last in a paginate. A line out of order is reported and read all the same. A file holds one specification.
 The grammar does not make a block unique: two `items` in one request parse.
 
 **Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
@@ -557,6 +557,7 @@ probably a mistake.
 | `check.nested-next` | error | A `next` step is inside `items` or `each`, and not directly in its function. |
 | `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. A function the start function does not reach is not followed: it is reported as unreachable only. |
 | `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request: a key, a variable, an argument, an `each`, a `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
+| `check.header-name` | error | A header of a request, or of the specification, has a name that is not a token of HTTP: ASCII letters, digits and the characters ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it. The field is `headers`. |
 | `check.unreachable-function` | warning | No call path from the start function reaches a function, so it never runs. |
 | `check.header-case` | warning | Two headers of one request, or of the specification, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |
 | `check.too-large` | error | The model is larger than the checks follow: more than 100 000 steps along its call paths, or an address more than 1 000 segments deep. |
