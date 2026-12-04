@@ -4,7 +4,6 @@ import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.HttpRequestInfo;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
@@ -68,7 +67,7 @@ class CommittedPositionsTest {
     @Test
     void thatTheMarksAreReadFromTheTopicAndItsPageTopic() {
         ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of());
-        HttpRequestInfo request = new HttpRequestInfo(CorrelationIds.create(ExecutionContext.empty()), null, -1, new Headers(), new Headers(), -1);
+        HttpRequestInfo request = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
         contentStore.bufferDocument("topic", "23", "entry", new byte[1], request);
         contentStore.publish("topic", "23");
         contentStore.addPaginationDocument("topic", "11", "page", new byte[1], request);

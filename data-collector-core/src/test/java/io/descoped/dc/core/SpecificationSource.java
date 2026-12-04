@@ -1,8 +1,5 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.core.lower.LoweredSpecification;
-import io.descoped.dc.core.lower.Lowering;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 
@@ -13,15 +10,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Where a golden run, and every other test of an example, takes its specification from: the text of the example, in
- * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model, and for a test of today's nodes
- * lowered to them.
+ * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model.
  */
 public final class SpecificationSource {
 
@@ -89,22 +84,6 @@ public final class SpecificationSource {
             fail("the document has diagnostics: " + read.diagnostics());
         }
         return read.specification();
-    }
-
-    /**
-     * A document read into the model and lowered; the test fails when the reading, the checks on the model or the
-     * lowering give a diagnostic, an error or a warning.
-     *
-     * @param document the document
-     * @return the specification
-     */
-    public static Specification lowered(Path document) {
-        LoweredSpecification lowered = Lowering.lower(model(document));
-        if (!lowered.diagnostics().isEmpty()) {
-            fail("the lowering has diagnostics:\n" + lowered.diagnostics().stream().map(String::valueOf)
-                    .collect(Collectors.joining("\n")));
-        }
-        return lowered.specification();
     }
 
     private static String read(Path file) {

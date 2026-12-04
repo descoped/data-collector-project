@@ -1,9 +1,8 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -20,21 +19,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.jsonToken;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.regex;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
@@ -74,27 +58,29 @@ class BaselineTest {
     @Test
     void durableRunOf3000Entries() {
         Map<String, String> configuration = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
-        SpecificationBuilder specification = Specification.start("baseline-durable", "pages", "loop")
-                .configure(context()
-                        .topic("baseline-durable")
-                        .header("accept", "application/xml")
-                        .variable("nextPosition", "${contentStream.lastOrInitialPosition(1)}"))
-                .function(paginate("loop")
-                        .variable("fromPosition", "${nextPosition}")
-                        .addPageContent("fromPosition")
-                        .iterate(execute("page"))
-                        .prefetchThreshold(15)
-                        .until(whenVariableIsNull("nextPosition")))
-                .function(get("page")
-                        .url(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES))
-                        .pipe(sequence(xpath("/feed/entry")).expected(xpath("/entry/id")))
-                        .pipe(nextPage()
-                                .output("nextPosition", regex(xpath("/feed/link[@rel=\"next\"]/@href"), "(?<=[?&]position=)[^&]*")))
-                        .pipe(parallel(xpath("/feed/entry"))
-                                .variable("position", xpath("/entry/id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}")))
-                        .returnVariables("nextPosition"));
+        Specification specification = TextModels.read("""
+                specification baseline-durable "pages" {
+                  topic "baseline-durable"
+                  header accept = "application/xml"
+
+                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+
+                  paginate loop {
+                    cursor fromPosition = nextPosition
+                    until nextPosition is null
+                    read-ahead 15
+                    keep-pages
+                    call page()
+                  }
+
+                  get page "%s" {
+                    items xpath '/feed/entry' key xpath '/entry/id' {
+                      store entry
+                    }
+                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                  }
+                }
+                """.formatted(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES)));
 
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             long millis = run(specification, configuration, contentStore);
@@ -110,16 +96,18 @@ class BaselineTest {
     @Test
     void tokenStreamedFileAgainstASlowedStore() {
         Map<String, String> configuration = Map.of("content.stream.connector", "discarding");
-        SpecificationBuilder specification = Specification.start("baseline-token", "large array", "download")
-                .configure(context().topic("baseline-token"))
-                .function(get("download")
-                        .url(testServer.testURL("/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES))
-                        .validate(status().success(200))
-                        .pipe(sequence(jsonToken()).expected(jqpath(".id")))
-                        .pipe(parallel(jsonToken())
-                                .variable("position", jqpath(".id"))
-                                .pipe(addContent("${position}", "item"))
-                                .pipe(publish("${position}"))));
+        Specification specification = TextModels.read("""
+                specification baseline-token "large array" {
+                  topic "baseline-token"
+
+                  get download "%s" {
+                    accept 200
+                    items json-items key jq '.id' {
+                      store item
+                    }
+                  }
+                }
+                """.formatted(testServer.testURL("/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES)));
 
         AtomicLong publishes = new AtomicLong();
         try (ContentStore discarding = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", configuration);
@@ -130,7 +118,7 @@ class BaselineTest {
         }
     }
 
-    static long run(SpecificationBuilder specification, Map<String, String> configuration, ContentStore contentStore) {
+    static long run(Specification specification, Map<String, String> configuration, ContentStore contentStore) {
         long start = System.nanoTime();
         Worker.newBuilder()
                 .specification(specification)
