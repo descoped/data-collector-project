@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -80,13 +79,19 @@ class IterationLimitPinsTest {
         return IntStream.range(0, count).mapToObj(page -> "GET /items?page=" + page).toList();
     }
 
-    // runs the feed with the worker's limit and a line of the text; it completes
+    // runs the feed with the worker's limit and a line of the text; it completes. A case whose run does not complete
+    // is closed here, because the test's try does not own it yet
     EngineCase limited(int limit, String line) throws InterruptedException {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.source().script(IterationLimitPinsTest::pagesOfTen);
-        engineCase.settings().stopAtNumberOfIterations(limit);
-        assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION.formatted(line)).status());
-        return engineCase;
+        try {
+            engineCase.source().script(IterationLimitPinsTest::pagesOfTen);
+            engineCase.settings().stopAtNumberOfIterations(limit);
+            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION.formatted(line)).status());
+            return engineCase;
+        } catch (InterruptedException | RuntimeException | Error e) {
+            engineCase.close();
+            throw e;
+        }
     }
 
     // E15, X9: a limit of 26 writes 24 entries (page 2 is cut after four), keeps the two whole pages and asks for no
@@ -135,7 +140,7 @@ class IterationLimitPinsTest {
         }
         try (EngineCase engineCase = limited(26, "limit 5 entries")) {
             assertEquals(positions(1, 24), engineCase.positions(TOPIC));
-            assertEquals(Arrays.asList("0", "1"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
         }
     }
 }

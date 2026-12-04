@@ -59,7 +59,8 @@ class RunEndMadeStorePinTest {
     }
 
     // pages under the path: each entry is stored and published, each complete page committed, and the next page read
-    // once every entry of a page is published
+    // once every entry of a page is published. OldEngineEventsPinsTest#pages of data-collector-core builds the same
+    // specification; both go with today's engine
     static SpecificationBuilder pages(String path) {
         return Specification.start("EVENTS", "events", "loop")
                 .configure(context().topic(TOPIC).variable(NEXT_PAGE, "0"))

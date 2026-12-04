@@ -27,6 +27,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -316,6 +317,9 @@ final class EngineCase implements AutoCloseable {
             Thread.currentThread().interrupt();
         } finally {
             listeners.forEach(EngineObservers.instance()::remove);
+            // the health monitor of a run that never reported its end is still among the engine's observers
+            healths.values().stream().map(AtomicReference::get).filter(Objects::nonNull)
+                    .forEach(health -> EngineObservers.instance().remove(health.getMonitor()));
             store.close();
         }
     }
