@@ -48,7 +48,10 @@ public interface EngineObserver {
     /**
      * A worker's run ended: its start node returned or failed, and its outcome is known. The worker then closes what
      * it opened and tells its worker observers, and {@link #workerFinished(WorkerEvent, String)} comes last. Told
-     * also when the run did not start, because a worker observer's start threw.
+     * also when the run did not start, because a worker observer's start threw. A run that failed or was cancelled
+     * ends while tasks of its pool may still be at work: their events (a request that completes, an attempt that
+     * fails, positions that complete) can come after this one, until the pool has stopped, which is before
+     * {@code workerFinished}.
      *
      * @param worker  the worker
      * @param status  how it ended: {@code COMPLETED}, {@code CANCELED} or {@code FAILED}

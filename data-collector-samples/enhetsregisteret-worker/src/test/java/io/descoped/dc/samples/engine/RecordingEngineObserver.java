@@ -19,8 +19,9 @@ import java.util.List;
  * An engine observer that writes down the events it hears while a test has started it, as lines: the event, and the
  * fields that tell it apart (a node's type and id, a request's location, a topic, a position, a count), never a time,
  * a duration or an id that differs between runs. Each line goes to the list of the thread that heard it: the thread
- * that runs the worker, or another (the worker's pool). The end of a request, which the HTTP client's own threads report, goes to
- * a list of its own. Registered in this module's test resources, on the class path, as a deployment registers its
+ * that runs the worker, or another (the worker's pool). The end of a request, which the HTTP client's own threads
+ * report, goes to a list of its own. Registered in this module's test resources, on the class path, as a deployment
+ * registers its
  * own: core's tests are patched into its named module, where the service loader does not read
  * {@code META-INF/services}.
  */

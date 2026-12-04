@@ -43,7 +43,7 @@ final class WorkerEventsRecorder implements EngineObserver {
         events().forEach(event -> event.call().accept(observer));
     }
 
-    private void record(UUID id, String name, Consumer<EngineObserver> call) {
+    private void keep(UUID id, String name, Consumer<EngineObserver> call) {
         if (id == null || !id.equals(workerId)) {
             return;
         }
@@ -54,56 +54,57 @@ final class WorkerEventsRecorder implements EngineObserver {
 
     @Override
     public void runStarted(RunEvent run) {
-        record(run.worker().workerId(), "runStarted", observer -> observer.runStarted(run));
+        keep(run.worker().workerId(), "runStarted", observer -> observer.runStarted(run));
     }
 
     @Override
     public void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
-        record(worker.workerId(), "runEnded", observer -> observer.runEnded(worker, status, ended, failure));
+        keep(worker.workerId(), "runEnded", observer -> observer.runEnded(worker, status, ended, failure));
     }
 
     @Override
     public void attemptFailed(NodeEvent operation, int attempt) {
-        record(operation.workerId(), "attemptFailed", observer -> observer.attemptFailed(operation, attempt));
+        keep(operation.workerId(), "attemptFailed", observer -> observer.attemptFailed(operation, attempt));
     }
 
     @Override
     public void requestCompleted(NodeEvent operation, Duration duration) {
-        record(operation.workerId(), "requestCompleted", observer -> observer.requestCompleted(operation, duration));
+        keep(operation.workerId(), "requestCompleted", observer -> observer.requestCompleted(operation, duration));
     }
 
     @Override
     public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
-        record(paginate.workerId(), "paginateStarted", observer -> observer.paginateStarted(paginate, prefetchThreshold));
+        keep(paginate.workerId(), "paginateStarted",
+                observer -> observer.paginateStarted(paginate, prefetchThreshold));
     }
 
     @Override
     public void pageStarted(NodeEvent paginate) {
-        record(paginate.workerId(), "pageStarted", observer -> observer.pageStarted(paginate));
+        keep(paginate.workerId(), "pageStarted", observer -> observer.pageStarted(paginate));
     }
 
     @Override
     public void pageEntriesCompleted(NodeEvent paginate) {
-        record(paginate.workerId(), "pageEntriesCompleted", observer -> observer.pageEntriesCompleted(paginate));
+        keep(paginate.workerId(), "pageEntriesCompleted", observer -> observer.pageEntriesCompleted(paginate));
     }
 
     @Override
     public void positionsExpected(NodeEvent paginate, int count) {
-        record(paginate.workerId(), "positionsExpected", observer -> observer.positionsExpected(paginate, count));
+        keep(paginate.workerId(), "positionsExpected", observer -> observer.positionsExpected(paginate, count));
     }
 
     @Override
     public void positionsCompleted(NodeEvent paginate, int count) {
-        record(paginate.workerId(), "positionsCompleted", observer -> observer.positionsCompleted(paginate, count));
+        keep(paginate.workerId(), "positionsCompleted", observer -> observer.positionsCompleted(paginate, count));
     }
 
     @Override
     public void positionsReleased(PositionEvent first, PositionEvent last) {
-        record(first.workerId(), "positionsReleased", observer -> observer.positionsReleased(first, last));
+        keep(first.workerId(), "positionsReleased", observer -> observer.positionsReleased(first, last));
     }
 
     @Override
     public void positionRead(PositionEvent position) {
-        record(position.workerId(), "positionRead", observer -> observer.positionRead(position));
+        keep(position.workerId(), "positionRead", observer -> observer.positionRead(position));
     }
 }

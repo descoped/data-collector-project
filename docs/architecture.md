@@ -717,7 +717,7 @@ Nobody installs anything: a specification, a library user and the server get the
 | Event | Reported by |
 |---|---|
 | a worker starts and finishes | `Worker`, through a `WorkerObserver` of its own that runs first |
-| a run starts, with its settings (`runStarted`), and ends, with its outcome (`runEnded`) | `Worker`: after the worker observers have started; when the outcome is known, before the worker closes its topics and tells its worker observers |
+| a run starts, with its settings (`runStarted`), and ends, with its outcome (`runEnded`) | `Worker`: after the worker observers have started; when the outcome is known, before the worker stops its pool, closes its topics and tells its worker observers. After a run that failed or was cancelled, tasks of the pool that are still at work can send their events after `runEnded`, until the pool has stopped |
 | a node executes | `Executor.execute`, the one place every plan step runs through |
 | a request is sent, answered or fails | `ObservedClient`, which `Worker` wraps around the client it registers |
 | an attempt fails, a request is tried again, the request of an HTTP node completes, with its duration | `OperationHandler`, in its retry loop |

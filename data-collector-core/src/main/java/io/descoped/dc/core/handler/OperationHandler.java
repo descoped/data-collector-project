@@ -20,6 +20,7 @@ import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
+import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -274,7 +275,13 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
 
             // execute RetryWhileHandler (match criteria and wait)
             PlanStep retryWhile = context.state(RETRY_WHILE);
-            ExecutionContext retryWhileOutput = Executor.execute(retryWhile, ExecutionContext.empty().state(Request.class, request).state(Response.class, response));
+            ExecutionContext retryWhileInput = ExecutionContext.empty().state(Request.class, request).state(Response.class, response);
+            // the rule sees the request and its response only, and its event names the worker it runs for
+            WorkerEvent worker = EngineObservers.worker(context);
+            if (worker != null) {
+                retryWhileInput.services().register(WorkerEvent.class, worker);
+            }
+            ExecutionContext retryWhileOutput = Executor.execute(retryWhile, retryWhileInput);
             tryAgain = retryWhileOutput.state(HttpStatusRetryWhileHandler.TRY_AGAIN);
         }
         validateResponse(context, request, response);
