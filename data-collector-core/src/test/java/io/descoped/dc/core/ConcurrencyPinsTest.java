@@ -36,12 +36,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of how many requests today's engine has at the source at once, and where it waits (inventory F20, F21, F22,
- * C11, C13, C16, W8, W9, X22, questions 5 and 11). Pages and items run on one pool of threads, the available
- * processors plus two unless data.collector.worker.threads says otherwise, and a request holds its thread until it is
- * answered: so the source never has more requests at once than the pool has threads. A test holds the documents at
- * the source, waits until the count it pins is reached, and then looks again after a short window to see that no
- * more came; a slow machine can only make the window less able to catch more, never make the test fail.
+ * Pins of how many requests today's engine has at the source at once, and where it waits (inventory F20, F21, F22, C11,
+ * C13, C16, W8, W9, X22, question 5; the order on one thread, question 11, is pinned in PaginationPinsTest). Pages and
+ * items run on one pool of threads, the available processors plus two unless data.collector.worker.threads says
+ * otherwise, and a request holds its thread until it is answered: so the source never has more requests at once than
+ * the pool has threads. A test holds the documents at the source, waits until the count it pins is reached, and then
+ * looks again after a short window to see that no more came; a slow machine can only make the window less able to catch
+ * more, never make the test fail.
  */
 @ExtendWith(TestServerExtension.class)
 class ConcurrencyPinsTest {
@@ -266,29 +267,6 @@ class ConcurrencyPinsTest {
 
             assertEquals(Status.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 40), engineCase.positions(TOPIC));
-        }
-    }
-
-    // C16, question 11: with one thread the requests come in one order: a page, then its documents in the page's
-    // order, then the page read ahead, which waits in the pool's queue behind the documents of the page before it
-    @Test
-    @Timeout(60)
-    void thatOneThreadAsksForAPageThenItsDocumentsThenTheNextPage() throws Exception {
-        try (EngineCase engineCase = quietCase()) {
-            engineCase.settings().configure(THREADS, "1");
-            engineCase.source().script(ConcurrencyPinsTest::pagesOfTwo);
-            Ending ending = engineCase.run(PAGES.formatted(1, JQ_ITEMS, NEXT));
-
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            List<String> expected = new ArrayList<>();
-            for (int page = 0; page < 20; page++) {
-                expected.add(PAGE_REQUEST + page);
-                expected.add(DOC + (page * 2));
-                expected.add(DOC + (page * 2 + 1));
-            }
-            expected.add("GET /items?page=20");
-            assertEquals(expected, engineCase.source().lines());
-            assertEquals(1, engineCase.source().maxInFlight());
         }
     }
 

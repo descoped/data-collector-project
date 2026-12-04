@@ -38,10 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what today's engine does with the body of an answer (inventory groups F and G): a content encoding, a
- * charset, an empty body, a body that is not what the query language reads, a large body (10 MB) split with each
- * kind of split, and the streamed splits json-items and xml-items. What the engine holds in memory is not visible
- * here; that the run completes and what it writes is.
+ * Pins of what today's engine does with the body of an answer (inventory groups F and G): a content encoding (a gzip
+ * body split with jq, A15, is pinned in StorePinsTest), a charset, an empty body, a body that is not what the query
+ * language reads, a large body (10 MB) split with each kind of split, and the streamed splits json-items and xml-items.
+ * What the engine holds in memory is not visible here; that the run completes and what it writes is.
  *
  * A streamed body is left in the temporary directory (X4, pinned in LeftBehindPinsTest); each test deletes the files
  * its runs left, so it does not add to the directory.
@@ -125,23 +125,6 @@ class RequestBodyPinsTest {
 
     // ---- content encodings ----
 
-    // A15: a gzip body split with jq is not unzipped, whatever the Content-Encoding says (the client does not
-    // decode): the split fails on the gzip bytes, once (a split is not an attempt of the request)
-    @Test
-    @Timeout(60)
-    void thatAGzipBodySplitWithJqIsNotUnzipped() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "gzip"));
-            Ending ending = run(engineCase, JSON, gzip(utf8(PAGE_OF_ONE)), ITEMS, ID);
-
-            assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().getFirst().startsWith("RuntimeException: com.fasterxml.jackson.core.JsonParseException: Illegal character ((CTRL-CHAR, code 31))"),
-                    ending.causes()::toString);
-            assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
-            assertEquals(List.of(), engineCase.positions(TOPIC));
-        }
-    }
-
     // A14: a gzip body read with json-items is unzipped, by its first bytes, and split; the manifest keeps the
     // answer's headers, the Content-Encoding too
     @Test
@@ -214,18 +197,16 @@ class RequestBodyPinsTest {
 
     // ---- bodies the query language cannot read ----
 
-    // X27, D20: jq reads an object at the top: an empty body, a body that is not JSON and a top-level array each
-    // fail the split, and the run, once
+    // jq reads JSON: an empty body and a body that is not JSON each fail the split, and the run, once. A top-level
+    // array (X27, D20) is pinned in ErrorPinsTest
     static Stream<Arguments> bodiesJqCannotRead() {
         return Stream.of(
                 Arguments.of("", "ClassCastException: class com.fasterxml.jackson.databind.node.MissingNode cannot be cast to class com.fasterxml.jackson.databind.node.ObjectNode"),
-                Arguments.of("<a>1</a>", "RuntimeException: com.fasterxml.jackson.core.JsonParseException: Unexpected character ('<' (code 60))"),
-                Arguments.of(ONE_ITEM, "ClassCastException: class com.fasterxml.jackson.databind.node.ArrayNode cannot be cast to class com.fasterxml.jackson.databind.node.ObjectNode"));
+                Arguments.of("<a>1</a>", "RuntimeException: com.fasterxml.jackson.core.JsonParseException: Unexpected character ('<' (code 60))"));
     }
 
     @ParameterizedTest
     @MethodSource("bodiesJqCannotRead")
-    @Tag("odd")
     @Timeout(60)
     void thatABodyJqCannotReadFailsTheRun(String body, String failure) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {

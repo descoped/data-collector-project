@@ -25,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins of what an expression gives in a run (inventory group G): one that reads a variable nobody set, one that
  * throws, one the sandbox refuses at the run (it gives null) and one it refuses before the run (the worker is not
  * built), arithmetic and a comparison of texts, ENV of a key that is not configured. Each expression is a call
- * argument put into a text body, so the source sees its value exactly. Section 5: the arguments of a paginate's page
- * call, with and without a response to read them from.
+ * argument put into a text body, so the source sees its value exactly. The arguments of a paginate's page call
+ * (section 5, C21, H2c) are pinned in PaginationPinsTest.
  */
 @ExtendWith(TestServerExtension.class)
 class ExpressionRunPinsTest {
@@ -141,78 +141,4 @@ class ExpressionRunPinsTest {
         }
     }
 
-    // section 5, C21, H2c: the arguments of a paginate's page call are read from the response of the function that
-    // called the paginate. A paginate that is the start function has no such response: the argument is not set, and
-    // the first page fails on it before its request, as a variable nobody set
-    @Test
-    @Timeout(60)
-    void thatAPageCallArgumentOfAPaginateThatStartsTheRunIsNotSet() throws Exception {
-        try (EngineCase engineCase = engineCase()) {
-            Ending ending = engineCase.run("""
-                    specification expressions "a page call with an argument" {
-                      topic "expressions"
-                      var next = "0"
-
-                      paginate loop {
-                        cursor p = next
-                        until next is null
-                        read-ahead 1
-                        call page(x = jq '.y')
-                      }
-
-                      get page "https://source.test/items?page=${p}&x=${x}" {
-                        items jq '.items[]' key jq '.id' {
-                          store item
-                        }
-                      }
-                    }
-                    """);
-
-            assertEquals(Status.FAILED, ending.status());
-            List<String> causes = ending.causes();
-            assertEquals(2, causes.size(), causes::toString);
-            assertTrue(causes.get(0).startsWith("CompletionException: ") && causes.get(0).endsWith(" variable 'x' is undefined"), causes::toString);
-            assertTrue(causes.get(1).startsWith("Variable: ") && causes.get(1).endsWith(" variable 'x' is undefined"), causes::toString);
-            assertEquals(List.of(), engineCase.source().lines());
-        }
-    }
-
-    // section 5, C21: a paginate called from a GET reads its page call's arguments from the GET's response
-    @Test
-    @Timeout(60)
-    void thatAPageCallArgumentIsReadFromTheResponseOfTheFunctionThatCalledThePaginate() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> "/start".equals(request.path())
-                    ? Answer.json("""
-                    {"y": "Y"}""") : Answer.json("""
-                    {"items": [{"id": "1"}]}"""));
-            Ending ending = engineCase.run("""
-                    specification expressions "a page call with an argument" {
-                      topic "expressions"
-                      var next = "0"
-
-                      get start "https://source.test/start" {
-                        call loop()
-                      }
-
-                      paginate loop {
-                        cursor p = next
-                        until next is null
-                        read-ahead 1
-                        call page(x = jq '.y')
-                      }
-
-                      get page "https://source.test/items?page=${p}&x=${x}" {
-                        items jq '.items[]' key jq '.id' {
-                          store item
-                        }
-                      }
-                    }
-                    """);
-
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("GET /start", "GET /items?page=0&x=Y"), engineCase.source().lines());
-            assertEquals(List.of("1"), engineCase.positions("expressions"));
-        }
-    }
 }

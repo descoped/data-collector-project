@@ -23,20 +23,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what today's engine does with the status of an answer (inventory group F): which statuses are accepted,
- * which are tried again and how often, the wait between attempts, a redirect, a request that times out, and
- * `retry while`. Each run is one GET of a page whose items are stored, against a source that answers the status the
- * test gives. EngineCase sets the wait between attempts to 0; a test that pins the wait sets it to 150 ms, the
- * engine's default without the setting (a case's setting cannot be taken away).
+ * Pins of what today's engine does with the status of an answer (inventory group F): which statuses are accepted, which
+ * are tried again and how often, the wait between attempts, a redirect, a request that times out, and `retry while`.
+ * Each run is one GET of a page whose items are stored, against a source that answers the status the test gives. That a
+ * stop does not end `retry while` (E7) is pinned in StopPinsTest. EngineCase sets the wait between attempts to 0; a
+ * test that pins the wait sets it to 150 ms, the engine's default without the setting (a case's setting cannot be taken
+ * away).
  */
 @ExtendWith(TestServerExtension.class)
 class RequestStatusPinsTest {
@@ -243,30 +242,6 @@ class RequestStatusPinsTest {
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(times(PAGE_REQUEST, 11), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
-        }
-    }
-
-    // X16, E7, W7: a stop does not end a `retry while` loop: the request is sent again and again after the stop.
-    // Once the source answers 200, the run ends, stopped, and nothing is published
-    @Test
-    @Tag("odd")
-    @Timeout(60)
-    void thatAStopDoesNotEndRetryWhile() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            AtomicBoolean ready = new AtomicBoolean();
-            engineCase.source().script(request -> ready.get() ? page(200, "A") : page(404, "A"));
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted("retry while 404 every 10ms"));
-            EngineCase.await(() -> engineCase.source().requests().size() >= 3, "the loop runs");
-            run.stop();
-            int atTheStop = engineCase.source().requests().size();
-            EngineCase.await(() -> engineCase.source().requests().size() >= atTheStop + 10, "the loop goes on after the stop");
-            assertFalse(run.hasEnded(), "the run has not ended");
-            ready.set(true);
-            Ending ending = run.awaitEnd();
-
-            assertEquals(Status.CANCELED, ending.status());
-            assertEquals(List.of("TerminationException: null"), ending.causes());
-            assertEquals(List.of(), engineCase.positions(TOPIC));
         }
     }
 
