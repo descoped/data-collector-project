@@ -284,7 +284,7 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 
 | Part | Content |
 |---|---|
-| `services()` | A `Services` registry keyed by class, thirteen in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `ProcessorRegistry`, `Client`, `ContentStore`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
+| `services()` | A `Services` registry keyed by class, fourteen in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `ProcessorRegistry`, `Client`, `ContentStore`, the worker's `WorkerEvent`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
 | global state | Shared for the whole run: `global.topic`, the request `Headers` given to the worker. |
 | `variables()` | Named values that expressions read, such as `${fromPosition}`. |
 | state | Per-step values keyed by object or class: the `Response`, the `PageContext`, the `PositionObserver`. `state(key)` falls back to the global state. |
@@ -717,17 +717,26 @@ Nobody installs anything: a specification, a library user and the server get the
 | Event | Reported by |
 |---|---|
 | a worker starts and finishes | `Worker`, through a `WorkerObserver` of its own that runs first |
+| a run starts, with its settings (`runStarted`), and ends, with its outcome (`runEnded`) | `Worker`: after the worker observers have started; when the outcome is known, before the worker closes its topics and tells its worker observers |
 | a node executes | `Executor.execute`, the one place every plan step runs through |
 | a request is sent, answered or fails | `ObservedClient`, which `Worker` wraps around the client it registers |
-| a request is tried again | `OperationHandler`, in its retry loop |
+| an attempt fails, a request is tried again, the request of an HTTP node completes, with its duration | `OperationHandler`, in its retry loop |
 | a GET step fails | `GetHandler` |
-| a page completes, an entry fans out | `PaginationLifecycle`, `ParallelHandler` |
+| a paginate starts, with its prefetch threshold; a page starts, completes, and its entries complete | `PaginateHandler`, `PaginationLifecycle` |
+| a page expects positions, positions complete | `PrefetchAlgorithm`, the paginate's position observer |
+| an entry fans out | `ParallelHandler` |
+| positions are released in order and published; a topic's last position is read | `PublishHandler`, `EvaluateLastContentStreamPosition` |
 | the content store adds a page, buffers, publishes | `ObservedContentStore`, which `Worker` wraps around the store it registers |
 
-The engine calls the observers synchronously, on its own thread, in the order of their class names. A
+The engine calls the observers synchronously, on its own thread, in the order of their class names, and then those
+added for a while with `EngineObservers.instance().add(observer)` (until `remove`), in the order they were added. A
 `RuntimeException` an observer throws is logged once per observer and event, with its class only, and never fails the
 engine; an `Error` is not caught. The events
-carry ids, node types, the request's location and topics; never headers, bodies or configuration values. An event
+carry ids, node types, the request's location, topics, positions, counts and durations; never bodies or request
+headers. The start of a run (`RunEvent`) carries its settings as the health output shows them: the HTTP timeouts, the
+size of the pool, the certificate bundle's name and the specification's headers, with the values of secret headers
+masked. The worker, run, node and position events carry the worker's id, so that an observer can tell the workers of
+one JVM apart; every context of a run holds its `WorkerEvent` in its services. An event
 that takes time returns an `Observation`, closed when the work ends: a timer here, a span for a tracing provider.
 
 2.x measured the client and the content store with ByteBuddy agents that rewrote their methods; under JDK 27's named

@@ -245,6 +245,16 @@ may change. Every such change is listed here.
   request have is still sent with both values, the specification's first. The headers given to the worker
   (`WorkerBuilder.header`) are values, sent as written, and only when the specification has none. Before, the
   specification's headers were sent as written, and a paginate laid them into its context's state.
+- **The engine's events carry what a worker's health shows.** A `NodeEvent` has the id of the worker that runs the
+  node. New events tell the rest: `runStarted`, with a `RunEvent` (the worker, when the run started, its start node,
+  its topic, the HTTP timeouts, the size of its pool, the name of its certificate bundle, and the specification's
+  headers with the values of secret headers masked); `runEnded`, with the outcome, when it ended and the failure;
+  `attemptFailed` for each failed attempt of a request; `requestCompleted`, with how long the attempts of an HTTP
+  node's request took; `paginateStarted`, with the prefetch threshold; `pageStarted` and `pageEntriesCompleted`;
+  `positionsExpected` and `positionsCompleted`, with their counts; `positionsReleased`, with the first and the last
+  position of the positions released in order (a `PositionEvent`); and `positionRead`, the last position of a topic
+  read from the content store. An observer can be added to the engine for a while with
+  `EngineObservers.instance().add(observer)` and removed with `remove`. The health output is unchanged.
 
 ### Removed
 

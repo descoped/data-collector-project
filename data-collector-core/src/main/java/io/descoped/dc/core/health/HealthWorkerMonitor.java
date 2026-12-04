@@ -104,17 +104,21 @@ public class HealthWorkerMonitor {
     }
 
     /**
-     * Records the current time as the time the worker started.
+     * Records the time the worker started.
+     *
+     * @param started the time
      */
-    public void setStartedTimestamp() {
-        startedRef.set(Instant.now().toEpochMilli());
+    public void setStartedTimestamp(Instant started) {
+        startedRef.set(started.toEpochMilli());
     }
 
     /**
-     * Records the current time as the time the worker ended.
+     * Records the time the worker ended.
+     *
+     * @param ended the time
      */
-    public void setEndedTimestamp() {
-        endedRef.set(Instant.now().toEpochMilli());
+    public void setEndedTimestamp(Instant ended) {
+        endedRef.set(ended.toEpochMilli());
     }
 
     /**

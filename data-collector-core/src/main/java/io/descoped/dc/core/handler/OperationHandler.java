@@ -24,6 +24,7 @@ import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -140,6 +141,7 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
             monitor.request().updateLastRequestDurationMillisSeconds(durationMillisSeconds);
             monitor.request().addRequestDurationMillisSeconds(durationMillisSeconds);
         }
+        EngineObservers.instance().requestCompleted(EngineObservers.nodeEvent(input, node), Duration.ofMillis(durationMillisSeconds));
 
         if (response == null) {
             // the failure of the last attempt is the cause, so the run's failure says why
@@ -280,11 +282,12 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
     }
 
     // counts, reports and logs an attempt that failed
-    private static void attemptFailed(ExecutionContext context, Request request, int retry, int retryCount, Exception e) {
+    private void attemptFailed(ExecutionContext context, Request request, int retry, int retryCount, Exception e) {
         HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
         if (monitor != null) {
             monitor.request().incrementRequestRetryOnFailureCount();
         }
+        EngineObservers.instance().attemptFailed(EngineObservers.nodeEvent(context, node), retry + 1);
         if (retry + 1 < retryCount) {
             EngineObservers.instance().requestRetried(EngineObservers.requestEvent(request.url()), retry + 1);
         }

@@ -266,7 +266,7 @@ public class ParallelHandler extends AbstractNodeHandler<Parallel> {
             counters.countNumberOfIterations.incrementAndGet();
         }
 
-        EngineObservers.instance().entryFannedOut(EngineObservers.nodeEvent(node));
+        EngineObservers.instance().entryFannedOut(EngineObservers.nodeEvent(input, node));
         if (input.services().contains(WorkerTasks.class)) {
             input.services().get(WorkerTasks.class).add(parallelFuture);
         }

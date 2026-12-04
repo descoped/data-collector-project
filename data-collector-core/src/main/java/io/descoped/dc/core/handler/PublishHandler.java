@@ -10,6 +10,7 @@ import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
+import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,6 +65,9 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
                     }
                     commit(contentStore, topicName, orderedPositions, committedPositions);
                     released(input, monitor, orderedPositions, contentKeys);
+                    EngineObservers.instance().positionsReleased(
+                            EngineObservers.positionEvent(input, topicName, orderedPositions.getFirst()),
+                            EngineObservers.positionEvent(input, topicName, orderedPositions.getLast()));
                 });
             } finally {
                 contentStore.unlock(topicName);

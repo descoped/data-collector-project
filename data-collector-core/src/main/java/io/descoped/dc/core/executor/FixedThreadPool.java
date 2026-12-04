@@ -73,10 +73,27 @@ public class FixedThreadPool {
      */
     public Map<String, Object> asThreadPoolInfo() {
         Map<String, Object> threadPoolInfoMap = new LinkedHashMap<>();
-        ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) executorService;
-        threadPoolInfoMap.put("core-pool-size", threadPoolExecutor.getCorePoolSize());
-        threadPoolInfoMap.put("maximum-pool-size", threadPoolExecutor.getMaximumPoolSize());
+        threadPoolInfoMap.put("core-pool-size", corePoolSize());
+        threadPoolInfoMap.put("maximum-pool-size", maximumPoolSize());
         return threadPoolInfoMap;
+    }
+
+    /**
+     * The pool's core size.
+     *
+     * @return the number of threads the pool keeps
+     */
+    public int corePoolSize() {
+        return ((ThreadPoolExecutor) executorService).getCorePoolSize();
+    }
+
+    /**
+     * The pool's maximum size.
+     *
+     * @return the largest number of threads the pool has
+     */
+    public int maximumPoolSize() {
+        return ((ThreadPoolExecutor) executorService).getMaximumPoolSize();
     }
 
     /**

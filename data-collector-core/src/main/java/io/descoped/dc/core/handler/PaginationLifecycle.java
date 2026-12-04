@@ -7,6 +7,7 @@ import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.PageDocument;
 import io.descoped.dc.api.context.ExecutionContext;
+import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.FixedThreadPool;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
@@ -87,6 +88,7 @@ class PaginationLifecycle {
                     if (context.services().contains(HealthWorkerMonitor.class)) {
                         context.services().get(HealthWorkerMonitor.class).request().incrementPrefetchCount();
                     }
+                    EngineObservers.instance().pageStarted(EngineObservers.nodeEvent(context, paginateHandler.node));
 
                     // get next page
                     ExecutionContext pageContext = ExecutionContext.of(context);
@@ -107,7 +109,8 @@ class PaginationLifecycle {
         Termination termination = context.services().get(Termination.class);
         HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
 
-        PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(prefetchThreshold, prefetchUntilConditionSatisfiedOrEndOfStream(threadPool), termination, monitor);
+        PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(prefetchThreshold, prefetchUntilConditionSatisfiedOrEndOfStream(threadPool), termination, monitor,
+                EngineObservers.nodeEvent(context, paginateHandler.node));
         context.state(PositionObserver.class, prefetchAlgorithm.getPositionObserver());
 
         doStartAsync(context);
@@ -142,19 +145,18 @@ class PaginationLifecycle {
         checkTerminationSignal(termination);
 
         ExecutionContext outputContext = pageFuture.join();
-        EngineObservers.instance().pageCompleted(EngineObservers.nodeEvent(paginateHandler.node));
+        NodeEvent paginate = EngineObservers.nodeEvent(context, paginateHandler.node);
+        EngineObservers.instance().pageCompleted(paginate);
 
         PageContext pageContext = outputContext.state(PageContext.class);
 
-        CompletableFuture.allOf(pageContext.parallelFutures().toArray(new CompletableFuture<?>[0]))
-                .thenApply(v -> {
-                    // decrement monitor prefetch count
-                    if (monitor != null) {
-                        monitor.request().decrementPrefetchCount();
-                    }
-                    return v;
-                })
-                .join();
+        // the page's entries: when one failed, join throws, and the page is not counted as done
+        CompletableFuture.allOf(pageContext.parallelFutures().toArray(new CompletableFuture<?>[0])).join();
+        // decrement monitor prefetch count
+        if (monitor != null) {
+            monitor.request().decrementPrefetchCount();
+        }
+        EngineObservers.instance().pageEntriesCompleted(paginate);
 
         commitPage(context, pageContext);
 

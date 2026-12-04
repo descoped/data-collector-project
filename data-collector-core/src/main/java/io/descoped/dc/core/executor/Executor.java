@@ -25,7 +25,7 @@ public class Executor {
      */
     public static ExecutionContext execute(PlanStep step, ExecutionContext input) {
         Execution executionHandler = Handlers.createHandlerFor(step);
-        Observation observation = EngineObservers.instance().nodeStarted(EngineObservers.nodeEvent(step.node()));
+        Observation observation = EngineObservers.instance().nodeStarted(EngineObservers.nodeEvent(input, step.node()));
         try {
             return executionHandler.execute(input);
         } catch (RuntimeException e) {

@@ -566,7 +566,9 @@ The Prometheus metrics come with core: the engine reports to the engine observer
 core provides `PrometheusEngineObserver`, which records in Prometheus' default registry. Nothing is installed. Another
 observer, for example one that writes traces, implements `io.descoped.dc.api.observer.EngineObserver`, overrides
 the events it needs, and is registered with `provides` in its module (and `META-INF/services` on the class path).
-It must not block, since the engine calls it on its own threads.
+It must not block, since the engine calls it on its own threads. The events of a worker's run carry the worker's id
+(`RunEvent.worker()`, `NodeEvent.workerId()`, `PositionEvent.workerId()`), so an observer can tell the workers of one
+JVM apart.
 The metric names are listed in [Architecture](architecture.md#metrics-and-monitoring).
 
 ### Expression functions

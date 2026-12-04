@@ -90,7 +90,7 @@ class EngineObserversTest {
 
         assertDoesNotThrow(() -> {
             observers.workerStarted(new WorkerEvent(UUID.randomUUID(), "specification", "name"));
-            Observation node = observers.nodeStarted(new NodeEvent("Get", "page"));
+            Observation node = observers.nodeStarted(new NodeEvent(UUID.randomUUID(), "Get", "page"));
             node.failed(new IllegalStateException("the node failed"));
             node.close();
             RequestObservation request = observers.requestStarted(new RequestEvent("http://localhost"));

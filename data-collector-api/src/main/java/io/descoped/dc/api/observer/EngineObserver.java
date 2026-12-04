@@ -1,5 +1,8 @@
 package io.descoped.dc.api.observer;
 
+import java.time.Duration;
+import java.time.Instant;
+
 /**
  * Observes the engine. A provider is registered as a service of this interface ({@code provides} in its module, and
  * {@code META-INF/services}); the engine calls every provider it finds.
@@ -7,7 +10,13 @@ package io.descoped.dc.api.observer;
  * The engine calls an observer synchronously, on the thread that does the work, so an observer must not block. A
  * {@link RuntimeException} an observer throws is logged and never fails the engine; an {@link Error} is not caught.
  * Every method does nothing by default, so a
- * provider overrides what it needs. The events carry no headers, bodies or configuration values.
+ * provider overrides what it needs.
+ * <p>
+ * The events carry no bodies and no request headers. The one with settings is the start of a run
+ * ({@link RunEvent}): the HTTP timeouts, the size of the worker's pool, the name of its certificate bundle and the
+ * specification's headers, with the values of secret headers masked, as the health output shows them.
+ * The worker, run, node and position events carry the worker's id, so that an observer can tell the workers of one
+ * JVM apart; the request and content events do not.
  */
 public interface EngineObserver {
 
@@ -26,6 +35,27 @@ public interface EngineObserver {
      * @param status how it ended: {@code COMPLETED}, {@code CANCELED} or {@code FAILED}
      */
     default void workerFinished(WorkerEvent worker, String status) {
+    }
+
+    /**
+     * A worker's run starts: every worker observer has started, and the run is set up.
+     *
+     * @param run the run
+     */
+    default void runStarted(RunEvent run) {
+    }
+
+    /**
+     * A worker's run ended: its start node returned or failed, and its outcome is known. The worker then closes what
+     * it opened and tells its worker observers, and {@link #workerFinished(WorkerEvent, String)} comes last. Told
+     * also when the run did not start, because a worker observer's start threw.
+     *
+     * @param worker  the worker
+     * @param status  how it ended: {@code COMPLETED}, {@code CANCELED} or {@code FAILED}
+     * @param ended   when it ended
+     * @param failure what the run threw, or {@code null} when it completed
+     */
+    default void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
     }
 
     /**
@@ -58,6 +88,25 @@ public interface EngineObserver {
     }
 
     /**
+     * An attempt to send the request of an HTTP node failed: no response, or one its validators refused. Told for
+     * each failed attempt, the last one too, before {@link #requestRetried(RequestEvent, int)}.
+     *
+     * @param operation the HTTP node
+     * @param attempt   the attempt that failed, from 1
+     */
+    default void attemptFailed(NodeEvent operation, int attempt) {
+    }
+
+    /**
+     * The request of an HTTP node completed: it was answered, or its last attempt failed.
+     *
+     * @param operation the HTTP node
+     * @param duration  how long its attempts took, together
+     */
+    default void requestCompleted(NodeEvent operation, Duration duration) {
+    }
+
+    /**
      * A GET step failed: its request could not be sent, or its response was not accepted.
      *
      * @param request the request of the step
@@ -72,6 +121,50 @@ public interface EngineObserver {
      * @param paginate the paginate node
      */
     default void pageCompleted(NodeEvent paginate) {
+    }
+
+    /**
+     * A paginate node starts.
+     *
+     * @param paginate          the paginate node
+     * @param prefetchThreshold the number of pending positions below which it fetches the next page
+     */
+    default void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
+    }
+
+    /**
+     * A paginate node starts to fetch a page.
+     *
+     * @param paginate the paginate node
+     */
+    default void pageStarted(NodeEvent paginate) {
+    }
+
+    /**
+     * Every entry of a page a paginate node completed has completed; told after
+     * {@link #pageCompleted(NodeEvent)}, and not when an entry failed.
+     *
+     * @param paginate the paginate node
+     */
+    default void pageEntriesCompleted(NodeEvent paginate) {
+    }
+
+    /**
+     * A page of a paginate node expects positions: the entries it splits into.
+     *
+     * @param paginate the paginate node
+     * @param count    the number of positions
+     */
+    default void positionsExpected(NodeEvent paginate, int count) {
+    }
+
+    /**
+     * Positions of a paginate node's pages completed: they were released in order and published.
+     *
+     * @param paginate the paginate node
+     * @param count    the number of positions
+     */
+    default void positionsCompleted(NodeEvent paginate, int count) {
     }
 
     /**
@@ -117,5 +210,24 @@ public interface EngineObserver {
      */
     default Observation publishing(ContentEvent content, int positions) {
         return Observation.NONE;
+    }
+
+    /**
+     * A worker released positions of its topic, in order, and published them; an earlier run's positions are
+     * released without being written again.
+     *
+     * @param first the first position released
+     * @param last  the last position released
+     */
+    default void positionsReleased(PositionEvent first, PositionEvent last) {
+    }
+
+    /**
+     * A worker read the last position of a topic from the content store, such as for an expression that resumes
+     * where an earlier run ended.
+     *
+     * @param position the topic's last position
+     */
+    default void positionRead(PositionEvent position) {
     }
 }

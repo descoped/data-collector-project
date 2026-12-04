@@ -19,6 +19,7 @@ import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanException;
@@ -47,6 +48,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -106,6 +108,12 @@ public class Worker {
         this.context = context;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
         this.closeContentStoreOnWorkerCompletion = closeContentStoreOnWorkerCompletion;
+        // every context of the run tells its worker, so that the events of its nodes and positions carry its id
+        context.services().register(WorkerEvent.class, workerEvent());
+    }
+
+    private WorkerEvent workerEvent() {
+        return new WorkerEvent(workerId, specificationId, name);
     }
 
     // the engine observers hear of the worker through a worker observer of their own, the first one
@@ -280,8 +288,8 @@ public class Worker {
                 }
             }
 
-            if (LOG.isDebugEnabled()) LOG.debug("[{}] Initialize worker monitor", workerId);
-            initializeMonitor();
+            if (LOG.isDebugEnabled()) LOG.debug("[{}] Run starts", workerId);
+            runStarted();
 
             // rawdata-client 3.2 (G1): a topic's last message is exact once a producer of it exists, also after a crash,
             // so the producers are opened before the worker or the specification's expressions read what is committed
@@ -339,12 +347,13 @@ public class Worker {
                     workerStatus = WorkerStatus.FAILED;
                 }
 
+                Instant ended = Instant.now();
                 HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
                 if (monitor != null) {
                     if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally update worker monitor", workerId);
                     monitor.setStatus(workerStatus);
 
-                    monitor.setEndedTimestamp();
+                    monitor.setEndedTimestamp(ended);
 
                     if (WorkerStatus.FAILED == workerStatus) {
                         try {
@@ -360,6 +369,7 @@ public class Worker {
                         }
                     }
                 }
+                EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), ended, failure.get());
 
                 if (!threadPoolIsTerminated.get()) {
                     if (LOG.isDebugEnabled())
@@ -434,53 +444,55 @@ public class Worker {
         }
     }
 
-    private void initializeMonitor() {
-        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
-        if (monitor == null) {
-            return;
-        }
-
-        monitor.setSpecificationId(specificationId);
-        monitor.setName(name);
+    // the run starts: the monitor and the engine observers are told what the run is set up with
+    private void runStarted() {
         Base startFunction = plan.root().node();
-        monitor.setStartFunction(startFunction.getClass().getName());
-        monitor.setStartFunctionId(((NodeWithId) startFunction).id());
-
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
-        monitor.setThreadPoolInfo(threadPool.asThreadPoolInfo());
-
         Security security = run.security();
-        if (security != null) {
-            monitor.security().setSslBundleName(security.sslBundleName());
-        }
-
         ConfigurationMap configurationMap = context.services().get(ConfigurationMap.class);
-        if (configurationMap != null) {
-            int httpClientTimeoutSeconds = Integer.parseInt(configurationMap.get(HTTP_CLIENT_TIMEOUT_SECONDS));
-            monitor.request().setHttpClientTimeoutSeconds(httpClientTimeoutSeconds);
-            int httpRequestTimeoutSeconds = Integer.parseInt(configurationMap.get(HTTP_REQUEST_TIMEOUT_SECONDS));
-            monitor.request().setHttpRequestTimeoutSeconds(httpRequestTimeoutSeconds);
-        }
+        Headers requestHeaders = context.state(Headers.class) != null ? context.state(Headers.class) : run.headers();
+        RunEvent.Settings settings = new RunEvent.Settings(
+                configurationMap == null ? 0 : Integer.parseInt(configurationMap.get(HTTP_CLIENT_TIMEOUT_SECONDS)),
+                configurationMap == null ? 0 : Integer.parseInt(configurationMap.get(HTTP_REQUEST_TIMEOUT_SECONDS)),
+                requestHeaders == null ? Map.of() : Masking.of(configurationMap).headers(requestHeaders.asMap()),
+                security == null ? null : security.sslBundleName(),
+                threadPool.corePoolSize(),
+                threadPool.maximumPoolSize());
+        RunEvent runEvent = new RunEvent(workerEvent(), Instant.now(), EngineObservers.nodeEvent(context, startFunction),
+                context.state(GLOBAL_TOPIC), settings);
 
-        ContentStore contentStore = context.services().get(ContentStore.class);
-        if (contentStore != null) {
-            String topicName = context.state(GLOBAL_TOPIC);
-            monitor.contentStream().setTopic(topicName);
-            monitor.contentStream().setMonitor(contentStore.monitor());
-        }
+        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
+        if (monitor != null) {
+            monitor.setSpecificationId(specificationId);
+            monitor.setName(name);
+            monitor.setStartFunction(startFunction.getClass().getName());
+            monitor.setStartFunctionId(((NodeWithId) startFunction).id());
 
-        Headers globalRequestHeaders = context.state(Headers.class);
-        if (globalRequestHeaders != null) {
-            monitor.request().setHeaders(Masking.of(configurationMap).headers(globalRequestHeaders.asMap()));
-        } else {
-            Headers globalConfigurationContextRequestHeaders = run.headers();
-            if (globalConfigurationContextRequestHeaders != null) {
-                monitor.request().setHeaders(Masking.of(configurationMap).headers(globalConfigurationContextRequestHeaders.asMap()));
+            monitor.setThreadPoolInfo(threadPool.asThreadPoolInfo());
+
+            if (security != null) {
+                monitor.security().setSslBundleName(security.sslBundleName());
             }
-        }
 
-        monitor.setStatus(WorkerStatus.RUNNING);
-        monitor.setStartedTimestamp();
+            if (configurationMap != null) {
+                monitor.request().setHttpClientTimeoutSeconds(settings.clientTimeoutSeconds());
+                monitor.request().setHttpRequestTimeoutSeconds(settings.requestTimeoutSeconds());
+            }
+
+            ContentStore contentStore = context.services().get(ContentStore.class);
+            if (contentStore != null) {
+                monitor.contentStream().setTopic(runEvent.topic());
+                monitor.contentStream().setMonitor(contentStore.monitor());
+            }
+
+            if (requestHeaders != null) {
+                monitor.request().setHeaders(Masking.of(configurationMap).headers(requestHeaders.asMap()));
+            }
+
+            monitor.setStatus(WorkerStatus.RUNNING);
+            monitor.setStartedTimestamp(runEvent.started());
+        }
+        EngineObservers.instance().runStarted(runEvent);
     }
 
     /**
