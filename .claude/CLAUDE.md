@@ -21,7 +21,7 @@ specifications as tasks over HTTP. One Maven reactor, group `io.descoped.dc`, ow
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | content store provider `rawdata`: content to rawdata-client topics, optionally encrypted |
 | `data-collector-server-base` | `io.descoped.dc.application` | the Undertow application: service discovery, routing, CORS, health, Prometheus metrics |
 | `data-collector-server` | `io.descoped.dc.server` | the server: tasks (`PUT /tasks`, a specification as text of the specification language), integrity check (LMDB) and recovery of topics |
-| `data-collector-testutils` | n/a (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles |
+| `data-collector-testutils` | n/a (class path) | JUnit harness: embedded test server with mock data, recorded, simulated and scripted sources, test client, configuration profiles |
 | `data-collector-samples` | n/a | example specifications run as tests; not published |
 
 `docs/` holds the documentation (Markdown; diagrams in Mermaid) and `examples/` the compose setups, configuration
@@ -131,6 +131,12 @@ owner's notes; the work goes PR by PR.
   `missing-explicit-ctor`, because test classes are not API.
 - Most tests run against embedded servers from data-collector-testutils on localhost. The samples that need closed
   sources (Maskinporten, business certificates, SKE, Altinn, Toll, MoveIt) are disabled.
+- An engine test is written against the text of a specification and what a caller can see (the stream and its pages,
+  the requests the source got, how the run ended), never against today's nodes, builders or engine classes:
+  `EngineCase` (data-collector-core's tests) runs a text against the scripted source of data-collector-testutils
+  (`Simulator.scripted()`), and its one method `worker` builds every worker, the place that will choose the engine
+  (`dc.engine`). A shape the text cannot say keeps its node-built pin in `OldEngineOnlyPinsTest`, which goes with
+  today's engine.
 - A test that calls a real public API (brreg) is tagged `@Tag("live")`: the default build leaves it out, `-P live`
   runs only those, and `live.yml` runs them weekly. Never let a pull request depend on an outside service.
 - When a change switches on tests that never ran, run the suite about ten times before pushing

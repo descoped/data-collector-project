@@ -9,6 +9,9 @@ import java.util.Map;
  * server under {@code /simulated/<source>/} with made-up data. A source that has public API documentation follows it,
  * and says which; the others follow the shape the specification expects and are regression only. A specification runs
  * against a source unedited, with {@code data.collector.http.hostMapping} from {@link #hostMapping}.
+ * <p>
+ * Beside them is {@link ScriptedSource}, a source a test scripts for one case: the engine tests that are written as
+ * the text of a specification run against it.
  */
 public final class Simulator {
 
@@ -23,6 +26,7 @@ public final class Simulator {
     private static final SiriusSimulator SIRIUS = new SiriusSimulator();
     private static final AltinnSimulator ALTINN = new AltinnSimulator(MASKINPORTEN);
     private static final MoveItSimulator MOVEIT = new MoveItSimulator();
+    private static final ScriptedSource SCRIPTED = new ScriptedSource();
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
@@ -30,7 +34,8 @@ public final class Simulator {
             FregSimulator.NAME, FREG,
             SiriusSimulator.NAME, SIRIUS,
             AltinnSimulator.NAME, ALTINN,
-            MoveItSimulator.NAME, MOVEIT);
+            MoveItSimulator.NAME, MOVEIT,
+            ScriptedSource.NAME, SCRIPTED);
 
     private Simulator() {
     }
@@ -87,6 +92,15 @@ public final class Simulator {
      */
     public static TollSimulator toll() {
         return TOLL;
+    }
+
+    /**
+     * The source a test scripts for one case.
+     *
+     * @return the source
+     */
+    public static ScriptedSource scripted() {
+        return SCRIPTED;
     }
 
     /**

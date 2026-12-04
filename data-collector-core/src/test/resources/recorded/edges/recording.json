@@ -20,9 +20,5 @@
   {"method": "GET", "target": "/shape/other-list", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "other-list.json"},
   {"method": "GET", "target": "/shape/gate", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "list.json"},
   {"method": "GET", "target": "/shape/mark/1001", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"},
-  {"method": "GET", "target": "/shape/mark/1002", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"},
-  {"method": "GET", "target": "/shape/duplicates", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "duplicates.json"},
-  {"method": "GET", "target": "/shape/doc/a", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"},
-  {"method": "GET", "target": "/shape/doc/b", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"},
-  {"method": "GET", "target": "/shape/doc/c", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"}
+  {"method": "GET", "target": "/shape/mark/1002", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "doc.json"}
 ]

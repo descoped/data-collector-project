@@ -69,7 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(TestServerExtension.class)
 class RunEndPinsTest {
 
-    static final String RECORDING = EngineEdgePinsTest.RECORDING;
+    static final String RECORDING = OldEngineOnlyPinsTest.RECORDING;
     static final String TOPIC = "run-end";
     static final String PRODUCER = "producer ";
     static final String DISCARD = "discard ";
@@ -89,7 +89,7 @@ class RunEndPinsTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.stream.connector", "discarding");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
-        configuration.put("data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, EngineEdgePinsTest.ORIGIN, RECORDING));
+        configuration.put("data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, OldEngineOnlyPinsTest.ORIGIN, RECORDING));
         return configuration;
     }
 
@@ -176,7 +176,7 @@ class RunEndPinsTest {
         try {
             Set<Thread> before = Set.copyOf(Thread.getAllStackTraces().keySet());
             Worker worker = Worker.newBuilder()
-                    .specification(EngineEdgePinsTest.pages(prefix, TOPIC, false))
+                    .specification(OldEngineOnlyPinsTest.pages(prefix, TOPIC, false))
                     .configuration(configuration())
                     .contentStore(recording(store, calls, before))
                     .keepContentStoreOpenOnWorkerCompletion(keepContentStoreOpen)
@@ -223,8 +223,8 @@ class RunEndPinsTest {
     @Test
     @Timeout(120)
     void thatARunThatCompletesFailsOrIsStoppedClosesInThisOrder() throws Exception {
-        for (String[] run : new String[][]{{"COMPLETED", EngineEdgePinsTest.PAGES, null}, {"FAILED", "failure", null},
-                {"CANCELED", EngineEdgePinsTest.PAGES, "/pages/items?page=1"}}) {
+        for (String[] run : new String[][]{{"COMPLETED", OldEngineOnlyPinsTest.PAGES, null}, {"FAILED", "failure", null},
+                {"CANCELED", OldEngineOnlyPinsTest.PAGES, "/pages/items?page=1"}}) {
             assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC,
                             CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "finish " + run[0]),
                     runEnd(run[1], false, run[2]), run[0]);
@@ -236,7 +236,7 @@ class RunEndPinsTest {
     @Timeout(120)
     void thatARunThatKeepsItsStoreOpenClosesNoTopic() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC, "finish COMPLETED"),
-                runEnd(EngineEdgePinsTest.PAGES, true, null));
+                runEnd(OldEngineOnlyPinsTest.PAGES, true, null));
     }
 
     // ---- temporary files ----

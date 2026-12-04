@@ -141,7 +141,7 @@ path.
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
-| `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data. See below. |
+| `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data, and the scripted source of the engine tests written as text. See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
 
@@ -334,8 +334,8 @@ the other has buffered).
 
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
-`DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with the synthetic feed of `/api/events`, which
-answers any cursor.
+`DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with a feed the test scripts, which answers any
+cursor.
 
 ### Simulated sources
 
@@ -398,6 +398,67 @@ the specification matches its source. As with a recording, the specification is 
   and a file's download (`.../files/{fileId}/download`). Every call but the grant needs its token. `MoveItGoldenRunTest`
   runs the example, and cut and resumed: it starts again from the last page position stored and publishes no page
   or entry twice, so its streams are those of one whole run.
+- **A scripted source** (`ScriptedSource`, `Simulator.scripted()`): no real source, but one a test scripts for one
+  case. The script is a function from the request to its answer (status, content type, body, and a delay), so it can
+  answer pages of entries, a status on a chosen request (`repeat()` counts the earlier requests of the same line) or
+  a slow answer. `hold(method, target)` holds a request line back until the test releases it. The source keeps every
+  request it got, in order: method, path and query, headers, body, when it came, and how many requests were in
+  flight then (`maxInFlight()` gives the most). The engine tests written as text run against it (below).
+
+### Engine tests written as text
+
+**An engine test is written against the text of a specification and what a caller can see**, never against today's
+nodes, builders or engine classes. The engine is being replaced: a test written with `Builders` or on a handler dies
+with the old engine and takes its proof with it, while a test written as text runs on the old engine and on the new
+one, and shows they do the same.
+
+`EngineCase` (data-collector-core's tests) is the harness of such a test, a case:
+
+- The specification is text, in the test as a text block. The case reads it with `SpecificationReader` and gives the
+  model to `Worker.newBuilder().specification(model)`; a text with a diagnostic fails the test. One method,
+  `EngineCase.worker`, builds every worker: it is the one place that will choose the engine (the system property
+  `dc.engine`; today there is one engine).
+- The source is the scripted source, at `https://source.test` in the text (`EngineCase.ORIGIN`); the worker is sent
+  there by `data.collector.http.hostMapping`.
+- The store is a `rawdata` store in memory, opened with the case and closed with it. Every run of the case writes to
+  it, so a second run resumes where the first left off.
+- A test asserts only what a caller can see: `messages(topic)` and `positions(topic)` (the stream and
+  `<topic>-pages`), the requests the source got, and how a run ended (`Ending`: `COMPLETED`, `FAILED` or
+  `CANCELED`, and the failure with its causes).
+- `start(text)` runs on a thread of its own; `Run.stop()` stops it as the server stops a task, at a moment the test
+  chooses (once the stream holds n entries, while the source holds a request). Nothing waits without a bound:
+  `awaitEnd()` waits at most 30 seconds, `EngineCase.await(condition, what)` at most 20, and no test sleeps to wait
+  for a state.
+
+The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
+`io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
+the engine. `DurableStreamTest` and `EngineEdgePinsTest` are written this way. A shape the text cannot say (two
+`items` in one request, a paginate with two calls) has no text test; its pin stays node-built in
+`OldEngineOnlyPinsTest` and goes with the old engine.
+
+```java
+@Test
+void thatAPageIsPublishedInOrder() throws Exception {
+    try (EngineCase engineCase = EngineCase.of(testServer)) {
+        engineCase.source().script(request -> Answer.json("""
+                {"items": [{"id": "1"}, {"id": "2"}]}"""));
+        Ending ending = engineCase.run("""
+                specification example "one page" {
+                  topic "example"
+
+                  get list "https://source.test/items" {
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                  }
+                }
+                """);
+        assertEquals(Status.COMPLETED, ending.status());
+        assertEquals(List.of("1", "2"), engineCase.positions("example"));
+        assertEquals(List.of("GET /items"), engineCase.source().lines());
+    }
+}
+```
 
 ## Using dc as a library
 
