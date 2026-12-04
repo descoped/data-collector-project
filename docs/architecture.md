@@ -76,6 +76,7 @@ flowchart BT
     server -->|requires transitive| core
     server -->|requires transitive| base
     server -->|requires| rawdata
+    server -->|requires| dslmodel
     testutils --> base
     samples --> server
     core -.->|test| testutils
@@ -89,7 +90,8 @@ flowchart BT
 ```
 
 `data-collector-dsl` stands alone: it requires no module but `java.base`. `data-collector-dsl-model` joins it to the
-model: it requires `io.descoped.dc.dsl` and `io.descoped.dc.api`. No module requires it yet; core's tests use it.
+model: it requires `io.descoped.dc.dsl` and `io.descoped.dc.api`. The server requires it, to read the text of a task;
+the tests of core and of the samples use it.
 `data-collector-server` also `requires transitive io.descoped.dc.api`. `data-collector-testutils` and
 `data-collector-samples` also depend directly on `data-collector-api`, and the samples on core, server-base and the
 rawdata connector.
