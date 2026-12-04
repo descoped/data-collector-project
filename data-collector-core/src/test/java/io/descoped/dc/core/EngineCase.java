@@ -82,6 +82,7 @@ final class EngineCase implements AutoCloseable {
     private final ContentStore store;
     private final List<Run> runs = new ArrayList<>();
     private final Settings settings = new Settings();
+    private final List<Worker> built = new ArrayList<>();
     // the engine observers the case listens with, and the health of each run that has one
     private final List<EngineObserver> listeners = new ArrayList<>();
     private final Map<Run, AtomicReference<HealthWorkerResource>> healths = new IdentityHashMap<>();
@@ -251,6 +252,17 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
+     * Builds the worker of a specification, with the case's settings, as {@link #start(String)} does, and does not run
+     * it. The case holds the worker until it is closed, as a server holds a task it has not started.
+     *
+     * @param text the text of the specification
+     */
+    void buildOnly(String text) {
+        built.add(worker(read(text), settings.configuration(configuration), store, new AtomicReference<>(), settings,
+                null));
+    }
+
+    /**
      * The model of a text; a text with a diagnostic fails the test with it.
      *
      * @param text the text of a specification
@@ -346,6 +358,7 @@ final class EngineCase implements AutoCloseable {
                 }
             }
             source().reset();
+            built.clear();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
