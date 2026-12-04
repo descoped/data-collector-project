@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -175,7 +176,8 @@ final class ItemFanOut {
         private final int every;
         // the items started that are done, failed or not, since the last wait
         private final Semaphore ended = new Semaphore(0);
-        private volatile boolean failed;
+        // set by the first item that fails, which alone wakes the waits: two releases of ALL would overflow
+        private final AtomicBoolean failed = new AtomicBoolean();
         private int next;
         private int started;
 
@@ -194,7 +196,7 @@ final class ItemFanOut {
 
         @Override
         public void accept(Object part) {
-            if (failed) {
+            if (failed.get()) {
                 throw new NoMoreItems();
             }
             if (limit.isReached()) {
@@ -208,7 +210,7 @@ final class ItemFanOut {
             Map<String, Object> variables = variables(item);
             places.take();
             // an item that failed gave its place back after it said so: a place taken then starts nothing
-            if (failed) {
+            if (failed.get()) {
                 places.give();
                 throw new NoMoreItems();
             }
@@ -228,8 +230,9 @@ final class ItemFanOut {
                 itemSteps.run(itemFrame);
                 writer.done(slot);
             } catch (RuntimeException | Error e) {
-                failed = true;
-                ended.release(ALL);
+                if (failed.compareAndSet(false, true)) {
+                    ended.release(ALL);
+                }
                 throw e;
             } finally {
                 places.give();
