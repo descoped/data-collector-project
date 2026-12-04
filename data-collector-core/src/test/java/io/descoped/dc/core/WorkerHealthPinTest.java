@@ -6,9 +6,9 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.metrics.MetricSamples;
+import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -32,10 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /*
- * Pins of what one run reports (plan row 0.5b), before row 4.1 makes the health output an observer of the engine's
- * events: the worker's health JSON, with every property name and the values that do not depend on time or on the
- * machine, and the values of the "type" label of the node metrics. The run is RecordedSourceTest's specification
- * (three pages of 2, 1 and 0 entries), with the monitor registered as the server registers it (WorkerService).
+ * Pins of what one run reports: the worker's health JSON, which the health monitor builds from the engine's events,
+ * with every property name and the values that do not depend on time or on the machine, and the values of the "type"
+ * label of the node metrics. The run is RecordedSourceTest's specification (three pages of 2, 1 and 0 entries), with
+ * the monitor added to the engine observers as the server adds it (WorkerService).
  *
  * Run with -Dgolden.update=true to rewrite the golden file after a deliberate change, and read its diff.
  */
@@ -97,10 +97,9 @@ class WorkerHealthPinTest {
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
                     .workerObserver(new WorkerObserver(observable -> {
-                        health.set(new HealthWorkerResource(observable.workerId()));
-                        observable.context().services().register(HealthWorkerMonitor.class, health.get().getMonitor());
-                    }, (observable, status) -> {
-                    }))
+                        health.set(new HealthWorkerResource(observable.workerId(), contentStore.monitor()));
+                        EngineObservers.instance().add(health.get().getMonitor());
+                    }, (observable, status) -> EngineObservers.instance().remove(health.get().getMonitor())))
                     .build()
                     .run();
         }

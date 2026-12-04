@@ -9,7 +9,6 @@ import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.BufferedReordering;
 import io.descoped.dc.core.executor.CommittedPositions;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +20,7 @@ import java.util.Set;
 /**
  * Executes a {@code Publish} node: when the content store holds content for the evaluated position, it marks the
  * position completed and publishes, in order, the positions that the reordering buffer releases, then reports them
- * to the position observer and the health monitor.
+ * to the position observer and the engine observers.
  */
 public class PublishHandler extends AbstractNodeHandler<Publish> {
 
@@ -52,7 +51,6 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
         }
         Set<String> contentKeys = contentStore.contentKeys(topicName, positionValue);
 
-        HealthWorkerMonitor monitor = input.services().get(HealthWorkerMonitor.class);
         CommittedPositions committedPositions = input.services().contains(CommittedPositions.class)
                 ? input.services().get(CommittedPositions.class) : null;
 
@@ -60,14 +58,8 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
             contentStore.lock(topicName);
             try {
                 bufferedReordering.addCompleted(positionValue, orderedPositions -> {
-                    if (monitor != null && monitor.contentStream().hasNotSetStartPosition()) {
-                        monitor.contentStream().setStartPosition(orderedPositions.get(0));
-                    }
                     commit(contentStore, topicName, orderedPositions, committedPositions);
-                    released(input, monitor, orderedPositions, contentKeys);
-                    EngineObservers.instance().positionsReleased(
-                            EngineObservers.positionEvent(input, topicName, orderedPositions.getFirst()),
-                            EngineObservers.positionEvent(input, topicName, orderedPositions.getLast()));
+                    released(input, topicName, orderedPositions, contentKeys);
                 });
             } finally {
                 contentStore.unlock(topicName);
@@ -78,8 +70,8 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
     }
 
 
-    // the log, the pagination's position observer and the health monitor after a release
-    private static void released(ExecutionContext input, HealthWorkerMonitor monitor, List<String> orderedPositions, Set<String> contentKeys) {
+    // the log, the pagination's position observer and the engine observers after a release
+    private static void released(ExecutionContext input, String topicName, List<String> orderedPositions, Set<String> contentKeys) {
         if (LOG.isInfoEnabled()) {
             LOG.info("Reordered sequence: [{}] with content [{}]",
                     String.join(",", orderedPositions),
@@ -91,9 +83,9 @@ public class PublishHandler extends AbstractNodeHandler<Publish> {
         if (positionObserver != null) {
             positionObserver.completed(orderedPositions.size());
         }
-        if (monitor != null) {
-            monitor.contentStream().setLastPosition(orderedPositions.get(orderedPositions.size() - 1));
-        }
+        EngineObservers.instance().positionsReleased(
+                EngineObservers.positionEvent(input, topicName, orderedPositions.getFirst()),
+                EngineObservers.positionEvent(input, topicName, orderedPositions.getLast()));
     }
 
     // publishes released positions; one an earlier run committed is completed without being written again (#71)

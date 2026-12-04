@@ -30,7 +30,7 @@ class WorkerHealthResourcesTest {
                 tasks.add(CompletableFuture.runAsync(() -> {
                     for (int i = 0; i < 2_000; i++) {
                         UUID id = UUID.randomUUID();
-                        factory.createAndAdddHealthResource(id, HealthWorkerResource.class);
+                        factory.addHealthResource(id, new HealthWorkerResource(id, null));
                         factory.removeHealthResource(id);
                     }
                 }, executor));

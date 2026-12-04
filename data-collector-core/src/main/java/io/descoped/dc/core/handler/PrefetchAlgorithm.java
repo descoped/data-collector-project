@@ -3,7 +3,6 @@ package io.descoped.dc.core.handler;
 import io.descoped.dc.api.PositionObserver;
 import io.descoped.dc.api.Termination;
 import io.descoped.dc.api.observer.NodeEvent;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +21,6 @@ public class PrefetchAlgorithm {
     final int prefetchThreshold;
     final Runnable prefetchRunnable;
     final Termination termination;
-    final HealthWorkerMonitor monitor;
     final NodeEvent paginate;
 
     final AtomicLong expectedPositionCounter = new AtomicLong();
@@ -35,14 +33,12 @@ public class PrefetchAlgorithm {
      * @param prefetchThreshold the number of pending positions below which the next page is prefetched
      * @param prefetchRunnable  the prefetch of the next page
      * @param termination       the worker's termination signal
-     * @param monitor           the health monitor to update with the counts, or {@code null}
      * @param paginate          the paginate node whose positions are counted, for the engine observers
      */
-    public PrefetchAlgorithm(int prefetchThreshold, Runnable prefetchRunnable, Termination termination, HealthWorkerMonitor monitor, NodeEvent paginate) {
+    public PrefetchAlgorithm(int prefetchThreshold, Runnable prefetchRunnable, Termination termination, NodeEvent paginate) {
         this.prefetchThreshold = prefetchThreshold;
         this.prefetchRunnable = prefetchRunnable;
         this.termination = termination;
-        this.monitor = monitor;
         this.paginate = paginate;
     }
 
@@ -62,9 +58,6 @@ public class PrefetchAlgorithm {
                 LOG.trace("expected observed: added={}, total={}", expectedCount, total);
             }
 
-            if (monitor != null) {
-                monitor.request().updateTotalExpectedCount(expectedCount);
-            }
             EngineObservers.instance().positionsExpected(paginate, expectedCount);
 
             long countAfterDecrement = pendingPrefetches.decrementAndGet();
@@ -83,9 +76,6 @@ public class PrefetchAlgorithm {
                 LOG.trace("completed observed: added={}, total={}", completedCount, totalCompletedCount);
             }
 
-            if (monitor != null) {
-                monitor.request().updateTotalCompletedCount(completedCount);
-            }
             EngineObservers.instance().positionsCompleted(paginate, completedCount);
 
             if (pendingPrefetches.get() > 0) {

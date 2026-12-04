@@ -568,7 +568,9 @@ observer, for example one that writes traces, implements `io.descoped.dc.api.obs
 the events it needs, and is registered with `provides` in its module (and `META-INF/services` on the class path).
 It must not block, since the engine calls it on its own threads. The events of a worker's run carry the worker's id
 (`RunEvent.worker()`, `NodeEvent.workerId()`, `PositionEvent.workerId()`), so an observer can tell the workers of one
-JVM apart.
+JVM apart. An observer can also be added for a while with `EngineObservers.instance().add(observer)` and removed with
+`remove`: the server adds the `HealthWorkerMonitor` of each worker so, for the length of its run, and the monitor
+builds the worker's health output from the events of its worker alone.
 The metric names are listed in [Architecture](architecture.md#metrics-and-monitoring).
 
 ### Expression functions
@@ -928,6 +930,6 @@ Health resources are found by scanning, not by registration. `HealthResourceFact
 `io.descoped.dc` with ClassGraph for implementations of `io.descoped.dc.api.health.HealthResource`, and creates each
 with its no-argument constructor. A metric needs no resource: a class registers it with the Prometheus registry, as
 `MetricsApplicationResource` does for `dc_application_since` and `dc_application_uptime`. A health resource must be annotated with `@HealthRenderPriority`; one annotated with
-`@HealthResourceExclude` is not created at start, and is added per instance with
-`HealthResourceFactory.createAndAdddHealthResource(UUID, Class)`, as `WorkerService` does for each worker. Classes
+`@HealthResourceExclude` is not created at start: its owner makes it and adds it with
+`HealthResourceFactory.addHealthResource(UUID, HealthResource)`, as `WorkerService` does for each worker. Classes
 outside `io.descoped.dc` packages are not found.

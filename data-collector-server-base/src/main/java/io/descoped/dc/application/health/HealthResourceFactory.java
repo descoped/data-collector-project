@@ -9,7 +9,6 @@ import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ClassInfoList;
 import io.github.classgraph.ScanResult;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -105,17 +104,6 @@ public class HealthResourceFactory {
         }
     }
 
-    private <R extends HealthResource> R createHealthResource(UUID id, Class<R> healthResourceClass) {
-        try {
-            Constructor<R> constructor = healthResourceClass.getDeclaredConstructor(UUID.class);
-            return constructor.newInstance(id);
-
-        } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                 NoSuchMethodException e) {
-            throw new ApplicationException(e);
-        }
-    }
-
     private Map<Class<? extends HealthResource>, HealthResource> createHealthResources(List<Class<? extends HealthResource>> loadedHealthResources) {
         Map<Class<? extends HealthResource>, HealthResource> healthResourceMap = new LinkedHashMap<>();
 
@@ -133,17 +121,13 @@ public class HealthResourceFactory {
     }
 
     /**
-     * Creates a resource and adds it under an id.
+     * Adds a resource under an id.
      *
-     * @param id                         the id
-     * @param healthDynamicResourceClass the resource's class
-     * @param <R>                        the resource's type
-     * @return the resource
+     * @param id             the id
+     * @param healthResource the resource
      */
-    public <R extends HealthResource> R createAndAdddHealthResource(UUID id, Class<R> healthDynamicResourceClass) {
-        HealthResource healthResource = createHealthResource(id, healthDynamicResourceClass);
+    public void addHealthResource(UUID id, HealthResource healthResource) {
         dynamicHealthResources.put(id, healthResource);
-        return healthDynamicResourceClass.cast(healthResource);
     }
 
     /**

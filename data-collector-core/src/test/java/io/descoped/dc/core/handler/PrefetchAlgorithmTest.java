@@ -63,7 +63,7 @@ class PrefetchAlgorithmTest {
 
         PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(15, () -> {
             pageCompletedFutures.add(prefetchSupplier.get());
-        }, Termination.create(), null, new NodeEvent(null, "Paginate", "page-loop"));
+        }, Termination.create(), new NodeEvent(null, "Paginate", "page-loop"));
         PositionObserver positionObserver = prefetchAlgorithm.getPositionObserver();
         positionObserverRef.set(positionObserver);
 

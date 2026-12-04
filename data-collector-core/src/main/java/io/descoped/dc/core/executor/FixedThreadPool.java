@@ -3,8 +3,6 @@ package io.descoped.dc.core.executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -64,18 +62,6 @@ public class FixedThreadPool {
      */
     public ExecutorService getExecutor() {
         return executorService;
-    }
-
-    /**
-     * The pool's core and maximum pool size, for the health output.
-     *
-     * @return the pool sizes by name
-     */
-    public Map<String, Object> asThreadPoolInfo() {
-        Map<String, Object> threadPoolInfoMap = new LinkedHashMap<>();
-        threadPoolInfoMap.put("core-pool-size", corePoolSize());
-        threadPoolInfoMap.put("maximum-pool-size", maximumPoolSize());
-        return threadPoolInfoMap;
     }
 
     /**

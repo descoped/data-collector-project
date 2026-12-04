@@ -166,7 +166,7 @@ sequenceDiagram
         T-->>C: 201 Created (no body)
     end
     W->>S: onStart
-    S->>H: add worker-#lt;taskId#gt;
+    S->>H: add worker-#lt;taskId#gt;, its monitor hears the task's events
     loop pages and entries
         W->>A: HTTP request
         A-->>W: response
@@ -406,6 +406,10 @@ The sections, in the order they are written:
 | `contexts` | `contexts`, `all` | see above |
 | `runtime` | `runtime`, `all` | see above |
 | `thread-info` | `threads`, `all` | see above |
+
+A task's report (`worker-<taskId>`, and its copy in `worker-history`) is built from the events the engine sends
+while the task runs, by an engine observer of that task only; the `content-stream` counts come from the content
+store itself ([Architecture: health](architecture.md#health)).
 
 `request-info.request-headers` lists the request headers the specification sets globally, with the values of secret
 headers masked (see [Administration](administration.md#secrets-in-logs-messages-and-health)). `configuration` lists

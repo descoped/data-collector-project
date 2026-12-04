@@ -259,7 +259,7 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 `CompletableFuture.supplyAsync`, on the common fork-join pool. A run:
 
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
-2. Fills the `HealthWorkerMonitor`, if one is registered in the services (the server registers one per worker).
+2. Tells the engine observers that the run starts (`runStarted`), with its settings.
 3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when a paginate the start function reaches
    (`NodeWalker`) adds page content, and reads what earlier runs of the topic committed.
 4. Evaluates the specification's variables, once, in the written order, into the context
@@ -268,8 +268,9 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
    before any request.
 5. Executes the plan's root step with `Executor.execute(plan.root(), context)`.
 6. Shuts down the thread pool. It waits 5 seconds, then cancels running tasks and waits up to 60 seconds.
-7. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`. On
-   `FAILED` the monitor gets a thread dump and the stack trace.
+7. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`, and
+   tells the engine observers (`runEnded`), before it shuts the pool down. On `FAILED` the health monitor takes a
+   thread dump and keeps the stack trace.
 8. Discards what the run buffered and did not publish. Then, unless `keepContentStoreOpenOnWorkerCompletion(true)`
    was set, closes the topic and the page topic (`<topic>-pages`) on the content store, and closes the content store
    if the worker made it. A store given to the builder is never closed by the worker.
@@ -284,7 +285,7 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 
 | Part | Content |
 |---|---|
-| `services()` | A `Services` registry keyed by class, fourteen in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `ProcessorRegistry`, `Client`, `ContentStore`, the worker's `WorkerEvent`, and when present `CertificateFactory` and `HealthWorkerMonitor`. |
+| `services()` | A `Services` registry keyed by class, thirteen in all: `ConfigurationMap`, `Termination`, `WorkerTasks`, `CommittedPositions`, `ParallelHandler.Counters`, `BufferedReordering`, `FixedThreadPool`, `SpecificationRun`, `ProcessorRegistry`, `Client`, `ContentStore`, the worker's `WorkerEvent`, and when present `CertificateFactory`. |
 | global state | Shared for the whole run: `global.topic`, the request `Headers` given to the worker. |
 | `variables()` | Named values that expressions read, such as `${fromPosition}`. |
 | state | Per-step values keyed by object or class: the `Response`, the `PageContext`, the `PositionObserver`. `state(key)` falls back to the global state. |
@@ -689,8 +690,10 @@ credential. `SpecificationController` serves `POST /specifications/validate`: it
 `SpecificationCheck` and answers with the same diagnostic objects; it builds no worker.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
-Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer registers a
-`HealthWorkerResource` for the worker; on finish, it moves it to the worker history. `DELETE /tasks/<id>` terminates the
+Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a
+`HealthWorkerResource` for the worker, with the shared store's `HealthContentStreamMonitor`, and adds the resource's
+`HealthWorkerMonitor` to the engine observers (`EngineObservers.instance().add`); on finish, it removes the monitor
+from the engine observers and moves the resource to the worker history. `DELETE /tasks/<id>` terminates the
 worker.
 
 Integrity check: `IntegrityCheckService` starts a job per topic. The job consumes the topic up to its last position,
@@ -784,10 +787,24 @@ Health resources implement `io.descoped.dc.api.health.HealthResource` and are re
 | `HealthWorkerHistoryResource` | `worker-history` | core | always |
 | `HealthThreadsResource` | `thread-info` | core | with `threads` or `all` |
 
-A worker's `HealthWorkerMonitor` records its specification, status, timestamps, thread pool, request counts and
-durations, retries, prefetch counts, expected and completed positions, the first and last published position, and the
-content store's `HealthContentStreamMonitor` (counts, sizes and write durations of pages, entries, documents and
-publishes).
+A worker's `HealthWorkerMonitor` is an engine observer, made for that worker and fed by its events only: it hears
+every event and keeps those that carry its worker's id. From them it records the specification, status, timestamps,
+thread pool, request counts and durations, failed attempts, prefetch threshold and count, expected and completed
+positions, and the first and last released position. The one part that is not an event is the content store's own
+`HealthContentStreamMonitor` (counts, sizes and write durations of pages, entries, documents and publishes), which the
+monitor is given when it is made and shows from the start of the run. Each value is an atomic reference or counter of
+its own: the events come on the worker's thread and its pool's, and `/health` reads them on another.
+
+| Health field | Event |
+|---|---|
+| `status`, `specificationId`, `name`, `started`, `start-function`, `start-function-id`, `security`, `thread-pool`, `request-info` timeouts and headers, `content-stream.topic` | `runStarted` |
+| `status`, `ended`, `failure-cause`, `thread-dump` | `runEnded` |
+| `request-count`, `last-request-duration-millis`, `avg-request-duration-millis` | `requestCompleted` |
+| `retry-on-failure-count` | `attemptFailed` |
+| `prefetch-threshold` | `paginateStarted` |
+| `prefetch-count` | `pageStarted` (up), `pageEntriesCompleted` (down) |
+| `expected-count`, `completed-count` | `positionsExpected`, `positionsCompleted` |
+| `content-stream.start-position`, `content-stream.last-position` | `positionsReleased`, `positionRead` |
 
 ## Class diagrams
 

@@ -16,8 +16,8 @@ import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
@@ -111,8 +111,12 @@ public class WorkerService implements Service {
         workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_START_AFTER_TRY_LOCK, workManager, observable, workerStatus.get())));
         try {
             LOG.info("Start worker: {}", observable.workerId());
-            HealthWorkerResource healthWorkerResource = healthResourceFactory.createAndAdddHealthResource(observable.workerId(), HealthWorkerResource.class);
-            observable.context().services().register(HealthWorkerMonitor.class, healthWorkerResource.getMonitor());
+            // the worker's monitor hears the worker's events until it finishes; the content stream section is the
+            // shared store's own monitor
+            HealthWorkerResource healthWorkerResource = new HealthWorkerResource(observable.workerId(),
+                    contentStore == null ? null : contentStore.monitor());
+            healthResourceFactory.addHealthResource(observable.workerId(), healthWorkerResource);
+            EngineObservers.instance().add(healthWorkerResource.getMonitor());
             workerStatus.set(healthWorkerResource.getMonitor().status());
         } finally {
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_START_BEFORE_UNLOCK, workManager, observable, workerStatus.get())));
@@ -139,6 +143,9 @@ public class WorkerService implements Service {
 
             HealthWorkerResource healthWorkerResource = healthResourceFactory.getHealthResource(observable.workerId());
             healthResourceFactory.removeHealthResource(observable.workerId());
+            if (healthWorkerResource != null) {
+                EngineObservers.instance().remove(healthWorkerResource.getMonitor());
+            }
             healthResourceFactory.getHealthResource(HealthWorkerHistoryResource.class).add(healthWorkerResource);
         } finally {
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_BEFORE_UNLOCK, workManager, observable, status)));

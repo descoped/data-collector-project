@@ -21,7 +21,7 @@ class FixedThreadPoolTest {
     void thatPoolInfoHasItsSizes() {
         FixedThreadPool threadPool = FixedThreadPool.newInstance(2);
         try {
-            assertEquals(2, threadPool.asThreadPoolInfo().get("core-pool-size"));
+            assertEquals(2, threadPool.corePoolSize());
         } finally {
             threadPool.shutdownAndAwaitTermination();
         }
