@@ -2,10 +2,11 @@ name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
 # run: build, tests and Javadoc of every module, and the three server images, each built and started without being
-# pushed. Pushes to master and release tags, and pull requests from this repository, add coverage and the SonarCloud
-# analysis (not gating; pull requests from forks get no token). Nothing in this repository publishes to Maven Central
-# (see .claude/CLAUDE.md). After a green build, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to
-# maven.descoped.io (job snapshot), never a release; images are released only by release.yml.
+# pushed. Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has
+# neither: its findings cost a round on every pull request, and master's analysis shows the same code after the merge.
+# Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After a green build, a push to
+# master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io (job snapshot), never a release;
+# images are released only by release.yml.
 on:
   push:
     branches: [master]
@@ -44,8 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Coverage and SonarCloud: for pushes and pull requests from this repository (a fork's gets no secrets).
-      ANALYSE: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+      # Coverage and SonarCloud: for pushes to master and release tags only, not for a pull request or a run by hand.
+      ANALYSE: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -115,7 +116,6 @@ jobs:
           done
 
       # Analysis only: a SonarCloud outage or token problem must not fail the build, so this step does not gate.
-      # On a pull request the scanner reads the pull request number, branch and base from GitHub Actions itself.
       - name: SonarCloud
         if: env.ANALYSE == 'true'
         continue-on-error: true
