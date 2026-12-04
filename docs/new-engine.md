@@ -54,7 +54,8 @@ model, checks, compile of the model, engine. With the switch at `model`:
    model's terms; `compileDiagnostics()` is empty. The server's `PUT /tasks`, `POST /specifications/validate` and the
    image's check of specification files go through it.
 2. `WorkerBuilder.build()` runs that check and refuses what it finds an error in, with a `PlanException` that carries
-   the diagnostics; it resolves the processors the start function reaches (`process.unknown-processor`), the
+   the diagnostics; it resolves the processors the start function reaches (`process.unknown-processor`) and gives
+   the engine a function from a name to a new processor of the registry, made with the worker's services; the
    certificate bundle and the HTTP client, the topic and the content store, as for today's engine and in the same
    order. It makes no node, no plan, no `FixedThreadPool`, no `WorkerTasks`, no `Termination` flag, no counters of the
    parallel handler, no `BufferedReordering` and no `SpecificationRun`.
@@ -64,7 +65,9 @@ model, checks, compile of the model, engine. With the switch at `model`:
    it finished), and asks the engine for the rest through `EngineRun`: `NodeEngineRun` is today's engine, which reads
    everything from the worker's execution context, and `ModelEngineRun` is the new engine, which holds plain values:
    the `ModelEngine.Setup`, the stop flag and what the event of the run's start tells (the start function's kind and
-   id, the topic, the timeouts, the headers, the certificate bundle, the number of threads).
+   id, the topic, the timeouts, the headers, the certificate bundle, the number of threads). When the run starts,
+   `ModelEngineRun` gives the engine the worker's events (`EngineObserverEvents`, with the worker's id), which tell
+   the engine observers what the engine does.
 
 `Worker.context()` still gives an execution context on the new path, with the services both engines have (the
 configuration, the content store, the client, the certificates, the processors, the compiled tables and the committed
@@ -82,7 +85,7 @@ positions) and the builder's variables and state; the new engine never reads it.
 | `WorkerObservable.context()` | none | |
 
 The classes of the new path that today's path does not share (`CompiledModel`, `ModelLimits`, `LimitCodes`,
-`ModelTexts`, `TextTable`, `ModelEngineRun` and `MaskedModel`) name no node, builder, lowering, handler, `Plans`,
+`ModelTexts`, `TextTable`, `ModelEngineRun`, `EngineObserverEvents` and `MaskedModel`) name no node, builder, lowering, handler, `Plans`,
 `CompiledPlan`, `Executor`, `WorkerTasks` or `FixedThreadPool`; `ModelPathBoundaryTest` reads their sources and fails
 if one does. `CompiledModelEqualityTest` proves that the compile of the model gives today's diagnostics, but for the
 differences of the table below, over every example, the faulty texts the tests hold and 400 models a seeded generator
