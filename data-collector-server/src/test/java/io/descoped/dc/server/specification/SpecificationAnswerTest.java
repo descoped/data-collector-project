@@ -77,6 +77,24 @@ class SpecificationAnswerTest {
                 """);
     }
 
+    // the wrong expression is in a step inside the items block of a function that a paginate calls
+    static String wrongExpressionInANestedStep() {
+        return specification("wrong-nested-expression", """
+                paginate loop {
+                  cursor from = more
+                  until more is null
+                  call page()
+                }
+
+                get page "http://localhost/list?from=${from}" {
+                  items jq '.items[]' key jq '.id' {
+                    store "${id +}"
+                  }
+                  next more = jq '.next'
+                }
+                """);
+    }
+
     static String wrongQuery() {
         return specification("wrong-query", """
                 get list "http://localhost/list" {
@@ -210,6 +228,18 @@ class SpecificationAnswerTest {
         assertFalse(diagnostic.get("message").textValue().isBlank());
 
         assertNoTask("wrong-expression");
+    }
+
+    // the nodes the engine runs keep the ids of the text's functions, also for a step that the lowering nests in
+    // nodes of its own: its diagnostic has the place of the function it is written in
+    @Test
+    void thatAWrongExpressionInANestedStepIsAnsweredAtTheFunctionItIsWrittenIn() {
+        JsonNode answer = refused(wrongExpressionInANestedStep());
+
+        assertEquals(List.of(EXPRESSION_SYNTAX), codes(answer), answer::toString);
+        JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+        assertTrue(diagnostic.get(ADDRESS).textValue().contains("page"), diagnostic::toString);
+        assertEquals(List.of(10, 3), place(diagnostic), "the function page, not the paginate that calls it");
     }
 
     @Test

@@ -228,9 +228,11 @@ A specification is refused for:
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
 `specification.empty`, `process.unknown-processor` and `security.unknown-bundle` have no address, no field and no
-place. No message shows the text of a string, a raw literal or an expression of the body, which may hold a
-credential, and the log of a refusal names the codes only; a diagnostic of the compile shows a wrong expression or a
-query that does not compile, as the specification has it.
+place. The log of a refusal names the codes only. The answer goes to the caller who sent the text, and a message
+can show a little of it: a mistake of the text shows the word, the number or the duration where the mistake is (at
+most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a
+wrong expression or a query that does not compile, as the specification has it. So a credential does not belong in
+the text of a specification: it comes from the server's configuration.
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks \
@@ -462,7 +464,7 @@ always present:
 | `field` | the field the diagnostic is about, or `null`: for a diagnostic of the checks or the lowering, the component of the model's record (`target`, `key`); for one of the compile, the node's property, with the key of a map entry (`url`, `headers[Accept]`, `variables[from]`) |
 | `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of the compile, the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the lowering has none |
 | `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the checks on the model or of the lowering is at the part its address and field name in the text, or else at the step or the function its address names; one with a call path in its address is at its place in the last function of the path. A diagnostic of the compile is at the start of the function its address ends in, the last function of its call path: the text has no place for the field of an engine's node. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
-| `message` | the message, for people. It never shows the text of a string, a raw literal or an expression of the body; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |
+| `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |
 
 ## Health
 
