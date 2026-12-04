@@ -84,8 +84,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   items step is reached inside another items step or an each step, through the calls on its path").
  * - A JWT grant without a time to live (the one of JwtGrantPinTest that is not text): an identity without ttl is the
  *   reader's model.missing-line ("... has no 'ttl' line").
- *
- * pages(...) is used by WorkerHealthEventsTest too, until it is written as text.
  */
 @ExtendWith(TestServerExtension.class)
 class OldEngineOnlyPinsTest {
@@ -110,8 +108,6 @@ class OldEngineOnlyPinsTest {
     static final String GET = "GET ";
     static final String THE_RUN_ENDS = "the run ends";
     static final String SPECIFICATION = "EDGES";
-    // the prefix whose document 1002 is refused three times; RunEndPinsTest and WorkerHealthEventsTest run it
-    static final String FAILURE = "failure";
     static final String SHAPE_LIST = "/shape/list";
     static final String SHAPE_GATE = "/shape/gate";
     static final String OUTER = "outer";
@@ -233,8 +229,8 @@ class OldEngineOnlyPinsTest {
 
     // pages of 3, 1 and 0 entries, under /<prefix>; each entry asks for its document, then stores its item and
     // publishes it. A run resumes at the page after the last complete page, and reads ahead only once every entry of
-    // the page is published (prefetchThreshold 1). The NextPage step is before the Parallel, or after it.
-    static SpecificationBuilder pages(String prefix, String topic, boolean nextPageAfterParallel) {
+    // the page is published (prefetchThreshold 1). The NextPage step is after the Parallel.
+    static SpecificationBuilder pages(String prefix, String topic) {
         ParallelBuilder entries = parallel(jqpath(ITEMS))
                 .variable(POSITION, jqpath(ID))
                 .pipe(execute(DOC).inputVariable("id", jqpath(ID)))
@@ -244,11 +240,7 @@ class OldEngineOnlyPinsTest {
                 .url(ORIGIN + "/" + prefix + "/items?page=${fromPage}")
                 .validate(status().success(200))
                 .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)));
-        if (nextPageAfterParallel) {
-            page.pipe(entries).pipe(nextPage().output(NEXT_PAGE, eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}")));
-        } else {
-            page.pipe(nextPage().output(NEXT_PAGE, eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}"))).pipe(entries);
-        }
+        page.pipe(entries).pipe(nextPage().output(NEXT_PAGE, eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}")));
         return Specification.start(SPECIFICATION, PAGES, LOOP)
                 .configure(context()
                         .topic(topic)
@@ -463,7 +455,7 @@ class OldEngineOnlyPinsTest {
         String topic = "edge-next-page-after-parallel";
         RecordedSource.reset(RECORDING);
         try (ContentStore contentStore = store()) {
-            assertEquals(WorkerStatus.COMPLETED, run(pages(PAGES, topic, true), contentStore));
+            assertEquals(WorkerStatus.COMPLETED, run(pages(PAGES, topic), contentStore));
 
             assertEquals(wholeRun(PAGES), requestsFrom(0));
             assertEquals(List.of("1001", "1002", "1003", "1004"), positions(contentStore, topic));

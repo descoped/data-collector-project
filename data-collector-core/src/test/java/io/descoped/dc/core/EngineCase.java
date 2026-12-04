@@ -7,8 +7,11 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
+import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.server.TestUriResolver;
@@ -20,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +80,9 @@ final class EngineCase implements AutoCloseable {
     private final ContentStore store;
     private final List<Run> runs = new ArrayList<>();
     private final Settings settings = new Settings();
+    // the engine observers the case listens with, and the health of each run that has one
+    private final List<EngineObserver> listeners = new ArrayList<>();
+    private final Map<Run, AtomicReference<HealthWorkerResource>> healths = new IdentityHashMap<>();
 
     private EngineCase(TestUriResolver testServer) {
         Simulator.scripted().reset();
@@ -142,7 +149,9 @@ final class EngineCase implements AutoCloseable {
      */
     Run start(String text, ContentStore store) {
         AtomicReference<Status> status = new AtomicReference<>();
-        Worker worker = worker(read(text), settings.configuration(configuration), store, status, settings);
+        AtomicReference<HealthWorkerResource> health = new AtomicReference<>();
+        Worker worker = worker(read(text), settings.configuration(configuration), store, status, settings,
+                settings.health ? healthObserver(store, health) : null);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread thread = new Thread(() -> {
             try {
@@ -153,6 +162,9 @@ final class EngineCase implements AutoCloseable {
         }, "engine-case-run");
         Run run = new Run(worker, thread, status, failure);
         runs.add(run);
+        if (settings.health) {
+            healths.put(run, health);
+        }
         thread.start();
         return run;
     }
@@ -185,7 +197,7 @@ final class EngineCase implements AutoCloseable {
      * the model, as a caller does, and tells the status of the run when the run ends.
      */
     private static Worker worker(Specification model, Map<String, String> configuration, ContentStore store,
-                                 AtomicReference<Status> status, Settings settings) {
+                                 AtomicReference<Status> status, Settings settings, WorkerObserver health) {
         String engine = System.getProperty(ENGINE, NODE_ENGINE);
         if (!NODE_ENGINE.equals(engine)) {
             fail("No engine " + engine + ": the only engine is " + NODE_ENGINE);
@@ -197,6 +209,9 @@ final class EngineCase implements AutoCloseable {
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, outcome) -> status.set(Status.valueOf(outcome.name()))));
+        if (health != null) {
+            builder.workerObserver(health);
+        }
         settings.applyTo(builder);
         return builder.build();
     }
@@ -300,8 +315,44 @@ final class EngineCase implements AutoCloseable {
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
+            listeners.forEach(EngineObservers.instance()::remove);
             store.close();
         }
+    }
+
+    /**
+     * Listens to the engine with an observer, as a deployment adds one: it is added to the engine's observers now, hears
+     * every event of every worker from then on, and is removed when the case closes.
+     *
+     * @param observer the observer
+     */
+    void listen(EngineObserver observer) {
+        listeners.add(observer);
+        EngineObservers.instance().add(observer);
+    }
+
+    /**
+     * The health of a run started with {@link Settings#health()}: the resource the server lists in {@code /health} as
+     * {@code worker-<id>}, made when the run starts.
+     *
+     * @param run the run
+     * @return the resource, or {@code null} when the run has not started or has no health
+     */
+    HealthWorkerResource health(Run run) {
+        AtomicReference<HealthWorkerResource> health = healths.get(run);
+        return health == null ? null : health.get();
+    }
+
+    /**
+     * A worker observer that gives a run its health as the server's {@code WorkerService} does: when the run starts, a
+     * health resource of the worker with the store's monitor, its monitor added to the engine's observers; when the run
+     * ends, the monitor removed.
+     */
+    private static WorkerObserver healthObserver(ContentStore store, AtomicReference<HealthWorkerResource> health) {
+        return new WorkerObserver(observable -> {
+            health.set(new HealthWorkerResource(observable.workerId(), store.monitor()));
+            EngineObservers.instance().add(health.get().getMonitor());
+        }, (observable, outcome) -> EngineObservers.instance().remove(health.get().getMonitor()));
     }
 
     /**
@@ -454,6 +505,8 @@ final class EngineCase implements AutoCloseable {
         private String topic;
         private Path certificates;
         private boolean closeTopics;
+        private boolean health;
+        private Integer iterations;
 
         /**
          * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code ENV.token}.
@@ -558,6 +611,28 @@ final class EngineCase implements AutoCloseable {
             return this;
         }
 
+        /**
+         * Gives each run a health resource, as the server gives each of its workers one; {@link EngineCase#health(Run)}
+         * reads it.
+         *
+         * @return these settings
+         */
+        Settings health() {
+            health = true;
+            return this;
+        }
+
+        /**
+         * Gives the worker a limit of its own on the stream: the worker's {@code stopAtNumberOfIterations}.
+         *
+         * @param limit the limit
+         * @return these settings
+         */
+        Settings stopAtNumberOfIterations(int limit) {
+            iterations = limit;
+            return this;
+        }
+
         // the case's configuration with the keys and the routes of the settings
         Map<String, String> configuration(Map<String, String> base) {
             Map<String, String> all = new LinkedHashMap<>(base);
@@ -584,6 +659,9 @@ final class EngineCase implements AutoCloseable {
             }
             if (closeTopics) {
                 builder.keepContentStoreOpenOnWorkerCompletion(false);
+            }
+            if (iterations != null) {
+                builder.stopAtNumberOfIterations(iterations);
             }
         }
     }

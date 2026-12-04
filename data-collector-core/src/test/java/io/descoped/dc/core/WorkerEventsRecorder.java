@@ -14,9 +14,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /*
- * An engine observer that writes down the events of one worker that carry its id, in the order it hears them, each as
- * the call that tells it to another observer, so that the events can be told again. The worker's id is set when the
- * worker starts, before its run starts; an event of another worker, or one heard before, is not written down.
+ * An engine observer that writes down every event that carries a worker's id, of every worker, in the order it hears
+ * them, each as the call that tells it to another observer, so that the events can be told again. An observer told
+ * them again keeps the events of its own worker, as a worker's health monitor does.
  */
 final class WorkerEventsRecorder implements EngineObserver {
 
@@ -25,11 +25,6 @@ final class WorkerEventsRecorder implements EngineObserver {
     }
 
     private final List<Recorded> recorded = new ArrayList<>();
-    private volatile UUID workerId;
-
-    void workerId(UUID id) {
-        this.workerId = id;
-    }
 
     // the recorded events, in the order they were heard
     List<Recorded> events() {
@@ -44,7 +39,7 @@ final class WorkerEventsRecorder implements EngineObserver {
     }
 
     private void keep(UUID id, String name, Consumer<EngineObserver> call) {
-        if (id == null || !id.equals(workerId)) {
+        if (id == null) {
             return;
         }
         synchronized (recorded) {

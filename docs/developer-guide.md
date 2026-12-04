@@ -325,7 +325,11 @@ under a paginate stores the item, and a worker topic that differs from the speci
 storing the whole answer when it is called from an item is a shape the text cannot say (`check.nested-items`): it is
 pinned in `OldEngineOnlyPinsTest`.
 `WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
-time and of the machine masked) and the `type` label values of the node metrics in one run.
+time and of the machine masked), `WorkerHealthEventsTest` that it is built from the engine's events alone,
+`EngineEventsPinTest` the events an observer hears (`golden/events`) and `EngineObserverMetricsTest` the Prometheus
+metrics of a run, all from text. What names a node of today's engine (`nodeStarted` for every node, the order the
+pool's events interleave with it, the `type` label of `dc_node_duration` and `dc_node_failure`) is pinned node-built
+in `OldEngineEventsPinsTest` (`golden/old-engine-events`) and goes with today's engine.
 
 Known defects are pinned the same way, each reproduced first, so the change that fixes one changes its test:
 `DefectPinsTest` (a paginate without read-ahead stops after its first page; a position without content holds back
@@ -438,16 +442,22 @@ one, and shows they do the same.
 The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
 `io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
 the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
-`EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest` and `JwtGrantPinTest` are
-written this way, and so are the pins of what the engine does with the stream: `StorePinsTest`, `PaginationPinsTest`,
-`ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`. A test of an odd behaviour of today's
-engine (a defect or an accident it is pinned with) carries `@Tag("odd")`. A shape the text cannot say (two `items` in
-one request, a paginate with two calls, an `items` reached from inside another, an identity without `ttl`) has no
-text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
+`EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest`, `JwtGrantPinTest`,
+`WorkerHealthPinTest`, `WorkerHealthEventsTest`, `EngineEventsPinTest`, `EngineObserverMetricsTest`,
+`IterationLimitPinsTest` and `CommittedPositionsPinsTest` are written this way, and so are the pins of what the engine
+does with the stream: `StorePinsTest`, `PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and
+`NestedCallPinsTest`. A test of an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
+`@Tag("odd")`. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items` reached
+from inside another, an identity without `ttl`) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest`
+and goes with the old engine.
 
 What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
 processors, a directory of certificate bundles, observers (`EngineCase.Observer`), more configuration, more origins
-sent to a simulated source of the test server, and whether a run closes its topics at its end.
+sent to a simulated source of the test server, whether a run closes its topics at its end, the worker's own limit on
+the stream (`stopAtNumberOfIterations`), and a health resource for each run as the server gives each worker one
+(`health()`, read with `EngineCase.health(run)`). `EngineCase.listen(observer)` adds an engine observer, as a
+deployment adds one, until the case closes; a test reads the metrics of the JVM's Prometheus registry with
+`MetricSamples`.
 
 ```java
 @Test
