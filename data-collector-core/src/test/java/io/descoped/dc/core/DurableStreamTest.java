@@ -125,13 +125,15 @@ class DurableStreamTest {
         return positions.stream().map(Long::valueOf).toList();
     }
 
-    // three runs, each stopped once the stream holds STOPS[n] entries and a page, then a run to the end
+    // three runs, each stopped once the stream holds STOPS[n] entries and a page, and at least one entry of the run's
+    // own (a stopped run can write past the next stop before it ends), then a run to the end
     List<Long> stopAndResume(String resume) throws Exception {
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
             for (long stop : STOPS) {
+                long reached = Math.max(stop, last(engineCase) + 1);
                 EngineCase.Run run = engineCase.start(specification(resume));
-                EngineCase.await(() -> last(engineCase) >= stop && engineCase.store().lastPosition(PAGES) != null,
-                        "the stream holds " + stop + " entries and a page");
+                EngineCase.await(() -> last(engineCase) >= reached && engineCase.store().lastPosition(PAGES) != null,
+                        "the stream holds " + reached + " entries and a page");
                 run.stop();
                 assertEquals(Status.CANCELED, run.awaitEnd().status(), "the run is stopped");
                 // what the stopped run buffered and did not publish is gone (#72)

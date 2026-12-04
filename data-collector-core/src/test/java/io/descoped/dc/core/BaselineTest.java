@@ -69,8 +69,8 @@ class BaselineTest {
     @Inject
     TestServer testServer;
 
-    // the run of DurableStreamTest: pages of 10 entries, each entry's content added and published, to rawdata's
-    // memory store
+    // a feed of 3000 entries read from the start: pages of 10 entries, each entry's content added and published, to
+    // rawdata's memory store
     @Test
     void durableRunOf3000Entries() {
         Map<String, String> configuration = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
