@@ -248,8 +248,11 @@ class RequestStatusPinsTest {
 
     // F17, X15, F16, W5: a request that times out (data.collector.http.request.timeout.seconds) is not cancelled: the
     // next attempt is sent while it is still in flight, so the source has two at once. After three attempts the run
-    // fails with the timeout as the cause. The test waits for the source to have answered them all, so no request
-    // of this test is in flight when it ends
+    // fails with the timeout as the cause. The source answers each attempt after 1.5 s: the first while the run still
+    // waits for the third. Today's engine still holds the first attempt's connection then; the engine that runs the
+    // model aborted the attempt when it timed out (X15 in docs/new-engine.md), and the source sees that the client gave
+    // it up. The test waits for the source to have answered them all, so no request of this test is in flight when it
+    // ends
     @Test
     @Tag("odd")
     @Timeout(90)
@@ -257,7 +260,7 @@ class RequestStatusPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             EngineCase.await(() -> engineCase.source().inFlight() == 0, "no request of an earlier test is in flight");
             engineCase.settings().configure("data.collector.http.request.timeout.seconds", "1");
-            engineCase.source().script(request -> page(200, "A").after(Duration.ofSeconds(4)));
+            engineCase.source().script(request -> page(200, "A").after(Duration.ofMillis(1500)));
             Ending ending;
             try {
                 ending = engineCase.run(SPECIFICATION.formatted(""));
@@ -273,6 +276,9 @@ class RequestStatusPinsTest {
             assertEquals(1, requests.get(0).inFlight());
             assertTrue(requests.get(1).inFlight() >= 2, () -> "the first attempt is still in flight: " + requests);
             assertEquals(List.of(), engineCase.positions(TOPIC));
+            List<Received> abandoned = engineCase.source().abandoned();
+            assertEquals(EngineCase.onTheModelEngine(), abandoned.contains(requests.getFirst()),
+                    () -> "the first attempt is given up by the client: " + abandoned);
         }
     }
 }

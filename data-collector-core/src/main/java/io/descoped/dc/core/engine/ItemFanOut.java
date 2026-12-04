@@ -89,6 +89,7 @@ final class ItemFanOut {
      * Runs the step.
      *
      * @param items     the step
+     * @param function  the id of the function the step is in
      * @param frame     the frame of the function
      * @param group     the group the items start in, owned by the calling thread
      * @param page      the page of a paginate, or {@code null}
@@ -96,7 +97,8 @@ final class ItemFanOut {
      * @param itemSteps what each item does
      * @return {@code false} when the response has no items, which ends the stream
      */
-    boolean run(Items items, Frame frame, TaskGroup group, Page page, Runnable nexts, ItemSteps itemSteps) {
+    boolean run(Items items, String function, Frame frame, TaskGroup group, Page page, Runnable nexts,
+                ItemSteps itemSteps) {
         DocumentParserFeature parser = QueryRunner.parser(items.split());
         boolean streamed = items.split() instanceof StreamItems;
         List<Object> parts = new ArrayList<>();
@@ -121,7 +123,8 @@ final class ItemFanOut {
         List<Slot> slots = writer.expect(positions, page);
         nexts.run();
         limit.itemsStep();
-        Starter starter = new Starter(items, frame, group, page, parser, slots, itemSteps, streamed ? STREAM_BATCH : batch);
+        Starter starter = new Starter(items, function, frame, group, page, parser, slots, itemSteps,
+                streamed ? STREAM_BATCH : batch);
         try {
             if (streamed) {
                 each(items.split(), frame, parser, true, starter);
@@ -162,6 +165,7 @@ final class ItemFanOut {
     // starts the items in order, each with its slot, until the limit ends the stream
     private final class Starter implements Consumer<Object> {
         private final Items items;
+        private final String function;
         private final Frame frame;
         private final TaskGroup group;
         private final Page page;
@@ -175,9 +179,10 @@ final class ItemFanOut {
         private int next;
         private int started;
 
-        Starter(Items items, Frame frame, TaskGroup group, Page page, DocumentParserFeature parser, List<Slot> slots,
-                ItemSteps itemSteps, int every) {
+        Starter(Items items, String function, Frame frame, TaskGroup group, Page page, DocumentParserFeature parser,
+                List<Slot> slots, ItemSteps itemSteps, int every) {
             this.items = items;
+            this.function = function;
             this.frame = frame;
             this.group = group;
             this.page = page;
@@ -211,6 +216,7 @@ final class ItemFanOut {
             // a fork into a group that an item's failure has just cancelled starts nothing, and the place taken for
             // it is not given back: the run is failing then, and its places end with it
             group.fork(() -> runItem(frame.item(variables, item, slot), slot));
+            events.itemStarted(items.kind(), function);
             if (every > 0 && ++started % every == 0) {
                 awaitStarted();
             }
@@ -221,7 +227,6 @@ final class ItemFanOut {
             try {
                 itemSteps.run(itemFrame);
                 writer.done(slot);
-                events.itemDone(slot.position());
             } catch (RuntimeException | Error e) {
                 failed = true;
                 ended.release(ALL);

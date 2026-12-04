@@ -5,6 +5,7 @@ import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.context.ExecutionContext;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -90,12 +91,22 @@ class ProcessorRegistryTest {
         public ExecutionContext process(ExecutionContext input) {
             return ExecutionContext.empty();
         }
+
+        @Override
+        public Map<String, Object> process(Input input) {
+            return Map.of();
+        }
     }
 
     public static class Provided implements Processor {
         @Override
         public ExecutionContext process(ExecutionContext input) {
             return ExecutionContext.empty();
+        }
+
+        @Override
+        public Map<String, Object> process(Input input) {
+            return Map.of();
         }
     }
 }

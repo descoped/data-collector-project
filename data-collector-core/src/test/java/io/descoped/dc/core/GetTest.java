@@ -30,6 +30,7 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -520,17 +521,21 @@ class GetTest {
 
         @Override
         public ExecutionContext process(ExecutionContext input) {
-            Response response = input.state(Response.class);
-            String body = new String(response.body());
-            ArrayNode nodeList = JsonParser.createJsonParser().fromJson(body, ArrayNode.class);
-
-            JsonNode lastNode = nodeList.get(nodeList.size() - 1);
-            long lastPosition = lastNode.get("id").asLong();
-
             ExecutionContext output = ExecutionContext.empty();
-            output.variables().put(NEXT_POSITION, lastPosition + 1L);
-
+            output.variables().put(NEXT_POSITION, nextPosition(input.state(Response.class)));
             return output;
+        }
+
+        @Override
+        public Map<String, Object> process(Input input) {
+            return Map.of(NEXT_POSITION, nextPosition(input.response()));
+        }
+
+        static long nextPosition(Response response) {
+            String body = new String(response.body(), StandardCharsets.UTF_8);
+            ArrayNode nodeList = JsonParser.createJsonParser().fromJson(body, ArrayNode.class);
+            JsonNode lastNode = nodeList.get(nodeList.size() - 1);
+            return lastNode.get("id").asLong() + 1L;
         }
     }
 

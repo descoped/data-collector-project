@@ -21,12 +21,14 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.Plans;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.api.services.ObjectCreator;
 import io.descoped.dc.api.services.Services;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.handler.ParallelHandler;
@@ -56,6 +58,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -836,14 +839,21 @@ public class Worker {
             boolean madeContentStore = contentStore();
             ExecutionContext executionContext = context();
 
-            // the worker's entry limit wins over the specification's
+            // the worker's entry limit wins over the specification's. A process step gets a new processor of its name,
+            // created with the worker's services as today's engine creates it; the events are given when the run starts
             Object workerLimit = state.get(ParallelHandler.MAX_NUMBER_OF_ITERATIONS);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
                     services.get(CertificateFactory.class), variables, headers.asMap(),
-                    workerLimit == null ? null : Long.valueOf(workerLimit.toString()), new AtomicLong(-1), committed);
+                    workerLimit == null ? null : Long.valueOf(workerLimit.toString()), new AtomicLong(-1), committed,
+                    processors(services), EngineEvents.NONE);
             return new Worker(model.id(), model.name(), workerObservers, executionContext,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        private static Function<String, Processor> processors(Services services) {
+            ProcessorRegistry registry = services.get(ProcessorRegistry.class);
+            return name -> ObjectCreator.newInstance(registry.processorClass(name), services);
         }
 
         private void timeouts() {

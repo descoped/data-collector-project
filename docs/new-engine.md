@@ -21,10 +21,22 @@ runs, to any depth, so a run never waits for a place it cannot get.
 `SpecificationBuilder` always runs today's engine. The worker keeps everything around a run on both engines: its
 observers, its topics, what an earlier run committed, its status and the discard of what a failed run buffered.
 
-Not built yet in the new engine: `put` and `delete`, a multipart body, `process`, the health resource, the events
-and metrics of a run (the engine reports what happens through its own small interface, `EngineEvents`, which is not
-connected yet), and the removal of the temporary files of an item stream. A specification that needs one of them
-fails on the new engine with an `UnsupportedOperationException`.
+The new engine runs every function and step of the model: `get`, `post`, `put` and `delete`, every kind of body,
+`process`, and every query, item stream and `each`. A `process` step gets a new processor from the worker (the
+worker's `ProcessorRegistry` and services make it, as for today's engine; the engine loads no class) and calls the
+method of `Processor` on plain values: the response of the step's function and the variables the step sees go in,
+the variables it sets come out, and they are variables of the later steps of its function.
+
+The engine tells what happens through its own small interface, `EngineEvents`, in plain values only. The worker
+gives it an adapter (`EngineObserverEvents` in `io.descoped.dc.core.executor`) that tells the engine observers, with
+the worker's id, so a run on the new engine gives the same health output, the same run and request events and the
+same metrics as one on today's engine: a paginate started with its read-ahead, a page started, its steps done and
+it complete, the positions expected and released, an item started, an attempt failed, a request tried again and
+done (its function by kind and id, as the model has them: `Get page`, `Paginate loop`), a `get` failed, and a resume
+mark read. The worker tells the run's start and end itself on both engines, and the HTTP client and the content store
+tell what they do by themselves (`ObservedClient`, `ObservedContentStore`): the engine is given the worker's observed
+client and store. An event never carries a secret: a URL is masked (`Masking.url`) before it leaves the engine, and
+the observers are told its location only.
 
 ## The path of a model
 
@@ -89,9 +101,8 @@ count stays 0.
 
 Surefire gives the property to each forked test JVM of core, the server and the samples; a value other than `nodes`
 or `model` fails every worker's build, which is how to see that it arrives. `EngineCase.onTheModelEngine()` tells a
-test which engine it runs on. CI runs the classes that must pass on the new engine in a step of its own (`ci.yml`,
-the build job, `MODEL_ENGINE_TESTS`): the seven golden runs, `DurableStreamTest`, `NestedFetchTest` and the
-server's `CrashResumeTest`.
+test which engine it runs on. CI runs every test of every module on the new engine too, in a job of its own beside
+the build (`ci.yml`, the job `model-engine`, "Build on the new engine (JDK 27)").
 
 ## Differences a caller can see
 
@@ -109,7 +120,7 @@ engine inventory.
 | X12 | A step after a `call` reads the called function's response (its next values, its items, what `store` in an `each` stores). | Every step reads its own function's response. | The model contract. | `VariablePinsTest.thatAStepAfterACallReadsTheCalledFunctionsResponse`, `VariablePinsTest.thatItemsAfterACallSplitTheCalledFunctionsResponse`, `VariablePinsTest.thatAPageWithACallBeforeItsItemsPagesOnTheCalledFunctionsResponse`, `StorePinsTest.thatAStoreInAnEachAfterACallStoresTheCalledResponse` |
 | X13 | Under an item, the arguments of every call are read from the item, also in a function called from the item. | A call's arguments are read from the document of the step it is in: its function's response, the item, or the element of an `each`. A fetch can follow a fetched document, to any depth. | The model contract; the owner's nested fetches. | `NestedFetchTest.eachCalledFunctionReadsTheResponseItFetched`, `NestedCallPinsTest.thatAReferralInAFetchedDocumentIsNotFollowed`, `NestedCallPinsTest.thatAnArgumentTwoCallsBelowAnItemIsReadFromTheItem` |
 | I2 | An `each` in a function called from an item splits the item. | An `each` splits the response of its own function. | The model contract (X13). | `NestedCallPinsTest.thatAnEachBelowAnItemSplitsTheItem` |
-| H3a | A called function gives its `next` values back to the caller. | A call gives nothing back. | The model contract. | `VariablePinsTest.thatACalledFunctionGivesBackItsNextValuesAndNotItsArguments` |
+| H3a | A called function gives its `next` values, and the variables its `process` steps set, back to the caller. | A call gives nothing back. | The model contract. | `VariablePinsTest.thatACalledFunctionGivesBackItsNextValuesAndNotItsArguments`, `EngineNodeKindPinsTest.thatACalledFunctionGivesBackWhatItsProcessSets` |
 | X16 | A stop never ends a `retry while` loop. | A stop ends it; the run is `CANCELED`. | A stop that is not seen. | `StopPinsTest.thatAStopDoesNotEndARetryWhileLoop` |
 | E6 | A stop does not stop a request's attempts: they run out and the run fails. | A stop aborts the request in flight; the run is `CANCELED`. | A stop that is not seen. | `StopPinsTest.thatAStopDoesNotStopTheRetriesOfARequest` |
 | X21 | A run without a paginate and without items never sees a stop and completes. | It sees the stop, aborts the request in flight and is `CANCELED`. | A stop that is not seen. | `StopPinsTest.thatARunWithoutItemsIgnoresAStop` |
@@ -118,7 +129,9 @@ engine inventory.
 | F20, C16 | Pages and items share the pool: held documents hold back the pages read ahead, and on one thread a page read ahead waits behind the items queued before it. | The limit of places (`data.collector.worker.threads`) counts items only: a page read ahead can be asked for beside the items of the page before it. The documents are still asked for in order on one place, and the points where pages are read ahead are those of today's engine. | The places are for items (one place for each item, and none for a page, so nothing waits for a place it cannot get). The entry limit is another thing (X9 below). | `ConcurrencyPinsTest.thatALargeReadAheadIsHeldBackByThePoolAlone`, `PaginationPinsTest.thatOnOneThreadAReadAheadPageWaitsBehindTheQueuedItems` |
 | X26 | An `each` split with XPath fails with a `ClassCastException`. | It walks the XPath nodes. | A crash. | `ErrorPinsTest.thatAnEachSplitWithXPathFails` |
 | K2 | A run starts the threads of its pool (`pool-N-thread-N`). | A run starts no platform thread of its own: its pages and items run on virtual threads. | No pool. | `LeftBehindPinsTest.thatARunLeavesNoThreadAndNothingBufferedHoweverItEnds` |
-| X15 | A request that timed out is not cancelled; the next attempt runs beside it. | A request that is not waited for any more (a timeout, a stop, a failure) is aborted. The source sees the same requests, so the test passes on both. | A leak. | `RequestStatusPinsTest.thatARequestThatTimesOutIsNotCancelledAndTheNextAttemptIsSentBesideIt` |
+| X15 | A request that timed out is not cancelled; the next attempt runs beside it, and the source can still answer it. | A request that is not waited for any more (a timeout, a stop, a failure) is aborted: its connection is closed, and the source sees that the client gave it up (`ScriptedSource.abandoned()`). The source gets the same requests. | A leak. | `RequestStatusPinsTest.thatARequestThatTimesOutIsNotCancelledAndTheNextAttemptIsSentBesideIt` |
+| X4 | The temporary file of an item stream (`json-items`, `xml-items`) is never deleted: it stays after a run that completed, retried the request, failed or was stopped. | The file is deleted when the steps of its function have ended, however they end, and when its request fails. | A leak: a server fills its disk with every feed it downloads. | `LeftBehindPinsTest.thatAStreamedXmlBodyIsLeftInTheTemporaryDirectory`, `LeftBehindPinsTest.thatAStreamedJsonBodyIsLeftInTheTemporaryDirectoryAfterAStop`, `RunEndPinsTest.thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure` |
+| L10, L11 | The events and metrics that name a node of today's engine: `nodeStarted` for each node a handler runs, the failures of nodes, `dc_node_duration` and `dc_node_failure`, and the `Parallel` node an entry fans out from (`entryFannedOut`). | None of the node events and metrics; `entryFannedOut` names the kind of the step (`Items`) and the id of its function. | The model has no nodes and no handlers. | `OldEngineEventsPinsTest` (today's engine only); `EngineEventsPinTest` leaves them out |
 | | `Worker.run()` returns the output context of the start node. | It returns an empty context. | The new engine has no execution context; no caller reads it. | none |
 | B1 | A diagnostic of a text or a query has the address of the node the lowering made of it, along the call path, and the field of that node (`contentKey`, `expression`, `headers[Accept]`); the server places it at the function it is in. | It has the address of the part of the model that holds the text (a store's `key`, a query's `text`, a header's value, a body's `value`, an identity's `issuer` at the body's `sign`), which the source map finds: the server places it at the text itself. Its code, message and range are the same. | A place that is exact. | `SpecificationCheckTest.aTextOfAStepHasTheAddressOfItsPartOfTheModelOnTheEngineThatRunsTheModel`, `CompiledModelEqualityTest`, the server's `SpecificationAnswerTest` |
 | B2 | A fault of a query is reported at each node the lowering makes of its part: the split and the key of items twice, the when query of an accept once for each status code and value. | Once. | The same fault reported many times. | `CompiledModelEqualityTest.aFaultTodaysPathReportsAtEachNodeOfAPartIsReportedOnce` |
@@ -145,6 +158,9 @@ Odd behaviours the new engine copies, where a later decision may change them.
 | X30 | The cursor is the text `${name}` when its variable is not set. | `PaginationPinsTest.thatACursorOfAnUnsetVariableIsItsReferenceAsText` |
 | X31 | `json-items` and `xml-items` in a request that is not a `get` fail with `NoSuchElementException`. | none |
 | X32 | The manifest's correlation id is an empty list. | the golden runs |
+| X7, X33, F7 | A multipart body sends its parts as written: a value and a file name are not filled in, the charset a part names is dropped (a text part is sent in UTF-8), and a file part has no `Content-Type`. | `RequestPinsTest.thatAMultipartBodySendsItsPartsAsWrittenAndDropsTheirCharset`, `EngineNodeKindPinsTest.thatAFormBodyIsFilledInAndAMultipartBodyIsSentAsWritten` |
+| X19, L12 | Only a `get` that fails is told as a failed step (`operationFailed`, `dc_client_request_failure`); a `post`, `put` or `delete` is not. | `EngineObserverMetricsTest.thatAFailedPostPutOrDeleteIsNotCountedAsAFailedStep` |
+| L12 | Not sure, copied as read: a `get` is told as failed when its request fails or a step on its own thread fails, so a `get` whose call fails is told as well as the `get` it called; the failure of one of its items is not its own. | `EngineEventsPinTest`, `EngineObserverMetricsTest.thatAFailedGetIsCounted` (the request only) |
 | C21 | The call of a page after the first reads its arguments from the response of the page before it. | `PaginationPinsTest.thatThePageCallReadsItsArgumentsFromTheResponseBeforeIt` |
 | D6, E10 | A failure or a stop inside a paginate is wrapped in one `CompletionException`. | `ItemsFanOutTest`, `StopPinsTest.thatAStopOfAStreamedItemIsCanceled`, `StopPinsTest.thatAStopOfAPaginateCalledFromAFunctionIsCanceled` |
 | W8 | An item stream waits for its items at each thousand, and a split by a query at each `data.collector.parallel.queueBuffer.threshold` when it is set. | `ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`, `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold` |

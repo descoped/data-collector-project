@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 /**
  * The engine that runs the model of a specification directly. A worker built from a model runs on it when the
@@ -45,12 +47,15 @@ public final class ModelEngine {
      * @param workerLimit     the entry limit given to the worker, which wins over the specification's, or {@code null}
      * @param entryCount      the count of the entry limit, kept by the worker over its runs, -1 before it counts
      * @param committed       what an earlier run of the topic committed, read already
+     * @param processors      a new processor of a name a {@code process} step gives; it fails for a name the worker
+     *                        does not have
+     * @param events          what the engine tells about the run
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, CompiledTexts texts, CompiledQueries queries,
                         CertificateFactory certificates, Map<String, Object> workerVariables,
                         Map<String, List<String>> workerHeaders, Long workerLimit, AtomicLong entryCount,
-                        CommittedPositions committed) {
+                        CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
 
         /**
          * Checks the setup.
@@ -69,6 +74,8 @@ public final class ModelEngine {
             Objects.requireNonNull(workerHeaders, "workerHeaders");
             Objects.requireNonNull(entryCount, "entryCount");
             Objects.requireNonNull(committed, "committed");
+            Objects.requireNonNull(processors, "processors");
+            Objects.requireNonNull(events, "events");
         }
 
         /**
@@ -80,7 +87,18 @@ public final class ModelEngine {
         public Setup withoutWorkerLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
-                    workerVariables, workerHeaders, null, entryCount, committed);
+                    workerVariables, workerHeaders, null, entryCount, committed, processors, events);
+        }
+
+        /**
+         * The setup with other events.
+         *
+         * @param other what the engine tells about the run
+         * @return the setup
+         */
+        public Setup withEvents(EngineEvents other) {
+            return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
+                    workerVariables, workerHeaders, workerLimit, entryCount, committed, processors, other);
         }
 
         // the worker's limit, or else the specification's
@@ -91,7 +109,6 @@ public final class ModelEngine {
 
     private final Setup setup;
     private final RunControl control = new RunControl();
-    private final EngineEvents events = EngineEvents.NONE;
 
     /**
      * An engine for one run.
@@ -123,8 +140,6 @@ public final class ModelEngine {
         if (control.isStopped()) {
             throw new TerminationException();
         }
-        events.runStarted();
-        Throwable failure = null;
         try (TaskGroup run = TaskGroup.failFast()) {
             run.fork(() -> {
                 try {
@@ -137,23 +152,18 @@ public final class ModelEngine {
             run.join();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            failure = new RuntimeException(e);
-            throw (RuntimeException) failure;
-        } catch (RuntimeException | Error e) {
-            failure = e;
-            throw e;
-        } finally {
-            events.runEnded(failure);
+            throw new RuntimeException(e);
         }
     }
 
     // the run's work: its variables, then its start function
     private void work() {
+        EngineEvents events = setup.events();
         Expressions expressions = new Expressions(setup.texts(), setup.configuration(), setup.topic(),
                 setup.contentStore(), events);
         Settings settings = Settings.of(setup.configuration());
         QueryRunner queries = new QueryRunner(setup.queries(), expressions);
-        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed());
+        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events);
         GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
         RequestSender sender = new RequestSender(setup.client(), settings, setup.model().headers(),
                 setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
@@ -162,7 +172,7 @@ public final class ModelEngine {
                 new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
-                setup.committed(), settings.masking(), events, control);
+                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control);
         functions.start(setup.model().start(), Frame.start(variables(expressions)));
     }
 

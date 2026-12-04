@@ -178,11 +178,7 @@ public class FileBodyHandler implements BodyHandler<Path> {
      * @return the new handler, of the same file
      */
     public FileBodyHandler restart() {
-        stopped.set(true);
-        Flow.Subscription current = subscription.get();
-        if (current != null) {
-            current.cancel();
-        }
+        stop();
         synchronized (lock) {
             try {
                 Files.write(file, new byte[0], StandardOpenOption.TRUNCATE_EXISTING);
@@ -191,6 +187,17 @@ public class FileBodyHandler implements BodyHandler<Path> {
             }
         }
         return newHandler(file);
+    }
+
+    /**
+     * Stops this handler: its subscription is cancelled, and it writes no more to the file.
+     */
+    public void stop() {
+        stopped.set(true);
+        Flow.Subscription current = subscription.get();
+        if (current != null) {
+            current.cancel();
+        }
     }
 
     FileBodyHandler newHandler(Path file) {

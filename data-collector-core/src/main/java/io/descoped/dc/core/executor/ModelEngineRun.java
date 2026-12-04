@@ -171,9 +171,11 @@ final class ModelEngineRun implements EngineRun {
         return keepsPages;
     }
 
-    // the headers the worker was given, or else the specification's as written, masked
+    // the headers the worker was given, or else the specification's as written, masked. The engine tells its events to
+    // the engine observers as this worker's
     @Override
     public void runStarted(WorkerEvent worker) {
+        setup = setup.withEvents(new EngineObserverEvents(worker.workerId()));
         Map<String, List<String>> headers = setup.workerHeaders().isEmpty()
                 ? specificationHeaders
                 : setup.workerHeaders();

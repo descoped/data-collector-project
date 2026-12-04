@@ -2,7 +2,7 @@ name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
 # run: build, tests and Javadoc of every module, and the three server images, each built and started without being
-# pushed. Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has
+# pushed; beside it, every test of every module again on the engine that runs the model (job model-engine). Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has
 # neither: its findings cost a round on every pull request, and master's analysis shows the same code after the merge.
 # Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After a green build, a push to
 # master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io (job snapshot), never a release;
@@ -69,18 +69,6 @@ jobs:
         if: env.ANALYSE == 'true'
         run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc -P coverage
 
-      # The classes that must pass on the engine that runs the model (the development switch dc.engine, see
-      # docs/new-engine.md), run again on it after the build. The names are in MODEL_ENGINE_TESTS, the one place to
-      # extend: a class of core or of the server.
-      - name: Tests on the engine that runs the model
-        env:
-          MODEL_ENGINE_TESTS: >-
-            PageTestGoldenRunTest,BrregGoldenRunTest,FregGoldenRunTest,SiriusGoldenRunTest,TollGoldenRunTest,
-            AltinnGoldenRunTest,MoveItGoldenRunTest,DurableStreamTest,NestedFetchTest,CrashResumeTest
-        run: >-
-          ./mvnw --batch-mode --no-transfer-progress -pl data-collector-server -am verify -Ddc.engine=model
-          -Dtest="${MODEL_ENGINE_TESTS//[[:space:]]/}" -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
-
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example until it is ready: a Dockerfile or a runtime that misses a module is
       # found here, not at a release. The example writes rawdata under /target, which the container's user (10001)
@@ -134,6 +122,28 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
         run: ./mvnw --batch-mode --no-transfer-progress -P sonar org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+
+  # Every test of every module on the engine that runs the model (the development switch dc.engine, see
+  # docs/new-engine.md), beside the build: no coverage, no analysis, no images, no SNAPSHOTs.
+  model-engine:
+    name: Build on the new engine (JDK 27)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          java-version: '27'
+          distribution: temurin
+          cache: maven
+
+      - name: Build and test on the engine that runs the model
+        run: ./mvnw --batch-mode --no-transfer-progress verify -Ddc.engine=model -Djacoco.skip=true
 
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on

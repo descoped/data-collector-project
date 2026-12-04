@@ -365,7 +365,11 @@ is discarded: `ForEach` returns no variables.
 
 #### Process
 
-Runs a Java `io.descoped.dc.api.Processor` (`ProcessBuilder`, `ProcessHandler`).
+Runs a Java `io.descoped.dc.api.Processor` (`ProcessBuilder`, `ProcessHandler`). A processor has two methods, which
+do the same: `process(ExecutionContext)`, which today's engine calls with the response in the context's state and
+which returns a context with the variables it sets, and `process(Processor.Input)`, which the engine that runs the
+model calls with the response of the step's function and the variables the step sees, and which returns the variables
+it sets as a map.
 
 | Field | Java method | Description |
 |---|---|---|
