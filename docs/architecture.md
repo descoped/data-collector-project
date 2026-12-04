@@ -269,6 +269,15 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 `POST /specifications/validate`, and answers a specification `PUT /tasks` refuses with its diagnostics (see
 [REST API](rest-api.md#put-tasks)).
 
+`SpecificationCheck.of(model)`, the check of the model of a specification, follows the development switch
+`dc.engine`. At `nodes` (the default) it runs the checks on the model and the lowering, then both passes above on the
+lowered nodes. At `model` it is the compile of the model for the engine that runs the model (`CompiledModel`, in
+`io.descoped.dc.core.compile`): the checks on the model, the limits of dc (the `lower.*` codes, with the same messages,
+addresses and fields) and the texts and queries a run evaluates (the `expression.*` and `query.*` codes, with the same
+messages), with no lowering, no node and no plan; every diagnostic then has an address in the model's terms, also
+those of the texts and queries, so the server places each at its text. See
+[The engine that runs the model](new-engine.md#the-path-of-a-model).
+
 ### Worker
 
 `io.descoped.dc.core.executor.Worker` runs one specification. `Worker.newBuilder()` returns a `WorkerBuilder`;
@@ -329,8 +338,13 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 
 A worker built from a model runs on a second engine when the development switch `dc.engine` is `model`: the engine
 that runs the model directly (`io.descoped.dc.core.engine`, not exported), with structured concurrency on virtual
-threads and one writer of the stream. The worker keeps everything around the run (the run's steps 1 to 3 and 6 to 9
-above) and calls `ModelEngine.run()` in place of steps 4 and 5; `terminate()` stops it too. Today's engine stays the default.
+threads and one writer of the stream. Such a worker is built without the lowering: `build()` runs the compile of the
+model in place of step 2, resolves the processors of the model in step 3, does steps 4 to 6 as above, and registers
+none of the services of step 1 but the `ConfigurationMap` and the `CommittedPositions`, and no `SpecificationRun`: no
+node, plan or thread pool is made. The worker keeps everything around the run (the run's steps 1 to 3 and 6 to 9
+above, with no pool to shut down) and calls `ModelEngine.run()` in place of steps 4 and 5; `terminate()` stops it too.
+What differs between the engines is behind `EngineRun`: `NodeEngineRun` for today's engine, `ModelEngineRun` for the
+engine that runs the model. Today's engine stays the default.
 What the new engine is, how to run the tests on it, and every difference a caller can see are in
 [The engine that runs the model](new-engine.md).
 

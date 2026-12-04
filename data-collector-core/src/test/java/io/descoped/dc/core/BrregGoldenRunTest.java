@@ -77,7 +77,7 @@ class BrregGoldenRunTest {
         if (stopAtNumberOfIterations != null) {
             builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
         }
-        builder.build().run();
+        CompiledRun.run(builder.build());
     }
 
     ContentStore store(String recording) {

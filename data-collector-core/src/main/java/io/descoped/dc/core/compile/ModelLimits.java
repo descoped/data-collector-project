@@ -1,0 +1,268 @@
+package io.descoped.dc.core.compile;
+
+import io.descoped.dc.api.http.HttpStatus;
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
+
+import java.nio.charset.Charset;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The limits of dc that a model of a specification can go past although its records fit together: what the engine
+ * cannot run. Each finding is an error with a code of {@link LimitCodes}:
+ * <ul>
+ *   <li>a query names a language other than {@code jq}, {@code xpath} and {@code regex}; a jq or XPath query has an
+ *       input; a regular expression has no input, or has bindings;</li>
+ *   <li>a get or a delete has a body; a request that is not a get has a retry; the time between the tries of a retry
+ *       is not a whole number, that an {@code int} holds, of one time unit;</li>
+ *   <li>a range of an accept holds no status code dc knows; a part of a multipart body names a charset the JDK does
+ *       not have;</li>
+ *   <li>a variable of items is named {@code position}, which is the key; a claim of an identity is named as one of
+ *       the identity's fields.</li>
+ * </ul>
+ * Every function is looked at, reached from the start function or not. The order of the findings: the identities
+ * first, then each function in the order of the model; in a request its accepts, its next steps, its steps in order,
+ * its body and its retry. An address is in the model's terms, as {@link io.descoped.dc.api.plan.ModelChecks} gives
+ * it; a finding about an identity has none. No message shows the text of a template, an expression or a query.
+ * <p>
+ * The limits rely on a checked model: every next step is directly in its function. They are a pure function of the
+ * model, and visit each of its records once.
+ */
+final class ModelLimits {
+
+    private static final String JQ = "jq";
+    private static final String XPATH = "xpath";
+    private static final String REGEX = "regex";
+    private static final String INPUT = "input";
+    private static final String STEPS = "steps";
+    private static final String SPLIT = "split";
+    private static final String BODY = "body";
+    private static final String POSITION = "position";
+    private static final String VARIABLES = "variables";
+    private static final Set<String> FIELD_CLAIMS = Set.of("issuer", "audience", "scope", "timeToLiveInSeconds");
+    // the units a duration is given in, the largest first; every duration is a whole number of the last
+    private static final List<ChronoUnit> UNITS = List.of(ChronoUnit.HOURS, ChronoUnit.MINUTES, ChronoUnit.SECONDS,
+            ChronoUnit.MILLIS, ChronoUnit.MICROS, ChronoUnit.NANOS);
+
+    private final List<Diagnostic> diagnostics = new ArrayList<>();
+
+    private ModelLimits() {
+    }
+
+    /**
+     * Finds what in a checked model goes past the limits of dc.
+     *
+     * @param model the model, which the checks on the model found no error in
+     * @return the errors, in the order the type's description gives; empty when there is none
+     */
+    static List<Diagnostic> check(Specification model) {
+        ModelLimits limits = new ModelLimits();
+        model.identities().forEach(limits::identity);
+        for (Function function : model.functions().values()) {
+            switch (function) {
+                case Request request -> limits.request(request);
+                case Paginate paginate -> limits.call(paginate.page(), StepAddress.of(paginate.id()).step("page", 0));
+            }
+        }
+        return List.copyOf(limits.diagnostics);
+    }
+
+    private void error(String code, StepAddress address, String field, String message) {
+        diagnostics.add(Diagnostic.error(code, address, field, message));
+    }
+
+    // a claim may not have the name of a field of the identity
+    private void identity(JwtIdentity identity) {
+        identity.claims().keySet().stream().filter(FIELD_CLAIMS::contains).forEach(name ->
+                error(LimitCodes.RESERVED_NAME, null, "identities[" + identity.id() + "]:claims[" + name + "]",
+                        "The claim " + name + " of the identity " + identity.id() + " is one of its fields"));
+    }
+
+    private void request(Request request) {
+        StepAddress at = StepAddress.of(request.id());
+        accepts(request.accept(), at);
+        function(request.steps(), at);
+        Method method = request.method();
+        if ((method == Method.GET || method == Method.DELETE) && request.body() != null) {
+            error(LimitCodes.BODY_NOT_SENT, at, BODY, "A " + method + " sends no body");
+        }
+        if (method != Method.GET && request.retry() != null) {
+            error(LimitCodes.RETRY_NOT_TAKEN, at, "retry", "Only a get retries while a status lasts");
+        }
+        if (method == Method.GET) {
+            retry(request.retry(), at);
+        } else if (method != Method.DELETE && request.body() instanceof Multipart multipart) {
+            charsets(multipart, at.part(BODY).part("parts"));
+        }
+    }
+
+    // each accept's when query, then its ranges
+    private void accepts(List<Accept> accepts, StepAddress at) {
+        for (int i = 0; i < accepts.size(); i++) {
+            Accept accept = accepts.get(i);
+            StepAddress acceptAt = at.part("accept").index(i);
+            if (accept.when() != null) {
+                query(accept.when().query(), acceptAt.part("when").part("query"));
+            }
+            for (StatusRange range : accept.codes()) {
+                if (HttpStatus.range(range.from(), range.to()).isEmpty()) {
+                    error(LimitCodes.UNKNOWN_STATUS, acceptAt, "codes", "The range " + range.from() + ".."
+                            + range.to() + " holds no status code today's nodes know");
+                }
+            }
+        }
+    }
+
+    // the queries of the next steps of a function first, then its steps
+    private void function(List<Step> steps, StepAddress function) {
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i) instanceof Next next) {
+                query(next.query(), function.step(STEPS, i).part("query"));
+            }
+        }
+        steps(steps, function);
+    }
+
+    private void steps(List<Step> steps, StepAddress parent) {
+        for (int i = 0; i < steps.size(); i++) {
+            StepAddress at = parent.step(STEPS, i);
+            switch (steps.get(i)) {
+                case Items items -> items(items, at);
+                case Call call -> call(call, at);
+                case Each each -> {
+                    query(each.split(), at.part(SPLIT));
+                    steps(each.steps(), at);
+                }
+                default -> {
+                    // a next step is looked at with its function; the other steps hold no query
+                }
+            }
+        }
+    }
+
+    private void items(Items items, StepAddress at) {
+        query(items.split(), at.part(SPLIT));
+        query(items.key(), at.part("key"));
+        items.variables().forEach((name, query) -> {
+            if (POSITION.equals(name)) {
+                error(LimitCodes.RESERVED_NAME, at, VARIABLES + "[" + name + "]",
+                        "The variable " + POSITION + " of items is its key");
+            } else {
+                query(query, at.part(VARIABLES).key(name));
+            }
+        });
+        steps(items.steps(), at);
+    }
+
+    private void call(Call call, StepAddress at) {
+        call.arguments().forEach((name, query) -> query(query, at.part("arguments").key(name)));
+    }
+
+    private void query(Query query, StepAddress address) {
+        switch (query) {
+            case LanguageQuery language -> language(language, address);
+            case Eval eval -> {
+                if (eval.input() != null) {
+                    query(eval.input(), address.part(INPUT));
+                }
+            }
+            default -> {
+                // the response body and the items of a stream have nothing to go past
+            }
+        }
+    }
+
+    private void language(LanguageQuery query, StepAddress address) {
+        switch (query.language()) {
+            case JQ, XPATH -> {
+                if (query.input() != null) {
+                    error(LimitCodes.INPUT_NOT_TAKEN, address, INPUT, "A " + query.language()
+                            + " query reads the current document and takes no input");
+                }
+            }
+            case REGEX -> regex(query, address);
+            default -> error(LimitCodes.UNKNOWN_LANGUAGE, address, "language", "The query language "
+                    + query.language() + " is not one of " + JQ + ", " + XPATH + " and " + REGEX);
+        }
+    }
+
+    // a regular expression reads the text its input gives, and has no bindings
+    private void regex(LanguageQuery query, StepAddress address) {
+        if (query.input() == null) {
+            error(LimitCodes.INPUT_MISSING, address, INPUT,
+                    "A regular expression reads the result of a query before it, and has none");
+        }
+        if (!query.bindings().isEmpty()) {
+            error(LimitCodes.BINDINGS_NOT_TAKEN, address, "bindings", "A regular expression takes no bindings");
+        }
+        if (query.input() != null) {
+            query(query.input(), address.part(INPUT));
+        }
+    }
+
+    private void retry(Retry retry, StepAddress at) {
+        if (retry != null && !isWholeAmount(retry.every())) {
+            error(LimitCodes.OUT_OF_RANGE, at.part("retry"), "every",
+                    "The time between tries is more than a whole number of one time unit holds");
+        }
+    }
+
+    // whether a duration is a whole amount, that an int holds, of the largest unit it is a whole number of
+    static boolean isWholeAmount(Duration duration) {
+        for (ChronoUnit unit : UNITS) {
+            Duration one = Duration.of(1, unit);
+            try {
+                long amount = duration.dividedBy(one);
+                if (one.multipliedBy(amount).equals(duration)) {
+                    return amount <= Integer.MAX_VALUE;
+                }
+            } catch (ArithmeticException e) {
+                // too many of the unit for a long: too many for an int as well
+                return false;
+            }
+        }
+        // not reached: every duration is a whole number of nanoseconds
+        return false;
+    }
+
+    // a part without a charset is UTF-8
+    private void charsets(Multipart multipart, StepAddress at) {
+        for (int i = 0; i < multipart.parts().size(); i++) {
+            String name = multipart.parts().get(i).charset();
+            if (name != null && !isCharset(name)) {
+                error(LimitCodes.UNKNOWN_CHARSET, at.index(i), "charset", "The charset " + name + " is not known");
+            }
+        }
+    }
+
+    private static boolean isCharset(String name) {
+        try {
+            Charset.forName(name);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+}

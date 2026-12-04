@@ -11,13 +11,10 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.NodeWalker;
-import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanException;
@@ -27,6 +24,7 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.services.Services;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.engine.ModelEngine;
@@ -61,9 +59,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * Runs one specification: executes the root step of its plan, the start function, with the worker's execution
- * context, publishes to the content store, reports to the engine observers and tells the worker observers when it
- * starts and finishes. Made with {@link #newBuilder()}.
+ * Runs one specification: runs its start function on an engine, publishes to the content store, reports to the engine
+ * observers and tells the worker observers when it starts and finishes. Made with {@link #newBuilder()}.
+ * <p>
+ * The worker does everything around a run itself, on both engines and in the same order: it tells its observers that
+ * it starts, opens its topics, reads what an earlier run committed, runs the engine, tells the engine observers how
+ * the run ended, closes its client, discards what a failed run buffered, closes its topics and a store it made, and
+ * tells its observers that it finished. The engine is today's, which runs the nodes of the plan with the worker's
+ * execution context on a thread pool, or, for a worker built from a model when the development switch
+ * {@code dc.engine} is {@code model}, the engine that runs the model, built from the model and plain values alone.
  */
 public class Worker {
 
@@ -77,39 +81,31 @@ public class Worker {
     private final String specificationId;
     private final String name;
     private final List<WorkerObserver> workerObservers;
-    private final Specification specification;
-    // the specification's plan, compiled by the builder; the run executes its root step
-    private final Plan plan;
-    // what the run reads of its specification, also registered in the context's services
-    private final SpecificationRun run;
+    // today's engine: the context every node runs with. The engine that runs the model does not read it: it is the
+    // context that context() and the observers' WorkerObservable give, with the services both engines have
     private final ExecutionContext context;
+    // what the run needs of the engine it runs on
+    private final EngineRun engine;
     private final boolean keepContentStoreOpenOnWorkerCompletion;
     // the worker made its content store, so it closes it when it ends (C1)
     private final boolean closeContentStoreOnWorkerCompletion;
     // the page topic whose producer the worker opened, or null (C2)
     private String pageTopic;
-    // what a run on the engine that runs the model needs (the development switch dc.engine), or null for today's
-    // engine; the engine of the run that runs now, which a stop reaches
-    private volatile ModelEngine.Setup modelSetup;
-    private volatile ModelEngine modelEngine;
 
     // a worker with a new id, made by the builder. The observers are told when the worker starts and finishes; the
     // engine observers first when it starts, and last when it finishes. closeContentStoreOnWorkerCompletion: the
     // builder made the content store, and nobody else holds it
-    private Worker(Plan plan, List<WorkerObserver> workerObservers, SpecificationRun run, ExecutionContext context,
-                   boolean keepContentStoreOpenOnWorkerCompletion, boolean closeContentStoreOnWorkerCompletion,
-                   ModelEngine.Setup modelSetup) {
-        this.specificationId = plan.specification().id();
-        this.name = plan.specification().name();
+    private Worker(String specificationId, String name, List<WorkerObserver> workerObservers, ExecutionContext context,
+                   EngineRun engine, boolean keepContentStoreOpenOnWorkerCompletion,
+                   boolean closeContentStoreOnWorkerCompletion) {
+        this.specificationId = specificationId;
+        this.name = name;
         this.workerObservers = withEngineObservers(name, workerObservers);
         this.workerId = TimeOrderedIds.generate();
-        this.specification = plan.specification();
-        this.plan = plan;
-        this.run = run;
         this.context = context;
+        this.engine = engine;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
         this.closeContentStoreOnWorkerCompletion = closeContentStoreOnWorkerCompletion;
-        this.modelSetup = modelSetup;
         // every context of the run tells its worker, so that the events of its nodes and positions carry its id
         context.services().register(WorkerEvent.class, workerEvent());
     }
@@ -175,7 +171,10 @@ public class Worker {
     }
 
     /**
-     * The worker's execution context.
+     * The worker's execution context: on today's engine the context the run's nodes run with; for a worker on the
+     * engine that runs the model, a context with the services both engines have (the configuration, the content
+     * store, the HTTP client, the certificates, the processors, the compiled texts and queries and the committed
+     * positions) and the builder's variables and state, which the engine does not read.
      *
      * @return the context
      */
@@ -185,19 +184,13 @@ public class Worker {
 
     // the producers of the worker's topic, and of its page topic when a paginate adds page content
     private void openTopics() {
-        String topic = run.topic();
-        ContentStore contentStore = context.services().get(ContentStore.class);
+        String topic = engine.topic();
+        ContentStore contentStore = engine.contentStore();
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
         }
         contentStore.contentStream().producer(topic);
-        AtomicBoolean addsPageContent = new AtomicBoolean();
-        NodeWalker.walk(specification, descendant -> {
-            if (descendant instanceof Paginate(_, _, _, _, _, boolean addPageContent, _) && addPageContent) {
-                addsPageContent.set(true);
-            }
-        });
-        if (addsPageContent.get()) {
+        if (engine.keepsPages()) {
             pageTopic = topic + "-pages";
             contentStore.contentStream().producer(pageTopic);
         }
@@ -213,13 +206,7 @@ public class Worker {
      * {@link WorkerBuilder#keepContentStoreOpenOnWorkerCompletion(boolean)} set; otherwise build a new worker.
      */
     public void resetMaxNumberOfIterations() {
-        if (modelSetup != null) {
-            modelSetup = modelSetup.withoutWorkerLimit();
-        }
-        context.state(ParallelHandler.MAX_NUMBER_OF_ITERATIONS, null);
-        if (context.services().contains(ParallelHandler.Counters.class)) {
-            context.services().get(ParallelHandler.Counters.class).resetNumberOfIterations();
-        }
+        engine.resetLimit();
     }
 
     // the run's failure is the first one; a later one is suppressed under it
@@ -254,7 +241,7 @@ public class Worker {
     // (half of C8); a request a server never answered is aborted. A client that fails to close does not keep the
     // topics and the store from closing
     private void closeClient(AtomicReference<Throwable> failure) {
-        Client client = context.services().get(Client.class);
+        Client client = engine.client();
         if (client == null) {
             return;
         }
@@ -275,7 +262,7 @@ public class Worker {
      * failure); last it tells the observers, in reverse order, that it finished. A failure is rethrown, a checked exception wrapped in a
      * {@link WorkerException}. A worker built from a model runs on the engine that runs the model when the development
      * switch {@code dc.engine} is {@code model}: that engine evaluates the variables and runs the start function in
-     * place of the start node and its tasks.
+     * place of the start node and its tasks, and has no thread pool to shut down.
      *
      * @return the output context of the start node; empty on the engine that runs the model
      */
@@ -296,15 +283,16 @@ public class Worker {
             }
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Run starts", workerId);
-            runStarted();
+            engine.runStarted(workerEvent());
 
             // rawdata-client 3.2 (G1): a topic's last message is exact once a producer of it exists, also after a crash,
             // so the producers are opened before the worker or the specification's expressions read what is committed
             openTopics();
 
             // what an earlier run of the topic committed is never written again (#71)
-            if (context.services().contains(CommittedPositions.class)) {
-                context.services().get(CommittedPositions.class).read(context.services().get(ContentStore.class), run.topic());
+            CommittedPositions committed = engine.committed();
+            if (committed != null) {
+                committed.read(engine.contentStore(), engine.topic());
             }
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Before execute worker node", workerId);
@@ -312,15 +300,14 @@ public class Worker {
             // =============================================================================================
             // Execute start node: on today's engine, or on the engine that runs the model (dc.engine)
             //
-            ExecutionContext output = modelSetup == null ? executeNodes() : executeModel();
+            ExecutionContext output = engine.execute();
             //
             // =============================================================================================
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] After execute worker node", workerId);
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Normal shutdown of thread-pool", workerId);
-            FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
-            threadPool.shutdownAndAwaitTermination();
+            engine.shutDown();
             threadPoolIsTerminated.set(true);
 
             return output;
@@ -352,18 +339,17 @@ public class Worker {
                 if (!threadPoolIsTerminated.get()) {
                     if (LOG.isDebugEnabled())
                         LOG.debug("[{}] Finally terminate thread-pool if worker exception occurred!", workerId);
-                    FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
-                    threadPool.shutdownAndAwaitTermination();
+                    engine.shutDown();
                     threadPoolIsTerminated.set(true);
                 }
 
                 closeClient(failure);
 
-                ContentStore contentStore = context.services().get(ContentStore.class);
+                ContentStore contentStore = engine.contentStore();
                 // content this run buffered and did not publish is never published by a later run (#72): after the
                 // pool is terminated, so no entry of this run buffers more, and before onFinish, so a run the
                 // observers start next is not touched
-                String topic = run.topic();
+                String topic = engine.topic();
                 if (topic != null && contentStore != null && !contentStore.isClosed()) {
                     contentStore.discard(topic);
                 }
@@ -422,49 +408,6 @@ public class Worker {
         }
     }
 
-    // today's engine: the specification's variables, evaluated once before the start node runs, are the variables of
-    // the run's first context, so every node sees their values; after the producers are opened, so a variable that
-    // reads the resume mark reads what is committed. Then the start node, and the tasks it left running, such as
-    // parallel entries outside a paginate (#24)
-    private ExecutionContext executeNodes() {
-        context.variables().putAll(run.evaluateVariables(context));
-        ExecutionContext output = Executor.execute(plan.root(), context);
-        if (context.services().contains(WorkerTasks.class)) {
-            context.services().get(WorkerTasks.class).awaitAll();
-        }
-        return output;
-    }
-
-    // the engine that runs the model: it evaluates the variables itself, and gives no output context. A stop that came
-    // before the engine was made stops it at once
-    private ExecutionContext executeModel() {
-        ModelEngine engine = new ModelEngine(modelSetup);
-        modelEngine = engine;
-        if (context.services().get(Termination.class).isTerminated()) {
-            engine.stop();
-        }
-        engine.run();
-        return ExecutionContext.empty();
-    }
-
-    // the run starts: the engine observers are told what the run is set up with
-    private void runStarted() {
-        Base startFunction = plan.root().node();
-        FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
-        Security security = run.security();
-        ConfigurationMap configurationMap = context.services().get(ConfigurationMap.class);
-        Headers requestHeaders = context.state(Headers.class) != null ? context.state(Headers.class) : run.headers();
-        RunEvent.Settings settings = new RunEvent.Settings(
-                configurationMap == null ? 0 : Integer.parseInt(configurationMap.get(HTTP_CLIENT_TIMEOUT_SECONDS)),
-                configurationMap == null ? 0 : Integer.parseInt(configurationMap.get(HTTP_REQUEST_TIMEOUT_SECONDS)),
-                requestHeaders == null ? Map.of() : Masking.of(configurationMap).headers(requestHeaders.asMap()),
-                security == null ? null : security.sslBundleName(),
-                threadPool.corePoolSize(),
-                threadPool.maximumPoolSize());
-        EngineObservers.instance().runStarted(new RunEvent(workerEvent(), Instant.now(),
-                EngineObservers.nodeEvent(context, startFunction), context.state(GLOBAL_TOPIC), settings));
-    }
-
     /**
      * Runs the worker in the common fork-join pool.
      *
@@ -485,15 +428,11 @@ public class Worker {
     }
 
     /**
-     * Asks the worker to stop, through its {@code Termination} service.
+     * Asks the worker to stop: today's engine through its {@code Termination} service, the engine that runs the model
+     * directly; a stop before the run starts stops it at once.
      */
     public void terminate() {
-        Termination termination = context.services().get(Termination.class);
-        termination.terminate();
-        ModelEngine engine = modelEngine;
-        if (engine != null) {
-            engine.stop();
-        }
+        engine.stop();
     }
 
     /**
@@ -548,7 +487,8 @@ public class Worker {
          * a model the checks or the lowering find an error in as it refuses nodes that do not compile. A model cannot
          * be changed, so one model can be given to any number of workers, also at once. The worker runs it on today's
          * engine, or on the engine that runs the model when the development switch {@code dc.engine} is {@code model};
-         * a worker built from nodes always runs today's engine.
+         * then {@link #build()} compiles the model without lowering it, and makes no node. A worker built from nodes
+         * always runs today's engine.
          *
          * @param model the model of the specification
          * @return this builder
@@ -752,7 +692,8 @@ public class Worker {
         }
 
         /**
-         * Makes {@link #build()} log the specification, as its model dump ({@link ModelDump}).
+         * Makes {@link #build()} log the specification, as its model dump ({@link ModelDump}); on the engine that runs
+         * the model, as the canonical text of the model, with the same values masked.
          *
          * @return this builder
          */
@@ -766,7 +707,10 @@ public class Worker {
          * Builds the worker: registers the services (configuration, termination, reordering, thread pool, the compiled
          * texts and queries of the specification, HTTP client, certificate factory and content store) and creates the
          * execution context. The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
-         * {@code discarding} connector.
+         * {@code discarding} connector. For a model when the development switch {@code dc.engine} is {@code model}, the
+         * worker runs on the engine that runs the model: the model is checked and compiled with no lowering
+         * ({@link SpecificationCheck#of(io.descoped.dc.api.model.Specification)}), and no node, plan, thread pool or
+         * task of today's engine is made; the refusals are the same, with the same messages.
          *
          * @return the worker
          * @throws PlanException           when the specification does not compile ({@link SpecificationCheck}:
@@ -781,14 +725,20 @@ public class Worker {
          * @throws UnresolvedNameException  when a processor a {@code Process} node names is neither a provider's nor
          *                                  registered ({@link #processor(Class)}), or the certificate bundle the
          *                                  specification or the builder names is not among the bundles loaded
-         * @throws IllegalStateException    when no specification is set, a certificate source is set but no bundle is
-         *                                  named, or no topic is set
+         * @throws IllegalStateException    when no specification is set, a certificate source is set for a
+         *                                  specification built from nodes that has no security configuration while
+         *                                  the builder names no bundle (a model always has one, and a model that
+         *                                  names no certificate is built with a client without one), no topic is
+         *                                  set, or the development switch names another engine
          */
         public Worker build() {
             if (configurationMap == null) {
                 configurationMap = new ConfigurationMap(new LinkedHashMap<>());
             }
             services.register(ConfigurationMap.class, configurationMap);
+            if (model != null && EngineSwitch.runsTheModel()) {
+                return buildOnTheModel();
+            }
 
             services.register(Termination.class, Termination.create());
             services.register(WorkerTasks.class, new WorkerTasks());
@@ -828,13 +778,7 @@ public class Worker {
                 sslFactoryBundleName = nodeSecurityConfig.sslBundleName();
             }
 
-            if (!configurationMap.contains(HTTP_CLIENT_TIMEOUT_SECONDS)) {
-                configurationMap.put(HTTP_CLIENT_TIMEOUT_SECONDS, "20");
-            }
-
-            if (!configurationMap.contains(HTTP_REQUEST_TIMEOUT_SECONDS)) {
-                configurationMap.put(HTTP_REQUEST_TIMEOUT_SECONDS, "15");
-            }
+            timeouts();
 
             configureClient();
 
@@ -844,6 +788,76 @@ public class Worker {
             SpecificationRun run = SpecificationRun.of(nodes, runTopic, variables);
             services.register(SpecificationRun.class, run);
 
+            boolean madeContentStore = contentStore();
+            ExecutionContext executionContext = context();
+
+            return new Worker(nodes.id(), nodes.name(), workerObservers, executionContext,
+                    new NodeEngineRun(plan, run, executionContext), keepContentStoreOpenOnWorkerCompletion,
+                    madeContentStore);
+        }
+
+        // a worker on the engine that runs the model, built from the model and plain values: the steps of build() in
+        // the same order, with no node, plan, thread pool or task of today's engine. The number of threads is read
+        // first, as today's engine reads it when it makes its pool
+        private Worker buildOnTheModel() {
+            int threads = ModelEngineRun.threads(configurationMap);
+            CommittedPositions committed = new CommittedPositions();
+            services.register(CommittedPositions.class, committed);
+
+            // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can
+            // run without a worker; one that does not pass every step does not run
+            SpecificationCheck check = SpecificationCheck.of(model);
+            if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
+                LOG.info("Execute specification:\n{}", MaskedModel.dump(model, Masking.of(configurationMap)));
+            }
+            if (check.hasErrors()) {
+                throw new PlanException(check.diagnostics());
+            }
+            CompiledModel compiled = check.compiledModel();
+            services.register(CompiledTexts.class, compiled.texts());
+            services.register(CompiledQueries.class, compiled.queries());
+
+            services.register(ProcessorRegistry.class,
+                    ProcessorRegistry.resolve(ModelEngineRun.processorNames(model), processors));
+
+            if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
+                // a model that names no certificate has no bundle, and a client without one, as on today's engine,
+                // where the lowering gives every model a security configuration
+                sslFactoryBundleName = model.certificate();
+            }
+
+            timeouts();
+
+            configureClient();
+
+            String runTopic = topicName != null ? topicName : model.topic();
+            globalState.put(GLOBAL_TOPIC, runTopic);
+
+            boolean madeContentStore = contentStore();
+            ExecutionContext executionContext = context();
+
+            // the worker's entry limit wins over the specification's
+            Object workerLimit = state.get(ParallelHandler.MAX_NUMBER_OF_ITERATIONS);
+            ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
+                    services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
+                    services.get(CertificateFactory.class), variables, headers.asMap(),
+                    workerLimit == null ? null : Long.valueOf(workerLimit.toString()), new AtomicLong(-1), committed);
+            return new Worker(model.id(), model.name(), workerObservers, executionContext,
+                    new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        private void timeouts() {
+            if (!configurationMap.contains(HTTP_CLIENT_TIMEOUT_SECONDS)) {
+                configurationMap.put(HTTP_CLIENT_TIMEOUT_SECONDS, "20");
+            }
+
+            if (!configurationMap.contains(HTTP_REQUEST_TIMEOUT_SECONDS)) {
+                configurationMap.put(HTTP_REQUEST_TIMEOUT_SECONDS, "15");
+            }
+        }
+
+        // the content store set, or one made from the configured connector; true when it was made here
+        private boolean contentStore() {
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
                 configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");
             }
@@ -856,34 +870,22 @@ public class Worker {
                 workerContentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
+            return madeContentStore;
+        }
 
+        // the worker's execution context, with the worker's headers in its global state
+        private ExecutionContext context() {
             if (!headers.asMap().isEmpty()) {
                 globalState(Headers.class, headers);
             }
 
             // a copy: the run lays the specification's evaluated variables into the context, never into the builder
-            ExecutionContext executionContext = new ExecutionContext.Builder()
+            return new ExecutionContext.Builder()
                     .services(services)
                     .variables(new LinkedHashMap<>(variables))
                     .globalState(globalState)
                     .state(state)
                     .build();
-
-            return new Worker(plan, workerObservers, run, executionContext, keepContentStoreOpenOnWorkerCompletion, madeContentStore,
-                    modelSetup(runTopic, compiled));
-        }
-
-        // what the engine that runs the model needs, when the development switch picks it for a model; null for
-        // today's engine. The worker's entry limit wins over the specification's
-        private ModelEngine.Setup modelSetup(String runTopic, CompiledPlan compiled) {
-            if (model == null || !EngineSwitch.runsTheModel()) {
-                return null;
-            }
-            Object workerLimit = state.get(ParallelHandler.MAX_NUMBER_OF_ITERATIONS);
-            return new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class), services.get(Client.class),
-                    configurationMap, compiled.texts(), compiled.queries(), services.get(CertificateFactory.class),
-                    variables, headers.asMap(), workerLimit == null ? null : Long.valueOf(workerLimit.toString()),
-                    new AtomicLong(-1), services.get(CommittedPositions.class));
         }
 
         // the names the Process nodes the start function reaches give; a Process in a function nothing reaches never

@@ -578,3 +578,14 @@ are reached. The 15 example documents give no diagnostic.
 What the checks do not look at: an expression, a template or a query (a variable nothing writes, `require`, an `until`
 that is not a boolean), and what today's engine nodes cannot hold, which the lowering reports with its `lower.`
 codes.
+
+A diagnostic of a text or a query (`expression.*`, `query.*`) has, on today's engine, the address of the node it was
+lowered to, and the server places it at the function it is in. On the engine that runs the model (the development
+switch `dc.engine` at `model`, [The engine that runs the model](new-engine.md#the-path-of-a-model)) it has the
+address of the part of the model that holds the text, which the source map finds: the server places it at the text
+itself. A value of a record is its record's address with the component as the field (a request's `url`, a body's
+`value`, a store's `key`, a language query's `text`, an `Eval`'s `expression`, the `variable` of a `cursor` or of an
+`until`, the `expression` of an `until`); a value in a list or a map has an address of its own and no field (a
+header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer and the time to live of the identity
+of a signed body are at the body's `sign`. A header or a variable of the specification has no address on both
+engines, and no place.

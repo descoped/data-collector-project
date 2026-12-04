@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.SpecificationSource;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
@@ -17,6 +18,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,7 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The check of the model of a specification, and a worker built from a model: the checks on the model and the
  * lowering come first, with addresses in the model's terms, and the compile of the nodes after, with addresses in the
- * nodes' terms; the builder refuses what the check finds an error in, with the same diagnostics.
+ * nodes' terms; the builder refuses what the check finds an error in, with the same diagnostics. On the engine that
+ * runs the model ({@code -Ddc.engine=model}) the check is the compile of the model: no lowering and no plan, and
+ * every diagnostic, also of a text, is one of the model.
  */
 class SpecificationCheckTest {
 
@@ -68,8 +72,13 @@ class SpecificationCheckTest {
                 document.getFileName().toString(), () -> {
                     SpecificationCheck check = SpecificationCheck.of(SpecificationSource.model(document));
                     assertEquals(List.of(), check.diagnostics());
-                    assertEquals(ModelDump.dump(SpecificationSource.lowered(document)),
-                            ModelDump.dump(check.specification()));
+                    if (EngineSwitch.runsTheModel()) {
+                        assertNull(check.specification(), "nothing is lowered");
+                        assertNotNull(check.compiledModel());
+                    } else {
+                        assertEquals(ModelDump.dump(SpecificationSource.lowered(document)),
+                                ModelDump.dump(check.specification()));
+                    }
                 }));
     }
 
@@ -78,12 +87,47 @@ class SpecificationCheckTest {
         SpecificationCheck check = SpecificationCheck.of(model(WARNING_AND_ERROR));
 
         assertTrue(check.hasErrors());
-        assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION), codes(check.modelDiagnostics()));
         assertEquals(Diagnostic.Severity.WARNING, check.modelDiagnostics().getFirst().severity());
-        assertEquals(List.of("expression.syntax"), codes(check.compileDiagnostics()));
-        assertEquals("list", check.compileDiagnostics().getFirst().address().toString());
-        assertEquals("url", check.compileDiagnostics().getFirst().field());
         assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, "expression.syntax"), codes(check.diagnostics()));
+        Diagnostic expression = check.diagnostics().getLast();
+        assertEquals("list", expression.address().toString());
+        assertEquals("url", expression.field());
+        if (EngineSwitch.runsTheModel()) {
+            // the compile of the model: every diagnostic is one of the model
+            assertEquals(check.diagnostics(), check.modelDiagnostics());
+            assertEquals(List.of(), check.compileDiagnostics());
+        } else {
+            assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION), codes(check.modelDiagnostics()));
+            assertEquals(List.of("expression.syntax"), codes(check.compileDiagnostics()));
+        }
+    }
+
+    // a text in a step: today's path names the node it was lowered to, the compile of the model the store's key
+    @Test
+    void aTextOfAStepHasTheAddressOfItsPartOfTheModelOnTheEngineThatRunsTheModel() {
+        SpecificationCheck check = SpecificationCheck.of(model("""
+                specification nested "a wrong key" {
+                  topic "nested"
+
+                  get list "http://localhost/list" {
+                    items jq '.items[]' key jq '.id' {
+                      store "${id +}"
+                    }
+                  }
+                }
+                """));
+
+        assertEquals(List.of("expression.syntax"), codes(check.diagnostics()));
+        Diagnostic key = check.diagnostics().getFirst();
+        if (EngineSwitch.runsTheModel()) {
+            assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
+            assertEquals("key", key.field());
+            assertNull(check.plan(), "no plan is made");
+        } else {
+            assertEquals("list#1.0", key.address().toString());
+            assertEquals("contentKey", key.field());
+            assertNotNull(check.plan());
+        }
     }
 
     @Test

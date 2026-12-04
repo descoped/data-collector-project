@@ -26,6 +26,59 @@ and metrics of a run (the engine reports what happens through its own small inte
 connected yet), and the removal of the temporary files of an item stream. A specification that needs one of them
 fails on the new engine with an `UnsupportedOperationException`.
 
+## The path of a model
+
+A worker for the new engine is built from the model and plain values, with nothing of today's engine in between:
+model, checks, compile of the model, engine. With the switch at `model`:
+
+1. `SpecificationCheck.of(model)` is the compile of the model, `CompiledModel.compile(model)`
+   (`io.descoped.dc.core.compile`, not exported). It has three steps, and a step runs only when the one before it
+   found no error: the checks on the model (`ModelChecks`, `check.*`); the limits of dc (`ModelLimits`, the codes of
+   `LimitCodes`, which are the `lower.*` codes of the lowering with the same messages, addresses and fields); and the
+   texts and queries a run evaluates (`ModelTexts`), compiled the way the engine asks for them into the tables
+   `CompiledTexts` and `CompiledQueries`, with the same codes and messages as core's compile of the plan
+   (`expression.*`, `query.*`). The functions compiled are those the start function reaches, each once. No lowering,
+   no node and no plan is made. Every diagnostic is one of the model (`modelDiagnostics()`), with an address in the
+   model's terms; `compileDiagnostics()` is empty. The server's `PUT /tasks`, `POST /specifications/validate` and the
+   image's check of specification files go through it.
+2. `WorkerBuilder.build()` runs that check and refuses what it finds an error in, with a `PlanException` that carries
+   the diagnostics; it resolves the processors the start function reaches (`process.unknown-processor`), the
+   certificate bundle and the HTTP client, the topic and the content store, as for today's engine and in the same
+   order. It makes no node, no plan, no `FixedThreadPool`, no `WorkerTasks`, no `Termination` flag, no counters of the
+   parallel handler, no `BufferedReordering` and no `SpecificationRun`.
+3. The worker's shell is shared: `Worker` does everything around a run on both engines, in the same order (it tells
+   its observers, opens its topics, reads what is committed, runs, tells the engine observers how the run ended,
+   closes its client, discards what a failed run buffered, closes its topics and a store it made, tells its observers
+   it finished), and asks the engine for the rest through `EngineRun`: `NodeEngineRun` is today's engine, which reads
+   everything from the worker's execution context, and `ModelEngineRun` is the new engine, which holds plain values:
+   the `ModelEngine.Setup`, the stop flag and what the event of the run's start tells (the start function's kind and
+   id, the topic, the timeouts, the headers, the certificate bundle, the number of threads).
+
+`Worker.context()` still gives an execution context on the new path, with the services both engines have (the
+configuration, the content store, the client, the certificates, the processors, the compiled tables and the committed
+positions) and the builder's variables and state; the new engine never reads it. Its callers, and those of
+`run()` and `runAsync()`, which return an execution context:
+
+| Method | Caller | What it reads |
+|---|---|---|
+| `Worker.run()` | the tests that run a worker, `runAsync()` | nothing of the returned context |
+| `Worker.runAsync()` | the server's `WorkManager.run` | only the failure, in `whenComplete`; `WorkManagerTest` asserts the future's value is not `null` |
+| `Worker.context()` | `CompiledTextsTest`, `CompiledRun` (core's tests) | the `CompiledTexts` and `CompiledQueries` services |
+| `Worker.context()` | `ProcessorRegistryTest` | the `ProcessorRegistry` service |
+| `Worker.context()` | `CertificateScannerTest`, `WorkerTest` | the `CertificateFactory` and `Client` services; `WorkerTest` also the global state of a worker built from nodes |
+| `Worker.topic()` | the server (`WorkManager`), tests | the topic in the context's global state |
+| `WorkerObservable.context()` | none | |
+
+The classes of the new path that today's path does not share (`CompiledModel`, `ModelLimits`, `LimitCodes`,
+`ModelTexts`, `TextTable`, `ModelEngineRun` and `MaskedModel`) name no node, builder, lowering, handler, `Plans`,
+`CompiledPlan`, `Executor`, `WorkerTasks` or `FixedThreadPool`; `ModelPathBoundaryTest` reads their sources and fails
+if one does. `CompiledModelEqualityTest` proves that the compile of the model gives today's diagnostics, but for the
+differences of the table below, over every example, the faulty texts the tests hold and 400 models a seeded generator
+breaks in one place each. A run on the new engine finds every text and query it evaluates in the tables: a text or a
+query the tables do not hold is compiled when it is asked for and counted (`CompiledTexts.misses()`,
+`CompiledQueries.misses()`), and the golden runs and every run of `EngineCase` assert, on the new engine, that the
+count stays 0.
+
 ## How to run the tests on it
 
 ```sh
@@ -67,6 +120,11 @@ engine inventory.
 | K2 | A run starts the threads of its pool (`pool-N-thread-N`). | A run starts no platform thread of its own: its pages and items run on virtual threads. | No pool. | `LeftBehindPinsTest.thatARunLeavesNoThreadAndNothingBufferedHoweverItEnds` |
 | X15 | A request that timed out is not cancelled; the next attempt runs beside it. | A request that is not waited for any more (a timeout, a stop, a failure) is aborted. The source sees the same requests, so the test passes on both. | A leak. | `RequestStatusPinsTest.thatARequestThatTimesOutIsNotCancelledAndTheNextAttemptIsSentBesideIt` |
 | | `Worker.run()` returns the output context of the start node. | It returns an empty context. | The new engine has no execution context; no caller reads it. | none |
+| B1 | A diagnostic of a text or a query has the address of the node the lowering made of it, along the call path, and the field of that node (`contentKey`, `expression`, `headers[Accept]`); the server places it at the function it is in. | It has the address of the part of the model that holds the text (a store's `key`, a query's `text`, a header's value, a body's `value`, an identity's `issuer` at the body's `sign`), which the source map finds: the server places it at the text itself. Its code, message and range are the same. | A place that is exact. | `SpecificationCheckTest.aTextOfAStepHasTheAddressOfItsPartOfTheModelOnTheEngineThatRunsTheModel`, `CompiledModelEqualityTest`, the server's `SpecificationAnswerTest` |
+| B2 | A fault of a query is reported at each node the lowering makes of its part: the split and the key of items twice, the when query of an accept once for each status code and value. | Once. | The same fault reported many times. | `CompiledModelEqualityTest.aFaultTodaysPathReportsAtEachNodeOfAPartIsReportedOnce` |
+| B3 | A model whose functions call each other so often that the plan, which expands a function at every place that calls it, has more than 100 000 steps is refused (`plan.too-large`), though the checks on the model accept it. | It is compiled, each function once, and runs. | A refusal of a model the checks accept. | `CompiledModelEqualityTest.aModelWhosePlanWouldBeTooLargeIsCompiled` |
+| B4 | `WorkerBuilder.printConfiguration()` logs the dump of the nodes, with secret values masked, when the lowering gives nodes. | It logs the canonical text of the model, with the same values masked, when the check finds no error. | There are no nodes. | `MaskedModelTest` |
+| B5 | `Worker.context()` holds every service of today's engine. | It holds the services both engines use: no thread pool, tasks, termination flag, counters, reordering or run value of the nodes. | The new engine uses none of them. | `ModelWorkerShellTest.aWorkerOfAModelHasTheServicesOfItsEngine` |
 
 ## Copied for now
 

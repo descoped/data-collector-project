@@ -79,14 +79,13 @@ class AltinnGoldenRunTest {
     @Timeout(120)
     void altinn3Test() throws Exception {
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
-            Worker.newBuilder()
+            CompiledRun.run(Worker.newBuilder()
                     .specification(SpecificationSource.example("altinn3-test"))
                     .configuration(configuration())
                     .buildCertificateFactory(scanDir)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
-                    .build()
-                    .run();
+                    .build());
             assertEquals(1, Simulator.maskinporten().grants().size());
             List<String> requests = Simulator.altinn().requests();
             assertEquals("GET /authentication/api/v1/exchange/maskinporten", requests.getFirst());

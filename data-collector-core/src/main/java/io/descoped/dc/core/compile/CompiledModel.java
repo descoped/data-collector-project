@@ -1,0 +1,89 @@
+package io.descoped.dc.core.compile;
+
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.query.CompiledQueries;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The compile of the model of a specification for the engine that runs the model: what a run needs of it, compiled
+ * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has three
+ * steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+ * find; the warnings of an earlier step come first:
+ * <ol>
+ *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*});</li>
+ *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes});</li>
+ *   <li>the texts and queries a run evaluates ({@code ModelTexts}, codes {@code expression.*} and
+ *       {@code query.*}): the table of texts ({@link CompiledTexts}) and the table of queries
+ *       ({@link CompiledQueries}).</li>
+ * </ol>
+ * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
+ * model: it looks at each record of the model a bounded number of times, and loads nothing by name.
+ *
+ * @param texts       the compiled texts; empty when a step before the texts found an error, and without the texts
+ *                    that do not compile
+ * @param queries     the compiled queries; empty when a step before the texts found an error, and without the queries
+ *                    that do not compile
+ * @param diagnostics the diagnostics, those of each step in the order it found them
+ */
+public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<Diagnostic> diagnostics) {
+
+    /**
+     * Creates the compile, with an unmodifiable copy of the diagnostics.
+     *
+     * @param texts       the compiled texts
+     * @param queries     the compiled queries
+     * @param diagnostics the diagnostics
+     */
+    public CompiledModel {
+        Objects.requireNonNull(texts, "texts");
+        Objects.requireNonNull(queries, "queries");
+        diagnostics = List.copyOf(diagnostics);
+    }
+
+    /**
+     * Checks and compiles a model.
+     *
+     * @param model the model
+     * @return the tables and the diagnostics
+     * @throws NullPointerException if the model is {@code null}
+     */
+    public static CompiledModel compile(Specification model) {
+        Objects.requireNonNull(model, "model");
+        List<Diagnostic> diagnostics = new ArrayList<>(ModelChecks.check(model));
+        if (hasErrors(diagnostics)) {
+            return failed(diagnostics);
+        }
+        diagnostics.addAll(ModelLimits.check(model));
+        if (hasErrors(diagnostics)) {
+            return failed(diagnostics);
+        }
+        TextTable table = ModelTexts.compile(model);
+        diagnostics.addAll(table.diagnostics());
+        return new CompiledModel(table.texts(), table.queries(), diagnostics);
+    }
+
+    private static CompiledModel failed(List<Diagnostic> diagnostics) {
+        return new CompiledModel(CompiledTexts.of(Map.of(), Map.of()), CompiledQueries.of(Map.of(), Map.of()),
+                diagnostics);
+    }
+
+    private static boolean hasErrors(List<Diagnostic> diagnostics) {
+        return diagnostics.stream().anyMatch(Diagnostic::isError);
+    }
+
+    /**
+     * Whether a diagnostic is an error, so that the specification does not run.
+     *
+     * @return {@code true} when one is
+     */
+    public boolean hasErrors() {
+        return hasErrors(diagnostics);
+    }
+}

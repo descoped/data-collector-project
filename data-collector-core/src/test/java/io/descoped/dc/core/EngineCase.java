@@ -350,7 +350,8 @@ final class EngineCase implements AutoCloseable {
      * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
      * the store. A run that a stop does not end within its wait (a paginate that waits for a page nobody asks for)
      * has its thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An
-     * interrupt of the closing thread ends the wait, and is kept.
+     * interrupt of the closing thread ends the wait, and is kept. Last, on the engine that runs the model, it asserts
+     * that every run found each text and query it evaluated in its worker's tables ({@link CompiledRun}).
      */
     @Override
     public void close() {
@@ -377,6 +378,8 @@ final class EngineCase implements AutoCloseable {
                     .forEach(health -> EngineObservers.instance().remove(health.getMonitor()));
             store.close();
         }
+        // every run found each text and query it evaluated in the tables its worker compiled
+        runs.forEach(run -> CompiledRun.assertCompiledNothing(run.worker()));
     }
 
     /**
