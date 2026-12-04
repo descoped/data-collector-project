@@ -38,6 +38,12 @@ public enum SpecificationSource {
             BrregGoldenRunTest.REPOSITORY.resolve("data-collector-dsl/src/test/resources/documents");
 
     /**
+     * The golden dumps of the JSON examples, in data-collector-api.
+     */
+    public static final Path MODEL_DUMPS =
+            BrregGoldenRunTest.REPOSITORY.resolve("data-collector-api/src/test/resources/model");
+
+    /**
      * An example specification.
      *
      * @param name the example's name, without {@code -spec}
@@ -62,17 +68,27 @@ public enum SpecificationSource {
     }
 
     /**
+     * The model of a document, read from its text; a document with a diagnostic fails the test with it.
+     *
+     * @param document the file of the document
+     * @return the model
+     */
+    public static io.descoped.dc.api.model.Specification model(Path document) {
+        ReadResult read = SpecificationReader.read(document.getFileName().toString(), read(document));
+        if (read.hasErrors()) {
+            fail("the document has diagnostics: " + read.diagnostics());
+        }
+        return read.specification();
+    }
+
+    /**
      * A document read into the model and lowered; the test fails when the reading or the lowering has a diagnostic.
      *
      * @param document the document
      * @return the specification
      */
     public static Specification lowered(Path document) {
-        ReadResult read = SpecificationReader.read(document.getFileName().toString(), read(document));
-        if (read.hasErrors()) {
-            fail("the document has diagnostics: " + read.diagnostics());
-        }
-        LoweredSpecification lowered = Lowering.lower(read.specification());
+        LoweredSpecification lowered = Lowering.lower(model(document));
         if (lowered.hasErrors()) {
             fail("the lowering has diagnostics:\n" + lowered.diagnostics().stream().map(String::valueOf)
                     .collect(Collectors.joining("\n")));

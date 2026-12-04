@@ -144,8 +144,8 @@ code (`LoweringCodes`), addressed in the model's terms so that the source map ca
 function the specification does not have, a body signed by an identity it does not have, a `store` outside
 `items`, a `next` inside `items` or `each`, a query language other than `jq`, `xpath` and `regex`, a jq or XPath
 query with an input, a regular expression without one or with bindings, a body on a `get` or `delete`, a retry on a
-request that is not a `get`, an accepted status code the nodes do not know, an unknown charset, a retry time that
-does not fit one time unit, and a name the nodes use for something else. The tests lower each of the 15 example
+request that is not a `get`, an accepted range with no status code the nodes know, an unknown charset, a retry
+time that does not fit one time unit, and a name the nodes use for something else. The tests lower each of the 15 example
 texts and compare the dump of the nodes with the dump of its JSON example, and run every golden run from both. The
 server still takes JSON only.
 

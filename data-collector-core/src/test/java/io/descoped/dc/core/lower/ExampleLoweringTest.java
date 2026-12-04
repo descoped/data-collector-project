@@ -2,7 +2,6 @@ package io.descoped.dc.core.lower;
 
 import io.descoped.dc.api.ModelDump;
 import io.descoped.dc.core.SpecificationSource;
-import io.descoped.dc.dsl.model.SpecificationReader;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -33,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class ExampleLoweringTest {
 
-    static final Path GOLDEN = Path.of("../data-collector-api/src/test/resources/model");
+    static final Path GOLDEN = SpecificationSource.MODEL_DUMPS;
     private static final Pattern FAILED = Pattern.compile("(?m)^(\\s*)failed \\[.*]$");
     private static final String SUCCESS = "success";
 
@@ -69,7 +68,7 @@ class ExampleLoweringTest {
     @TestFactory
     Stream<DynamicTest> theSameModelLowersTheSameTwice() {
         return documents().stream().map(document -> DynamicTest.dynamicTest(name(document), () -> {
-            var model = SpecificationReader.read(name(document), Files.readString(document)).specification();
+            var model = SpecificationSource.model(document);
             assertEquals(ModelDump.dump(Lowering.lower(model).orElseThrow()),
                     ModelDump.dump(Lowering.lower(model).orElseThrow()));
         }));
