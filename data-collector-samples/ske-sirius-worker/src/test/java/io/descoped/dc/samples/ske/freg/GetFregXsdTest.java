@@ -6,7 +6,6 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.core.handler.FileBodyHandler;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
@@ -57,8 +56,9 @@ public class GetFregXsdTest {
 //        Path targetFile = CommonUtils.currentPath().resolve("target").resolve("personer-brsv.xsd");
         Path targetFile = CommonUtils.currentPath().resolve("target").resolve("hendleser-feed.xsd");
         Files.createFile(targetFile);
-        Response response = client.send(request, new FileBodyHandler(targetFile));
+        Response response = client.send(request);
         assertEquals(200, response.statusCode(), new String(response.body()));
+        Files.write(targetFile, response.body());
     }
 
     private CertificateContext getBusinessSSLContext(Map<String, String> providerConfig) {

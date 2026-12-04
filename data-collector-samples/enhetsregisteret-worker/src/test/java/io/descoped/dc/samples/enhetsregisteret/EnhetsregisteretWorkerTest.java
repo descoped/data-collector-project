@@ -1,19 +1,9 @@
 package io.descoped.dc.samples.enhetsregisteret;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.handler.QueryFeature;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.JqPath;
-import io.descoped.dc.api.node.builder.JqPathBuilder;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.handler.Queries;
-import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataConsumer;
@@ -23,12 +13,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
-
-import static io.descoped.dc.api.Builders.console;
-import static io.descoped.dc.api.Builders.status;
 
 //https://data.brreg.no/enhetsregisteret/api/docs/index.html
 class EnhetsregisteretWorkerTest {
@@ -48,7 +33,7 @@ class EnhetsregisteretWorkerTest {
             .build();
 
     // the example file, as the server would run it (ExampleSpecifications)
-    static final io.descoped.dc.api.model.Specification specification = ExampleSpecifications.load("enhetsregisteret-test");
+    static final Specification specification = ExampleSpecifications.load("enhetsregisteret-test");
 
     @Tag("live")
     @Test
@@ -76,55 +61,4 @@ class EnhetsregisteretWorkerTest {
             throw new RuntimeException(e);
         }
     }
-
-    @Tag("live")
-    @Test
-    void thatGetFetchOnePage() {
-        Worker.newBuilder()
-                .configuration(Map.of(
-                        "content.stream.connector", "rawdata",
-                        "rawdata.client.provider", "memory")
-                )
-                .specification(Specification.start("ONE-PAGE", "One page", "onePage")
-                        .function(Builders.get("onePage")
-                                .url("https://data.brreg.no/enhetsregisteret/api/enheter/?page=1&size=20")
-                                .validate(status().success(200))
-                                .pipe(console())
-                        ))
-                .printConfiguration()
-                .build()
-                .run();
-    }
-
-    @Tag("live")
-    @Test
-    void thatEndpointReturnsSomeStuff() {
-        // fetch page document
-        Request request = Request.newRequestBuilder()
-                .GET()
-                .url("https://data.brreg.no/enhetsregisteret/api/enheter")
-                .build();
-        Response response = Client.newClient().send(request);
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        JsonNode rootNode = jsonParser.fromJson(new String(response.body()), JsonNode.class);
-        //System.out.printf("%s%n", jsonParser.toPrettyJSON(rootNode));
-
-        // get page number
-        {
-            JqPath jqPathPageNumber = new JqPathBuilder(".page.number").build();
-            QueryFeature queryPageNumber = Queries.from(PlanSteps.of(jqPathPageNumber));
-            String pageNumber = queryPageNumber.evaluateStringLiteral(rootNode);
-            System.out.printf("page-number: %s%n", pageNumber);
-        }
-
-        // fetch page containing an array of enheter (units)
-        // split the array, so we can construct all Jq-queries in order to tell the data collector how to do that
-        {
-            JqPath jqPathEnhetArray = new JqPathBuilder("._embedded.enheter[]").build();
-            QueryFeature queryEnhetEntryArray = Queries.from(PlanSteps.of(jqPathEnhetArray));
-            List<?> enhetList = queryEnhetEntryArray.evaluateList(rootNode);
-            System.out.printf("entries: %s%n", enhetList.size());
-        }
-    }
-
 }

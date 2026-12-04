@@ -9,11 +9,14 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * A made-up source on localhost for the pins of this package: pages of two, two and no entries under
- * {@code /items?page=<n>}, and the same under {@code /refused/items?page=<n>} except that page 1 answers 404.
+ * {@code /items?page=<n>}, and the same under {@code /refused/items?page=<n>} except that page 1 answers 404. The same
+ * pages answer under any other path. It keeps the line of each request it got: the method, the path and the query.
  */
 final class PinSource implements AutoCloseable {
 
@@ -23,6 +26,7 @@ final class PinSource implements AutoCloseable {
             "2", "{\"page\": {\"number\": 2}, \"items\": []}");
 
     private final HttpServer server;
+    private final List<String> requests = new CopyOnWriteArrayList<>();
 
     PinSource() {
         try {
@@ -30,7 +34,7 @@ final class PinSource implements AutoCloseable {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        server.createContext("/", PinSource::answer);
+        server.createContext("/", this::answer);
         server.start();
     }
 
@@ -39,9 +43,16 @@ final class PinSource implements AutoCloseable {
         return "http://" + server.getAddress().getHostString() + ":" + server.getAddress().getPort();
     }
 
-    private static void answer(HttpExchange exchange) throws IOException {
+    // the line of each request the source got, in order: the method, the path and the query, as sent
+    List<String> requests() {
+        return List.copyOf(requests);
+    }
+
+    private void answer(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         String query = exchange.getRequestURI().getQuery();
+        requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath()
+                + (exchange.getRequestURI().getRawQuery() == null ? "" : "?" + exchange.getRequestURI().getRawQuery()));
         String page = query == null || !query.startsWith("page=") ? null : query.substring("page=".length());
         String body = PAGES.get(page);
         int status = body == null || ("/refused/items".equals(path) && "1".equals(page)) ? 404 : 200;

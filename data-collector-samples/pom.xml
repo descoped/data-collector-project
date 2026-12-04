@@ -55,6 +55,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the samples read the specifications they run as text -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl-model</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testutils</artifactId>

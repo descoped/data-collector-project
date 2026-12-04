@@ -4,15 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.JsonParser;
-import io.descoped.dc.core.handler.Queries;
-import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -98,16 +93,23 @@ public class SimpleMoveItTest {
         return response;
     }
 
-    static String jq(byte[] data, String expression) {
-        JqPath jqPathAccessToken = Builders.jqpath(expression).build();
-        QueryFeature jqAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
-        return jqAccessToken.evaluateStringLiteral(new String(data));
+    // the text of a field of a JSON document
+    static String field(byte[] data, String name) {
+        return field(fromJson(data), name);
     }
 
-    static String jq(JsonNode node, String expression) {
-        JqPath jqPathAccessToken = Builders.jqpath(expression).build();
-        QueryFeature jqAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
-        return jqAccessToken.evaluateStringLiteral(node);
+    static String field(JsonNode node, String name) {
+        return node.path(name).asText();
+    }
+
+    // the id of the folder at a path, in a list of folders
+    static String folderId(JsonNode folders, String path) {
+        for (JsonNode folder : folders.path("items")) {
+            if (path.equals(folder.path("path").asText())) {
+                return folder.path("id").asText();
+            }
+        }
+        return null;
     }
 
     static JsonNode fromJson(byte[] data) {
@@ -127,11 +129,11 @@ public class SimpleMoveItTest {
     @Test
     void downloadFlow() {
         Response responseToken = POST("/api/v1/token", AUTHORIZATION_DATA);
-        String accessToken = jq(responseToken.body(), ".access_token");
+        String accessToken = field(responseToken.body(), "access_token");
 
         Response responseListFolders = GET("/api/v1/folders", accessToken);
         JsonNode folderNode = fromJson(responseListFolders.body());
-        String folderId = jq(folderNode, ".items[] | select(.path == \"/Home/moveitapi\") | .id");
+        String folderId = folderId(folderNode, "/Home/moveitapi");
         assertEquals("672079599", folderId);
 
         Response responseListFiles = GET(String.format("/api/v1/folders/%s/files?sortDirection=asc&sortField=uploadStamp&page=1", folderId), accessToken);
@@ -141,14 +143,14 @@ public class SimpleMoveItTest {
         ArrayNode arrayNodeFileItems = (ArrayNode) jsonNode.get("items");
         for (int i = 0; i < arrayNodeFileItems.size(); i++) {
             JsonNode itemNode = arrayNodeFileItems.get(i);
-            String fileId = jq(itemNode, ".id");
-            String fileNamePath = jq(itemNode, ".path");
+            String fileId = field(itemNode, "id");
+            String fileNamePath = field(itemNode, "path");
             //LOG.trace("id: {}", fileId);
 
             Response responseFileInfo = GET("/api/v1/files/" + fileId, accessToken);
             JsonNode fileNode = fromJson(responseFileInfo.body());
             //LOG.trace("{}", toPrettyJSON(fileNode));
-            folderId = jq(fileNode, ".folderID");
+            folderId = field(fileNode, "folderID");
             //LOG.trace("folderID: {}", folderId);
 
             Response download = GET(String.format("/api/v1/folders/%s/files/%s/download", folderId, fileId), accessToken);
@@ -170,11 +172,11 @@ public class SimpleMoveItTest {
     @Test
     void uploadFlow() {
         Response responseToken = POST("/api/v1/token", AUTHORIZATION_DATA);
-        String accessToken = jq(responseToken.body(), ".access_token");
+        String accessToken = field(responseToken.body(), "access_token");
 
         Response responseListFolders = GET("/api/v1/folders", accessToken);
         JsonNode jsonNode = fromJson(responseListFolders.body());
-        String folderId = jq(jsonNode, ".items[] | select(.path == \"/Home/moveitapi\") | .id");
+        String folderId = folderId(jsonNode, "/Home/moveitapi");
         assertEquals("672079599", folderId);
 
         MultipartBodyPublisher multipartBody = MultipartBodyPublisher.newBuilder()

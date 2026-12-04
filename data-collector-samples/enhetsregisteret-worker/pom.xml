@@ -16,13 +16,6 @@
     <description>Data Collector Samples Enhetsregisteret Worker. Not published.</description>
 
     <dependencies>
-        <!-- the live tests read the example specifications' text -->
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-dsl-model</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
         <dependency>
             <groupId>org.xerial.snappy</groupId>
             <artifactId>snappy-java</artifactId>

@@ -4,17 +4,14 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
-import io.descoped.dc.core.handler.Queries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
-import io.descoped.dc.test.plan.PlanSteps;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
 import org.apache.tika.io.TikaInputStream;
@@ -39,6 +36,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.sql.Date;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +100,7 @@ public class SimpleAltinn3Test {
             assertEquals(200, response.statusCode(), getHttpError(response));
             //LOG.trace("GetInstanceData: {}", new String(response.body()));
 
-            instanceList = jqQueryList(response.body(), ".instances[]");
+            instanceList = elements(response.body(), "instances");
             LOG.trace("instance-list-size: {}", instanceList.size());
         }
 
@@ -117,16 +115,16 @@ public class SimpleAltinn3Test {
             List<MediaType> textMediaTypes = List.of("plain/text", "application/json", "application/xml").stream().map(MediaType::parse).collect(Collectors.toList());
 
             for (JsonNode instance : instanceList) {
-                String ownerPartyId = jqQueryStringLiteral(instance, ".instanceOwner.partyId");
-                String instanceId = jqQueryStringLiteral(instance, ".id");
-                List<JsonNode> dataElements = jqQueryList(instance, ".data[]");
+                String ownerPartyId = text(instance, "instanceOwner", "partyId");
+                String instanceId = text(instance, "id");
+                List<JsonNode> dataElements = elements(instance, "data");
 
                 String entryInstanceGuid = instanceId.substring(ownerPartyId.concat("/").length());
                 writeMetadataContent(entryInstanceGuid, JsonParser.createJsonParser().toPrettyJSON(instance).getBytes());
 
                 for (JsonNode dataElement : dataElements) {
-                    String dataId = jqQueryStringLiteral(dataElement, ".id");
-                    String instanceGuid = jqQueryStringLiteral(dataElement, ".instanceGuid");
+                    String dataId = text(dataElement, "id");
+                    String instanceGuid = text(dataElement, "instanceGuid");
 //                    String url = String.format("https://platform.tt02.altinn.no/storage/api/v1/instances/%s/data/%s", instanceId, dataId);
                     String url = String.format("https://platform.altinn.no/storage/api/v1/instances/%s/data/%s", instanceId, dataId);
                     LOG.trace("Instance-Data-URL: {}", url);
@@ -239,17 +237,26 @@ public class SimpleAltinn3Test {
         return client.send(request);
     }
 
-    @SuppressWarnings("unchecked") // evaluateList returns the nodes of a JSON document
-    List<JsonNode> jqQueryList(Object data, String expression) {
-        return (List<JsonNode>) Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateList(data);
+    // the elements of the array at a path of fields of a JSON document: a response body or a node of one
+    static List<JsonNode> elements(Object data, String... fields) {
+        List<JsonNode> elements = new ArrayList<>();
+        at(data, fields).forEach(elements::add);
+        return elements;
     }
 
-    Object jqQueryObject(Object data, String expression) {
-        return Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateObject(data);
+    // the text at a path of fields of a JSON document, or null where it has none
+    static String text(Object data, String... fields) {
+        JsonNode node = at(data, fields);
+        return node.isMissingNode() || node.isNull() ? null : node.asText();
     }
 
-    String jqQueryStringLiteral(Object data, String expression) {
-        return Queries.from(PlanSteps.of(Builders.jqpath(expression).build())).evaluateStringLiteral(data);
+    static JsonNode at(Object data, String... fields) {
+        JsonNode node = data instanceof JsonNode json ? json
+                : JsonParser.createJsonParser().fromJson(new String((byte[]) data, StandardCharsets.UTF_8), JsonNode.class);
+        for (String field : fields) {
+            node = node.path(field);
+        }
+        return node;
     }
 
     byte[] getEncodedCertificate(X509Certificate crt) {

@@ -3,6 +3,7 @@ package io.descoped.dc.samples.enhetsregisteret;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -36,5 +37,4 @@ class DownloadEnhetregisterWorkerTest {
                 .build()
                 .run();
     }
-
 }

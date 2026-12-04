@@ -2,33 +2,19 @@ package io.descoped.dc.samples.altinn3.test;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.BuildContext;
-import io.descoped.dc.api.node.builder.JwtIdentityBuilder;
-import io.descoped.dc.api.node.builder.JwtIdentityTokenBodyPublisherProducerBuilder;
-import io.descoped.dc.api.node.builder.SecurityBuilder;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.handler.JwtTokenBodyPublisherProducerHandler;
-import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
-import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.dc.test.server.TestServer;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
-import static io.descoped.dc.api.Builders.*;
-
+// runs examples/specs/altinn3-test-spec.dc, the text core's golden run (AltinnGoldenRunTest) replays
 class AltinnProdWorkerTest {
 
     static final Logger LOG = LoggerFactory.getLogger(AltinnProdWorkerTest.class);
@@ -65,130 +51,15 @@ class AltinnProdWorkerTest {
             .value("rawdata.encryption.salt", "rawdata-staging-altinn3-encryption-salt")
             .build();
 
-    static final SpecificationBuilder specificationBuilder = Specification.start("ALTINN-TEST", "Altinn 3", "maskinporten-jwt-grant")
-            .configure(context()
-                    .topic("altinn-test")
-                    .variable("nextPage", null) // TODO ask Altinn about self and next url parameters
-                    .variable("appId", "${ENV.'ssb.altinn.app-id'}")
-                    .variable("clientId", "${ENV.'ssb.altinn.test.clientId'}")
-                    .variable("jwtGrantTimeToLiveInSeconds", "${ENV.'ssb.jwtGrant.expiration'}")
-            )
-            .configure(security()
-                            .identity(jwt("maskinporten",
-                                            headerClaims()
-                                                    .alg("RS256")
-                                                    .x509CertChain("ssb-test-certs"),
-                                            claims()
-                                                    .audience("https://ver2.maskinporten.no/")
-                                                    .issuer("${clientId}")
-                                                    .claim("resource", "https://tt02.altinn.no/maskinporten-api/")
-//                                    .claim("scope", "altinn:instances.read altinn:instances.write")
-                                                    .claim("scope", "altinn:serviceowner/instances.read altinn:serviceowner/instances.write")
-                                                    .timeToLiveInSeconds("${jwtGrantTimeToLiveInSeconds}")
-                                    )
-                            )
-            ).function(post("maskinporten-jwt-grant")
-                    .url("https://ver2.maskinporten.no/token/api/v1/token")
-                    .data(bodyPublisher()
-                            .urlEncoded(jwtToken()
-                                    .identityId("maskinporten")
-                                    .bindTo("JWT_GRANT")
-                                    .token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}")
-                            )
-                    )
-                    .validate(status().success(200))
-                    .pipe(execute("altinn-jwt-replacement-token")
-                            .inputVariable("accessToken", jqpath(".access_token"))
-                    )
-            ).function(get("altinn-jwt-replacement-token")
-                    .url("https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten")
-                    .header("Content-Type", "plain/text")
-                    .header("Authorization", "Bearer ${accessToken}")
-                    .validate(status().success(200))
-                    .pipe(execute("loop")
-                            .inputVariable("accessToken", body())
-                    )
-            ).function(paginate("loop")
-                    .variable("fromPage", "${nextPage}")
-                    //.addPageContent("fromPage")
-                    .iterate(execute("page")
-                            .requiredInput("accessToken")
-                    )
-                    .until(whenVariableIsNull("nextPage"))
-            ).function(get("page")
-                    .url("https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}")
-                    .header("Authorization", "Bearer ${accessToken}")
-                    .pipe(sequence(jqpath(".instances[]"))
-                            .expected(regex(jqpath(".id"), "([^\\/]+$)"))
-                    )
-                    .pipe(parallel(jqpath(".instances[]"))
-                            .variable("position", regex(jqpath(".id"), "([^\\/]+$)")) // instanceGuid is position
-                            .variable("ownerPartyId", jqpath(".instanceOwner.partyId"))
-                            .pipe(addContent("${position}", "entry")
-                                    .storeState("ownerPartyId", "${ownerPartyId}")
-                                    .storeState("instanceGuid", "${position}")
-                                    .storeState("ackURL", "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}")
-                            )
-                            .pipe(forEach(jqpath(".data[]"))
-                                    .pipe(execute("download-file")
-                                            .requiredInput("accessToken")
-                                            .inputVariable("dataId", jqpath(".id"))
-                                            .inputVariable("instanceGuid", jqpath(".instanceGuid"))
-                                    )
-                            )
-                            .pipe(publish("${position}"))
-                    )
-                    .validate(status().success(200))
-            ).function(get("download-file")
-                    .url("https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}")
-                    .header("Authorization", "Bearer ${accessToken}")
-                    .header("Accept", "application/xml")
-                    .pipe(addContent("${position}", "file-${dataId}"))
-                    .validate(status()
-                            .success(200)
-                            .success(500) // inconsistent test data causes 500 error
-                            .success(404) // 404 is due to success on 500 error
-                    )
-            );
-
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")
     @Test
     void collect() {
         Worker.newBuilder()
                 .configuration(configuration.asMap())
-                .specification(specificationBuilder)
+                .specification(ExampleSpecifications.load("altinn3-test"))
                 .useBusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration))
                 .build()
                 .run();
-    }
-
-    @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")
-    @Test
-    void jwtGrant() {
-        JwtIdentityBuilder jwtIdentityBuilder = Builders.jwt("test",
-                headerClaims()
-                        .alg("RS256")
-                        .x509CertChain("ssb-test-certs"),
-                claims()
-                        .audience("aud")
-                        .issuer("abcdef")
-                        .timeToLiveInSeconds("30")
-        );
-
-        SecurityBuilder securityBuilder = security();
-        securityBuilder.identity(jwtIdentityBuilder);
-        Security security = securityBuilder.build();
-
-        BuildContext buildContext = BuildContext.of(security);
-
-        JwtIdentityTokenBodyPublisherProducerBuilder jwtIdentityTokenBuilder = new JwtIdentityTokenBodyPublisherProducerBuilder();
-        jwtIdentityTokenBuilder.identityId("test").bindTo("JWT_GRANT").token("grantType=${JWT_GRANT}");
-
-        JwtTokenBodyPublisherProducerHandler handler = new JwtTokenBodyPublisherProducerHandler(PlanSteps.of(jwtIdentityTokenBuilder.build(buildContext)));
-        ExecutionContext context = ExecutionContext.empty();
-        CertificateFactory certificateFactory = CertificateFactory.scanAndCreate(CommonUtils.currentPath());
-        context.services().register(CertificateFactory.class, certificateFactory);
-        handler.execute(context);
     }
 
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")
@@ -197,7 +68,7 @@ class AltinnProdWorkerTest {
         TestServer testServer = TestServer.create(configuration);
         TestClient testClient = TestClient.create(testServer);
         testServer.start();
-        testClient.put("/tasks", AltinnSpecification.text());
+        testClient.put("/tasks", ExampleSpecifications.text("altinn3-test"));
         while (true) {
             ResponseHelper<String> response = testClient.get("/tasks");
             ArrayNode list = JsonParser.createJsonParser().fromJson(response.body(), ArrayNode.class);
