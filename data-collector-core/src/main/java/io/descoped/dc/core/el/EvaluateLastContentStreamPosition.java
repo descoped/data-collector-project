@@ -3,6 +3,7 @@ package io.descoped.dc.core.el;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.health.HealthResourceUtils;
+import io.descoped.dc.core.observer.EngineObservers;
 
 /**
  * Reads the last position of the specification's topic from the content store, and updates the health monitor
@@ -67,6 +68,7 @@ public class EvaluateLastContentStreamPosition {
             String lastPosition = contentStore.lastPosition(topic);
 
             HealthResourceUtils.updateMonitorLastPosition(context, lastPosition);
+            EngineObservers.instance().positionRead(EngineObservers.positionEvent(context, topic, lastPosition));
 
             return lastPosition;
 

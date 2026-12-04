@@ -4,19 +4,24 @@ import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.Observation;
+import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
+import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * An engine observer that writes down the events it hears while a test has started it, as lines: the event, and the
- * fields that tell it apart (a node's type and id, a request's location, a content event's topic), never a time or an
- * id that differs between runs. Each line goes to the list of the thread that heard it: the thread that runs the
- * worker, or another (the worker's pool). The end of a request, which the HTTP client's own threads report, goes to
- * a list of its own. Registered in this module's test resources, on the class path, as a deployment registers its
+ * fields that tell it apart (a node's type and id, a request's location, a topic, a position, a count), never a time,
+ * a duration or an id that differs between runs. Each line goes to the list of the thread that heard it: the thread
+ * that runs the worker, or another (the worker's pool). The end of a request, which the HTTP client's own threads
+ * report, goes to a list of its own. Registered in this module's test resources, on the class path, as a deployment
+ * registers its
  * own: core's tests are patched into its named module, where the service loader does not read
  * {@code META-INF/services}.
  */
@@ -133,6 +138,61 @@ public final class RecordingEngineObserver implements EngineObserver {
     @Override
     public void requestRetried(RequestEvent request, int attempt) {
         note("requestRetried " + request.location() + " " + attempt);
+    }
+
+    @Override
+    public void runStarted(RunEvent run) {
+        note("runStarted " + node(run.start()) + " " + run.topic());
+    }
+
+    @Override
+    public void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
+        note("runEnded " + status + (failure == null ? "" : ": " + failure.getClass().getSimpleName()));
+    }
+
+    @Override
+    public void attemptFailed(NodeEvent operation, int attempt) {
+        note("attemptFailed " + node(operation) + " " + attempt);
+    }
+
+    @Override
+    public void requestCompleted(NodeEvent operation, Duration duration) {
+        note("requestCompleted " + node(operation));
+    }
+
+    @Override
+    public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
+        note("paginateStarted " + node(paginate) + " " + prefetchThreshold);
+    }
+
+    @Override
+    public void pageStarted(NodeEvent paginate) {
+        note("pageStarted " + node(paginate));
+    }
+
+    @Override
+    public void pageEntriesCompleted(NodeEvent paginate) {
+        note("pageEntriesCompleted " + node(paginate));
+    }
+
+    @Override
+    public void positionsExpected(NodeEvent paginate, int count) {
+        note("positionsExpected " + node(paginate) + " " + count);
+    }
+
+    @Override
+    public void positionsCompleted(NodeEvent paginate, int count) {
+        note("positionsCompleted " + node(paginate) + " " + count);
+    }
+
+    @Override
+    public void positionsReleased(PositionEvent first, PositionEvent last) {
+        note("positionsReleased " + first.topic() + " " + first.position() + " " + last.position());
+    }
+
+    @Override
+    public void positionRead(PositionEvent position) {
+        note("positionRead " + position.topic() + " " + position.position());
     }
 
     @Override

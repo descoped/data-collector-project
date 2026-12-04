@@ -2,6 +2,7 @@ package io.descoped.dc.core.handler;
 
 import io.descoped.dc.api.PositionObserver;
 import io.descoped.dc.api.Termination;
+import io.descoped.dc.api.observer.NodeEvent;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,7 +63,7 @@ class PrefetchAlgorithmTest {
 
         PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(15, () -> {
             pageCompletedFutures.add(prefetchSupplier.get());
-        }, Termination.create(), null);
+        }, Termination.create(), null, new NodeEvent(null, "Paginate", "page-loop"));
         PositionObserver positionObserver = prefetchAlgorithm.getPositionObserver();
         positionObserverRef.set(positionObserver);
 

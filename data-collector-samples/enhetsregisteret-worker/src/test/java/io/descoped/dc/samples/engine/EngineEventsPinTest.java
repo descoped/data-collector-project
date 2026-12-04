@@ -36,12 +36,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pins of the events one run gives the engine observers and the worker observers, on the engine as it is: the event
- * types, in order, with the fields that tell them apart (a node's type and id, a request's location, a topic), not
- * times. The run is two pages of two entries and an empty last page; the failing run's second page is refused on
- * each of its three attempts. The worker has one thread, so the events of its pool come in one order; the events heard
- * on the thread that runs the worker are listed apart from those of the pool, and the ends of the requests, which the
- * HTTP client's threads report, are counted apart. The events are in golden files: run with -Dgolden.update=true to
- * rewrite them after a deliberate change, and read their diff.
+ * types, in order, with the fields that tell them apart (a node's type and id, a request's location, a topic, a
+ * position, a count), not times or durations. The run is two pages of two entries and an empty last page; the failing
+ * run's second page is refused on each of its three attempts. The worker has one thread, so the events of its pool
+ * come in one order; the events heard on the thread that runs the worker are listed apart from those of the pool,
+ * and the ends of the requests, which the HTTP client's threads report, are counted apart. The events are in golden
+ * files: run with -Dgolden.update=true to rewrite them after a deliberate change, and read their diff.
  *
  * The test is here and not with the engine in data-collector-core: an engine observer is found with the service
  * loader, which in core's tests (patched into its named module) does not read META-INF/services. This module is on the

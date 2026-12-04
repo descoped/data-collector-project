@@ -14,6 +14,7 @@ import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
+import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,6 +49,7 @@ public class PaginateHandler extends AbstractNodeHandler<Paginate> {
             if (context.services().contains(HealthWorkerMonitor.class)) {
                 context.services().get(HealthWorkerMonitor.class).request().setPrefetchThreshold(node.threshold());
             }
+            EngineObservers.instance().paginateStarted(EngineObservers.nodeEvent(context, node), node.threshold());
             PaginationLifecycle lifecycle = new PaginationLifecycle(node.threshold(), this);
             return lifecycle.start(context);
 
