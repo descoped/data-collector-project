@@ -15,19 +15,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import javax.inject.Inject;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pins of the limits a run holds and what crossing one gives (inventory group J): the longest position the store
- * takes, the content a run holds while an earlier position is not done (J4), and the wait of
- * data.collector.parallel.queueBuffer.threshold (J2). The entry limit (`limit n entries`, E14) is pinned with the
- * stream's tests.
+ * takes and the content a run holds while an earlier position is not done (J4). The wait of
+ * data.collector.parallel.queueBuffer.threshold (J2) is pinned in ItemsFanOutTest, the entry limit (`limit n
+ * entries`, E14) with the stream's tests.
  */
 @ExtendWith(TestServerExtension.class)
 class LimitPinsTest {
@@ -137,32 +134,6 @@ class LimitPinsTest {
             assertEquals(List.of("1", "2", "3", "4", "5"), engineCase.positions(TOPIC));
             assertTrue(IntStream.rangeClosed(1, 5).allMatch(item -> engineCase.store().contentKeys(TOPIC, String.valueOf(item)).isEmpty()),
                     "nothing stays buffered");
-        }
-    }
-
-    // J2, W10: with data.collector.parallel.queueBuffer.threshold n, the page waits for every n items before it starts
-    // more: with the threshold 2 and the first document held, the second item is asked for and the third is not
-    @Test
-    @Timeout(60)
-    void thatTheQueueBufferThresholdMakesThePageWaitForEachThresholdOfItems() throws Exception {
-        try (EngineCase engineCase = pageCase("1", "2", "3", "4", "5")) {
-            // four threads: more than the threshold, so only the threshold holds the third item back
-            engineCase.settings().configure("data.collector.worker.threads", "4");
-            engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "2");
-            ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/1");
-            EngineCase.Run run = engineCase.start(SPECIFICATION);
-            try {
-                EngineCase.await(() -> engineCase.source().lines().contains("GET /doc/2"), "the second item is asked for");
-                // a window in which the third would be asked for if nothing held it back
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(500));
-                assertFalse(engineCase.source().lines().contains("GET /doc/3"), "the third waits for the first two");
-            } finally {
-                hold.release();
-            }
-
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
-            assertEquals(6, engineCase.source().lines().size());
-            assertEquals(List.of("1", "2", "3", "4", "5"), engineCase.positions(TOPIC));
         }
     }
 }
