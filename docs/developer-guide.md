@@ -430,14 +430,20 @@ one, and shows they do the same.
 - `start(text)` runs on a thread of its own; `Run.stop()` stops it as the server stops a task, at a moment the test
   chooses (once the stream holds n entries, while the source holds a request). Nothing waits without a bound:
   `awaitEnd()` waits at most 30 seconds, `EngineCase.await(condition, what)` at most 20, and no test sleeps to wait
-  for a state.
+  for a state. A run that hangs is shown with a bounded wait, `Run.endsWithin(duration)`, and the test then frees it
+  (answers what the source holds, or interrupts the run's thread).
+- `configure(key, value)` sets a configuration key for the runs a case starts after it, such as the number of worker
+  threads or the request timeout (the short form of `settings().configure(key, value)`, which gives the case back).
 
 The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
 `io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
 the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
 `EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest` and `JwtGrantPinTest` are
-written this way. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items`
-reached from inside another, an identity without `ttl`) has no text test; its pin stays node-built in
+written this way, and so are the pins of what the engine does with the stream: `StorePinsTest`, `PaginationPinsTest`,
+`ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`. A test of an odd behaviour of today's
+engine (a defect or an accident it is pinned with) carries `@Tag("odd")`. A shape the text cannot say (two `items` in
+one request, a paginate with two calls, an `items` reached from inside another, an identity without `ttl`) has no
+text test; its pin stays node-built in
 `OldEngineOnlyPinsTest` and goes with the old engine.
 
 What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
