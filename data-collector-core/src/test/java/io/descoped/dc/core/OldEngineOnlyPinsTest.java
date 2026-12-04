@@ -97,6 +97,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A state name that is an expression, ${'key-' + position} (from AddContentHandlerTest): a state name is a
  *   data-name, a name or a plain string; an expression in it is the parser's syntax.expression-in-name ("a name
  *   written as a string holds an expression"), and ${...} there is its syntax.expected.
+ * - A state value that is a number and not text, 10 (in the same test): a state value of the text is a template, so
+ *   ${10} is stored as the text "10", where the node stored the number.
  */
 @ExtendWith(TestServerExtension.class)
 class OldEngineOnlyPinsTest {

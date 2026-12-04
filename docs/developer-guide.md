@@ -453,7 +453,7 @@ tests of today's engine show a caller: `RunPinsTest`, `RunHealthPinsTest`, `Stat
 `TextQueryPinsTest`. A test of an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
 `@Tag("odd")`. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items` reached
 from inside another, an identity without `ttl`, a position template with text around its expression, a state name that
-is an expression) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
+is an expression, a state value that is a number and not text) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
 
 `start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
 `start(text, beforeStart)` gives the run's worker id to the test before the run starts, so the test can listen for

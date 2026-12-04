@@ -122,23 +122,30 @@ class MaskingPinsTest {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}]}"""));
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
-            Ending ending = engineCase.start("""
-                    specification MASKING "a secret header" {
-                      topic "masking"
-                      header Authorization = "Bearer s3cr3t-token"
+            Ending ending;
+            try {
+                ending = engineCase.start("""
+                        specification MASKING "a secret header" {
+                          topic "masking"
+                          header Authorization = "Bearer s3cr3t-token"
 
-                      get list "https://source.test/list" {
-                        items jq '.items[]' key jq '.id' {
-                          store item
+                          get list "https://source.test/list" {
+                            items jq '.items[]' key jq '.id' {
+                              store item
+                            }
+                          }
                         }
-                      }
-                    }
-                    """, workerId -> {
-                HealthWorkerMonitor health = new HealthWorkerResource(workerId, null).getMonitor();
-                EngineObservers.instance().add(health);
-                monitor.set(health);
-            }).awaitEnd();
-            EngineObservers.instance().remove(monitor.get());
+                        """, workerId -> {
+                    HealthWorkerMonitor health = new HealthWorkerResource(workerId, null).getMonitor();
+                    EngineObservers.instance().add(health);
+                    monitor.set(health);
+                }).awaitEnd();
+            } finally {
+                // also when the run does not end: the monitor must not hear the tests after this one
+                if (monitor.get() != null) {
+                    EngineObservers.instance().remove(monitor.get());
+                }
+            }
 
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals("Bearer s3cr3t-token", engineCase.source().requests().getFirst().header("Authorization"), "it is sent");

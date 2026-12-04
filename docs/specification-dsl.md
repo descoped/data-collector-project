@@ -881,8 +881,7 @@ event is published as one position with two documents, `entry` and `event-doc`.
 
 ### Java
 
-Built with the Java builders (static imports from `io.descoped.dc.api.Builders`); `GetTest` in `data-collector-core`
-runs the same specification written as text:
+Built with the Java builders (static imports from `io.descoped.dc.api.Builders`):
 
 ```java
 SpecificationBuilder specificationBuilder = Specification.start("test", "getPage", "page-loop")
@@ -924,25 +923,10 @@ SpecificationBuilder specificationBuilder = Specification.start("test", "getPage
         );
 ```
 
-The test runs it with an in-memory rawdata content store, first with an iteration limit, then a second time on the
-same content store without the limit:
-
-```java
-Map<String, String> configurationMap = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
-ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configurationMap.get("content.stream.connector"), configurationMap);
-
-Worker.WorkerBuilder worker = Worker.newBuilder()
-        .specification(specificationBuilder)
-        .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"))
-        .contentStore(contentStore)
-        .keepContentStoreOpenOnWorkerCompletion(true);
-
-ExecutionContext output = worker.stopAtNumberOfIterations(5).build().run();
-
-Worker worker2 = worker.build();
-worker2.resetMaxNumberOfIterations();
-ExecutionContext output2 = worker2.run();
-```
+A `Worker` runs it: `Worker.newBuilder().specification(specificationBuilder).configuration(…).build().run()`.
+`GetTest.thatARunCutByItsEntryLimitIsResumedAndWritesEachEntryOnce` in `data-collector-core` runs this paging, written
+as text, against a scripted source and an in-memory rawdata content store: first cut by `limit 5 entries`, then a
+second time on the same content store without the limit, and each entry is written once.
 
 [`data-collector-server/src/main/resources/worker.config/page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc)
 is the same specification in the specification language, with id `TEST` and name `paging`, which the server ships as

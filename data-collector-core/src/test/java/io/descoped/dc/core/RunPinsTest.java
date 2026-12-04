@@ -69,7 +69,8 @@ class RunPinsTest {
 
     // the state of a store is filled for each item: a value that reads the item's position (the variable of its key)
     // has the item's value, and an expression that gives a number is stored as its text (a state value of the text is
-    // a template; the node builders took a number as it was, which the text cannot say). The manifest of each message holds the state of its item
+    // a template; the node builders took a number as it was, which the text cannot say). The manifest of each message
+    // holds the state of its item
     @Test
     @Timeout(120)
     void thatTheStateOfAStoreIsFilledForEachItem() throws Exception {

@@ -94,8 +94,8 @@ class RecordedSourceTest {
         return SPECIFICATION.formatted("limit " + limit + " entries", "jq '.items[]'");
     }
 
-    // the same specification built with today's node builders, used by WorkerHealthPinTest and WorkerHealthEventsTest
-    // until they are written as text; it goes with today's engine
+    // the same specification built with today's node builders, used by OldEngineEventsPinsTest; it goes with today's
+    // engine
     static SpecificationBuilder specification() {
         return Specification.start("SAMPLE-ITEMS", "items", "loop")
                 .configure(context()
