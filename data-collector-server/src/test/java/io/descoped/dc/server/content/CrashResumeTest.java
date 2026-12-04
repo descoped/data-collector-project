@@ -1,12 +1,12 @@
 package io.descoped.dc.server.content;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.server.TestUriResolver;
@@ -27,18 +27,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.regex;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
@@ -46,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * upload window is an hour), and the next process starts from a copy of the buffer folder, as after a restart. The
  * resumed run must write every entry and page once (rawdata-client 3.2: a returned publish survives the crash, and a
  * topic's last message holds it once a producer of the topic exists, which the worker opens before it reads what is
- * committed).
+ * committed). The specification is text, read into its model as the server reads the body of PUT /tasks.
  */
 @ExtendWith(TestServerExtension.class)
 class CrashResumeTest {
@@ -54,33 +42,36 @@ class CrashResumeTest {
     @Inject
     TestServer testServer;
 
-    SpecificationBuilder specification(int stopAt) {
+    Specification specification(int stopAt) {
         return specification(testServer, stopAt);
     }
 
-    static SpecificationBuilder specification(TestUriResolver testServer, int stopAt) {
-        return Specification.start("crash", "pages", "loop")
-                .configure(context()
-                        .topic("crash")
-                        .header("accept", "application/xml")
-                        .variable("nextPosition", "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"))
-                .function(paginate("loop")
-                        .variable("fromPosition", "${nextPosition}")
-                        .addPageContent("fromPosition")
-                        .iterate(execute("page"))
-                        .prefetchThreshold(15)
-                        .until(whenVariableIsNull("nextPosition")))
-                .function(get("page")
-                        .url(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + stopAt))
-                        .pipe(sequence(xpath("/feed/entry"))
-                                .expected(xpath("/entry/id")))
-                        .pipe(nextPage()
-                                .output("nextPosition", regex(xpath("/feed/link[@rel=\"next\"]/@href"), "(?<=[?&]position=)[^&]*")))
-                        .pipe(parallel(xpath("/feed/entry"))
-                                .variable("position", xpath("/entry/id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}")))
-                        .returnVariables("nextPosition"));
+    // the test server's feed to stopAt, in pages of 10 from the position after the topic's last, read ahead 15, the
+    // pages kept and each entry stored
+    static Specification specification(TestUriResolver testServer, int stopAt) {
+        return SpecificationTexts.read("""
+                specification crash "pages" {
+                  topic "crash"
+                  header accept = "application/xml"
+
+                  var nextPosition = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+
+                  paginate loop {
+                    cursor fromPosition = nextPosition
+                    until nextPosition is null
+                    read-ahead 15
+                    keep-pages
+                    call page()
+                  }
+
+                  get page "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                    items xpath '/feed/entry' key xpath '/entry/id' {
+                      store entry
+                    }
+                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                  }
+                }
+                """.formatted(testServer.testURL("/api/events"), stopAt));
     }
 
     static Map<String, String> configuration(Path store, Path temp) {
@@ -95,7 +86,7 @@ class CrashResumeTest {
                 "listing.min-interval-seconds", "0");
     }
 
-    static void run(ContentStore contentStore, Map<String, String> configuration, SpecificationBuilder specification) {
+    static void run(ContentStore contentStore, Map<String, String> configuration, Specification specification) {
         Worker.newBuilder()
                 .specification(specification)
                 .configuration(configuration)

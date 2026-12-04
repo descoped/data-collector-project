@@ -1,16 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.node.builder.QueryBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,7 +17,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -47,7 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /*
  * The harness of the golden runs: a specification with an absolute production host runs offline against a recorded
  * source (data.collector.http.hostMapping sends the host to the test server), and what it published is compared with a
- * golden file. Run with -Dgolden.update=true to rewrite the golden files.
+ * golden file. The specification is text, run on EngineCase with the recording in place of the scripted source. Run
+ * with -Dgolden.update=true to rewrite the golden files.
  */
 @ExtendWith(TestServerExtension.class)
 class RecordedSourceTest {
@@ -57,12 +52,51 @@ class RecordedSourceTest {
     @Inject
     TestServer testServer;
 
-    static SpecificationBuilder specification() {
-        return specification(jqpath(".items[]"));
+    // the specification of the recording: its pages of two items, each item stored at its id, the pages kept. The
+    // blanks: an entry limit and the query that splits a page into its items
+    static final String SPECIFICATION = """
+            specification SAMPLE-ITEMS "items" {
+              topic "sample-items"
+              %s
+              header accept = "application/json"
+
+              var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
+
+              paginate loop {
+                cursor fromPage = nextPage
+                until nextPage is null
+                read-ahead 5
+                keep-pages
+                call page()
+              }
+
+              get page "https://api.example.test/api/items?page=${fromPage}&size=2" {
+                accept 200
+                items %s key jq '.id' {
+                  store item
+                }
+                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+              }
+            }
+            """;
+
+    static String text() {
+        return text("jq '.items[]'");
     }
 
-    // the specification with another query that splits a page into its entries
-    static SpecificationBuilder specification(QueryBuilder entries) {
+    // the specification with another query that splits a page into its items
+    static String text(String items) {
+        return SPECIFICATION.formatted("", items);
+    }
+
+    // the specification with an entry limit
+    static String text(int limit) {
+        return SPECIFICATION.formatted("limit " + limit + " entries", "jq '.items[]'");
+    }
+
+    // the same specification built with today's node builders, used by OldEngineEventsPinsTest; it goes with today's
+    // engine
+    static SpecificationBuilder specification() {
         return Specification.start("SAMPLE-ITEMS", "items", "loop")
                 .configure(context()
                         .topic("sample-items")
@@ -79,37 +113,35 @@ class RecordedSourceTest {
                         .validate(status().success(200))
                         .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
                         .pipe(nextPage().output("nextPage", eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}")))
-                        .pipe(parallel(entries)
+                        .pipe(parallel(jqpath(".items[]"))
                                 .variable("position", jqpath(".id"))
                                 .pipe(addContent("${position}", "item"))
                                 .pipe(publish("${position}")))
                         .returnVariables("nextPage"));
     }
 
-    @Test
-    void thatASpecificationRunsOfflineAgainstARecordingAndMatchesItsGoldenStream() throws Exception {
+    // a case whose requests to api.example.test go to the recording
+    static EngineCase recordedCase(TestServer testServer) {
         RecordedSource.reset(RECORDING);
-        Map<String, String> configuration = Map.of(
-                "content.stream.connector", "rawdata",
-                "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.example.test", RECORDING));
+        EngineCase engineCase = EngineCase.of(testServer);
+        engineCase.settings().configure("data.collector.http.hostMapping",
+                RecordedSource.hostMapping(testServer, "https://api.example.test", RECORDING));
+        return engineCase;
+    }
 
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
-            Worker.newBuilder()
-                    .specification(specification())
-                    .configuration(configuration)
-                    .contentStore(contentStore)
-                    .keepContentStoreOpenOnWorkerCompletion(true)
-                    .build()
-                    .run();
+    @Test
+    @Timeout(120)
+    void thatASpecificationRunsOfflineAgainstARecordingAndMatchesItsGoldenStream() throws Exception {
+        try (EngineCase engineCase = recordedCase(testServer)) {
+            assertEquals(EngineCase.Status.COMPLETED, engineCase.run(text()).status());
 
             assertEquals(List.of(
                     "GET /api/items?page=0&size=2",
                     "GET /api/items?page=1&size=2",
                     "GET /api/items?page=2&size=2"), RecordedSource.requests(RECORDING), "the requests the source received");
-            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "sample-items"),
+            StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), "sample-items"),
                     Path.of("src/test/resources/golden/sample-items/stream.txt"));
-            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "sample-items-pages"),
+            StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), "sample-items-pages"),
                     Path.of("src/test/resources/golden/sample-items/pages.txt"));
         }
     }

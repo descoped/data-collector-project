@@ -3,6 +3,10 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.dc.api.content.ContentStream;
+import io.descoped.dc.api.content.HealthContentStreamMonitor;
+import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.node.builder.GetBuilder;
 import io.descoped.dc.api.node.builder.ParallelBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
@@ -29,6 +33,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -54,6 +60,7 @@ import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
+import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -84,6 +91,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   items step is reached inside another items step or an each step, through the calls on its path").
  * - A JWT grant without a time to live (the one of JwtGrantPinTest that is not text): an identity without ttl is the
  *   reader's model.missing-line ("... has no 'ttl' line").
+ * - A position whose template has text around its expression, p-${position} (from ExpressionCallSitePinsTest): the
+ *   text has no position template, the lowering always publishes at ${position}, the value of the items' key query,
+ *   so nothing in a text reaches the rule that a position keeps the value of its first ${} only.
+ * - A state name that is an expression, ${'key-' + position} (from AddContentHandlerTest): a state name is a
+ *   data-name, a name or a plain string; an expression in it is the parser's syntax.expression-in-name ("a name
+ *   written as a string holds an expression"), and ${...} there is its syntax.expected.
+ * - A state value that is a number and not text, 10 (in the same test): a state value of the text is a template, so
+ *   ${10} is stored as the text "10", where the node stored the number.
  */
 @ExtendWith(TestServerExtension.class)
 class OldEngineOnlyPinsTest {
@@ -527,5 +542,183 @@ class OldEngineOnlyPinsTest {
 
         assertEquals(List.of(), Simulator.maskinporten().grants());
         assertEquals(List.of(), Simulator.maskinporten().refusals());
+    }
+
+    // the recording of the call site pins, moved here from ExpressionCallSitePinsTest
+    static final String PINS_RECORDING = "pins";
+
+    // a run against the recording of the call site pins on a store of its own; what it published to the topic
+    String pinsSnapshot(SpecificationBuilder specification, String topic) throws Exception {
+        RecordedSource.reset(PINS_RECORDING);
+        Map<String, String> configuration = Map.of(
+                "content.stream.connector", "rawdata",
+                "rawdata.client.provider", "memory",
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, ORIGIN, PINS_RECORDING));
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker.newBuilder()
+                    .specification(specification)
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build()
+                    .run();
+            return StreamSnapshot.read(contentStore, topic);
+        }
+    }
+
+    // moved unchanged from ExpressionCallSitePinsTest (plan row 0.5a), which pins the rest of it as text: a position,
+    // in addContent and in publish, keeps only the value of the first ${} of its template
+    @Test
+    void thatEachCallSiteUsesItsExpressionMethod() throws Exception {
+        String snapshot = pinsSnapshot(Specification.start("PINS", "call sites", "items")
+                .configure(context()
+                        .topic("pins")
+                        .header("x-pin", "${a}-${a}")
+                        .variable("a", "A")
+                        .variable("first", "1")
+                        .variable("second", "2"))
+                .function(get("items")
+                        .url("https://api.example.test/items/${first}-${second}")
+                        .header("x-node", "${a}-${a}")
+                        .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
+                        .pipe(parallel(jqpath(".items[]"))
+                                .variable("position", jqpath(".id"))
+                                .pipe(addContent("p-${position}", "key-${a}"))
+                                .pipe(publish("p-${position}")))), "pins");
+
+        assertEquals(List.of("GET /items/1-2"), RecordedSource.requests(PINS_RECORDING),
+                "the URL: every ${} replaced");
+        assertEquals(List.of("position 1001", "position 1002"), lines(snapshot, "position "),
+                "addContent and publish: the value of the first ${} only, the p- dropped");
+        assertEquals(2, lines(snapshot, "  content key-A ").size(), "the content key: every ${} replaced, text kept");
+        List<String> manifests = lines(snapshot, "  manifest ");
+        assertEquals(2, manifests.size());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-node\":\"A-A\"")),
+                () -> "a function's header: every ${} replaced, text kept: " + manifests.getFirst());
+        assertTrue(manifests.stream().allMatch(line -> line.contains("\"x-pin\":\"A-A\"")),
+                () -> "a specification's header: every ${} replaced, text kept: " + manifests.getFirst());
+    }
+
+    // moved unchanged from AddContentHandlerTest, whose run with a state name the text can say is
+    // RunPinsTest#thatTheStateOfAStoreIsFilledForEachItem: each entry's state is filled for the entry, its name too
+    @Test
+    void thatStoredStateIsEvaluatedForEachEntry() {
+        RecordingContentStore contentStore = new RecordingContentStore(
+                ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of()));
+
+        Worker.newBuilder()
+                .specification(Specification.start("test", "page", "page")
+                        .configure(context().topic("topic"))
+                        .function(get("page")
+                                .url(testServer.testURL("/api/events?position=1&pageSize=3"))
+                                .pipe(sequence(xpath("/feed/entry"))
+                                        .expected(xpath("/entry/id")))
+                                .pipe(parallel(xpath("/feed/entry"))
+                                        .variable("position", xpath("/entry/id"))
+                                        .pipe(addContent("${position}", "entry")
+                                                .storeState("${'key-' + position}", "${position}")
+                                                .storeState("constant", 10))
+                                        .pipe(publish("${position}")))))
+                .contentStore(contentStore)
+                .header("Accept", "application/xml")
+                .build()
+                .run();
+
+        assertEquals(Set.of("1", "2", "3"), contentStore.stateByPosition.keySet());
+        assertEquals(Map.of("key-2", "2", "constant", 10), contentStore.stateByPosition.get("2"));
+    }
+
+    /*
+     * Records the state each entry is buffered with, and leaves the rest to the discarding store.
+     */
+    static class RecordingContentStore implements ContentStore {
+
+        final ContentStore delegate;
+        final Map<String, Map<String, Object>> stateByPosition = new ConcurrentHashMap<>();
+
+        RecordingContentStore(ContentStore delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void lock(String topic) {
+            delegate.lock(topic);
+        }
+
+        @Override
+        public void unlock(String topic) {
+            delegate.unlock(topic);
+        }
+
+        @Override
+        public ContentStream contentStream() {
+            return delegate.contentStream();
+        }
+
+        @Override
+        public String lastPosition(String topic) {
+            return delegate.lastPosition(topic);
+        }
+
+        @Override
+        public Set<String> contentKeys(String topic, String position) {
+            return delegate.contentKeys(topic, position);
+        }
+
+        @Override
+        public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+            delegate.addPaginationDocument(topic, position, contentKey, content, httpRequestInfo);
+        }
+
+        @Override
+        public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
+            stateByPosition.put(position, Map.copyOf(state));
+            delegate.bufferPaginationEntryDocument(topic, position, contentKey, content, httpRequestInfo, state);
+        }
+
+        @Override
+        public void bufferDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+            delegate.bufferDocument(topic, position, contentKey, content, httpRequestInfo);
+        }
+
+        @Override
+        public void publish(String topic, String... position) {
+            delegate.publish(topic, position);
+        }
+
+        @Override
+        public void discard(String topic, String... position) {
+            delegate.discard(topic, position);
+        }
+
+        @Override
+        public void discard(String topic) {
+            delegate.discard(topic);
+        }
+
+        @Override
+        public ContentStoreLimits limits() {
+            return delegate.limits();
+        }
+
+        @Override
+        public HealthContentStreamMonitor monitor() {
+            return delegate.monitor();
+        }
+
+        @Override
+        public void closeTopic(String topic) {
+            delegate.closeTopic(topic);
+        }
+
+        @Override
+        public boolean isClosed() {
+            return delegate.isClosed();
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
     }
 }
