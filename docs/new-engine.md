@@ -30,9 +30,9 @@ the variables it sets come out, and they are variables of the later steps of its
 The engine tells what happens through its own small interface, `EngineEvents`, in plain values only. The worker
 gives it an adapter (`EngineObserverEvents` in `io.descoped.dc.core.executor`) that tells the engine observers, with
 the worker's id, so a run on the new engine gives the same health output, the same run and request events and the
-same metrics as one on today's engine: a paginate started with its read-ahead, a page started, its steps done and
-it complete, the positions expected and released, an item started, an attempt failed, a request tried again and
-done (its function by kind and id, as the model has them: `Get page`, `Paginate loop`), a `get` failed, and a resume
+same metrics as one on today's engine, but for what names a node of today's engine (L10, L11 in the table below): a
+paginate started with its read-ahead, a page started, its steps done and it complete, the positions expected and
+released, an item started, an attempt failed, a request tried again and done (its function by kind and id, as the model has them: `Get page`, `Paginate loop`), a `get` failed, and a resume
 mark read. The worker tells the run's start and end itself on both engines, and the HTTP client and the content store
 tell what they do by themselves (`ObservedClient`, `ObservedContentStore`): the engine is given the worker's observed
 client and store. An event never carries a secret: a URL is masked (`Masking.url`) before it leaves the engine, and
