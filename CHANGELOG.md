@@ -50,6 +50,13 @@ may change. Every such change is listed here.
   so that the source map can point into the text. The tests read each of the 15 example texts and lower it: its nodes
   are those of its JSON example, and every golden run gives the same golden files from the text as from JSON. The
   server still takes a specification as JSON. See [Architecture](docs/architecture.md#specifications-and-nodes).
+- **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
+  text of a specification's model, in the layout of the formatter, and the text reads back to the same model, with
+  the start function first. What the text cannot say (a name that is not a name of the language, a text with a line
+  break, a duration with a part of a millisecond, two identities with one id) is a `Diagnostic` with a `print.` code,
+  and then there is no text. A message never shows the text of a template, an expression or a query. `Tokens`
+  (`data-collector-dsl`) writes a text as a name, a string, an expression or a raw literal, as the lexer reads it
+  back. Nothing uses the printer yet. See [Specification language](docs/specification-language.md#printing-a-model).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or

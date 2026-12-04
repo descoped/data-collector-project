@@ -1,9 +1,10 @@
 /**
- * Reads the text of a specification into the model of the Data Collector:
+ * Reads the text of a specification into the model of the Data Collector, and prints the model as text:
  * {@link io.descoped.dc.dsl.model.SpecificationReader} parses a text with {@code io.descoped.dc.dsl}, turns its syntax
  * tree into the records of {@code io.descoped.dc.api.model}, reports what the model cannot hold as diagnostics with
  * their places in the text, and gives a {@link io.descoped.dc.dsl.model.SourceMap} from the model's functions, steps
- * and fields to the text.
+ * and fields to the text. {@link io.descoped.dc.dsl.model.SpecificationPrinter} builds the syntax tree of a model and
+ * formats it, and reports what the text cannot say as diagnostics.
  */
 module io.descoped.dc.dsl.model {
     // The model, the diagnostics and the step addresses of this module's API are types of data-collector-api.

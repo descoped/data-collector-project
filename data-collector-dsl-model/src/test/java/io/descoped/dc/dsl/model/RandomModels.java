@@ -1,0 +1,380 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.AcceptWhen;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Condition;
+import io.descoped.dc.api.model.Console;
+import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.IsNull;
+import io.descoped.dc.api.model.IsTrue;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Part;
+import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Value;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * A seeded generator of models that the text can say: every record of the model and every optional field, with names
+ * from a small set of names of the language (many of them words of the grammar, which are names too), and texts from
+ * an alphabet with what a string, a raw literal and an expression must escape or count: quotes, backslashes,
+ * <code>$</code>, braces, <code>|</code>, non-ASCII letters, a tab and a carriage return alone. The same seed gives
+ * the same model.
+ */
+final class RandomModels {
+
+    private static final List<String> NAMES = List.of("a", "b2", "_c", "d-", "Content-Type", "x_y-z", "next",
+            "items", "store", "with", "as", "get", "paginate", "fetch", "body", "key", "is", "null", "call", "require",
+            "yields", "file", "charset", "sign", "jwt", "when", "entries", "every", "var", "console", "json-items");
+    // the names of query languages: never body, json-items or xml-items, which are terms
+    private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
+    // the characters of texts: a lone carriage return is no line end
+    private static final String CHARACTERS = "ab Z0\"\\'$${}{}|/:.,\u00e6\u00f8\u00e5\u00e9\u4e2d\t\r";
+    // the characters of an expression outside its quotes and braces
+    private static final String EXPRESSION_CHARACTERS = "ab1 +-.:?!$|\\\u00e6";
+    private static final String QUOTES = "'\"`";
+    private static final Set<String> FUNCTION_WORDS = Set.of("get", "post", "put", "delete", "paginate");
+    private static final int STEP_DEPTH = 3;
+
+    private final Random random;
+    private Set<String> nextNames = new HashSet<>();
+
+    private RandomModels(long seed) {
+        this.random = new Random(seed);
+    }
+
+    /** The model of a seed. */
+    static Specification model(long seed) {
+        return new RandomModels(seed).specification();
+    }
+
+    private Specification specification() {
+        List<String> ids = distinctNames(1 + random.nextInt(4));
+        Map<String, Function> functions = new LinkedHashMap<>();
+        for (String id : ids) {
+            functions.put(id, random.nextInt(3) == 0 ? paginate(id) : request(id));
+        }
+        Map<String, Value> variables = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(4))) {
+            variables.put(name, random.nextInt(3) == 0 ? null : value());
+        }
+        List<JwtIdentity> identities = new ArrayList<>();
+        for (String id : distinctNames(random.nextInt(3))) {
+            identities.add(identity(id));
+        }
+        return new Specification(name(), plain(true), plain(true), optional(this::entryLimit), headers(), variables,
+                optional(() -> plain(true)), identities, functions, ids.get(random.nextInt(ids.size())));
+    }
+
+    private Long entryLimit() {
+        return random.nextBoolean() ? Long.MAX_VALUE - random.nextInt(2) : 1 + random.nextInt(1000);
+    }
+
+    private JwtIdentity identity(String id) {
+        Map<String, Value> claims = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(3))) {
+            claims.put(name, value());
+        }
+        return new JwtIdentity(id, plain(true), value(), value(), value(), value(), claims);
+    }
+
+    // ---- functions
+
+    private Request request(String id) {
+        nextNames = new HashSet<>();
+        List<Accept> accept = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            accept.add(accept());
+        }
+        return new Request(id, Method.values()[random.nextInt(Method.values().length)], value(), headers(),
+                optional(this::body), optional(this::retry), accept, steps(0));
+    }
+
+    private Paginate paginate(String id) {
+        Condition until = random.nextBoolean() ? new IsNull(name()) : new IsTrue(expression());
+        int readAhead = switch (random.nextInt(3)) {
+            case 0 -> 0;
+            case 1 -> Integer.MAX_VALUE;
+            default -> random.nextInt(10_000);
+        };
+        return new Paginate(id, new Cursor(name(), name()), until, readAhead, random.nextBoolean(), call());
+    }
+
+    private Map<String, List<Value>> headers() {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(3))) {
+            List<Value> values = new ArrayList<>();
+            for (int i = 1 + random.nextInt(2); i > 0; i--) {
+                values.add(value());
+            }
+            headers.put(name, values);
+        }
+        return headers;
+    }
+
+    private RequestBody body() {
+        return switch (random.nextInt(3)) {
+            case 0 -> new Text(value(), optional(this::sign));
+            case 1 -> new Form(value(), optional(this::sign));
+            default -> {
+                List<Part> parts = new ArrayList<>();
+                for (int i = 1 + random.nextInt(3); i > 0; i--) {
+                    parts.add(new Part(name(), optional(this::value), value(), optional(() -> plain(true))));
+                }
+                yield new Multipart(parts);
+            }
+        };
+    }
+
+    private Sign sign() {
+        return new Sign(name(), name());
+    }
+
+    private Retry retry() {
+        Duration every = switch (random.nextInt(6)) {
+            case 0 -> Duration.ofMillis(1 + random.nextInt(100_000));
+            case 1 -> Duration.ofSeconds(1 + random.nextInt(100_000));
+            case 2 -> Duration.ofMinutes(1 + random.nextInt(1000));
+            case 3 -> Duration.ofHours(1 + random.nextInt(100));
+            case 4 -> Duration.ofMillis(Long.MAX_VALUE);
+            default -> Duration.ofSeconds(Long.MAX_VALUE);
+        };
+        return new Retry(status(), every);
+    }
+
+    private Accept accept() {
+        List<StatusRange> codes = new ArrayList<>();
+        for (int i = 1 + random.nextInt(3); i > 0; i--) {
+            int from = status();
+            codes.add(new StatusRange(from, random.nextBoolean() ? from : from + random.nextInt(600 - from)));
+        }
+        AcceptWhen when = null;
+        if (random.nextBoolean()) {
+            List<String> values = new ArrayList<>();
+            for (int i = 1 + random.nextInt(2); i > 0; i--) {
+                values.add(plain(false));
+            }
+            when = new AcceptWhen(query(), values);
+        }
+        return new Accept(codes, when);
+    }
+
+    private int status() {
+        return 100 + random.nextInt(500);
+    }
+
+    // ---- steps
+
+    private List<Step> steps(int depth) {
+        List<Step> steps = new ArrayList<>();
+        for (int i = random.nextInt(depth == 0 ? 5 : 3); i > 0; i--) {
+            steps.add(step(depth));
+        }
+        return steps;
+    }
+
+    private Step step(int depth) {
+        int kind = random.nextInt(depth < STEP_DEPTH ? 7 : 5);
+        return switch (kind) {
+            case 0 -> call();
+            case 1 -> store();
+            case 2 -> next();
+            case 3 -> new Console();
+            case 4 -> new ProcessStep(plain(true), distinctNames(random.nextInt(3)));
+            case 5 -> items(depth);
+            default -> new Each(query(), steps(depth + 1));
+        };
+    }
+
+    private Call call() {
+        Map<String, Query> arguments = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(4))) {
+            arguments.put(name, query());
+        }
+        return new Call(name(), arguments, distinctNames(random.nextInt(3)));
+    }
+
+    private Items items(int depth) {
+        Map<String, Query> variables = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(3))) {
+            variables.put(name, query());
+        }
+        return new Items(query(), query(), variables, steps(depth + 1));
+    }
+
+    private Store store() {
+        Value key = switch (random.nextInt(3)) {
+            case 0 -> new Template(name());
+            case 1 -> template();
+            default -> expression();
+        };
+        Map<String, Value> state = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(3))) {
+            // an entry of a with block starts its line, where a function word starts a function
+            state.put(FUNCTION_WORDS.contains(name) ? name + "-entry" : name, value());
+        }
+        return new Store(key, state);
+    }
+
+    // a next value of a name the function has not given yet, or a console when every name is given
+    private Step next() {
+        List<String> free = NAMES.stream().filter(name -> !nextNames.contains(name)).toList();
+        if (free.isEmpty()) {
+            return new Console();
+        }
+        String name = free.get(random.nextInt(free.size()));
+        nextNames.add(name);
+        return new Next(name, query());
+    }
+
+    // ---- queries: a pipeline of one to four terms
+
+    private Query query() {
+        Query query = switch (random.nextInt(5)) {
+            case 0 -> new ResponseBody();
+            case 1 -> new StreamItems(random.nextBoolean() ? StreamFormat.JSON : StreamFormat.XML);
+            case 2 -> new Eval(null, null, expression());
+            default -> language(null);
+        };
+        for (int i = random.nextInt(4); i > 0; i--) {
+            query = random.nextBoolean() ? language(query) : new Eval(query, name(), expression());
+        }
+        return query;
+    }
+
+    private LanguageQuery language(Query input) {
+        Map<String, String> bindings = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(3))) {
+            bindings.put(name, random.nextBoolean() ? name : name());
+        }
+        return new LanguageQuery(LANGUAGES.get(random.nextInt(LANGUAGES.size())), text(CHARACTERS, 12), input,
+                bindings);
+    }
+
+    // ---- values and texts
+
+    private Value value() {
+        return random.nextBoolean() ? template() : expression();
+    }
+
+    private Template template() {
+        StringBuilder text = new StringBuilder();
+        boolean expression = random.nextBoolean();
+        for (int i = random.nextInt(4); i > 0; i--) {
+            if (expression) {
+                text.append("${").append(expressionSource(0)).append('}');
+            } else {
+                text.append(templateText());
+            }
+            expression = !expression;
+        }
+        return new Template(text.toString());
+    }
+
+    // text between the expressions of a template: no '${' in it, since each '${' of a template starts one
+    private String templateText() {
+        StringBuilder text = new StringBuilder();
+        for (int i = random.nextInt(8); i > 0; i--) {
+            char c = CHARACTERS.charAt(random.nextInt(CHARACTERS.length()));
+            if (c != '{' || text.isEmpty() || text.charAt(text.length() - 1) != '$') {
+                text.append(c);
+            }
+        }
+        return text.toString();
+    }
+
+    private Expression expression() {
+        return new Expression(expressionSource(0));
+    }
+
+    // an expression whose braces balance and whose quotes close, with braces and escaped quotes inside its quotes
+    private String expressionSource(int depth) {
+        StringBuilder source = new StringBuilder();
+        for (int i = random.nextInt(5); i > 0; i--) {
+            switch (random.nextInt(depth < 2 ? 4 : 3)) {
+                case 0, 1 -> source.append(text(EXPRESSION_CHARACTERS, 4));
+                case 2 -> quoted(source);
+                default -> source.append('{').append(expressionSource(depth + 1)).append('}');
+            }
+        }
+        return source.toString();
+    }
+
+    private void quoted(StringBuilder source) {
+        char quote = QUOTES.charAt(random.nextInt(QUOTES.length()));
+        source.append(quote);
+        for (int i = random.nextInt(6); i > 0; i--) {
+            char c = CHARACTERS.charAt(random.nextInt(CHARACTERS.length()));
+            if (c == quote || c == '\\') {
+                source.append('\\');
+            }
+            source.append(c);
+        }
+        source.append(quote);
+    }
+
+    // plain text, with '${' in it at times; not blank when it must hold a name
+    private String plain(boolean notBlank) {
+        String text = text(CHARACTERS, 10) + (random.nextInt(4) == 0 ? "${a}" : "");
+        return notBlank && text.isBlank() ? "p" + text : text;
+    }
+
+    private String text(String characters, int length) {
+        StringBuilder text = new StringBuilder();
+        for (int i = random.nextInt(length + 1); i > 0; i--) {
+            text.append(characters.charAt(random.nextInt(characters.length())));
+        }
+        return text.toString();
+    }
+
+    private String name() {
+        return NAMES.get(random.nextInt(NAMES.size()));
+    }
+
+    private List<String> distinctNames(int count) {
+        Set<String> names = new LinkedHashSet<>();
+        while (names.size() < count) {
+            names.add(name());
+        }
+        return new ArrayList<>(names);
+    }
+
+    private <T> T optional(Supplier<T> value) {
+        return random.nextBoolean() ? value.get() : null;
+    }
+}

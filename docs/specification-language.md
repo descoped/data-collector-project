@@ -7,7 +7,7 @@ What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) r
 reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
 and knows nothing of dc's model, plan or engine. The module `data-collector-dsl-model` (JPMS
 `io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with the mistakes and a source
-map. Core lowers that model to the nodes the engine runs (`Lowering`, see
+map, and prints a model as text. Core lowers that model to the nodes the engine runs (`Lowering`, see
 [Architecture](architecture.md#specifications-and-nodes)), and its tests run every example from its text; the server
 still takes a specification as JSON (see [Specification DSL](specification-dsl.md)).
 
@@ -21,6 +21,7 @@ still takes a specification as JSON (see [Specification DSL](specification-dsl.m
 - [Limits](#limits)
 - [Formatting](#formatting)
 - [Reading a text into the model](#reading-a-text-into-the-model)
+- [Printing a model](#printing-a-model)
 
 ## An example
 
@@ -259,6 +260,12 @@ mistake can lack parts, and printing it would lose what the author wrote. `forma
 grammar requires or nests its blocks deeper than 64. The formatter reads the tree once, in time linear in the length
 of the text, and its recursion is no deeper than the parser's.
 
+`Tokens` writes the leaves of a tree built to be printed: `isName(text)` says whether a text is a name, and
+`string(text)`, `template(text)`, `expression(source)` and `raw(query)` give a text written as a string without
+expressions (with `"`, `\` and a `$` before `{` escaped), as a string with expressions (each `${` of the text starts
+one), as `${...}` and as `'...'`. Each writes the token, reads it back with the lexer, and gives it only when that
+gives back exactly the text; a text that no token can hold gives nothing.
+
 The rules:
 
 1. **Indentation.** Two spaces for each level of block: the content of a block is two spaces deeper than the line
@@ -431,3 +438,70 @@ itself as a diagnostic's `origin()` and `range()`.
   text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part, `cursor`, `until`) is
   that line. The input of a query is under its `input`, the raw literal of a language query under `text`, and the
   expression of an `Eval` and its name under `expression` and `bind`.
+
+## Printing a model
+
+`SpecificationPrinter` (`data-collector-dsl-model`) prints a model of `io.descoped.dc.api.model` as text, the other
+direction of the reader:
+
+```java
+PrintResult result = SpecificationPrinter.print(model);
+String text = result.text();                        // null when there is a diagnostic
+List<Diagnostic> mistakes = result.diagnostics();   // empty when there is a text
+```
+
+The printer builds the syntax tree of the text and gives it to `SpecificationFormatter.format(tree)`, so the text is
+always in the [layout](#formatting) of the language. It has no comments, and only the blank lines the layout always
+has: after the headers and between functions.
+
+**The law.** For every model `m` that prints, `SpecificationReader.read(file, print(m).text())` has no diagnostic
+and gives a model equal to `m`: equal as records, and in the order of every list and map too. The one exception is
+the order of the functions: the text starts at its first function, so the printer writes the start function first
+and the others after it in their order, and the model read back has the start function first. Record equality does
+not compare the order of a map, so the two are equal as records all the same.
+
+### How the model is written
+
+Each writing is the mirror of a reading in [What the text means in the model](#what-the-text-means-in-the-model):
+
+- The lines of the specification are in the order `topic`, `limit`, `header`, `certificate`, `var`, `identity`, and
+  those of a request in the order `header`, `body` or `part`, `retry`, `accept`. A specification without an entry
+  limit has no `limit` line, a variable without a value is `var name`, and a header is one line for each of its
+  values.
+- A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, and each `${...}` of
+  the template is written as it is. An `Expression` is `${...}`. Plain text (the name of the specification, the
+  topic, the certificate, a bundle, a charset, a processor, a value of `accept ... when`) is a string with `"`, `\`
+  and a `$` before `{` escaped, so that it holds no expression.
+- A query with inputs is a pipeline, the innermost input first: `Eval(input, bind, e)` is `input as bind | ${e}`, and
+  a binding of a variable to its own name is `with { a }`.
+- A store whose key is a template that is a name is `store name`; any other key is a string or `${...}`. An empty
+  state is no `with`.
+- A multipart body is its `part` lines; one `Accept` is one `accept` line, and a range of one code is the code
+  alone; a duration is written in the largest of `h`, `m`, `s` and `ms` that gives it in a whole number.
+- A paginate with `readAhead` 0 has no `read-ahead` line, and one that keeps no pages no `keep-pages` line.
+
+### What the text cannot say
+
+Each is a `Diagnostic` with a code of `PrintCodes`, and then there is no text: the printer never gives a text that
+reads back as another model, and never throws for anything in a model. A diagnostic has the address of the record
+that holds the field, as the [source map](#the-source-map) names it (none for a field of the specification or of an
+identity), and the field, the record's component; it has no origin and no range, since there is no text. A message
+never shows the text of a template, an expression or a query: it names the field. A name or an id is shown, at most
+40 characters of it.
+
+| Code | What the model holds |
+|---|---|
+| `print.not-a-name` | A name or an id that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; an entry of a store's state named `get`, `post`, `put`, `delete` or `paginate`, which starts its line, where these words start a function. |
+| `print.line-break` | A text with a line break (`\n`): no string, raw literal or expression holds one, and the language has no escape for it. |
+| `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
+| `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
+| `print.out-of-range` | A duration in milliseconds, its only exact unit, past the largest `long`. |
+| `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |
+| `print.no-function` | A specification without a function. |
+| `print.unknown-start` | A start that is not a function of the specification. |
+| `print.duplicate-identity` | Two identities with the same id. |
+| `print.duplicate-next` | Two `Next` steps of one function with the same name. |
+| `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
+
+The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
+is no deeper than the items and each blocks of the model nest.
