@@ -1,0 +1,8 @@
+specification S "" {
+  topic " "
+
+  post page "https://example.org/a" {
+    part data = "x" charset ""
+    process "" yields x
+  }
+}

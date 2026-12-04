@@ -1,0 +1,151 @@
+Specification
+  id "SKE-SIRIUS-FASTSATT"
+  name "Collect Sirius"
+  topic "sirius-person-fastsatt"
+  entryLimit null
+  headers
+    "accept"
+      Template "application/xml"
+  variables
+    "baseURL"
+      Template "https://api-at.sits.no"
+    "rettighetspakke"
+      Template "ssb"
+    "hentAntallMeldingerOmGangen"
+      Template "100"
+    "hendelse"
+      Template "fastsatt"
+    "nextSequence"
+      Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
+  certificate "ske-test-certs"
+  identities []
+  functions
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromSequence"
+          variable "nextSequence"
+      until
+        IsNull
+          variable "nextSequence"
+      readAhead 150
+      keepPages true
+      page
+        Call
+          target "parts"
+          arguments {}
+          require []
+    Request
+      id "parts"
+      method GET
+      url
+        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/hendelser/hendelse"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/hendelse/sekvensnummer"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "fastsatt-melding"
+              arguments
+                "fastsattIdentifikator"
+                  LanguageQuery
+                    language "xpath"
+                    text "/hendelse/identifikator"
+                    input null
+                    bindings {}
+                "gjelderPeriode"
+                  LanguageQuery
+                    language "xpath"
+                    text "/hendelse/gjelderPeriode"
+                    input null
+                    bindings {}
+                "registreringstidspunkt"
+                  LanguageQuery
+                    language "xpath"
+                    text "/hendelse/registreringstidspunkt"
+                    input null
+                    bindings {}
+              require []
+        Next
+          name "nextSequence"
+          query
+            Eval
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/hendelser/hendelse[last()]/sekvensnummer"
+                  input null
+                  bindings {}
+              bind "lastSequence"
+              expression
+                Expression "cast.toLong(lastSequence) + 1"
+    Request
+      id "fastsatt-melding"
+      method GET
+      url
+        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${fastsattIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
+      headers {}
+      body null
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 200
+          when null
+        Accept
+          codes
+            StatusRange
+              from 404
+              to 404
+          when
+            AcceptWhen
+              query
+                LanguageQuery
+                  language "xpath"
+                  text "/feil/kode"
+                  input null
+                  bindings {}
+              values ["SM-001", "SM-002"]
+        Accept
+          codes
+            StatusRange
+              from 410
+              to 410
+          when
+            AcceptWhen
+              query
+                LanguageQuery
+                  language "xpath"
+                  text "/feil/kode"
+                  input null
+                  bindings {}
+              values ["SM-013"]
+      steps
+        Store
+          key
+            Template "skattemelding"
+          state {}
+  start "loop"

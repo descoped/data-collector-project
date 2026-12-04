@@ -16,7 +16,9 @@ import java.util.Objects;
  * @param code     a short, stable text that names the kind of finding, such as {@code execute.unknown-function}
  * @param address  the address of the step, or {@code null} when the finding is about the whole specification
  * @param field    the field of the step (a record component name), or {@code null}
- * @param range    the offsets inside the field's text, or {@code null} when the finding is about the whole field
+ * @param range    the offsets inside the field's text, for a finding about a field of a step; the offsets in the
+ *                 file that the origin names, for a finding of a front end that reads a file, which has no address
+ *                 and no field; or {@code null} when the finding is about the whole field
  * @param message  the message, for people
  * @param origin   where the field was written, which a front end fills, or {@code null}
  */
@@ -30,7 +32,7 @@ public record Diagnostic(Severity severity, String code, StepAddress address, St
      * @param code     the code
      * @param address  the address of the step, or {@code null}
      * @param field    the field, or {@code null}
-     * @param range    the offsets inside the field's text, or {@code null}
+     * @param range    the offsets inside the field's text, or in the file when there is no field, or {@code null}
      * @param message  the message
      * @param origin   where the field was written, or {@code null}
      * @throws NullPointerException if the severity, the code or the message is {@code null}
@@ -100,7 +102,7 @@ public record Diagnostic(Severity severity, String code, StepAddress address, St
     }
 
     /**
-     * Offsets inside a field's text.
+     * Offsets inside a field's text, or, for a finding with no address and no field, in the file its origin names.
      *
      * @param start the offset of the first character
      * @param end   the offset after the last character

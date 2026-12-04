@@ -1,11 +1,13 @@
 # Specification language
 
 dc has a text language for specifications. This document describes it: the lexical rules, the grammar, the syntax
-tree, the mistakes the parser reports, and the layout the formatter prints.
+tree, the mistakes the parser reports, the layout the formatter prints, and how a text is read into dc's model.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
-reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK, and knows nothing of dc's model, plan
-or engine. Nothing else uses it yet: the server still takes a specification as JSON (see
+reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
+and knows nothing of dc's model, plan or engine. The module `data-collector-dsl-model` (JPMS
+`io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with the mistakes and a source
+map. Nothing runs that model yet: the server still takes a specification as JSON (see
 [Specification DSL](specification-dsl.md)).
 
 - [An example](#an-example)
@@ -17,6 +19,7 @@ or engine. Nothing else uses it yet: the server still takes a specification as J
 - [Mistakes](#mistakes)
 - [Limits](#limits)
 - [Formatting](#formatting)
+- [Reading a text into the model](#reading-a-text-into-the-model)
 
 ## An example
 
@@ -326,3 +329,103 @@ specification EXAMPLE "Example" {
 
 Each rule has a pair of golden files in `data-collector-dsl/src/test/resources/formatting`: `input/<rule>.dc` and
 its formatted text `output/<rule>.dc`, named for the rule's number and name here (`06-aligned-variables.dc`).
+
+## Reading a text into the model
+
+`SpecificationReader` (`data-collector-dsl-model`) reads a text into the model of a specification
+(`io.descoped.dc.api.model`):
+
+```java
+ReadResult result = SpecificationReader.read("enhetsregisteret.dc", text);
+Specification model = result.specification();      // null when there is a diagnostic
+List<Diagnostic> mistakes = result.diagnostics();   // empty when there is a model
+SourceMap places = result.sourceMap();              // null when there is no model
+```
+
+The reader parses the text first. When the parser reports a mistake, the reading stops there: each mistake is an
+`io.descoped.dc.api.plan.Diagnostic` with the parser's code, message and place, and there is no model, since a tree
+read after a mistake can lack parts. Otherwise the reader turns the tree into the model, and reports what the
+grammar allows but the model cannot hold, in the same way. A model is given only for a text without a diagnostic. The
+reader never throws for anything in the text, and its messages follow the parser's rule: they never show the text of
+a string, a raw literal or an expression.
+
+The reader checks one function at a time and only what the model holds. Whether the functions fit together (a call
+of a function the specification does not have, a `store` outside `items`, more than one `items` in a function, a
+variable that nothing writes) is checked when the model is compiled, not here. So is a header written twice with
+names that differ only in upper and lower case (`Accept` and `accept`): the reader keeps each name as written.
+
+### What the text means in the model
+
+Most lines map to one record each, as their names say. Where the text alone does not say it:
+
+- **The start function is the first function in the file.** The text has no word for it.
+- **A string is a `Template`**: its text, with each expression in it written `${...}`. A value that is one
+  expression alone, `${...}` outside a string, is an `Expression`. A string that would hold a `${` the author escaped
+  (`\${`) is refused, since a template cannot hold it yet.
+- **A pipeline nests.** In `a | b | c` each later term takes the one before as its input: the model holds `c`, whose
+  input is `b`, whose input is `a`. `t as n | ${e}` is `Eval` with the input `t`, the name `n` and the expression `e`;
+  a lone `${e}` is an `Eval` without input. An expression after `|` reads the result before it by the name after
+  `as`, so that name must be there. `body` is `ResponseBody`; `json-items` and `xml-items` are `StreamItems`. A
+  binding `with { a }` binds the variable of the same name; `with { a = b }` binds the variable `b` to the name `a`.
+- **`store name`** stores under the key `name`, a template of that text. `store "..."` and `store ${...}` have that
+  value as the key.
+- **The lines of a request.** The `header` lines of the same name collect into that name's list, in order, both in
+  the specification and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
+  `Accept`: its codes, and its `when` when it has one; a single code is a range of one code. Without an `accept`
+  line, only 200 is accepted.
+- **Numbers.** A `paginate` without `read-ahead` has `readAhead` 0, and without `keep-pages` keeps no pages. A
+  duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
+- **Plain text.** The name of the specification, the topic, the certificate, the bundle of an identity, the charset
+  of a part, the processor of a `process` and the values of an `accept ... when` are plain text in the model: a
+  string there holds no expression, and all but the values must not be empty.
+
+### What the model cannot hold
+
+Each is a `Diagnostic` with a code of `ModelCodes`, at the part of the text it is about: for a name or a line written
+twice, the second one.
+
+| Code | What is wrong |
+|---|---|
+| `model.duplicate-function` | Two functions with the same id. |
+| `model.duplicate-variable` | Two `var` lines of the specification with the same name. |
+| `model.duplicate-identity` | Two identities with the same id. |
+| `model.duplicate-claim` | Two `claim` lines of an identity with the same name. |
+| `model.duplicate-argument` | Two arguments of a `call` with the same name. |
+| `model.duplicate-state` | Two entries of the `with` block of a `store` with the same name. |
+| `model.duplicate-item-variable` | Two `var` lines of an `items` block with the same name. |
+| `model.duplicate-binding` | Two bindings in the `with` of a query with the same name. |
+| `model.duplicate-next` | Two `next` steps of one function with the same name. |
+| `model.repeated-line` | A second `topic`, `limit` or `certificate` in the specification; a second `body` or `retry` in a request; a second `cursor`, `until`, `read-ahead` or `keep-pages` in a paginate; a second line of a kind but `claim` in an identity. |
+| `model.body-with-parts` | A request with both a `body` and `part` lines. |
+| `model.missing-topic` | A specification without a `topic`. |
+| `model.missing-line` | A paginate without `cursor` or `until`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`. |
+| `model.out-of-range` | A status code that is not from 100 to 599, a `limit` below 1, a `read-ahead` above 2147483647, or a duration of zero or one too long to hold. |
+| `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
+| `model.as-without-expression` | `as` on a term that no expression term follows after `\|`. |
+| `model.expression-without-as` | An expression term after `\|` whose term before has no `as`. |
+| `model.misplaced-term` | `body`, `json-items` or `xml-items` after a `\|`: each reads the response and takes no input. |
+| `model.escaped-expression` | A string that holds an escaped `${`. |
+| `model.not-plain-text` | An expression in a string where the model holds plain text (see above). |
+| `model.blank-text` | An empty or blank string where the model needs a name (see above). |
+
+A specification without a function is the parser's mistake (`syntax.expected`), so the reader has no code for it.
+
+### The source map
+
+`SourceMap` gives the place in the text (`SourcePlace`: the file, the line and the column, and the offsets) of each
+part of the model it was read with, so that a later finding about the model can point into the text. A place gives
+itself as a diagnostic's `origin()` and `range()`.
+
+- The parts of the specification are found by kind: `specification()`, `topic()`, `limit()`, `certificate()`,
+  `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
+  line the author wrote.
+- A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
+  index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the
+  `items` or `each` block it is in. The step of a paginate is its call, index 0.
+- A function, a step and their fields are found by a `StepAddress`, as a diagnostic of the compile names them
+  (`find(address)`): `StepAddress.of("page").step("steps", 0).part("split")` is the split of the first step of the
+  function `page`. A field is named as the model record's component; an element of a list field by its index and an
+  entry of a map field by its key, as `StepAddress` writes them. A field that holds a value, a query or a name is the
+  text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part, `cursor`, `until`) is
+  that line. The input of a query is under its `input`, the raw literal of a language query under `text`, and the
+  expression of an `Eval` and its name under `expression` and `bind`.

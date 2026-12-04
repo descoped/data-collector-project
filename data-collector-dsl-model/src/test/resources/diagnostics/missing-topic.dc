@@ -1,0 +1,7 @@
+specification S "s" {
+  var baseURL = "https://example.org"
+
+  get page "${baseURL}/a" {
+    store a
+  }
+}

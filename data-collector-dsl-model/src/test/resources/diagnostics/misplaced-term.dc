@@ -1,0 +1,14 @@
+specification S "s" {
+  topic "t"
+
+  get page "https://example.org/a" {
+    items jq '.' | json-items key jq '.id' {
+      store entry
+    }
+    call detail(text = jq '.a' | body)
+  }
+
+  get detail "https://example.org/${text}" {
+    store detail
+  }
+}

@@ -1,0 +1,9 @@
+specification S "s" {
+  topic "t"
+  var baseURL = "https://example.org"
+  var baseURL = ${ENV.'base'}
+
+  get page "${baseURL}/a" {
+    store a
+  }
+}

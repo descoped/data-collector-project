@@ -1,0 +1,10 @@
+specification S "s" {
+  topic "t"
+
+  post upload "https://example.org/upload" {
+    part name = "a"
+    body text "b"
+    part file file "f.txt" = "c"
+    store upload
+  }
+}

@@ -4,7 +4,7 @@
 |---|---|
 | [Getting started](getting-started.md) | Run the server and a first specification, end to end |
 | [Specification DSL](specification-dsl.md) | Write specifications: structure, every node, queries, expressions, security |
-| [Specification language](specification-language.md) | Read the text language of specifications: its rules, its grammar, the syntax tree and the mistakes the parser reports |
+| [Specification language](specification-language.md) | Read the text language of specifications: its rules, its grammar, the syntax tree, the mistakes the parser reports, and how a text is read into the model |
 | [Architecture](architecture.md) | Understand the modules, how a specification runs, content streams and the server |
 | [REST API](rest-api.md) | Call the server: tasks, integrity check, recovery, health, metrics |
 | [Administration](administration.md) | Configure and operate the server: every configuration key, the Docker image, logging, metrics |

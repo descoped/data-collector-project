@@ -1,0 +1,37 @@
+Specification
+  id "Enhetsregisteret"
+  name "Collect enhetsregiseret"
+  topic "enhetsregister"
+  entryLimit null
+  headers {}
+  variables {}
+  certificate null
+  identities []
+  functions
+    Request
+      id "enheter-download"
+      method GET
+      url
+        Template "https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            StreamItems
+              format JSON
+          key
+            LanguageQuery
+              language "jq"
+              text ".organisasjonsnummer"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "enhet"
+              state {}
+  start "enheter-download"

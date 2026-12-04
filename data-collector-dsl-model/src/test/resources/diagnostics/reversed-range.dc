@@ -1,0 +1,8 @@
+specification S "s" {
+  topic "t"
+
+  get page "https://example.org/a" {
+    accept 200..206, 404..400
+    store a
+  }
+}

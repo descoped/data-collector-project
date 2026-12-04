@@ -1,0 +1,173 @@
+Specification
+  id "MOVEIT-TEST"
+  name "MoveIt Test"
+  topic "moveit-test"
+  entryLimit null
+  headers {}
+  variables
+    "baseURL"
+      Template "https://moveitapitest.ssb.no"
+    "rootFolder"
+      Template "/Home/moveitapi"
+    "pageSize"
+      Template "5"
+    "nextPage"
+      Expression "cast.toLong(contentStream.lastOrInitialPagePosition(1))"
+  certificate null
+  identities []
+  functions
+    Request
+      id "authorize"
+      method POST
+      url
+        Template "${baseURL}/api/v1/token"
+      headers {}
+      body
+        Text
+          value
+            Template "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+          sign null
+      retry null
+      accept []
+      steps
+        Call
+          target "find-root-folder"
+          arguments
+            "accessToken"
+              LanguageQuery
+                language "jq"
+                text ".access_token"
+                input null
+                bindings {}
+          require []
+    Request
+      id "find-root-folder"
+      method GET
+      url
+        Template "${baseURL}/api/v1/folders"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Call
+          target "loop"
+          arguments
+            "folderId"
+              LanguageQuery
+                language "jq"
+                text ".items[] | select(.path == $rootFolder) | .id"
+                input null
+                bindings
+                  "rootFolder" "rootFolder"
+          require ["accessToken"]
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromPage"
+          variable "nextPage"
+      until
+        IsTrue
+          expression
+            Expression "nextPage > totalPages"
+      readAhead 8
+      keepPages true
+      page
+        Call
+          target "page"
+          arguments {}
+          require ["accessToken", "folderId"]
+    Request
+      id "page"
+      method GET
+      url
+        Template "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".items[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "download-file"
+              arguments
+                "name"
+                  LanguageQuery
+                    language "jq"
+                    text ".name"
+                    input null
+                    bindings {}
+                "path"
+                  LanguageQuery
+                    language "jq"
+                    text ".path"
+                    input null
+                    bindings {}
+                "uploadStamp"
+                  LanguageQuery
+                    language "jq"
+                    text ".uploadStamp"
+                    input null
+                    bindings {}
+              require ["folderId"]
+        Next
+          name "nextPage"
+          query
+            Eval
+              input
+                LanguageQuery
+                  language "jq"
+                  text ".paging.page"
+                  input null
+                  bindings {}
+              bind "lastPage"
+              expression
+                Expression "cast.toLong(lastPage) + 1"
+        Next
+          name "totalPages"
+          query
+            LanguageQuery
+              language "jq"
+              text ".paging.totalPages"
+              input null
+              bindings {}
+    Request
+      id "download-file"
+      method GET
+      url
+        Template "${baseURL}/api/v1/folders/${folderId}/files/${position}/download"
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "file"
+          state {}
+  start "authorize"

@@ -1,0 +1,77 @@
+Specification
+  id "TOLL-TVINN"
+  name "Collect Tvinn"
+  topic "tvinn-test"
+  entryLimit null
+  headers
+    "Content-Type"
+      Template "application/xml"
+  variables
+    "TestURL"
+      Template "https://api-test.toll.no"
+    "ProduksjonURL"
+      Template "https://mp-sit.toll.no"
+    "nextMarker"
+      Expression "contentStream.lastOrInitialPosition(\"last\")"
+  certificate "toll-test-certs"
+  identities []
+  functions
+    Paginate
+      id "loop"
+      cursor
+        Cursor
+          alias "fromMarker"
+          variable "nextMarker"
+      until
+        IsNull
+          variable "nextMarker"
+      readAhead 150
+      keepPages true
+      page
+        Call
+          target "event-list"
+          arguments {}
+          require []
+    Request
+      id "event-list"
+      method GET
+      url
+        Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=25&direction=forward"
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "xpath"
+              text "/feed/entry"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "xpath"
+              text "/entry/id"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+        Next
+          name "nextMarker"
+          query
+            LanguageQuery
+              language "regex"
+              text "(?<=[?&]marker=)[^&]*"
+              input
+                LanguageQuery
+                  language "xpath"
+                  text "/feed/link[@rel=\"previous\"]/@href"
+                  input null
+                  bindings {}
+              bindings {}
+  start "loop"

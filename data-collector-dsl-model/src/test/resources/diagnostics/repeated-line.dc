@@ -1,0 +1,24 @@
+specification S "s" {
+  topic "t"
+  topic "u"
+  var nextPage = "0"
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    keep-pages
+    keep-pages
+    call page()
+  }
+
+  post page "https://example.org/items?page=${fromPage}" {
+    body text "a"
+    body form "b"
+    retry while 404 every 15s
+    retry while 503 every 1m
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next nextPage = jq '.next'
+  }
+}

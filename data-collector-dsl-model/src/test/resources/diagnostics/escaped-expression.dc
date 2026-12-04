@@ -1,0 +1,8 @@
+specification S "s" {
+  topic "t"
+  header X-Template = "a \${b} c"
+
+  get page "https://example.org/a" {
+    store a
+  }
+}

@@ -1,0 +1,11 @@
+specification S "s" {
+  topic "t"
+
+  get page "https://example.org/a" {
+    call detail(id = jq '.id' | ${cast.toLong(id) + 1})
+  }
+
+  get detail "https://example.org/${id}" {
+    store detail
+  }
+}

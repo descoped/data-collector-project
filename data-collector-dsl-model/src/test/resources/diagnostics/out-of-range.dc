@@ -1,0 +1,26 @@
+specification S "s" {
+  topic "t"
+  limit 0 entries
+  var nextPage = "0"
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead 3000000000
+    call page()
+  }
+
+  get page "https://example.org/items?page=${fromPage}" {
+    retry while 99 every 0s
+    accept 200, 600
+    items jq '.items[]' key jq '.id' {
+      call detail(id = jq '.id')
+    }
+    next nextPage = jq '.next'
+  }
+
+  get detail "https://example.org/items/${id}" {
+    retry while 429 every 9999999999999999h
+    store detail
+  }
+}
