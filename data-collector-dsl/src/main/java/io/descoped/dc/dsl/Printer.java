@@ -122,7 +122,7 @@ final class Printer {
         }
 
         Line name(Name name) {
-            return word(name.text());
+            return word(name.written());
         }
 
         Line breakLine(int level) {

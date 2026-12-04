@@ -58,7 +58,9 @@ import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Step;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.StringPart;
 import io.descoped.dc.dsl.syntax.Term;
+import io.descoped.dc.dsl.syntax.TextPart;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
@@ -84,9 +86,10 @@ import java.util.stream.Stream;
  * keyword only where the grammar expects it, so every word can also be a name.
  * <p>
  * Recovery: a statement that fails is reported once and skipped to the next statement of its block (a word that
- * starts one, first on its line) or to the block's <code>}</code>; a function word first on its line closes the
- * open blocks, and a missing <code>}</code> is reported there. A mistake right after a token the lexer reported is
- * its consequence and is not reported, and only one mistake is reported at one place.
+ * starts one, first on its line) or to the block's <code>}</code>; a function word first on its line, and not
+ * followed by <code>=</code>, closes the open blocks, and a missing <code>}</code> is reported there. A mistake right
+ * after a token the lexer reported is its consequence and is not reported, and only one mistake is reported at one
+ * place.
  * <p>
  * Comments: each statement gets a {@link Sink} that takes its own tokens and so their comments; a statement nested
  * in it takes its own. The comments before the first token are the statement's leading ones, the comment after its
@@ -386,13 +389,14 @@ final class Parser {
     }
 
     private static Predicate<Token> startsWith(Set<String> words) {
-        return token -> words.contains(token.text()) || FUNCTIONS.contains(token.text())
-                || LATER.contains(token.text());
+        return token -> token.is(Kind.WORD) && (words.contains(token.text()) || FUNCTIONS.contains(token.text())
+                || LATER.contains(token.text()));
     }
 
     /**
      * Skips the rest of a statement that failed: opened is the braces it opened and did not close. A parenthesis is
-     * skipped like any other token, so a missing ')' ends at the '}' of the block the statement is in.
+     * skipped like any other token, so a missing ')' ends at the '}' of the block the statement is in. It stops at
+     * that '}' or at a token first on its line that starts a line of the block (starts).
      */
     private void synchronize(long start, int opened, Predicate<Token> starts) {
         if (consumed == start) {
@@ -402,7 +406,7 @@ final class Parser {
         while (!is(Kind.END)) {
             Token token = peek();
             if (depth == 0 && (token.is(Kind.CLOSE_BRACE)
-                    || (token.firstOnLine() && token.is(Kind.WORD) && starts.test(token)))) {
+                    || (token.firstOnLine() && starts.test(token)))) {
                 return;
             }
             if (token.is(Kind.OPEN_BRACE)) {
@@ -414,14 +418,18 @@ final class Parser {
         }
     }
 
-    /** At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. */
+    /**
+     * At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. A
+     * function starts with a function word first on its line that '=' does not follow: <code>get = ...</code> is an
+     * entry of a store's state.
+     */
     private boolean blockEnds(Token open, String what) {
         Token token = peek();
         if (token.is(Kind.CLOSE_BRACE)) {
             return true;
         }
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && FUNCTIONS.contains(token.text())
-                && !THE_SPECIFICATION.equals(what);
+                && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS);
         if (token.is(Kind.END) || function) {
             report(SyntaxCodes.UNCLOSED_BLOCK, token, "expected '}' to close " + what + " opened at " + open.line()
                     + ":" + open.column() + FOUND + describe(token));
@@ -549,7 +557,7 @@ final class Parser {
 
     private HeaderLine headerLine() {
         return statement((sink, first) -> {
-            Name name = name("the name of the header after 'header'");
+            Name name = stringOrName("the name of the header (a name or a string) after 'header'");
             expect(Kind.EQUALS, EQUALS_AFTER + HEADER);
             Value value = value(A_VALUE + AFTER_EQUALS);
             return new HeaderLine(span(first), sink.trivia(), name, value);
@@ -602,7 +610,7 @@ final class Parser {
                 yield new TimeToLive(span(first), sink.trivia(), value);
             }
             default -> {
-                Name name = name("the name of the claim after 'claim'");
+                Name name = stringOrName("the name of the claim (a name or a string) after 'claim'");
                 expect(Kind.EQUALS, EQUALS_AFTER + "claim");
                 Value value = value(A_VALUE + AFTER_EQUALS);
                 yield new Claim(span(first), sink.trivia(), name, value);
@@ -680,7 +688,7 @@ final class Parser {
 
     private Part part() {
         return statement((sink, first) -> {
-            Name name = name("the name of the part after 'part'");
+            Name name = stringOrName("the name of the part (a name or a string) after 'part'");
             Value file = null;
             if (isWord("file")) {
                 advance();
@@ -961,9 +969,9 @@ final class Parser {
         Token with = advance();
         Token open = openBlock("'{' after 'with'");
         List<StateEntry> entries = new ArrayList<>();
-        lines(open, "the with block", token -> true, false, () -> {
-            if (!is(Kind.WORD)) {
-                throw fail("a name" + OR_CLOSE);
+        lines(open, "the with block", Parser::startsEntry, false, () -> {
+            if (!startsEntry(peek())) {
+                throw fail("the name of an entry (a name or a string)" + OR_CLOSE);
             }
             entries.add(stateEntry());
         });
@@ -971,9 +979,13 @@ final class Parser {
         return new State(span(with), entries, close);
     }
 
+    private static boolean startsEntry(Token token) {
+        return token.is(Kind.WORD) || token.is(Kind.STRING);
+    }
+
     private StateEntry stateEntry() {
         return statement((sink, first) -> {
-            Name name = nameOf(first);
+            Name name = first.is(Kind.STRING) ? stringName(first) : nameOf(first);
             expect(Kind.EQUALS, "'=' after the name");
             Value value = value(A_VALUE + AFTER_EQUALS);
             return new StateEntry(span(first), sink.trivia(), name, value);
@@ -1086,6 +1098,38 @@ final class Parser {
 
     private Name name(String expected) {
         return nameOf(expect(Kind.WORD, expected));
+    }
+
+    /** A name that another system reads (of a header, a claim, a part): a word, or a string of plain text. */
+    private Name stringOrName(String expected) {
+        return is(Kind.STRING) ? stringName(advance()) : name(expected);
+    }
+
+    /**
+     * A name written as a string: plain text, which holds no expression, is not empty and holds no control character.
+     * Its text is the text of the string, each expression in it as written.
+     */
+    private Name stringName(Token token) {
+        StringLiteral string = (StringLiteral) token.value();
+        StringBuilder text = new StringBuilder();
+        boolean expression = false;
+        for (StringPart part : string.parts()) {
+            switch (part) {
+                case TextPart textPart -> text.append(textPart.text());
+                case Expression written -> {
+                    expression = true;
+                    text.append(written.written());
+                }
+            }
+        }
+        if (expression) {
+            report(SyntaxCodes.EXPRESSION_IN_NAME, token, "a name written as a string is plain text and cannot hold"
+                    + " an expression: write a $ before { as \\$");
+        } else if (!Tokens.isStringName(text.toString())) {
+            report(SyntaxCodes.INVALID_NAME, token, text.isEmpty() ? "a name written as a string cannot be empty"
+                    : "a name written as a string cannot hold a control character, also not as an escape");
+        }
+        return new Name(token.span(), text.toString(), token.text());
     }
 
     private IntegerLiteral number(String expected) {

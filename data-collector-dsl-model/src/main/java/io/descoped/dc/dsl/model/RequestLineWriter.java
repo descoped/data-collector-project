@@ -79,7 +79,7 @@ final class RequestLineWriter {
     static void headers(Printing printing, Map<String, List<Value>> headers, StepAddress address, String field,
                         List<? super HeaderLine> lines) {
         headers.forEach((name, values) -> {
-            Name written = printing.name(name, address, field, "the header");
+            Name written = printing.stringOrName(name, address, field, "the header");
             for (Value value : values) {
                 lines.add(new HeaderLine(Printing.NO_SPAN, Printing.NO_TRIVIA, written, ValueWriter.value(printing,
                         value, address, field, Printing.named("header", name) + " has a value that")));
@@ -125,7 +125,7 @@ final class RequestLineWriter {
         StringLiteral charset = part.charset() == null ? null
                 : ValueWriter.plain(printing, part.charset(), field, "charset", "the charset of " + what);
         return new io.descoped.dc.dsl.syntax.Part(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                printing.name(part.name(), field, "name", "the part"), file,
+                printing.stringOrName(part.name(), field, "name", "the part"), file,
                 ValueWriter.value(printing, part.value(), field, VALUE, "the value of " + what), charset);
     }
 

@@ -1,6 +1,6 @@
 SpecificationFile 0-2149 1:1
   specification Specification 0-2148 1:1
-    id Name 14-37 1:15 text="SKE-FREG-BRSV-KONSUMENT"
+    id Name 14-37 1:15 text="SKE-FREG-BRSV-KONSUMENT" written="SKE-FREG-BRSV-KONSUMENT"
     name StringLiteral 38-61 1:39 written="\"Collect FREG Svalbard\""
       parts
         TextPart 39-60 1:40 written="Collect FREG Svalbard" text="Collect FREG Svalbard"
@@ -11,37 +11,37 @@ SpecificationFile 0-2149 1:1
             TextPart 73-97 2:10 written="freg-brsv-konsument-test" text="freg-brsv-konsument-test"
       Var 102-166 4:3
         trivia blankLines=1
-        name Name 106-114 4:7 text="clientId"
+        name Name 106-114 4:7 text="clientId" written="clientId"
         value Expression 136-166 4:37 written="${ENV.'ssb.ske.freg.clientId'}" source="ENV.'ssb.ske.freg.clientId'"
       Var 169-235 5:3
-        name Name 173-200 5:7 text="jwtGrantTimeToLiveInSeconds"
+        name Name 173-200 5:7 text="jwtGrantTimeToLiveInSeconds" written="jwtGrantTimeToLiveInSeconds"
         value Expression 203-235 5:37 written="${ENV.'ssb.jwtGrant.expiration'}" source="ENV.'ssb.jwtGrant.expiration'"
       Var 238-317 6:3
-        name Name 242-258 6:7 text="ProdusentTestURL"
+        name Name 242-258 6:7 text="ProdusentTestURL" written="ProdusentTestURL"
         value StringLiteral 272-317 6:37 written="\"https://folkeregisteret-api-ekstern.sits.no\""
           parts
             TextPart 273-316 6:38 written="https://folkeregisteret-api-ekstern.sits.no" text="https://folkeregisteret-api-ekstern.sits.no"
       Var 320-401 7:3
-        name Name 324-340 7:7 text="KonsumentTestURL"
+        name Name 324-340 7:7 text="KonsumentTestURL" written="KonsumentTestURL"
         value StringLiteral 354-401 7:37 written="\"https://folkeregisteret-api-konsument.sits.no\""
           parts
             TextPart 355-400 7:38 written="https://folkeregisteret-api-konsument.sits.no" text="https://folkeregisteret-api-konsument.sits.no"
       Var 404-483 8:3
-        name Name 408-421 8:7 text="ProduksjonURL"
+        name Name 408-421 8:7 text="ProduksjonURL" written="ProduksjonURL"
         value StringLiteral 438-483 8:37 written="\"https://folkeregisteret.api.skatteetaten.no\""
           parts
             TextPart 439-482 8:38 written="https://folkeregisteret.api.skatteetaten.no" text="https://folkeregisteret.api.skatteetaten.no"
       Var 486-578 9:3
-        name Name 490-503 9:7 text="PlaygroundURL"
+        name Name 490-503 9:7 text="PlaygroundURL" written="PlaygroundURL"
         value StringLiteral 520-578 9:37 written="\"https://folkeregisteret-api-konsument-playground.sits.no\""
           parts
             TextPart 521-577 9:38 written="https://folkeregisteret-api-konsument-playground.sits.no" text="https://folkeregisteret-api-konsument-playground.sits.no"
       Var 581-673 10:3
-        name Name 585-597 10:7 text="nextSequence"
+        name Name 585-597 10:7 text="nextSequence" written="nextSequence"
         value Expression 615-673 10:37 written="${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}" source="cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
       Identity 677-946 12:3
         trivia blankLines=1
-        name Name 686-698 12:12 text="maskinporten"
+        name Name 686-698 12:12 text="maskinporten" written="maskinporten"
         lines
           Bundle 709-734 13:5
             bundle StringLiteral 718-734 13:14 written="\"ssb-test-certs\""
@@ -62,53 +62,53 @@ SpecificationFile 0-2149 1:1
     functions
       Request 950-1208 20:3 method=POST
         trivia blankLines=1
-        name Name 955-977 20:8 text="maskinporten-jwt-grant"
+        name Name 955-977 20:8 text="maskinporten-jwt-grant" written="maskinporten-jwt-grant"
         url StringLiteral 978-1023 20:31 written="\"https://ver2.maskinporten.no/token/v1/token\""
           parts
             TextPart 979-1022 20:32 written="https://ver2.maskinporten.no/token/v1/token" text="https://ver2.maskinporten.no/token/v1/token"
         lines
           Body 1030-1156 21:5 encoding=FORM
             sign Sign 1040-1070 21:15
-              identity Name 1045-1057 21:20 text="maskinporten"
-              variable Name 1061-1070 21:36 text="JWT_GRANT"
+              identity Name 1045-1057 21:20 text="maskinporten" written="maskinporten"
+              variable Name 1061-1070 21:36 text="JWT_GRANT" written="JWT_GRANT"
             value StringLiteral 1077-1156 22:7 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
               parts
                 TextPart 1078-1143 22:8 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
                 Expression 1143-1155 22:73 written="${JWT_GRANT}" source="JWT_GRANT"
         steps
           Call 1161-1204 23:5
-            function Name 1166-1170 23:10 text="loop"
+            function Name 1166-1170 23:10 text="loop" written="loop"
             arguments
               Argument 1171-1203 23:15
-                name Name 1171-1182 23:15 text="accessToken"
+                name Name 1171-1182 23:15 text="accessToken" written="accessToken"
                 query Query 1185-1203 23:29
                   terms
                     LanguageTerm 1185-1203 23:29
-                      language Name 1185-1187 23:29 text="jq"
+                      language Name 1185-1187 23:29 text="jq" written="jq"
                       text RawLiteral 1188-1203 23:32 written="'.access_token'" text=".access_token"
                       bindings []
                       as null
             require []
       Paginate 1212-1378 26:3
         trivia blankLines=1
-        name Name 1221-1225 26:12 text="loop"
+        name Name 1221-1225 26:12 text="loop" written="loop"
         lines
           Cursor 1232-1266 27:5
-            name Name 1239-1251 27:12 text="fromSequence"
-            variable Name 1254-1266 27:27 text="nextSequence"
+            name Name 1239-1251 27:12 text="fromSequence" written="fromSequence"
+            variable Name 1254-1266 27:27 text="nextSequence" written="nextSequence"
           UntilNull 1271-1297 28:5
-            variable Name 1277-1289 28:11 text="nextSequence"
+            variable Name 1277-1289 28:11 text="nextSequence" written="nextSequence"
           ReadAhead 1302-1317 29:5
             positions IntegerLiteral 1313-1317 29:16 written="1500" value=1500
           KeepPages 1322-1332 30:5
         call Call 1337-1374 31:5
-          function Name 1342-1352 31:10 text="event-list"
+          function Name 1342-1352 31:10 text="event-list" written="event-list"
           arguments []
           require
-            Name 1363-1374 31:31 text="accessToken"
+            Name 1363-1374 31:31 text="accessToken" written="accessToken"
       Request 1382-1913 34:3 method=GET
         trivia blankLines=1
-        name Name 1386-1396 34:7 text="event-list"
+        name Name 1386-1396 34:7 text="event-list" written="event-list"
         url StringLiteral 1397-1482 34:18 written="\"${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}\""
           parts
             Expression 1398-1417 34:19 written="${KonsumentTestURL}" source="KonsumentTestURL"
@@ -116,13 +116,13 @@ SpecificationFile 0-2149 1:1
             Expression 1466-1481 34:87 written="${fromSequence}" source="fromSequence"
         lines
           HeaderLine 1489-1535 35:5
-            name Name 1496-1509 35:12 text="Authorization"
+            name Name 1496-1509 35:12 text="Authorization" written="Authorization"
             value StringLiteral 1512-1535 35:28 written="\"Bearer ${accessToken}\""
               parts
                 TextPart 1513-1520 35:29 written="Bearer " text="Bearer "
                 Expression 1520-1534 35:36 written="${accessToken}" source="accessToken"
           HeaderLine 1540-1573 36:5
-            name Name 1547-1553 36:12 text="accept"
+            name Name 1547-1553 36:12 text="accept" written="accept"
             value StringLiteral 1556-1573 36:21 written="\"application/xml\""
               parts
                 TextPart 1557-1572 36:22 written="application/xml" text="application/xml"
@@ -131,54 +131,54 @@ SpecificationFile 0-2149 1:1
             split Query 1584-1603 37:11
               terms
                 LanguageTerm 1584-1603 37:11
-                  language Name 1584-1589 37:11 text="xpath"
+                  language Name 1584-1589 37:11 text="xpath" written="xpath"
                   text RawLiteral 1590-1603 37:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
                   as null
             key Query 1608-1659 37:35
               terms
                 LanguageTerm 1608-1659 37:35
-                  language Name 1608-1613 37:35 text="xpath"
+                  language Name 1608-1613 37:35 text="xpath" written="xpath"
                   text RawLiteral 1614-1659 37:41 written="'/entry/content/lagretHendelse/sekvensnummer'" text="/entry/content/lagretHendelse/sekvensnummer"
                   bindings []
                   as null
             variables []
             steps
               Store 1668-1679 38:7
-                name Name 1674-1679 38:13 text="entry"
+                name Name 1674-1679 38:13 text="entry" written="entry"
                 value null
                 state null
               Call 1686-1812 39:7
-                function Name 1691-1706 39:12 text="person-document"
+                function Name 1691-1706 39:12 text="person-document" written="person-document"
                 arguments
                   Argument 1707-1791 39:28
-                    name Name 1707-1715 39:28 text="personId"
+                    name Name 1707-1715 39:28 text="personId" written="personId"
                     query Query 1718-1791 39:39
                       terms
                         LanguageTerm 1718-1791 39:39
-                          language Name 1718-1723 39:39 text="xpath"
+                          language Name 1718-1723 39:39 text="xpath" written="xpath"
                           text RawLiteral 1724-1791 39:45 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                           bindings []
                           as null
                 require
-                  Name 1801-1812 39:122 text="accessToken"
+                  Name 1801-1812 39:122 text="accessToken" written="accessToken"
           Next 1823-1909 41:5
-            name Name 1828-1840 41:10 text="nextSequence"
+            name Name 1828-1840 41:10 text="nextSequence" written="nextSequence"
             query Query 1843-1909 41:25
               terms
                 LanguageTerm 1843-1880 41:25
-                  language Name 1843-1848 41:25 text="xpath"
+                  language Name 1843-1848 41:25 text="xpath" written="xpath"
                   text RawLiteral 1849-1880 41:31 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
                   as null
                 LanguageTerm 1883-1909 41:65
-                  language Name 1883-1888 41:65 text="regex"
+                  language Name 1883-1888 41:65 text="regex" written="regex"
                   text RawLiteral 1889-1909 41:71 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
                   bindings []
                   as null
       Request 1917-2146 44:3 method=GET
         trivia blankLines=1
-        name Name 1921-1936 44:7 text="person-document"
+        name Name 1921-1936 44:7 text="person-document" written="person-document"
         url StringLiteral 1937-2022 44:23 written="\"${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk\""
           parts
             Expression 1938-1957 44:24 written="${KonsumentTestURL}" source="KonsumentTestURL"
@@ -187,19 +187,19 @@ SpecificationFile 0-2149 1:1
             TextPart 2006-2021 44:92 written="?part=historikk" text="?part=historikk"
         lines
           HeaderLine 2029-2075 45:5
-            name Name 2036-2049 45:12 text="Authorization"
+            name Name 2036-2049 45:12 text="Authorization" written="Authorization"
             value StringLiteral 2052-2075 45:28 written="\"Bearer ${accessToken}\""
               parts
                 TextPart 2053-2060 45:29 written="Bearer " text="Bearer "
                 Expression 2060-2074 45:36 written="${accessToken}" source="accessToken"
           HeaderLine 2080-2113 46:5
-            name Name 2087-2093 46:12 text="accept"
+            name Name 2087-2093 46:12 text="accept" written="accept"
             value StringLiteral 2096-2113 46:21 written="\"application/xml\""
               parts
                 TextPart 2097-2112 46:22 written="application/xml" text="application/xml"
         steps
           Store 2118-2130 47:5
-            name Name 2124-2130 47:11 text="person"
+            name Name 2124-2130 47:11 text="person" written="person"
             value null
             state null
           Console 2135-2142 48:5

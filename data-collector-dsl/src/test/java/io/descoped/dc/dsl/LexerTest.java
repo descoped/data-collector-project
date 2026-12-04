@@ -101,11 +101,37 @@ class LexerTest {
     }
 
     @Test
+    void aLineFeedACarriageReturnAndATabAreEscapesToo() {
+        StringLiteral string = string("\"a\\nb\\r\\nc\\td\"");
+        TextPart text = assertInstanceOf(TextPart.class, string.parts().getFirst());
+        assertEquals(1, string.parts().size());
+        assertEquals("a\\nb\\r\\nc\\td", text.written());
+        assertEquals("a\nb\r\nc\td", text.text());
+    }
+
+    @Test
+    void anEscapedLineBreakIsTextAndTheStringStaysOnItsLine() {
+        ParseResult result = Texts.valid("""
+                specification S "a\\nb" {
+                  topic "\\r\\n"
+                  get f "u" {}
+                }
+                """);
+        assertEquals(1, result.tree().specification().span().line());
+        assertEquals("\"a\\nb\"", result.tree().specification().name().written());
+    }
+
+    @Test
     void anyOtherBackslashIsAMistake() {
-        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"a\\nb\" { get f \"u\" {} }");
-        assertEquals(List.of(SyntaxCodes.UNKNOWN_ESCAPE), codes(result));
-        assertEquals(18, result.diagnostics().getFirst().span().start());
-        assertEquals(20, result.diagnostics().getFirst().span().end());
+        for (String escape : List.of("\\x", "\\N", "\\0", "\\b", "\\ ", "\\'", "\\{")) {
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"a" + escape
+                    + "b\" { get f \"u\" {} }");
+            assertEquals(List.of(SyntaxCodes.UNKNOWN_ESCAPE), codes(result), escape);
+            assertEquals(18, result.diagnostics().getFirst().span().start());
+            assertEquals(20, result.diagnostics().getFirst().span().end());
+            assertEquals("unknown escape in a string: the escapes are \\\", \\\\, \\$, \\n, \\r and \\t",
+                    result.diagnostics().getFirst().message());
+        }
     }
 
     @Test

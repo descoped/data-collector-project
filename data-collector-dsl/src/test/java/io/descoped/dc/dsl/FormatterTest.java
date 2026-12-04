@@ -34,11 +34,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * formats to itself again ({@link FormatCheck}); each rule of the layout has a pair of golden files,
  * {@code src/test/resources/formatting/input/<rule>.dc} and its formatted text
  * {@code src/test/resources/formatting/output/<rule>.dc}, named for the rule's number and name in
- * {@code docs/specification-language.md}; a text with mistakes is not formatted; and the limits hold.
+ * {@code docs/specification-language.md}; a text with names written as strings and the escapes of a string has its
+ * pair too, {@code src/test/resources/strings/names-and-escapes.dc} and
+ * {@code src/test/resources/formatting/output/names-and-escapes.dc}, and prints them as written; a text with mistakes
+ * is not formatted; and the limits hold.
  */
 class FormatterTest {
 
     private static final Path EVERY_PLACE = Texts.RESOURCES.resolve("comments/every-place.dc");
+    private static final Path NAMES_AND_ESCAPES = Texts.RESOURCES.resolve("strings/names-and-escapes.dc");
     private static final Path FORMATTING = Texts.RESOURCES.resolve("formatting");
     private static final Path INPUT = FORMATTING.resolve("input");
     private static final Path OUTPUT = FORMATTING.resolve("output");
@@ -86,6 +90,17 @@ class FormatterTest {
     void theFileWithEveryPlaceFormatsToItsGoldenOutput() {
         String text = Texts.read(EVERY_PLACE);
         Texts.assertGolden(format(text), OUTPUT.resolve("every-place.dc"));
+    }
+
+    @Test
+    void aTextWithStringNamesAndEscapesFormatsToItsGoldenOutputAsWritten() {
+        String text = Texts.read(NAMES_AND_ESCAPES);
+        Texts.valid(text);
+        String formatted = format(text);
+        Texts.assertGolden(formatted, OUTPUT.resolve("names-and-escapes.dc"));
+        assertEquals(formatted, format(formatted));
+        assertTrue(formatted.contains("  header \"X-Api.Version\" = \"1\"\n"), formatted);
+        assertTrue(formatted.contains("\"line one\\nline two\\r\\n\\tindented\""), formatted);
     }
 
     @Test

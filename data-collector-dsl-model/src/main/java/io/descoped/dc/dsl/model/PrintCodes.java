@@ -9,15 +9,17 @@ import java.util.List;
 public final class PrintCodes {
 
     /**
-     * A name or an id that is not a name of the language, or a word that the grammar reads as something else in its
-     * place: the query languages <code>body</code>, <code>json-items</code> and <code>xml-items</code>, which are
-     * terms of a query, and the entries <code>get</code>, <code>post</code>, <code>put</code>, <code>delete</code> and
-     * <code>paginate</code> of a store's state, which start a function at the start of a line.
+     * A name or an id that is not a name of the language where the text writes a word, or a word that the grammar
+     * reads as something else in its place: the query languages <code>body</code>, <code>json-items</code> and
+     * <code>xml-items</code>, which are terms of a query. And a name of a header, a claim, a part or an entry of a
+     * store's state, which the text may write as a string, that holds a control character, which such a string
+     * cannot hold.
      */
     public static final String NOT_A_NAME = "print.not-a-name";
 
     /**
-     * A text with a line break: no string, raw literal or expression of the language can hold one.
+     * A line break in a text written as a raw literal (the text of a query) or as an expression, also an expression
+     * of a template: neither can hold one. A string holds a line break as the escape <code>\n</code>.
      */
     public static final String LINE_BREAK = "print.line-break";
 
@@ -28,8 +30,8 @@ public final class PrintCodes {
     public static final String UNBALANCED_EXPRESSION = "print.unbalanced-expression";
 
     /**
-     * A text that the lexer would not read back as itself from a string or a raw literal, for a reason other than a
-     * line break. No text has another such reason today; the code keeps the printer from giving a wrong text should
+     * A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other
+     * than a line break. No text has such a reason today; the code keeps the printer from giving a wrong text should
      * the lexer change.
      */
     public static final String NOT_WRITABLE = "print.not-writable";

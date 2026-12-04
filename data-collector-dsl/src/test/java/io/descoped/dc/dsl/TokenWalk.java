@@ -121,7 +121,7 @@ final class TokenWalk {
         }
 
         Own name(Name name) {
-            return token(name.text());
+            return token(name.written());
         }
 
         void end() {

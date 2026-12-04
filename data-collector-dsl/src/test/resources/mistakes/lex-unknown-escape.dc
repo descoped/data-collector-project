@@ -1,5 +1,5 @@
 specification MISTAKE "Mistakes" {
-  topic "mis\takes"
+  topic "mis\xakes"
   var baseURL = "https://example.org/api"
 
   identity grant jwt {

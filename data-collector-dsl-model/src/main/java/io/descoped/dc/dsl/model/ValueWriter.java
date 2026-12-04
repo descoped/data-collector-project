@@ -12,12 +12,14 @@ import java.util.Optional;
 /**
  * Values, the mirror of {@link ValueReader}: a {@link Template} is a string, its text escaped where the lexer needs
  * it and each of its expressions as written; an {@link Expression} is <code>${...}</code>; plain text is a string
- * with each <code>${</code> escaped, so that it holds no expression. A message names the field, never its text.
+ * with each <code>${</code> escaped, so that it holds no expression. A string holds a line break as an escape, an
+ * expression cannot hold one. A message names the field, never its text.
  */
 final class ValueWriter {
 
-    private static final String LINE_BREAK = " holds a line break, which no string, raw literal or expression of the"
-            + " language can hold";
+    private static final String WHICH_NO_TOKEN = ", which no raw literal or expression of the language can hold";
+    private static final String LINE_BREAK = " holds a line break" + WHICH_NO_TOKEN;
+    private static final String LINE_BREAK_IN_EXPRESSION = " holds a line break in an expression" + WHICH_NO_TOKEN;
     private static final String UNBALANCED = ": its braces do not balance, or a quote in it is not closed";
 
     private ValueWriter() {
@@ -42,7 +44,11 @@ final class ValueWriter {
         if (string.isPresent()) {
             return string.get();
         }
-        if (!lineBreak(printing, template.text(), address, field, what)) {
+        // a line break in the text of a template is an escape; one in an expression ends the expression there
+        String text = template.text();
+        if (text.indexOf('\n') >= 0 && Tokens.template(text.replace('\n', ' ')).isPresent()) {
+            printing.report(PrintCodes.LINE_BREAK, address, field, what + LINE_BREAK_IN_EXPRESSION);
+        } else {
             printing.report(PrintCodes.UNBALANCED_EXPRESSION, address, field, what + " holds a '${' whose expression"
                     + " does not close" + UNBALANCED);
         }
@@ -68,25 +74,23 @@ final class ValueWriter {
      * @param what what the text is, for the message ("the topic")
      */
     static StringLiteral plain(Printing printing, String text, StepAddress address, String field, String what) {
-        return plain(printing, Tokens.string(text), text, address, field, what);
+        return plain(printing, Tokens.string(text), address, field, what);
     }
 
     /**
      * The string {@link Tokens#string(String)} gave for plain text, or, when it gave none, a stand-in and a
-     * diagnostic: a line break, or that the text cannot be written as a string for another reason.
+     * diagnostic that the text cannot be written as a string. A string holds every text, so no text gives one today.
      */
-    static StringLiteral plain(Printing printing, Optional<StringLiteral> string, String text, StepAddress address,
-                               String field, String what) {
+    static StringLiteral plain(Printing printing, Optional<StringLiteral> string, StepAddress address, String field,
+                               String what) {
         if (string.isPresent()) {
             return string.get();
         }
-        if (!lineBreak(printing, text, address, field, what)) {
-            printing.report(PrintCodes.NOT_WRITABLE, address, field, what + " cannot be written as a string");
-        }
+        printing.report(PrintCodes.NOT_WRITABLE, address, field, what + " cannot be written as a string");
         return Printing.STAND_IN_STRING;
     }
 
-    /** Whether the text holds a line break, which no token holds; reports it. */
+    /** Whether the text holds a line break, which no raw literal or expression holds; reports it. */
     static boolean lineBreak(Printing printing, String text, StepAddress address, String field, String what) {
         if (text.indexOf('\n') < 0) {
             return false;

@@ -14,6 +14,7 @@ import io.descoped.dc.dsl.syntax.Trivia;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The state of one printing of a model: the diagnostics found so far. The writers of the productions share it, and
@@ -61,6 +62,23 @@ final class Printing {
             return new Name(NO_SPAN, text);
         }
         report(PrintCodes.NOT_A_NAME, address, field, what + " '" + shown(text) + "'" + NAME_RULE);
+        return STAND_IN_NAME;
+    }
+
+    /**
+     * A name that another system reads (of a header, a claim, a part, an entry of a store's state): a word when it is
+     * a name of the language, and otherwise a string; a stand-in when it holds a control character, which a name
+     * written as a string cannot hold.
+     *
+     * @param what what it names, for the message ("the header")
+     */
+    Name stringOrName(String text, StepAddress address, String field, String what) {
+        Optional<Name> name = Tokens.name(text);
+        if (name.isPresent()) {
+            return name.get();
+        }
+        report(PrintCodes.NOT_A_NAME, address, field, what + " '" + shown(text) + "' cannot be written: a name"
+                + " written as a string cannot be empty or hold a control character");
         return STAND_IN_NAME;
     }
 

@@ -219,7 +219,7 @@ final class Lexer {
         return new IntegerLiteral(new Span(start, pos, line, column), text.substring(start, pos), amount);
     }
 
-    // ---- the string mode: text, the escapes \" \\ \$, and expressions
+    // ---- the string mode: text, the escapes \" \\ \$ \n \r \t, and expressions
 
     private StringLiteral string(int start, int column) {
         pos++;
@@ -261,14 +261,21 @@ final class Lexer {
 
     private void escape(StringBuilder cooked) {
         char escaped = pos + 1 < text.length() ? text.charAt(pos + 1) : ' ';
-        if (escaped == '"' || escaped == '\\' || escaped == '$') {
-            cooked.append(escaped);
+        char character = switch (escaped) {
+            case '"', '\\', '$' -> escaped;
+            case 'n' -> '\n';
+            case 'r' -> '\r';
+            case 't' -> '\t';
+            default -> 0;
+        };
+        if (character != 0) {
+            cooked.append(character);
             pos += 2;
             return;
         }
         int end = atLineEnd(pos + 1) ? pos + 1 : pos + 1 + Character.charCount(text.codePointAt(pos + 1));
         reporter.error(SyntaxCodes.UNKNOWN_ESCAPE, pos, end, line, pos - lineStart + 1,
-                "unknown escape in a string: the escapes are \\\", \\\\ and \\$");
+                "unknown escape in a string: the escapes are \\\", \\\\, \\$, \\n, \\r and \\t");
         cooked.append('\\');
         pos++;
     }

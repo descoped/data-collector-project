@@ -57,12 +57,15 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 - **Comments:** `//` to the end of the line. `//` inside a string, a raw literal or an expression is not a comment.
 - **Names:** an ASCII letter or `_`, then ASCII letters, digits, `_` and `-` (`loop-pages-until-done`,
   `SKE-FREG-PLAYGROUND`, `Content-Type`). A name may end with `-`.
-- **Strings** `"..."` are templates: text with `${...}` expressions in it. `\"`, `\\` and `\$` are the escapes; any
-  other backslash is a mistake. A `$` that is not before `{` is text.
+- **Strings** `"..."` are templates: text with `${...}` expressions in it. The escapes are `\"`, `\\`, `\$`, `\n`
+  (a line feed), `\r` (a carriage return) and `\t` (a tab); any other backslash is a mistake. A `$` that is not
+  before `{` is text. A string holds a line break only as an escape, so a body of several lines is written
+  `"line one\nline two"`.
 - **Expressions** `${...}` are one token, with balanced braces, counted. Inside an expression, a quoted string (`'`,
   `"` or a backtick) hides the braces in it, and a backslash in it escapes the next character. Inside a string, a `"`
   within `${...}` belongs to the expression.
-- **Raw literals** `'...'` hold a query. Nothing in them is an escape or a template; a `'` is written `''`.
+- **Raw literals** `'...'` hold a query. Nothing in them is an escape or a template; a `'` is written `''`. A raw
+  literal and an expression have no escape for a line break: a query or an expression says one in its own language.
 - **Numbers** are whole. A **duration** is a number and a unit, `ms`, `s`, `m` or `h`: `15s`, `2m`, `500ms`.
   `200..206` is a number, `..` and a number.
 - White space and line ends mean nothing between tokens. A line ends at `\n` or `\r\n`.
@@ -80,20 +83,20 @@ file       = "specification" name string "{" { header } function { function } "}
 header     = "topic" string
            | "limit" integer "entries"
            | "certificate" string
-           | "header" name "=" value
+           | "header" data-name "=" value
            | "var" name [ "=" value ]
            | identity ;
 identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
 jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
-           | "claim" name "=" value ;
+           | "claim" data-name "=" value ;
 
 function   = request | paginate ;
 request    = method name value "{" { request-line } { step } "}" ;
 method     = "get" | "post" | "put" | "delete" ;
 request-line
-           = "header" name "=" value
+           = "header" data-name "=" value
            | "body" ( "form" | "text" ) [ "sign" name "as" name ] value
-           | "part" name [ "file" value ] "=" value [ "charset" string ]
+           | "part" data-name [ "file" value ] "=" value [ "charset" string ]
            | "retry" "while" integer "every" duration
            | "accept" codes [ "when" query "is" string { "," string } ] ;
 codes      = code { "," code } ;
@@ -111,7 +114,7 @@ call       = "call" name "(" [ argument { "," argument } ] ")" [ "require" name 
 argument   = name "=" query ;
 items      = "items" query "key" query "{" { "var" name "=" query } { step } "}" ;
 each       = "each" query "{" { step } "}" ;
-store      = "store" ( name | value ) [ "with" "{" { name "=" value } "}" ] ;
+store      = "store" ( name | value ) [ "with" "{" { data-name "=" value } "}" ] ;
 next       = "next" name "=" query ;
 process    = "process" string [ "yields" name { "," name } ] ;
 
@@ -121,12 +124,26 @@ term       = ( name raw [ "with" "{" binding { "," binding } "}" ]
 binding    = name [ "=" name ] ;
 
 value      = string | expression ;
+data-name  = name | string ;
 ```
 
-Every statement starts with its own word, so the grammar needs no line ends. The order the grammar gives is a rule:
-headers before functions, a request's lines before its steps, the `var` lines of an items block before its steps,
+Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
+The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines of an items block before its steps,
 the call last in a paginate. A line out of order is reported and read all the same. A file holds one specification.
 The grammar does not make a block unique: two `items` in one request parse.
+
+**Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
+store's state: dc sends it to another system or that system reads it, so it need not be a name of the language. It is
+a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/role" = "reader"`,
+`part "file[]" file "a.txt" = ...`, `with { "a b" = ... }`. Such a string is plain text: it holds no expression (a
+`$` before `{` is written `\$`), it is not empty, and it holds no control character, also none written as an
+escape. Every other name (of a function, a variable, an identity, a cursor, a binding, an argument, a query language)
+is a name as the lexical rules say, and a string there is a mistake.
+
+**The function words in a `with` block.** An entry of a `with` block starts its line with its name, and that name can
+be `get`, `post`, `put`, `delete` or `paginate`. A function word first on its line starts a function, and closes the
+blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is an entry. No
+other block has a line that starts with a name.
 
 The words `fetch`, `auth`, `delay`, `backoff`, `if`, `else`, `poll`, `param`, `fragment`, `use` and `crawl` are kept
 for later versions of the language. Where a statement is expected, each is refused with "not yet supported".
@@ -169,7 +186,8 @@ and column of its start, from 1).
 A value keeps what the author wrote and gives its cooked form too: a `StringLiteral` has its text as written, with
 its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; an `Expression` has its
 text as written and its source, without `${` and `}`; a `RawLiteral` has its text as written, with `''`, and the
-query.
+query. A `Name` has its text and how it is written: the word, or, for a `data-name` written as a string, the string
+with its quotes and escapes (`isString()`), its text the string's text unescaped.
 
 ## Comments and blank lines
 
@@ -203,11 +221,13 @@ come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan
 | `syntax.unclosed-string` | A string whose closing `"` is missing before the end of its line. |
 | `syntax.unclosed-expression` | An expression whose closing `}` is missing before the end of its line. |
 | `syntax.unclosed-literal` | A raw literal whose closing `'` is missing before the end of its line. |
-| `syntax.unknown-escape` | A backslash in a string that is not `\"`, `\\` or `\$`. |
+| `syntax.unknown-escape` | A backslash in a string that is not `\"`, `\\`, `\$`, `\n`, `\r` or `\t`. |
 | `syntax.unknown-unit` | A duration whose unit is not `ms`, `s`, `m` or `h`. |
 | `syntax.number-too-large` | A whole number larger than a `long` holds. |
 | `syntax.expected` | Something else stands where the grammar expects a word, a name, a value or a sign. |
-| `syntax.unclosed-block` | A block whose closing `}` is missing. It is reported where the next function or the end of the file starts, since nothing else ends a statement. |
+| `syntax.expression-in-name` | A name written as a string (a `data-name`) that holds an expression. |
+| `syntax.invalid-name` | A name written as a string that is empty or holds a control character, also one written as an escape. |
+| `syntax.unclosed-block` | A block whose closing `}` is missing. It is reported where the next function (a function word first on its line, not followed by `=`) or the end of the file starts, since nothing else ends a statement. |
 | `syntax.out-of-order` | A line in the wrong order (see [Grammar](#grammar)). |
 | `syntax.not-yet-supported` | A word kept for a later version, where a statement is expected. |
 | `syntax.second-specification` | A second specification in the file. |
@@ -263,8 +283,11 @@ of the text, and its recursion is no deeper than the parser's.
 `Tokens` writes the leaves of a tree built to be printed: `isName(text)` says whether a text is a name, and
 `string(text)`, `template(text)`, `expression(source)` and `raw(query)` give a text written as a string without
 expressions (with `"`, `\` and a `$` before `{` escaped), as a string with expressions (each `${` of the text starts
-one), as `${...}` and as `'...'`. Each writes the token, reads it back with the lexer, and gives it only when that
-gives back exactly the text; a text that no token can hold gives nothing.
+one), as `${...}` and as `'...'`; in a string a line feed, a carriage return and a tab are written `\n`, `\r` and
+`\t`. `name(text)` gives a `data-name`: a name when the text is one, else a string. Each writes the token, reads it
+back with the lexer, and gives it only when that gives back exactly the text; a text that no token can hold gives
+nothing: a raw literal or an expression with a line break, an expression whose braces do not balance, and a
+`data-name` that is empty or holds a control character. A string without expressions holds every text.
 
 The rules:
 
@@ -385,6 +408,8 @@ Most lines map to one record each, as their names say. Where the text alone does
 - **Plain text.** The name of the specification, the topic, the certificate, the bundle of an identity, the charset
   of a part, the processor of a `process` and the values of an `accept ... when` are plain text in the model: a
   string there holds no expression, and all but the values must not be empty.
+- **A name written as a string** is its text, each escape replaced by its character: `header "X-Api.Version"` is the
+  header `X-Api.Version`. The model holds no blank name, so a name of only white space is refused.
 
 ### What the model cannot hold
 
@@ -413,7 +438,7 @@ twice, the second one.
 | `model.misplaced-term` | `body`, `json-items` or `xml-items` after a `\|`: each reads the response and takes no input. |
 | `model.escaped-expression` | A string that holds an escaped `${`. |
 | `model.not-plain-text` | An expression in a string where the model holds plain text (see above). |
-| `model.blank-text` | An empty or blank string where the model needs a name (see above). |
+| `model.blank-text` | An empty or blank string where the model needs a name (see above), or a name of a header, a claim, a part or a state entry written as a blank string. |
 
 A specification without a function is the parser's mistake (`syntax.expected`), so the reader has no code for it.
 
@@ -468,10 +493,13 @@ Each writing is the mirror of a reading in [What the text means in the model](#w
   those of a request in the order `header`, `body` or `part`, `retry`, `accept`. A specification without an entry
   limit has no `limit` line, a variable without a value is `var name`, and a header is one line for each of its
   values.
-- A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, and each `${...}` of
-  the template is written as it is. An `Expression` is `${...}`. Plain text (the name of the specification, the
-  topic, the certificate, a bundle, a charset, a processor, a value of `accept ... when`) is a string with `"`, `\`
-  and a `$` before `{` escaped, so that it holds no expression.
+- A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, a line feed, a
+  carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. An
+  `Expression` is `${...}`. Plain text (the name of the specification, the topic, the certificate, a bundle, a
+  charset, a processor, a value of `accept ... when`) is a string escaped the same way, and with a `$` before `{`
+  escaped too, so that it holds no expression.
+- The name of a header, a claim, a part or a state entry is a name when it is a name of the language, the function
+  words too, and else a string escaped as plain text is.
 - A query with inputs is a pipeline, the innermost input first: `Eval(input, bind, e)` is `input as bind | ${e}`, and
   a binding of a variable to its own name is `with { a }`.
 - A store whose key is a template that is a name is `store name`; any other key is a string or `${...}`. An empty
@@ -487,14 +515,14 @@ reads back as another model, and never throws for anything in a model. A diagnos
 that holds the field, as the [source map](#the-source-map) names it (none for a field of the specification or of an
 identity), and the field, the record's component; it has no origin and no range, since there is no text. A message
 never shows the text of a template, an expression or a query: it names the field. A name or an id is shown, at most
-40 characters of it.
+40 characters of it, with a control character written as its code (`U+0009`).
 
 | Code | What the model holds |
 |---|---|
-| `print.not-a-name` | A name or an id that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; an entry of a store's state named `get`, `post`, `put`, `delete` or `paginate`, which starts its line, where these words start a function. |
-| `print.line-break` | A text with a line break (`\n`): no string, raw literal or expression holds one, and the language has no escape for it. |
+| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a variable, an identity, a cursor, a binding, an argument, a query language) that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
+| `print.line-break` | A line break (`\n`) in the text of a query or in an expression, also an expression of a template: a raw literal and an expression have no escape for it. A string holds one as `\n`. |
 | `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
-| `print.not-writable` | A text that the lexer would not read back as itself from a string or a raw literal, for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
+| `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
 | `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
 | `print.out-of-range` | A duration in milliseconds, its only exact unit, past the largest `long`. |
 | `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |

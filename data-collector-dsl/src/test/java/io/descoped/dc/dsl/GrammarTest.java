@@ -88,6 +88,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>code</td><td>{@link #code()}</td><td>term</td><td>{@link #term()}</td></tr>
  *     <tr><td>paginate</td><td>{@link #paginate()}</td><td>binding</td><td>{@link #binding()}</td></tr>
  *     <tr><td>paginate-line</td><td>{@link #paginateLine()}</td><td>value</td><td>{@link #value()}</td></tr>
+ *     <tr><td></td><td></td><td>data-name</td><td>{@link #dataName()}</td></tr>
  * </table>
  */
 class GrammarTest {
@@ -470,6 +471,32 @@ class GrammarTest {
         assertEquals("x + 1", expression.source());
     }
 
+    @Test
+    void dataName() {
+        Specification specification = specification(wrap("""
+                header "X-Api.Version" = "1"
+                identity id jwt {
+                 claim "https://example.org/role" = "r"
+                }
+                post f "u" {
+                 header accept = "a"
+                 part "file[]" file "a.txt" = "x"
+                 store entry with {
+                  "a b" = "v"
+                  get = "g"
+                 }
+                }"""));
+        assertEquals("\"X-Api.Version\"", ((HeaderLine) specification.headers().get(0)).name().written());
+        Claim claim = (Claim) ((Identity) specification.headers().get(1)).lines().getFirst();
+        assertEquals("https://example.org/role", claim.name().text());
+        Request request = (Request) specification.functions().getFirst();
+        assertEquals("accept", ((HeaderLine) request.lines().get(0)).name().written());
+        assertEquals("file[]", ((Part) request.lines().get(1)).name().text());
+        Store store = (Store) request.steps().getFirst();
+        assertEquals(List.of("\"a b\"", "get"), store.state().entries().stream().map(entry -> entry.name().written())
+                .toList());
+    }
+
     // ---- what the grammar leaves to the checks
 
     @Test
@@ -497,7 +524,7 @@ class GrammarTest {
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
         Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
-        assertEquals(24, productions.size(), productions::toString);
+        assertEquals(25, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

@@ -104,8 +104,9 @@ final class HeaderReader {
     }
 
     private void header(HeaderLine line) {
-        List<Value> values = headers.computeIfAbsent(line.name().text(), _ -> new ArrayList<>());
-        reading.put(new SourceMap.Key(SourceMap.Key.HEADER, line.name().text(), null, values.size()), line.span());
+        String name = reading.stringOrName(line.name(), "the name of the header");
+        List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
+        reading.put(new SourceMap.Key(SourceMap.Key.HEADER, name, null, values.size()), line.span());
         values.add(ValueReader.value(reading, line.value()));
     }
 
