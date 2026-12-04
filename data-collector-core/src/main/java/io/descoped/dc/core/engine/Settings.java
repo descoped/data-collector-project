@@ -15,14 +15,17 @@ import java.time.Duration;
  *                       150 milliseconds)
  * @param places         the most items worked on at once ({@code data.collector.worker.threads}, the processors
  *                       plus two)
+ * @param batch          how many items of a response split by a query start before they are waited for
+ *                       ({@code data.collector.parallel.queueBuffer.threshold}, 0 for no wait, the default)
  * @param masking        what is masked in a manifest, a log and a message
  */
-record Settings(Duration requestTimeout, int retryCount, Duration nap, int places, Masking masking) {
+record Settings(Duration requestTimeout, int retryCount, Duration nap, int places, int batch, Masking masking) {
 
     private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
     private static final String NAP = "data.collector.http.request.napOnRetryInMillis";
     private static final String THREADS = "data.collector.worker.threads";
+    private static final String BATCH = "data.collector.parallel.queueBuffer.threshold";
 
     /**
      * The settings of a configuration.
@@ -36,6 +39,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, int place
                 number(configuration, RETRY_COUNT, 3),
                 Duration.ofMillis(number(configuration, NAP, 150)),
                 places(number(configuration, THREADS, -1)),
+                Math.max(0, number(configuration, BATCH, 0)),
                 Masking.of(configuration));
     }
 

@@ -97,7 +97,9 @@ class LeftBehindPinsTest {
 
     // K2, J4, A20: while item 2's document is held, the run has started the pool's threads, the HTTP client's and its
     // own, and item 3 is buffered in the store. However the run ends, completed, failed (item 2 refused) or stopped,
-    // every thread it started has ended a short while after it, and nothing it buffered stays in the store
+    // every thread it started has ended a short while after it, and nothing it buffered stays in the store. The
+    // engine that runs the model (K2 in docs/new-engine.md) has no pool: its items run on virtual threads, which a
+    // list of the JVM's threads does not show
     @ParameterizedTest
     @EnumSource(Ends.class)
     @Timeout(60)
@@ -113,7 +115,9 @@ class LeftBehindPinsTest {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "item 2 asks for its document");
                 EngineCase.await(() -> "1".equals(engineCase.store().lastPosition(TOPIC))
                         && !engineCase.store().contentKeys(TOPIC, "3").isEmpty(), "item 1 is published and item 3 is buffered");
-                assertEquals(Set.of("HttpClient-N-Worker-N", "engine-case-run", "pool-N-thread-N"), started(before));
+                assertEquals(EngineCase.onTheModelEngine()
+                        ? Set.of("HttpClient-N-Worker-N", "engine-case-run")
+                        : Set.of("HttpClient-N-Worker-N", "engine-case-run", "pool-N-thread-N"), started(before));
                 if (end == Ends.STOPPED) {
                     run.stop();
                 }

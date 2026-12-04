@@ -6,21 +6,21 @@ import io.descoped.dc.core.executor.CommittedPositions;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The one writer of a run's stream: nothing else of the engine calls a method of the content store that writes.
  * <p>
- * Each item has a {@link Slot}, made in the order its page gives the items, and pages in the order they come. An
- * item stores into its slot, and is done when its steps are. A slot is written when it and every slot before it are
- * done, so the stream is in the source's order whatever order the items finish in; slots that are written together go
- * out in one publish. A slot is written once: a position an earlier run committed ({@link CommittedPositions}) is not
- * written again, and a slot that holds nothing is no message. Once a publish is refused, nothing more is written and
- * every later item that is done fails. A page document goes to the page topic at once, when its paginate says so.
+ * Each item has a {@link Slot}, made in the order its page gives the items, and pages in the order they come. What an
+ * item stores is buffered in the store at its position at once, and the item is done when its steps are. A slot is
+ * released when it and every slot before it are done, so the stream is in the source's order whatever order the
+ * items finish in; the slots released together are published in one publish. A position an earlier run committed
+ * ({@link CommittedPositions}) is discarded instead of published, and a slot that stored nothing is no message and
+ * holds nothing back. Once a release fails, nothing more is released and every later item that is done fails; what is
+ * still buffered is the worker's to discard. A page document goes to the page topic at once, when its paginate says
+ * so.
  */
 final class StreamWriter {
 
@@ -92,47 +92,54 @@ final class StreamWriter {
         released.forEach(Slot.Owner::released);
     }
 
-    // the slots in order: a committed one or an empty one is no message; the others are buffered and published, one
-    // publish for all of them, but a position that is in it already starts a publish of its own
+    // the slots in order: a committed one is discarded, one that stored nothing is passed over, and the others are
+    // published, all in one publish
     private void write(List<Slot> head) {
         contentStore.lock(topic);
         try {
-            List<String> batch = new ArrayList<>();
-            Set<String> inBatch = new HashSet<>();
+            List<String> discarded = new ArrayList<>();
+            List<String> published = new ArrayList<>();
             for (Slot slot : head) {
-                if (committed.take(slot.position()) || slot.parts().isEmpty()) {
-                    continue;
+                if (slot.isStored()) {
+                    (committed.take(slot.position()) ? discarded : published).add(slot.position());
                 }
-                if (!inBatch.add(slot.position())) {
-                    publish(batch);
-                    inBatch.clear();
-                    inBatch.add(slot.position());
-                }
-                buffer(slot);
-                batch.add(slot.position());
             }
-            publish(batch);
+            if (!discarded.isEmpty()) {
+                contentStore.discard(topic, discarded.toArray(new String[0]));
+            }
+            if (!published.isEmpty()) {
+                contentStore.publish(topic, published.toArray(new String[0]));
+            }
         } finally {
             contentStore.unlock(topic);
         }
     }
 
-    private void buffer(Slot slot) {
-        for (Slot.Part part : slot.parts()) {
-            if (part.isEntry()) {
-                contentStore.bufferPaginationEntryDocument(topic, slot.position(), part.key(), part.content(),
-                        part.info(), part.state());
-            } else {
-                contentStore.bufferDocument(topic, slot.position(), part.key(), part.content(), part.info());
-            }
-        }
+    /**
+     * Buffers what an item stores at its position: the item itself, with its state, as the record's entry.
+     *
+     * @param slot    the item's slot
+     * @param key     the content key
+     * @param content the item
+     * @param info    the request of the response the item is from
+     * @param state   the item's state
+     */
+    void entry(Slot slot, String key, byte[] content, HttpRequestInfo info, Map<String, Object> state) {
+        contentStore.bufferPaginationEntryDocument(topic, slot.position(), key, content, info, state);
+        slot.stored();
     }
 
-    private void publish(List<String> batch) {
-        if (!batch.isEmpty()) {
-            contentStore.publish(topic, batch.toArray(new String[0]));
-            batch.clear();
-        }
+    /**
+     * Buffers what an item stores at its position: a document fetched under it.
+     *
+     * @param slot    the item's slot
+     * @param key     the content key
+     * @param content the document
+     * @param info    the request that fetched it
+     */
+    void document(Slot slot, String key, byte[] content, HttpRequestInfo info) {
+        contentStore.bufferDocument(topic, slot.position(), key, content, info);
+        slot.stored();
     }
 
     /**

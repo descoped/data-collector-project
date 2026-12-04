@@ -103,8 +103,9 @@ public final class ModelEngine {
     }
 
     /**
-     * Asks the run to stop: what it started is cancelled, and {@link #run()} throws a {@link TerminationException}.
-     * A stop before the run starts stops it at once; a stop after its work ended does nothing.
+     * Asks the run to stop: what it started is cancelled, and {@link #run()} throws a {@link TerminationException},
+     * inside a {@link java.util.concurrent.CompletionException} when a paginate ran. A stop before the run starts
+     * stops it at once; a stop after its work ended does nothing.
      */
     public void stop() {
         control.stop();
@@ -114,7 +115,7 @@ public final class ModelEngine {
      * Runs the specification on the calling thread: evaluates its variables, then runs its start function, and
      * returns when everything the run started has ended.
      *
-     * @throws TerminationException when the run was stopped
+     * @throws TerminationException when the run was stopped (see {@link #stop()})
      * @throws RuntimeException     the run's failure: the first that ended it
      * @throws Error                the run's error
      */
@@ -158,9 +159,10 @@ public final class ModelEngine {
                 setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
                 queries, events);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
-                new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events);
+                new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events,
+                settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
-                setup.committed(), settings.masking(), events);
+                setup.committed(), settings.masking(), events, control);
         functions.start(setup.model().start(), Frame.start(variables(expressions)));
     }
 

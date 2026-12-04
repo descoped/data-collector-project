@@ -39,7 +39,7 @@ class VariablePinsTest {
     }
 
     // H3b, X12: a step after a call reads the called function's response, not its own function's: c's argument is
-    // read from b's response
+    // read from b's response. On the engine that runs the model (X12 in docs/new-engine.md), from start's own
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -70,11 +70,13 @@ class VariablePinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(START, "/b", "/c/from-b"), engineCase.source().lines());
+            assertEquals(get(START, "/b", EngineCase.onTheModelEngine() ? "/c/from-start" : "/c/from-b"),
+                    engineCase.source().lines());
         }
     }
 
-    // H3b, X12: a call before the items makes the items split the called function's response
+    // H3b, X12: a call before the items makes the items split the called function's response. On the engine that
+    // runs the model (X12 in docs/new-engine.md), they split the list's own
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -102,21 +104,26 @@ class VariablePinsTest {
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals(get(LIST, "/other"), engineCase.source().lines());
             List<Message> messages = engineCase.messages(TOPIC);
-            assertEquals(List.of("8", "9"), messages.stream().map(Message::position).toList());
-            assertEquals("{\"id\":\"8\"}", messages.getFirst().text("item"));
+            String first = EngineCase.onTheModelEngine() ? "1" : "8";
+            assertEquals(EngineCase.onTheModelEngine() ? List.of("1", "2") : List.of("8", "9"),
+                    messages.stream().map(Message::position).toList());
+            assertEquals("{\"id\":\"" + first + "\"}", messages.getFirst().text("item"));
         }
     }
 
     // H3b, X12: in a page, a call before the items makes the items and the next read the called function's
-    // response: the other function's items are published, and its missing next ends the paginate after one page
+    // response: the other function's items are published, and its missing next ends the paginate after one page.
+    // On the engine that runs the model (X12 in docs/new-engine.md), the page reads its own response: pages 0 and 1
+    // are written, and page 1 has no next
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAPageWithACallBeforeItsItemsPagesOnTheCalledFunctionsResponse() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> Answer.json("/items".equals(request.path()) ? """
+            engineCase.source().script(request -> Answer.json(!"/items".equals(request.path()) ? """
+                    {"items": [{"id": "8"}, {"id": "9"}]}""" : "0".equals(request.query("page")) ? """
                     {"items": [{"id": "1"}, {"id": "2"}], "next": "1"}""" : """
-                    {"items": [{"id": "8"}, {"id": "9"}]}"""));
+                    {"items": [{"id": "3"}]}"""));
             Ending ending = engineCase.run("""
                     specification VARIABLES "a page with a call first" {
                       topic "variables"
@@ -144,6 +151,13 @@ class VariablePinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(get("/items?page=0", "/items?page=1", "/other", "/other"),
+                        engineCase.source().lines().stream().sorted().toList());
+                assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
+                assertEquals(List.of("0", "1"), engineCase.positions(TOPIC + "-pages"));
+                return;
+            }
             assertEquals(get("/items?page=0", "/other"), engineCase.source().lines());
             assertEquals(List.of("8", "9"), engineCase.positions(TOPIC));
             assertEquals(List.of("0"), engineCase.positions(TOPIC + "-pages"));
@@ -151,7 +165,7 @@ class VariablePinsTest {
     }
 
     // H3a: a called function gives back its next values, never its arguments: b reads a's next v, and name as the
-    // run started
+    // run started. On the engine that runs the model (H3a in docs/new-engine.md), a call gives nothing back
     @Test
     @Timeout(120)
     void thatACalledFunctionGivesBackItsNextValuesAndNotItsArguments() throws Exception {
@@ -180,7 +194,8 @@ class VariablePinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(START, "/a/n1", "/b/from-a/unset"), engineCase.source().lines());
+            assertEquals(get(START, "/a/n1", EngineCase.onTheModelEngine() ? "/b/unset/unset" : "/b/from-a/unset"),
+                    engineCase.source().lines());
         }
     }
 

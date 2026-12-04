@@ -52,10 +52,11 @@ final class Functions {
     private final CommittedPositions committed;
     private final Masking masking;
     private final EngineEvents events;
+    private final RunControl control;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Expressions expressions,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Masking masking,
-              EngineEvents events) {
+              EngineEvents events, RunControl control) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -65,6 +66,7 @@ final class Functions {
         this.committed = committed;
         this.masking = masking;
         this.events = events;
+        this.control = control;
     }
 
     /**
@@ -104,11 +106,14 @@ final class Functions {
     }
 
     private void paginate(Paginate paginate, Map<String, Object> variables, Frame caller) {
+        control.paginateStarted();
         try {
             new PageLoop(paginate, caller, this, writer, committed, expressions, events).run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
+        } finally {
+            control.paginateEnded();
         }
     }
 
@@ -149,22 +154,7 @@ final class Functions {
         boolean hasItems = request.steps().stream().anyMatch(Items.class::isInstance);
         Map<String, Object> next = new LinkedHashMap<>();
         try (TaskGroup group = hasItems ? TaskGroup.failFast() : null) {
-            boolean nextRead = false;
-            for (Step step : request.steps()) {
-                if (step instanceof Items itemsStep) {
-                    nextRead = true;
-                    if (!items.run(itemsStep, frame, group, page, () -> next(request, frame, next), item -> item(itemsStep, item))) {
-                        break;
-                    }
-                } else if (step instanceof Next) {
-                    if (!nextRead) {
-                        nextRead = true;
-                        next(request, frame, next);
-                    }
-                } else {
-                    step(step, frame);
-                }
-            }
+            runSteps(request, frame, group, page, next);
             if (page != null) {
                 page.stepsDone(next);
             }
@@ -174,6 +164,25 @@ final class Functions {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);
+        }
+    }
+
+    // the steps in order: the next values are read once, at the items or at the first next; a response without items
+    // ends the steps
+    private void runSteps(Request request, Frame frame, TaskGroup group, Page page, Map<String, Object> next) {
+        boolean nextRead = false;
+        for (Step step : request.steps()) {
+            if (step instanceof Items itemsStep) {
+                nextRead = true;
+                if (!items.run(itemsStep, frame, group, page, () -> next(request, frame, next), item -> item(itemsStep, item))) {
+                    return;
+                }
+            } else if (!(step instanceof Next)) {
+                step(step, frame);
+            } else if (!nextRead) {
+                nextRead = true;
+                next(request, frame, next);
+            }
         }
     }
 
@@ -207,7 +216,7 @@ final class Functions {
         }
     }
 
-    // stores into the slot of the item the frame is under: the item itself with its state, or the function's response
+    // stores at the position of the item the frame is under: the item itself with its state, or the function's response
     private void store(Store store, Frame frame) {
         Slot slot = frame.slot();
         if (frame.isItem()) {
@@ -215,10 +224,10 @@ final class Functions {
             store.state().forEach((name, value) ->
                     state.put(name, expressions.fill(value, frame.variables(), "state[" + name + "]")));
             String key = expressions.fill(store.key(), frame.variables(), "contentKey");
-            slot.add(new Slot.Part(key, frame.document().bytes(), frame.response().info(), state));
+            writer.entry(slot, key, frame.document().bytes(), frame.response().info(), state);
         } else {
             String key = expressions.fill(store.key(), frame.variables(), "contentKey");
-            slot.add(new Slot.Part(key, frame.body(), frame.response().info(), null));
+            writer.document(slot, key, frame.body(), frame.response().info());
         }
     }
 

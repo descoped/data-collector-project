@@ -125,13 +125,19 @@ class ErrorPinsTest {
 
     // D8: 1001's document is held until 1002 is refused three times and 1003 has its document. 1001 is published
     // although its page has failed; 1003, which finished first, is not; the page is not kept. Four threads: the page
-    // and its three items at once, so 1003 runs while 1001 is held
+    // and its three items at once, so 1003 runs while 1001 is held. On the engine that runs the model (D8 in
+    // docs/new-engine.md), the failure of 1002 cancels 1001's request in flight: the run ends while the source still
+    // holds it, and nothing is published
     @Test
     @Timeout(120)
     void thatAnItemBeforeTheFailedOneThatFinishesAfterTheFailureIsPublished() throws Exception {
         try (EngineCase engineCase = feedCase(PAGES, 4)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
             EngineCase.Run run = engineCase.start(PAGINATE.formatted(1));
+            if (EngineCase.onTheModelEngine()) {
+                assertAFailureCancelsTheRequestsInFlight(engineCase, run, first);
+                return;
+            }
             try {
                 assertTrue(first.awaitArrived(20, TimeUnit.SECONDS), "1001 asks for its document");
                 EngineCase.await(() -> count(engineCase, DOC_1002) == 3 && count(engineCase, DOC_1003) == 1,
@@ -146,6 +152,47 @@ class ErrorPinsTest {
             assertEquals(List.of(), engineCase.positions(PAGES_TOPIC), "the failed page is not kept");
             assertEquals(get(DOC_1001, DOC_1002, DOC_1002, DOC_1002, DOC_1003, PAGE_0), sorted(engineCase));
         }
+    }
+
+    // the engine that runs the model: the run ends while 1001 is held, and in a window after the end (bounded, as
+    // ConcurrencyPinsTest's) the source gets no request
+    static void assertNothingIsSentAfterAFailure(EngineCase engineCase, EngineCase.Run run, ScriptedSource.Hold first,
+                                                 ScriptedSource.Hold readAhead) throws InterruptedException {
+        Ending ending;
+        try {
+            assertTrue(first.awaitArrived(20, TimeUnit.SECONDS), "1001 asks for its document");
+            ending = run.awaitEnd();
+            int atEnd = engineCase.source().lines().size();
+            ConcurrencyPinsTest.window();
+            assertEquals(atEnd, engineCase.source().lines().size(), "no request after the end");
+        } finally {
+            first.release();
+            readAhead.release();
+        }
+        assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+        assertEquals(3, count(engineCase, DOC_1002));
+        assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
+        assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
+    }
+
+    // the engine that runs the model: 1002 is refused three times while 1001 is held, and the run ends without the
+    // release; 1003 may have asked for its document before the failure, once at most
+    static void assertAFailureCancelsTheRequestsInFlight(EngineCase engineCase, EngineCase.Run run, ScriptedSource.Hold first)
+            throws InterruptedException {
+        Ending ending;
+        try {
+            assertTrue(first.awaitArrived(20, TimeUnit.SECONDS), "1001 asks for its document");
+            ending = run.awaitEnd();
+        } finally {
+            first.release();
+        }
+        assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+        assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
+        assertEquals(List.of(), engineCase.positions(PAGES_TOPIC), "the failed page is not kept");
+        assertEquals(3, count(engineCase, DOC_1002));
+        assertTrue(count(engineCase, DOC_1003) <= 1);
+        assertEquals(get(DOC_1001, DOC_1002, DOC_1002, DOC_1002, PAGE_0),
+                sorted(engineCase).stream().filter(line -> !line.endsWith(DOC_1003)).toList());
     }
 
     // D7: one thread runs the page and then its five items one after the other, so the order of the requests is
@@ -169,7 +216,9 @@ class ErrorPinsTest {
     // runs 1002 (which fails), skips 1003, fetches the read-ahead page 1, queues its items and holds 2001. When 1001 is released, its page has failed
     // and the run fails, but the pool still runs what is queued: 2002 and 2003 ask for their documents and page 2 is
     // fetched, after the release (three requests). Nothing after 1001 is published. 2001 is never released: the pool
-    // waits 5 s for it, then interrupts it, so the run ends at least 5 s after the release.
+    // waits 5 s for it, then interrupts it, so the run ends at least 5 s after the release. On the engine that runs
+    // the model (X23 in docs/new-engine.md), the failure cancels everything at once: the run ends while 1001 is held,
+    // nothing is published, and the source gets no request after the end
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -178,6 +227,10 @@ class ErrorPinsTest {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
             ScriptedSource.Hold readAhead = engineCase.source().hold(GET, DOC_2001);
             EngineCase.Run run = engineCase.start(PAGINATE.formatted(10));
+            if (EngineCase.onTheModelEngine()) {
+                assertNothingIsSentAfterAFailure(engineCase, run, first, readAhead);
+                return;
+            }
             Instant released;
             try {
                 assertTrue(first.awaitArrived(20, TimeUnit.SECONDS), "1001 asks for its document");
@@ -346,6 +399,7 @@ class ErrorPinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAnEachSplitWithXPathFails() throws Exception {
+        // on the engine that runs the model (X26 in docs/new-engine.md), each walks XPath too: the part is asked for
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> "/feed".equals(request.path())
                     ? Answer.xml("<feed><entry><id>1</id><part>a</part></entry></feed>")
@@ -368,6 +422,12 @@ class ErrorPinsTest {
                     }
                     """);
 
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(get("/feed", "/part"), engineCase.source().lines());
+                assertEquals(List.of("1"), engineCase.positions(TOPIC));
+                return;
+            }
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get("/feed"), engineCase.source().lines(), "no part is asked for");
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("ClassCastException")), ending.causes()::toString);

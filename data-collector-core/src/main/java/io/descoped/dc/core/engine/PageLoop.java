@@ -168,6 +168,8 @@ final class PageLoop implements Page.Listener {
             page = new Page(count++, variables, cursor(variables), paginate.keepPages(), this);
             pages.add(page);
             last = page;
+            // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it
+            pending = 1;
         } finally {
             lock.unlock();
         }
@@ -201,13 +203,22 @@ final class PageLoop implements Page.Listener {
         events.pageDone(paginate.id(), page.index());
     }
 
-    // the until of a page sees that page's next values only, as text, without ENV
+    // the until of a page sees that page's next values only, as text, without ENV. A failure of the expression is
+    // the run's as it is; a value that is not a boolean is a failure of the paginate
     private boolean until(Page page) {
         return switch (paginate.until()) {
             case IsNull isNull -> page.next().get(isNull.variable()) == null;
-            case IsTrue isTrue -> expressions.expression(Expressions.text(isTrue.expression()))
-                    .isTrue(Expressions.bare(page.next()));
+            case IsTrue isTrue -> isTrue(expressions.expression(Expressions.text(isTrue.expression()))
+                    .value(Expressions.bare(page.next())));
         };
+    }
+
+    private static boolean isTrue(Object value) {
+        try {
+            return (Boolean) value;
+        } catch (ClassCastException | NullPointerException e) {
+            throw new CompletionException(e);
+        }
     }
 
     @Override

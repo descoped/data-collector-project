@@ -1,5 +1,6 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.model.Items;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 
 /**
@@ -28,11 +30,17 @@ import java.util.function.Consumer;
  * The positions an earlier run committed are found in the page now. Then the function's {@code next} values are read,
  * and the items start, each with its key as {@code position} and its own variables, read from the item. The entry
  * limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
- * file twice, once to count and once to start the items, so its items are never all in memory.
+ * file twice, once to count and once to start the items, so its items are never all in memory; the items it started
+ * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
+ * failed, no item starts any more.
  */
 final class ItemFanOut {
 
     private static final Logger LOG = LoggerFactory.getLogger(ItemFanOut.class);
+    // an item stream waits for its items at each thousand
+    private static final int STREAM_BATCH = 1000;
+    // wakes every wait for a batch at once
+    private static final int ALL = Integer.MAX_VALUE / 2;
 
     private final QueryRunner queries;
     private final StreamWriter writer;
@@ -40,15 +48,29 @@ final class ItemFanOut {
     private final EntryLimit limit;
     private final Places places;
     private final EngineEvents events;
+    private final int batch;
 
+    /**
+     * The fan-out of a run.
+     *
+     * @param queries   the queries
+     * @param writer    the writer of the stream
+     * @param committed what an earlier run committed
+     * @param limit     the entry limit
+     * @param places    the places of the run
+     * @param events    what the engine reports
+     * @param batch     how many items of a response split by a query start before they are waited for, or 0 for
+     *                  no wait ({@code data.collector.parallel.queueBuffer.threshold})
+     */
     ItemFanOut(QueryRunner queries, StreamWriter writer, CommittedPositions committed, EntryLimit limit, Places places,
-               EngineEvents events) {
+               EngineEvents events, int batch) {
         this.queries = queries;
         this.writer = writer;
         this.committed = committed;
         this.limit = limit;
         this.places = places;
         this.events = events;
+        this.batch = batch;
     }
 
     /**
@@ -99,7 +121,7 @@ final class ItemFanOut {
         List<Slot> slots = writer.expect(positions, page);
         nexts.run();
         limit.itemsStep();
-        Starter starter = new Starter(items, frame, group, page, parser, slots, itemSteps);
+        Starter starter = new Starter(items, frame, group, page, parser, slots, itemSteps, streamed ? STREAM_BATCH : batch);
         if (streamed) {
             each(items.split(), frame, parser, true, starter);
         } else {
@@ -132,11 +154,16 @@ final class ItemFanOut {
         private final DocumentParserFeature parser;
         private final List<Slot> slots;
         private final ItemSteps itemSteps;
+        private final int every;
+        // the items started that are done, failed or not, since the last wait
+        private final Semaphore ended = new Semaphore(0);
+        private volatile boolean failed;
         private int next;
-        private boolean ended;
+        private int started;
+        private boolean stopped;
 
         Starter(Items items, Frame frame, TaskGroup group, Page page, DocumentParserFeature parser, List<Slot> slots,
-                ItemSteps itemSteps) {
+                ItemSteps itemSteps, int every) {
             this.items = items;
             this.frame = frame;
             this.group = group;
@@ -144,15 +171,17 @@ final class ItemFanOut {
             this.parser = parser;
             this.slots = slots;
             this.itemSteps = itemSteps;
+            this.every = every;
         }
 
         @Override
         public void accept(Object part) {
-            if (ended) {
+            if (stopped || failed) {
+                stopped = true;
                 return;
             }
             if (limit.isReached()) {
-                ended = true;
+                stopped = true;
                 if (page != null) {
                     page.cut();
                 }
@@ -162,16 +191,44 @@ final class ItemFanOut {
             Doc item = new Doc(part, parser.serialize(part));
             Map<String, Object> variables = variables(item);
             places.take();
+            // an item that failed gave its place back after it said so: a place taken then starts nothing
+            if (failed) {
+                places.give();
+                stopped = true;
+                return;
+            }
             limit.itemStarted();
-            group.fork(() -> {
-                try {
-                    itemSteps.run(frame.item(variables, item, slot));
-                    writer.done(slot);
-                    events.itemDone(slot.position());
-                } finally {
-                    places.give();
-                }
-            });
+            group.fork(() -> runItem(frame.item(variables, item, slot), slot));
+            if (every > 0 && ++started % every == 0) {
+                awaitStarted();
+            }
+        }
+
+        // an item's steps, under its place; a failure stops the starts before the place is given back
+        private void runItem(Frame itemFrame, Slot slot) {
+            try {
+                itemSteps.run(itemFrame);
+                writer.done(slot);
+                events.itemDone(slot.position());
+            } catch (RuntimeException | Error e) {
+                failed = true;
+                ended.release(ALL);
+                throw e;
+            } finally {
+                places.give();
+                ended.release();
+            }
+        }
+
+        // the items started since the last wait are done, or one has failed
+        private void awaitStarted() {
+            LOG.warn("Wait for buffered futures to complete at: {}", started);
+            try {
+                ended.acquire(every);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            }
         }
 
         // the item's variables: its key as position, then its own, each read from the item

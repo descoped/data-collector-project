@@ -186,6 +186,7 @@ final class RequestSender {
                 }
                 return response;
             } catch (Exception e) {
+                failure.compareAndSet(null, e);
                 if (e instanceof InterruptedException || e instanceof TimeoutException) {
                     // a request that is not waited for any more is aborted
                     sent.cancel(true);
@@ -193,7 +194,6 @@ final class RequestSender {
                 if (e instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                failure.compareAndSet(null, e);
                 throw unchecked(failure.get());
             }
         }
