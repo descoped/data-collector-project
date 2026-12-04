@@ -413,9 +413,11 @@ the specification matches its source. As with a recording, the specification is 
 - **A scripted source** (`ScriptedSource`, `Simulator.scripted()`): no real source, but one a test scripts for one
   case. The script is a function from the request to its answer (status, content type, body, and a delay), so it can
   answer pages of entries, a status on a chosen request (`repeat()` counts the earlier requests of the same line) or
-  a slow answer. `hold(method, target)` holds a request line back until the test releases it. The source keeps every
-  request it got, in order: method, path and query, headers, body, when it came, and how many requests were in
-  flight then (`maxInFlight()` gives the most). The engine tests written as text run against it (below).
+  a slow answer. `hold(method, target)` holds a request line back until the test releases it, and `hold(predicate)`
+  every request line the predicate takes. `answerHeaders(function)` adds headers to the answers, such as a
+  `Content-Encoding`. The source keeps every request it got, in order: method, path and query, headers, body, when it
+  came, and how many requests were in flight then (`maxInFlight()` gives the most, `inFlight()` how many there are
+  now). The engine tests written as text run against it (below).
 
 ### Engine tests written as text
 
@@ -441,9 +443,13 @@ one, and shows they do the same.
   chooses (once the stream holds n entries, while the source holds a request). Nothing waits without a bound:
   `awaitEnd()` waits at most 30 seconds, `EngineCase.await(condition, what)` at most 20, and no test sleeps to wait
   for a state. A run that hangs is shown with a bounded wait, `Run.endsWithin(duration)`, and the test then frees it
-  (answers what the source holds, or interrupts the run's thread).
+  (answers what the source holds, or interrupts the run's thread). A test that shows that something does **not**
+  happen (no further request while the read-ahead holds the pages back) looks for a fixed, short time and says so
+  in its comment (`ConcurrencyPinsTest.window`); that is not a wait for a state.
 - `configure(key, value)` sets a configuration key for the runs a case starts after it, such as the number of worker
   threads or the request timeout (the short form of `settings().configure(key, value)`, which gives the case back).
+- `buildOnly(text)` builds a worker with the case's settings and does not run it, for what a build alone does or
+  refuses.
 
 The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
 `io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
@@ -456,10 +462,14 @@ the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEnd
 today's classes beside them), and so are the pins of what the engine does with the stream: `StorePinsTest`,
 `PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, and of what unit
 tests of today's engine show a caller: `RunPinsTest`, `RunHealthPinsTest`, `StatusPinsTest`, `MaskingPinsTest` and
-`TextQueryPinsTest`. A test of an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
+`TextQueryPinsTest`, and of what a source receives, what queries and expressions give, how much runs at once and
+what a run leaves behind: `RequestPinsTest`, `SigningPinsTest`, `RequestStatusPinsTest`, `RequestBodyPinsTest`,
+`QueryPinsTest`, `ExpressionRunPinsTest`, `ConcurrencyPinsTest`, `LimitPinsTest` and `LeftBehindPinsTest`. A test of
+an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
 `@Tag("odd")`. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items` reached
 from inside another, an identity without `ttl`, a position template with text around its expression, a state name that
-is an expression, a state value that is a number and not text) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
+is an expression, a state value that is a number and not text) has no text test; its pin stays node-built in
+`OldEngineOnlyPinsTest` and goes with the old engine.
 
 `start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
 `start(text, beforeStart)` gives the run's worker id to the test before the run starts, so the test can listen for

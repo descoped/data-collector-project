@@ -3,6 +3,7 @@ package io.descoped.dc.test.simulator;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.HeaderValues;
 import io.undertow.util.Headers;
+import io.undertow.util.HttpString;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +23,9 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * A source a test scripts for one case, served under {@code /simulated/scripted/}. The test gives a script, a function
@@ -49,12 +52,14 @@ public final class ScriptedSource implements SimulatedSource {
     // a held request that is never released is answered after this long, so a failed test does not hang the server
     private static final int HOLD_SECONDS = 30;
     private static final Function<Received, Answer> NOTHING_SCRIPTED = request -> Answer.text(404, "No answer scripted");
+    private static final Function<Received, Map<String, String>> NO_HEADERS = request -> Map.of();
 
     private final Object lock = new Object();
     private final List<Received> requests = new ArrayList<>();
     private final Map<String, Integer> repeats = new HashMap<>();
     private final List<Hold> holds = new CopyOnWriteArrayList<>();
-    private volatile Function<Received, Answer> script = NOTHING_SCRIPTED;
+    private final AtomicReference<Function<Received, Answer>> script = new AtomicReference<>(NOTHING_SCRIPTED);
+    private final AtomicReference<Function<Received, Map<String, String>>> answerHeaders = new AtomicReference<>(NO_HEADERS);
     private int inFlight;
     private int maxInFlight;
 
@@ -67,7 +72,8 @@ public final class ScriptedSource implements SimulatedSource {
     public void reset() {
         holds.forEach(Hold::release);
         holds.clear();
-        script = NOTHING_SCRIPTED;
+        script.set(NOTHING_SCRIPTED);
+        answerHeaders.set(NO_HEADERS);
         synchronized (lock) {
             requests.clear();
             repeats.clear();
@@ -81,7 +87,7 @@ public final class ScriptedSource implements SimulatedSource {
      * @param script the answer to a request
      */
     public void script(Function<Received, Answer> script) {
-        this.script = Objects.requireNonNull(script);
+        this.script.set(Objects.requireNonNull(script));
     }
 
     /**
@@ -136,6 +142,41 @@ public final class ScriptedSource implements SimulatedSource {
         }
     }
 
+    /**
+     * Holds back every request whose line (its method and target, such as {@code GET /doc/7}) the test picks, until
+     * the hold is released, the source is reset, or for at most 30 seconds, as {@link #hold(String, String)} holds
+     * one line.
+     *
+     * @param lines which request lines to hold
+     * @return the hold
+     */
+    public Hold hold(Predicate<String> lines) {
+        Hold hold = new Hold(Objects.requireNonNull(lines));
+        holds.add(hold);
+        return hold;
+    }
+
+    /**
+     * How many requests are in flight now: come, and not yet answered.
+     *
+     * @return the number
+     */
+    public int inFlight() {
+        synchronized (lock) {
+            return inFlight;
+        }
+    }
+
+    /**
+     * Sets the headers of each answer, besides its content type, until the next {@link #reset()}. Each name is sent
+     * with its one value.
+     *
+     * @param headers the headers of the answer to a request
+     */
+    public void answerHeaders(Function<Received, Map<String, String>> headers) {
+        this.answerHeaders.set(Objects.requireNonNull(headers));
+    }
+
     @Override
     public void handle(HttpServerExchange exchange, String path) throws IOException {
         byte[] body = exchange.getInputStream().readAllBytes();
@@ -163,6 +204,7 @@ public final class ScriptedSource implements SimulatedSource {
         if (answer.contentType() != null) {
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, answer.contentType());
         }
+        answerHeaders.get().apply(request).forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
         exchange.getResponseSender().send(ByteBuffer.wrap(answer.body()));
     }
 
@@ -180,7 +222,7 @@ public final class ScriptedSource implements SimulatedSource {
 
     private Answer answer(Received request) {
         try {
-            return Objects.requireNonNull(script.apply(request), "the script gave no answer");
+            return Objects.requireNonNull(script.get().apply(request), "the script gave no answer");
         } catch (RuntimeException e) {
             LOG.error("The script of the scripted source failed on {}", request.line(), e);
             return Answer.text(500, "The script failed");
@@ -368,12 +410,16 @@ public final class ScriptedSource implements SimulatedSource {
      */
     public static final class Hold {
 
-        private final String line;
+        private final Predicate<String> lines;
         private final CountDownLatch arrived = new CountDownLatch(1);
         private final CountDownLatch released = new CountDownLatch(1);
 
         Hold(String line) {
-            this.line = line;
+            this(line::equals);
+        }
+
+        Hold(Predicate<String> lines) {
+            this.lines = lines;
         }
 
         /**
@@ -396,10 +442,10 @@ public final class ScriptedSource implements SimulatedSource {
         }
 
         void await(String requestLine) throws InterruptedException {
-            if (line.equals(requestLine)) {
+            if (lines.test(requestLine)) {
                 arrived.countDown();
                 if (!released.await(HOLD_SECONDS, TimeUnit.SECONDS)) {
-                    LOG.error("A held request of the scripted source was not released in {} s: {}", HOLD_SECONDS, line);
+                    LOG.error("A held request of the scripted source was not released in {} s: {}", HOLD_SECONDS, requestLine);
                 }
             }
         }
