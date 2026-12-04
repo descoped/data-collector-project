@@ -1,14 +1,5 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.node.BodyPublisher;
-import io.descoped.dc.api.node.FormEncoding;
-import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.BodyPublisherBuilder;
-import io.descoped.dc.api.node.builder.BuildContext;
-import io.descoped.dc.api.node.builder.JwtClaims;
-import io.descoped.dc.api.node.builder.JwtHeaderClaims;
-import io.descoped.dc.api.node.builder.JwtIdentityBuilder;
-import io.descoped.dc.api.node.builder.SecurityBuilder;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
@@ -22,40 +13,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.inject.Inject;
 import java.util.List;
 
-import static io.descoped.dc.api.Builders.bodyPublisher;
-import static io.descoped.dc.api.Builders.jwtToken;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * A POST: the body publishers a builder makes (tests of today's builders, which go with them), and a run that posts a
- * form to get a token and pages with it, written as text (EngineCase) against the scripted source.
+ * A POST: a run that posts a form to get a token and pages with it, written as text (EngineCase) against the scripted
+ * source. The body publishers a builder makes are BodyPublisherHandlerTest's.
  */
 @ExtendWith(TestServerExtension.class)
 public class PostTest {
 
     @Inject
     TestServer testServer;
-
-    @Test
-    void buildBodyPublisher() {
-        BodyPublisherBuilder builder = bodyPublisher();
-        builder.urlEncoded("foo=bar&foobar=baz");
-        BodyPublisher bodyPublisher = builder.build(null);
-        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
-    }
-
-    @Test
-    void buildIdentityBodyPublisher() {
-        BodyPublisherBuilder bodyPublisherBuilder = bodyPublisher();
-        bodyPublisherBuilder.urlEncoded(jwtToken().identityId("test").bindTo("JWT_GRANT").token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"));
-
-        Security securityNode = new SecurityBuilder().identity(new JwtIdentityBuilder("test", new JwtHeaderClaims(), new JwtClaims())).build();
-        BuildContext buildContext = BuildContext.of(securityNode);
-
-        BodyPublisher bodyPublisher = bodyPublisherBuilder.build(buildContext);
-
-        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
-    }
 
     // a password grant posted as a form, its values read from the configuration; the token it answers is an argument
     // of the paginate, which every page requires and sends as its bearer token. The feed is empty, so one page

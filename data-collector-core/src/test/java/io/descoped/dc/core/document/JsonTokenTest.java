@@ -1,14 +1,12 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.JsonToken;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.core.document.TempFileBodyHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
@@ -45,7 +43,7 @@ class JsonTokenTest {
 
     @Test
     void jsonTokenDocumentParser() {
-        DocumentParserFeature parser = Queries.parserFor(JsonToken.class);
+        DocumentParserFeature parser = new JsonTokenParser();
         InputStream source = new ByteArrayInputStream(JSON_ARRAY.getBytes());
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(source, entry -> {
