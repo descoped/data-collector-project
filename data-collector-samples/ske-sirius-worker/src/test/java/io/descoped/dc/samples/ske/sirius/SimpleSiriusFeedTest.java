@@ -202,9 +202,13 @@ class SimpleSiriusFeedTest {
             futures.add(requestFuture);
         }
 
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
-                .join();
-        threadPool.shutdown();
+        try {
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
+                    .join();
+        } finally {
+            // also when a request failed
+            threadPool.shutdown();
+        }
 
         writtenFiles.addAll(fileWriter.positionAndFilenameMap.values());
 

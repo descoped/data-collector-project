@@ -27,7 +27,8 @@ import java.util.TreeSet;
 /**
  * This is a file population test case: it deletes the files of the MoveIt test folder with
  * {@code src/test/resources/specs/moveit-purge-spec.dc}, then uploads the files of {@code src/test/resources/tempFiles}
- * with {@link #UPLOAD}, one run for each file.
+ * with {@link #UPLOAD}, one run for each file. The files must be text (UTF-8): the content of a file is written into
+ * the text of the specification.
  * <p>
  * Pre-requisite:
  * <p>
