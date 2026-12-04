@@ -15,18 +15,20 @@ specifications as tasks over HTTP. One Maven reactor, group `io.descoped.dc`, ow
 | `data-collector-bom` | n/a | BOM of the published modules |
 | `data-collector-api` | `io.descoped.dc.api` | the specification DSL (`Builders`, `node`, `node.builder`), the model of a specification as an author writes it (`model`: records in sealed families, standing on the JDK alone, with `SpecificationDump`; data-collector-dsl-model reads a text into it, core lowers it to the nodes), the plan (`plan`: a specification compiled into addressed steps, diagnostics, and the checks of whether the records of a model fit together, `ModelChecks` with `check.*` codes), and the service interfaces for HTTP, content stores (`ContentStoreInitializer`), expression functions and health |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | the text language of specifications (`docs/specification-language.md`), standing alone: it depends on nothing but the JDK and knows nothing of dc's model or engine. A hand-written lexer and recursive descent parser (`SpecificationParser`), the syntax tree that keeps comments and blank lines (`syntax`), the mistakes as `SyntaxDiagnostic` (`syntax.*` codes), and the formatter (`SpecificationFormatter`), which prints a text in one fixed layout, and `Tokens`, which writes a text as a name, a string, an expression or a raw literal that the lexer reads back; data-collector-dsl-model uses it |
-| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | the text of a specification read into the model, and a model printed as text: `SpecificationReader.read(file, text)` parses it with data-collector-dsl, turns the syntax tree into the records of `io.descoped.dc.api.model` (the start function is the first function), reports what the model cannot hold as `Diagnostic`s (`model.*` codes in `ModelCodes`; the parser's `syntax.*` pass through) with their places in the file, and gives a `SourceMap` from the model's functions, steps and fields (by `StepAddress`) to the text; `SpecificationPrinter.print(model)` builds the syntax tree and formats it, the text reading back to the same model (start function first), or reports what the text cannot say (`print.*` codes in `PrintCodes`); core's tests use the reader |
-| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the compile of a plan into what a run needs, with its diagnostics (`compile`), the lowering of the model of a specification to the nodes the engine runs, with its diagnostics (`lower`: `Lowering`, which runs `ModelChecks` first, `lower.*` codes in `LoweringCodes`; not exported, only tests use it yet), the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | the text of a specification read into the model, and a model printed as text: `SpecificationReader.read(file, text)` parses it with data-collector-dsl, turns the syntax tree into the records of `io.descoped.dc.api.model` (the start function is the first function), reports what the model cannot hold as `Diagnostic`s (`model.*` codes in `ModelCodes`; the parser's `syntax.*` pass through) with their places in the file, and gives a `SourceMap` from the model's functions, steps and fields (by `StepAddress`) to the text; `SpecificationPrinter.print(model)` builds the syntax tree and formats it, the text reading back to the same model (start function first), or reports what the text cannot say (`print.*` codes in `PrintCodes`); the server reads the body of `PUT /tasks` and `POST /specifications/validate` with the reader, and gives each diagnostic its place through the `SourceMap` |
+| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the compile of a plan into what a run needs, with its diagnostics (`compile`), the lowering of the model of a specification to the nodes the engine runs, with its diagnostics (`lower`: `Lowering`, which runs `ModelChecks` first, `lower.*` codes in `LoweringCodes`; not exported: `SpecificationCheck.of(model)` and `WorkerBuilder.specification(model)` are the public entries for a model), the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | content store provider `discarding`: behaves as `rawdata` does and drops the content |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | content store provider `rawdata`: content to rawdata-client topics, optionally encrypted |
 | `data-collector-server-base` | `io.descoped.dc.application` | the Undertow application: service discovery, routing, CORS, health, Prometheus metrics |
-| `data-collector-server` | `io.descoped.dc.server` | the server: tasks (`PUT /tasks`), integrity check (LMDB) and recovery of topics |
+| `data-collector-server` | `io.descoped.dc.server` | the server: tasks (`PUT /tasks`, a specification as text of the specification language), integrity check (LMDB) and recovery of topics |
 | `data-collector-testutils` | n/a (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles |
 | `data-collector-samples` | n/a | example specifications run as tests; not published |
 
 `docs/` holds the documentation (Markdown; diagrams in Mermaid) and `examples/` the compose setups, configuration
-profiles and real-world specifications; neither is a Maven module. `ExampleSpecificationsTest` (data-collector-api)
-reads and builds every `examples/specs/*.json`, so a DSL change that breaks an example fails the build.
+profiles and real-world specifications; neither is a Maven module. The example specifications are text,
+`examples/specs/*.dc`, with the server's `worker.config/page-test.dc`; the tests of data-collector-dsl,
+data-collector-dsl-model and data-collector-core read every one (finding the repository root by `examples/specs`),
+lower it and run the golden runs from it, so a change that breaks an example fails the build.
 `CHANGELOG.md` (Keep a Changelog) records every user-visible change: a pull request that changes behaviour,
 configuration, the image or the API adds its entry under the unreleased version. Documentation that a change makes
 wrong is updated in the same pull request.
@@ -49,10 +51,11 @@ owner's notes; the work goes PR by PR.
   modernisation is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message
   per position, in the source's order, each position once, also after a resume; nothing after a refused publish; a
   page in `<topic>-pages` only when it is complete) and the feature set, which the golden runs prove: what every
-  specification in `examples/specs` and `page-test.json` collects, it still collects (the `*GoldenRunTest` classes of
-  data-collector-core and their files in `src/test/resources/golden`; each run starts once from the JSON example and
-  once from its text, read into the model and lowered). Not held: Java names, the names and the form
-  of a specification, configuration keys, endpoints, health and metric names, the layout of the stream. They change
+  specification in `examples/specs` and `page-test.dc` collects, it still collects (the `*GoldenRunTest` classes of
+  data-collector-core and their files in `src/test/resources/golden`; each run starts from the example's text, read
+  into the model and lowered; the dumps of the lowered nodes are golden files in data-collector-core's
+  `src/test/resources/lowering`). Not held: Java names, the names and the form of a specification, configuration
+  keys, endpoints, health and metric names, the layout of the stream. They change
   where that makes dc simpler, never for its own sake. A pull request that moves a golden file or a pin shows the
   difference and says why. Dropping a capability needs the owner's decision first.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration

@@ -72,7 +72,7 @@ final class DiagnosticPlaces {
                 function = id;
             }
         }
-        return sourceMap.function(function);
+        return function == null ? Optional.empty() : sourceMap.function(function);
     }
 
     private static Diagnostic at(Diagnostic diagnostic, SourcePlace place) {
