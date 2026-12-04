@@ -1,0 +1,346 @@
+package io.descoped.dc.core;
+
+import io.descoped.dc.core.EngineCase.Ending;
+import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.MaskinportenSimulator;
+import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.test.simulator.Simulator;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import javax.inject.Inject;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * Pin (plan rows 0.2b and 0.5b): the JWT grant dc sends to Maskinporten, as the examples send it (toll-tvinn-test,
+ * altinn3-test, the FREG BRSV specifications): an identity whose key pair and certificate come from a certificate
+ * bundle, and a POST of grant_type and assertion to the token endpoint (F9, F10, F11, X8). What a closed source
+ * receives must be sent the same by a new engine, so this pin keeps every assertion about what is on the wire. Each
+ * test is the text of a specification (EngineCase); the token endpoint is the simulated Maskinporten, which decodes
+ * the assertion, verifies its signature with the x5c certificate and checks issuer, audience and expiry as
+ * Maskinporten documents. The bundle is made by TestCertificates and given to the worker as the server gives it, a
+ * directory to scan. A grant without a time to live the text cannot say (model.missing-line): it stays node-built in
+ * OldEngineOnlyPinsTest.
+ */
+@ExtendWith(TestServerExtension.class)
+class JwtGrantPinTest {
+
+    static final String BUNDLE = "test-certs";
+    static final String CLIENT_ID = "00000000-0000-0000-0000-000000000001";
+    static final String SCOPE = "test:scope/one test:scope/two";
+    static final String OTHER_CLIENT_ID = "00000000-0000-0000-0000-000000000002";
+    static final String MASKINPORTEN = "https://ver2.maskinporten.no";
+    static final String TOKEN = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}";
+    static final String ISSUER = "${clientId}";
+    static final String THIRTY = "\"30\"";
+    static final String CLIENT_ID_LINE = "var clientId = \"" + CLIENT_ID + "\"";
+    static final String IDENTITY = "maskinporten";
+    static final String ISSUER_CLAIM = "issuer";
+    static final String TOKEN_REQUEST = "POST /token";
+    static final String CLIENT_ID_NAME = "clientId";
+    static final String ISS = "iss";
+    static final Pattern GRANT_BODY = Pattern.compile(
+            "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+
+    static TestCertificates.Material material;
+
+    @Inject
+    TestServer testServer;
+
+    @TempDir
+    Path scanDir;
+
+    @BeforeAll
+    static void generate() throws Exception {
+        material = TestCertificates.generate("dc-jwt-test");
+    }
+
+    @BeforeEach
+    void bundle() throws Exception {
+        TestCertificates.pemBundle(scanDir, BUNDLE, material);
+        Simulator.maskinporten().reset();
+    }
+
+    // the identity maskinporten, with the issuer and the time to live given, as a text
+    static String identity(String id, String issuer, String timeToLive) {
+        return """
+                  identity %s jwt {
+                    bundle   "test-certs"
+                    issuer   %s
+                    audience "https://ver2.maskinporten.no/"
+                    scope    "test:scope/one test:scope/two"
+                    ttl      %s
+                    claim resource = "https://resource.example/"
+                  }
+                """.formatted(id, issuer, timeToLive);
+    }
+
+    // a grant to the token endpoint, signed with an identity, as a text; the steps after the body are given
+    static String grant(String id, String identity, String token, String steps) {
+        return """
+                  post %s "https://ver2.maskinporten.no/token/v1/token" {
+                    body form sign %s as JWT_GRANT
+                      "%s"
+                    %s
+                  }
+                """.formatted(id, identity, token, steps);
+    }
+
+    // a specification of one grant: its variables, the issuer, the time to live and the token
+    static String specification(String variables, String issuer, String timeToLive, String token) {
+        return """
+                specification JWT-GRANT "JWT grant" {
+                  topic "jwt-grant"
+                  %s
+
+                %s
+                %s}
+                """.formatted(variables, identity(IDENTITY, issuer, timeToLive), grant("maskinporten-jwt-grant", IDENTITY, token, ""));
+    }
+
+    // a grant, then a second grant, which the first calls with an argument the run gives it: the second identity's
+    // issuer is that argument
+    static String grantThenGrant(String argument, String argumentQuery) {
+        return """
+                specification JWT-GRANT "JWT grant" {
+                  topic "jwt-grant"
+                  var clientId = "%s"
+                  var clientSecret = "s3cr3t"
+
+                %s
+                %s
+                %s
+                %s}
+                """.formatted(CLIENT_ID,
+                identity(IDENTITY, ISSUER, THIRTY), identity("second", "${" + argument + "}", THIRTY),
+                grant("first-grant", IDENTITY, TOKEN, "call second-grant(" + argument + " = " + argumentQuery + ")"),
+                grant("second-grant", "second", TOKEN, ""));
+    }
+
+    // a case whose worker scans the bundle directory and sends the token endpoint's requests to the simulator
+    EngineCase grantCase() {
+        EngineCase engineCase = EngineCase.of(testServer);
+        engineCase.settings()
+                .certificates(scanDir)
+                .route(testServer, MASKINPORTEN, MaskinportenSimulator.NAME);
+        return engineCase;
+    }
+
+    Ending run(String specification) throws InterruptedException {
+        try (EngineCase engineCase = grantCase()) {
+            return engineCase.run(specification);
+        }
+    }
+
+    // the claims of each grant the simulator accepted; none was refused
+    static List<Map<String, Object>> grantedClaims(int grants) {
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        List<Map<String, Object>> claims = Simulator.maskinporten().grants().stream()
+                .map(MaskinportenSimulator.Grant::claims)
+                .toList();
+        assertEquals(grants, claims.size());
+        return claims;
+    }
+
+    static long lifetime(Map<String, Object> claims) {
+        return ((Number) claims.get("exp")).longValue() - ((Number) claims.get("iat")).longValue();
+    }
+
+    @Test
+    @Tag("odd")
+    @Timeout(120)
+    void thatTheGrantIsSignedWithTheBundleAndCarriesTheIdentitysClaims() throws Exception {
+        assertEquals(Status.COMPLETED, run(specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)).status());
+
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        List<MaskinportenSimulator.Grant> grants = Simulator.maskinporten().grants();
+        assertEquals(1, grants.size());
+        Map<String, Object> header = grants.getFirst().header();
+        Map<String, Object> claims = grants.getFirst().claims();
+
+        // the header: the algorithm, the type the JWT library adds, and the bundle's certificate as the whole chain
+        assertEquals(Set.of("alg", "typ", "x5c"), header.keySet());
+        assertEquals("RS256", header.get("alg"));
+        assertEquals("JWT", header.get("typ"));
+        assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())), header.get("x5c"));
+
+        // the claims: iss is evaluated, aud is one value (not a list), scope and the other claims are passed as
+        // written, and the lifetime is exactly the time to live. Every field of the identity is also sent once more
+        // under its own name, issuer, audience, scope and timeToLiveInSeconds included, as written: issuer goes out
+        // unevaluated (finding N10, X8).
+        assertEquals(Set.of(ISS, "aud", "scope", "resource", "iat", "exp", "jti", ISSUER_CLAIM, "audience", "timeToLiveInSeconds"),
+                claims.keySet());
+        assertEquals(CLIENT_ID, claims.get(ISS));
+        assertEquals("https://ver2.maskinporten.no/", claims.get("aud"));
+        assertEquals(SCOPE, claims.get("scope"));
+        assertEquals("https://resource.example/", claims.get("resource"));
+        assertEquals(ISSUER, claims.get(ISSUER_CLAIM));
+        assertEquals("https://ver2.maskinporten.no/", claims.get("audience"));
+        assertEquals("30", claims.get("timeToLiveInSeconds"));
+        assertEquals(30L, lifetime(claims));
+        assertEquals(4, UUID.fromString((String) claims.get("jti")).version(), "a random UUID");
+    }
+
+    // the grant is a form: its Content-Type, grant_type and the assertion, a JWT of three parts. A grant the source
+    // refuses is sent again as any failed request is (3 times by default), the same bytes each time: the body is built
+    // once, before the first attempt (F8, D4). The source here is the scripted one, which refuses every grant.
+    @Test
+    @Timeout(120)
+    void thatARefusedGrantIsSentAgainAsTheSameBytes() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().certificates(scanDir);
+            engineCase.source().script(request -> Answer.json(400, "{\"error\": \"invalid_grant\"}"));
+            String specification = specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)
+                    .replace("https://ver2.maskinporten.no/token/v1/token", EngineCase.ORIGIN + "/token");
+
+            assertEquals(Status.FAILED, engineCase.run(specification).status());
+
+            List<Received> requests = engineCase.source().requests();
+            assertEquals(List.of(TOKEN_REQUEST, TOKEN_REQUEST, TOKEN_REQUEST), requests.stream().map(Received::line).toList());
+            assertEquals("application/x-www-form-urlencoded", requests.getFirst().header("Content-Type"));
+            String body = requests.getFirst().bodyText();
+            assertTrue(GRANT_BODY.matcher(body).matches(), body);
+            assertTrue(requests.stream().allMatch(request -> request.bodyText().equals(body)), "the same assertion each time");
+        }
+    }
+
+    // dc does not cap the time to live at what Maskinporten allows; Maskinporten refuses the grant, the refusal fails
+    // the response validation, and the request is sent again as any failed request is (3 times by default); then the
+    // run fails
+    @Test
+    @Timeout(120)
+    void thatAGrantLongerThanMaskinportenAllowsIsSentAndRefused() throws Exception {
+        assertEquals(Status.FAILED, run(specification(CLIENT_ID_LINE, ISSUER, "\"121\"", TOKEN)).status());
+
+        assertEquals(List.of(), Simulator.maskinporten().grants());
+        List<String> refusals = Simulator.maskinporten().refusals();
+        assertEquals(3, refusals.size());
+        assertTrue(refusals.stream().allMatch(reason -> reason.startsWith("exp is more than 120 seconds")), refusals.toString());
+    }
+
+    // an expression of the issuer, the time to live or the token that is null fails the grant before it is sent, with a
+    // message that names the field (before, the issuer was the text null, a time to live of the text null failed
+    // with "Jwt time-to-live is NOT defined!", and the token held the text null)
+    @ParameterizedTest(name = "{0}")
+    @Timeout(120)
+    @CsvSource(delimiter = '|', textBlock = """
+            identity.claims.issuer               | ${ENV.absent} | ${clientId}   | ${JWT_GRANT}
+            identity.claims.timeToLiveInSeconds  | ${clientId}   | ${ENV.absent} | ${JWT_GRANT}
+            token                                | ${clientId}   | "30"          | ${JWT_GRANT}${ENV.absent}
+            """)
+    void thatANullFailsTheGrantBeforeItIsSent(String field, String issuer, String timeToLive, String token) throws Exception {
+        Ending ending = run(specification(CLIENT_ID_LINE, issuer, timeToLive,
+                "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + token));
+
+        assertEquals(Status.FAILED, ending.status());
+        assertEquals("EvaluationException: The expression ${ENV.absent} in " + field + " is null: a null cannot be written into a text",
+                ending.causes().getLast(), ending.causes()::toString);
+        assertEquals(List.of(), Simulator.maskinporten().grants());
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
+    }
+
+    // a variable the run gave, here a call's argument, whose value holds ${...} as a response's could: it is not
+    // evaluated, and the issuer it fills is that text (before, every variable of the context was evaluated, and the
+    // issuer was s3cr3t, the value of clientSecret)
+    @Test
+    @Timeout(120)
+    void thatAVariableTheRunGaveIsNotEvaluated() throws Exception {
+        assertEquals(Status.COMPLETED, run(grantThenGrant("injected", "${'${clientSecret}'}")).status());
+
+        List<Map<String, Object>> claims = grantedClaims(2);
+        assertEquals(CLIENT_ID, claims.getFirst().get(ISS));
+        assertEquals("${clientSecret}", claims.get(1).get(ISS));
+        assertEquals("${injected}", claims.get(1).get(ISSUER_CLAIM));
+    }
+
+    // a variable the specification declares is the value it was evaluated to when the run started until the run gives
+    // it another: the second grant's issuer is the call's argument, other, as at every other step (before, the grant
+    // evaluated the declared text again, and the issuer was the specification's value)
+    @Test
+    @Timeout(120)
+    void thatADeclaredVariableIsTheValueTheRunGaveIt() throws Exception {
+        assertEquals(Status.COMPLETED, run(grantThenGrant(CLIENT_ID_NAME, "${'other'}")).status());
+
+        List<Map<String, Object>> claims = grantedClaims(2);
+        assertEquals(CLIENT_ID, claims.getFirst().get(ISS));
+        assertEquals("other", claims.get(1).get(ISS));
+    }
+
+    // as the examples have it: the issuer and the time to live are variables the specification declares, each read
+    // from the configuration
+    @Test
+    @Timeout(120)
+    void thatDeclaredEnvironmentVariablesAreEvaluated() throws Exception {
+        try (EngineCase engineCase = grantCase()) {
+            engineCase.settings()
+                    .configure("spec.maskinporten.clientId", OTHER_CLIENT_ID)
+                    .configure("spec.maskinporten.jwtGrant.expiration", "45");
+            assertEquals(Status.COMPLETED, engineCase.run(specification("""
+                    var clientId = ${ENV.'maskinporten.clientId'}
+                      var jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}""",
+                    ISSUER, "${jwtGrantTimeToLiveInSeconds}", TOKEN)).status());
+        }
+
+        Map<String, Object> claims = grantedClaims(1).getFirst();
+        assertEquals(OTHER_CLIENT_ID, claims.get(ISS));
+        assertEquals(45L, lifetime(claims));
+    }
+
+    // a declared value that is not text, here the number an expression gives, is used as it is (before, a
+    // ClassCastException)
+    @Test
+    @Timeout(120)
+    void thatADeclaredNumberIsATimeToLive() throws Exception {
+        assertEquals(Status.COMPLETED, run(specification(CLIENT_ID_LINE + "\n  var ttl = ${30}", ISSUER, "${ttl}", TOKEN)).status());
+
+        assertEquals(30L, lifetime(grantedClaims(1).getFirst()));
+    }
+
+    // a variable given to the worker is a value: it wins over the specification's and is never evaluated, so the
+    // issuer is its text (before, the grant evaluated it, and the issuer was the configuration's value)
+    @Test
+    @Timeout(120)
+    void thatAVariableGivenToTheWorkerIsNotEvaluated() throws Exception {
+        try (EngineCase engineCase = grantCase()) {
+            engineCase.settings()
+                    .configure("spec.worker.clientId", OTHER_CLIENT_ID)
+                    .variable(CLIENT_ID_NAME, "${ENV.'worker.clientId'}");
+            assertEquals(Status.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)).status());
+        }
+
+        assertEquals("${ENV.'worker.clientId'}", grantedClaims(1).getFirst().get(ISS));
+    }
+
+    // a variable given to the worker is never compiled either: a text that would not parse as an expression does not
+    // refuse the worker, and the issuer is that text (before, the worker of a specification with a grant was refused)
+    @Test
+    @Timeout(120)
+    void thatAVariableGivenToTheWorkerThatWouldNotParseIsSentAsItIs() throws Exception {
+        try (EngineCase engineCase = grantCase()) {
+            engineCase.settings().variable(CLIENT_ID_NAME, "${ENV.'worker.clientId' +}");
+            assertEquals(Status.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)).status());
+        }
+
+        assertEquals("${ENV.'worker.clientId' +}", grantedClaims(1).getFirst().get(ISS));
+    }
+}

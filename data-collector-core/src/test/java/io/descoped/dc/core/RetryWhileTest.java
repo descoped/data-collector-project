@@ -1,85 +1,73 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
+import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.statusCode;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * retryWhile on its own (plan row 0.7): the simulated sources answer polling at once, so the golden runs do not reach
- * it. The two FREG bulk examples use it to wait for a batch that answers 404 until it is ready.
+ * "retry while" on its own (plan row 0.7, F14): the simulated sources answer polling at once, so the golden runs do
+ * not reach it. The two FREG bulk examples use it to wait for a batch that answers 404 until it is ready. The test is
+ * the text of a specification (EngineCase) against a source it scripts.
  */
 @ExtendWith(TestServerExtension.class)
 class RetryWhileTest {
 
     static final int WAIT_MILLIS = 300;
+    static final String PAGE = "GET /events?position=1&pageSize=10";
+    // a feed of ten entries, 1 to 10
+    static final String FEED = IntStream.rangeClosed(1, 10)
+            .mapToObj(id -> "<entry><id>" + id + "</id></entry>")
+            .collect(Collectors.joining("", "<feed>", "</feed>"));
 
     @Inject
     TestServer testServer;
 
-    // the mock feed answers 404 to the first two requests (retries=3: the third is served), and the rule waits after
-    // each; then the page is taken as if it had answered at once
+    // the feed answers 404 to the first two requests and the feed to the third; the rule waits after each 404, then
+    // the page is taken as if it had answered at once
+    static Answer feed(Received request) {
+        return request.repeat() < 2 ? Answer.text(404, "not ready") : Answer.xml(FEED);
+    }
+
     @Test
-    @Timeout(60)
+    @Timeout(120)
     void thatAGetWaitsAndAsksAgainWhileTheStatusIsTheRulesAndThenGoesOn() throws Exception {
-        SpecificationBuilder specification = Specification.start("RETRY-WHILE", "retry while", "page")
-                .configure(context().topic("retry-while").header("accept", "application/xml"))
-                .function(get("page")
-                        .url(testServer.testURL("/api/events?position=1&pageSize=10&retries=3&test=retry-while"))
-                        .retryWhile(statusCode().is(404, TimeUnit.MILLISECONDS, WAIT_MILLIS))
-                        .validate(status().success(200))
-                        .pipe(sequence(xpath("/feed/entry")).expected(xpath("/entry/id")))
-                        .pipe(parallel(xpath("/feed/entry"))
-                                .variable("position", xpath("/entry/id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}"))));
-        Map<String, String> configuration = Map.of(
-                "content.stream.connector", "rawdata",
-                "rawdata.client.provider", "memory");
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(RetryWhileTest::feed);
+            assertEquals(Status.COMPLETED, engineCase.run("""
+                    specification RETRY-WHILE "retry while" {
+                      topic "retry-while"
+                      header accept = "application/xml"
 
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
-            long start = System.nanoTime();
-            Worker.newBuilder()
-                    .specification(specification)
-                    .configuration(configuration)
-                    .contentStore(contentStore)
-                    .keepContentStoreOpenOnWorkerCompletion(true)
-                    .build()
-                    .run();
-            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                      get page "https://source.test/events?position=1&pageSize=10" {
+                        retry while 404 every 300ms
+                        items xpath '/feed/entry' key xpath '/entry/id' {
+                          store entry
+                        }
+                      }
+                    }
+                    """).status());
 
-            assertTrue(elapsedMillis >= 2L * WAIT_MILLIS, () -> "two refusals, a wait after each: " + elapsedMillis + " ms");
-            List<String> positions = StreamSnapshot.read(contentStore, "retry-while").lines()
-                    .filter(line -> line.startsWith("position "))
-                    .map(line -> line.substring("position ".length()))
-                    .toList();
-            assertEquals(IntStream.rangeClosed(1, 10).mapToObj(String::valueOf).toList(), positions);
+            List<Received> requests = engineCase.source().requests();
+            assertEquals(List.of(PAGE, PAGE, PAGE), requests.stream().map(Received::line).toList(), "two refusals, then the feed");
+            for (int i = 1; i < requests.size(); i++) {
+                long waited = Duration.between(requests.get(i - 1).at(), requests.get(i).at()).toMillis();
+                assertTrue(waited >= WAIT_MILLIS, "a wait of 300 ms after each refusal: " + waited + " ms");
+            }
+            assertEquals(IntStream.rangeClosed(1, 10).mapToObj(String::valueOf).toList(), engineCase.positions("retry-while"));
         }
     }
 }

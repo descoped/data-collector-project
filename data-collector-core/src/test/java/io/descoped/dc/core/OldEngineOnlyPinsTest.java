@@ -9,17 +9,22 @@ import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.MaskinportenSimulator;
+import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,15 +35,22 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 
 import static io.descoped.dc.api.Builders.addContent;
+import static io.descoped.dc.api.Builders.bodyPublisher;
+import static io.descoped.dc.api.Builders.claims;
 import static io.descoped.dc.api.Builders.context;
 import static io.descoped.dc.api.Builders.eval;
 import static io.descoped.dc.api.Builders.execute;
 import static io.descoped.dc.api.Builders.get;
+import static io.descoped.dc.api.Builders.headerClaims;
 import static io.descoped.dc.api.Builders.jqpath;
+import static io.descoped.dc.api.Builders.jwt;
+import static io.descoped.dc.api.Builders.jwtToken;
 import static io.descoped.dc.api.Builders.nextPage;
 import static io.descoped.dc.api.Builders.paginate;
 import static io.descoped.dc.api.Builders.parallel;
+import static io.descoped.dc.api.Builders.post;
 import static io.descoped.dc.api.Builders.publish;
+import static io.descoped.dc.api.Builders.security;
 import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenVariableIsNull;
@@ -46,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -66,8 +79,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A NextPage after the Parallel: the lowering puts the NextPage between the Sequence and the Parallel whatever the
  *   order of the text; EngineEdgePinsTest#thatANextAfterTheItemsPagesAsBeforeThem runs the text with the next after
  *   the items.
+ * - A function with a Sequence and a Parallel called from a Parallel entry (the half of EngineShapePinsTest's N5 pin
+ *   that is not text): an items step reached from inside another items step is the checks' check.nested-items ("An
+ *   items step is reached inside another items step or an each step, through the calls on its path").
+ * - A JWT grant without a time to live (the one of JwtGrantPinTest that is not text): an identity without ttl is the
+ *   reader's model.missing-line ("... has no 'ttl' line").
  *
- * pages(...) is used by RunEndPinsTest and WorkerHealthEventsTest too, until they are written as text.
+ * pages(...) is used by WorkerHealthEventsTest too, until it is written as text.
  */
 @ExtendWith(TestServerExtension.class)
 class OldEngineOnlyPinsTest {
@@ -96,6 +114,8 @@ class OldEngineOnlyPinsTest {
     static final String FAILURE = "failure";
     static final String SHAPE_LIST = "/shape/list";
     static final String SHAPE_GATE = "/shape/gate";
+    static final String OUTER = "outer";
+    static final String BUNDLE = "test-certs";
 
     @Inject
     TestServer testServer;
@@ -449,5 +469,71 @@ class OldEngineOnlyPinsTest {
             assertEquals(List.of("1001", "1002", "1003", "1004"), positions(contentStore, topic));
             assertEquals(List.of("0", "1"), positions(contentStore, topic + PAGES_SUFFIX));
         }
+    }
+
+    // ---- moved from EngineShapePinsTest and JwtGrantPinTest ----
+
+    // what addContent stores is decided by the path to it (N5, X14): the function that stores the item under a
+    // paginate (EngineShapePinsTest#thatAStoreUnderAPaginateStoresTheItem) stores the whole answer when an entry of
+    // another list reaches it through an execute. Each of its positions holds the same bytes, the whole list.
+    @Test
+    @Timeout(120)
+    void thatAFunctionWithItemsCalledFromAnEntryStoresTheWholeAnswer() throws Exception {
+        String topic = "n5-parallel";
+        RecordedSource.reset(RECORDING);
+        try (ContentStore contentStore = store()) {
+            assertEquals(WorkerStatus.COMPLETED, run(Specification.start(SPECIFICATION, "list under a parallel entry", OUTER)
+                    .configure(context().topic(topic))
+                    .function(get(OUTER)
+                            .url(ORIGIN + "/shape/outer")
+                            .validate(status().success(200))
+                            .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)))
+                            .pipe(parallel(jqpath(ITEMS))
+                                    .variable(POSITION, jqpath(ID))
+                                    .pipe(addContent(POSITION_EXPRESSION, OUTER))
+                                    .pipe(execute(LIST))
+                                    .pipe(publish(POSITION_EXPRESSION))))
+                    .function(listed(LIST, SHAPE_LIST)), contentStore));
+
+            String snapshot = StreamSnapshot.read(contentStore, topic);
+            assertEquals(List.of("position 2001", "position 1001", "position 1002"), lines(snapshot, POSITION_LINE));
+            List<String> entries = lines(snapshot, "  content item ");
+            assertEquals(2, entries.size(), snapshot);
+            assertTrue(entries.stream().allMatch(line -> line.endsWith(" 44 bytes")), () -> "each entry is the whole list: " + entries);
+            assertEquals(entries.get(0), entries.get(1), "both positions hold the same bytes");
+            assertEquals(2, lines(snapshot, "  manifest ").stream()
+                    .filter(line -> line.contains("\"content-key\":\"item\"") && line.contains("\"resource-type\":\"document\""))
+                    .count(), snapshot);
+        }
+    }
+
+    // a JWT grant whose identity has no time to live (F10) is not sent: the run fails before the token endpoint is
+    // asked
+    @Test
+    @Timeout(120)
+    void thatAGrantWithoutTimeToLiveIsNotSent(@TempDir Path scanDir) throws Exception {
+        TestCertificates.pemBundle(scanDir, BUNDLE, TestCertificates.generate("dc-jwt-test"));
+        Simulator.maskinporten().reset();
+        Worker worker = Worker.newBuilder()
+                .specification(Specification.start("JWT-GRANT", "JWT grant", "maskinporten-jwt-grant")
+                        .configure(context().topic("jwt-grant").variable("clientId", "00000000-0000-0000-0000-000000000001"))
+                        .configure(security().identity(jwt("maskinporten", headerClaims().alg("RS256").x509CertChain(BUNDLE),
+                                claims().audience("https://ver2.maskinporten.no/").issuer("${clientId}").claim("scope", "test:scope/one"))))
+                        .function(post("maskinporten-jwt-grant")
+                                .url("https://ver2.maskinporten.no/token/v1/token")
+                                .data(bodyPublisher().urlEncoded(jwtToken()
+                                        .identityId("maskinporten")
+                                        .bindTo("JWT_GRANT")
+                                        .token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}")))
+                                .validate(status().success(200))))
+                .configuration(Map.of("data.collector.http.hostMapping",
+                        Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME)))
+                .buildCertificateFactory(scanDir, BUNDLE)
+                .build();
+
+        assertThrows(RuntimeException.class, worker::run);
+
+        assertEquals(List.of(), Simulator.maskinporten().grants());
+        assertEquals(List.of(), Simulator.maskinporten().refusals());
     }
 }
