@@ -1,0 +1,12 @@
+specification BODIES "Signed bodies" {
+  identity grant jwt {
+    bundle   "b"
+  }
+
+  post token "u" {
+    body form sign grant as JWT
+      "assertion=${JWT}"
+    body text "plain"
+    call next(token = jq '.access_token')
+  }
+}

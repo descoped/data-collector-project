@@ -1,0 +1,561 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.syntax.Accept;
+import io.descoped.dc.dsl.syntax.Argument;
+import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Binding;
+import io.descoped.dc.dsl.syntax.Body;
+import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.Bundle;
+import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.Code;
+import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.Console;
+import io.descoped.dc.dsl.syntax.Cursor;
+import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.Function;
+import io.descoped.dc.dsl.syntax.Header;
+import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.InnerComment;
+import io.descoped.dc.dsl.syntax.Issuer;
+import io.descoped.dc.dsl.syntax.ItemVariable;
+import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.JsonItemsTerm;
+import io.descoped.dc.dsl.syntax.JwtLine;
+import io.descoped.dc.dsl.syntax.KeepPages;
+import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Limit;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.Paginate;
+import io.descoped.dc.dsl.syntax.PaginateLine;
+import io.descoped.dc.dsl.syntax.Part;
+import io.descoped.dc.dsl.syntax.Process;
+import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.ReadAhead;
+import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestLine;
+import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.SpecificationFile;
+import io.descoped.dc.dsl.syntax.StateEntry;
+import io.descoped.dc.dsl.syntax.Statement;
+import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Store;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.Term;
+import io.descoped.dc.dsl.syntax.TimeToLive;
+import io.descoped.dc.dsl.syntax.Topic;
+import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.UntilExpression;
+import io.descoped.dc.dsl.syntax.UntilNull;
+import io.descoped.dc.dsl.syntax.Value;
+import io.descoped.dc.dsl.syntax.Var;
+import io.descoped.dc.dsl.syntax.XmlItemsTerm;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Prints a syntax tree in the layout of {@link SpecificationFormatter}. Each statement is first built as its line
+ * ({@link Line}), which counts its tokens as the parser does, so that the comment anchored to the <code>{</code> of a
+ * block is known; then the comments and blank lines before it are printed, the line, and the content of its block.
+ */
+final class Printer {
+
+    private static final String INDENT = "  ";
+    // bundle, issuer, audience, scope and ttl are padded to the width of the longest of them
+    private static final int IDENTITY_WORD_WIDTH = "audience".length();
+    private static final String OPEN = "{";
+    private static final String EQUALS = "=";
+    private static final String COMMA = ",";
+
+    private final StringBuilder out = new StringBuilder();
+    private int level;
+    private int nesting;
+
+    private Printer() {
+    }
+
+    static String print(SpecificationFile file) {
+        Printer printer = new Printer();
+        printer.file(file);
+        return printer.out.toString();
+    }
+
+    /** One statement's tokens as one line, or more for the layouts that break one; it counts the tokens. */
+    private static final class Line {
+        private final StringBuilder text = new StringBuilder();
+        private int tokens;
+        private boolean lineStart = true;
+
+        /** A token, one space after the one before it on its line. */
+        Line word(String token) {
+            if (!lineStart) {
+                text.append(' ');
+            }
+            return tight(token);
+        }
+
+        /** A token right after the one before it. */
+        Line tight(String token) {
+            text.append(token);
+            lineStart = false;
+            tokens++;
+            return this;
+        }
+
+        /** A token followed by spaces up to the width. */
+        Line padded(String token, int width) {
+            word(token);
+            text.repeat(' ', Math.max(0, width - token.length()));
+            return this;
+        }
+
+        Line name(Name name) {
+            return word(name.text());
+        }
+
+        Line breakLine(int level) {
+            text.append('\n').append(INDENT.repeat(level));
+            lineStart = true;
+            return this;
+        }
+
+        Line value(Value value) {
+            return word(switch (value) {
+                case StringLiteral string -> string.written();
+                case Expression expression -> expression.written();
+            });
+        }
+
+        Line names(String keyword, List<Name> names) {
+            for (int i = 0; i < names.size(); i++) {
+                if (i == 0) {
+                    word(keyword);
+                } else {
+                    tight(COMMA);
+                }
+                name(names.get(i));
+            }
+            return this;
+        }
+
+        Line query(Query query) {
+            for (int i = 0; i < query.terms().size(); i++) {
+                if (i > 0) {
+                    word("|");
+                }
+                term(query.terms().get(i));
+            }
+            return this;
+        }
+
+        private void term(Term term) {
+            switch (term) {
+                case LanguageTerm language -> {
+                    name(language.language()).word(language.text().written());
+                    bindings(language.bindings());
+                }
+                case BodyTerm _ -> word("body");
+                case JsonItemsTerm _ -> word("json-items");
+                case XmlItemsTerm _ -> word("xml-items");
+                case ExpressionTerm expression -> word(expression.expression().written());
+            }
+            if (term.as() != null) {
+                word("as").name(term.as());
+            }
+        }
+
+        private void bindings(List<Binding> bindings) {
+            if (bindings.isEmpty()) {
+                return;
+            }
+            word("with").word(OPEN);
+            for (int i = 0; i < bindings.size(); i++) {
+                if (i > 0) {
+                    tight(COMMA);
+                }
+                Binding binding = bindings.get(i);
+                name(binding.name());
+                if (binding.variable() != null) {
+                    word(EQUALS).name(binding.variable());
+                }
+            }
+            word("}");
+        }
+    }
+
+    // ---- the file, blank lines and comments
+
+    private void file(SpecificationFile file) {
+        Specification specification = required(file.specification(), "the specification");
+        before(specification.trivia().leading(), false, false, true);
+        specification(specification);
+        before(file.end(), true, false, false);
+    }
+
+    /**
+     * The comments on lines of their own before a statement or a closing brace, and the blank lines among them: one
+     * where the author wrote one or more, but never at the start of the file or of a block, nor before a closing
+     * brace.
+     *
+     * @param lineBefore      whether a line of the same block, or of the file, stands before
+     * @param blankForced     whether a blank line comes first in any case
+     * @param beforeStatement whether a statement follows, rather than a closing brace or the end of the file
+     */
+    private void before(Leading leading, boolean lineBefore, boolean blankForced, boolean beforeStatement) {
+        boolean blank = blankForced;
+        boolean afterLine = lineBefore;
+        for (Comment comment : leading.comments()) {
+            if (blank || (afterLine && comment.blankLinesBefore() > 0)) {
+                out.append('\n');
+            }
+            commentLine(comment);
+            blank = false;
+            afterLine = true;
+        }
+        if (beforeStatement && (blank || (afterLine && leading.blankLines() > 0))) {
+            out.append('\n');
+        }
+    }
+
+    private void commentLine(Comment comment) {
+        indent();
+        out.append(text(comment)).append('\n');
+    }
+
+    private static String text(Comment comment) {
+        return comment.text().stripTrailing();
+    }
+
+    private void indent() {
+        out.append(INDENT.repeat(level));
+    }
+
+    // ---- statements
+
+    /** A statement on its line: every comment between its tokens goes on a line of its own before it. */
+    private void line(Trivia trivia, Line line) {
+        for (InnerComment inner : trivia.inner()) {
+            commentLine(inner.comment());
+        }
+        indent();
+        out.append(line.text);
+        lineEnd(trivia);
+    }
+
+    /**
+     * The line that opens a block, ending with its <code>{</code>: a comment after the <code>{</code> stays at the
+     * end of the line, and every other comment between its tokens goes on a line of its own before it.
+     */
+    private void open(Trivia trivia, Line line) {
+        List<InnerComment> inner = trivia.inner();
+        boolean afterBrace = !inner.isEmpty() && inner.getLast().afterToken() == line.tokens - 1;
+        int moved = afterBrace ? inner.size() - 1 : inner.size();
+        for (int i = 0; i < moved; i++) {
+            commentLine(inner.get(i).comment());
+        }
+        indent();
+        out.append(line.text);
+        if (afterBrace) {
+            out.append(' ').append(text(inner.getLast().comment()));
+        }
+        out.append('\n');
+    }
+
+    /** The content of a block, the comments before its <code>}</code>, and the <code>}</code>. */
+    private void block(Trivia trivia, List<? extends Statement> statements, Leading close) {
+        level++;
+        int[] widths = varWidths(statements);
+        for (int i = 0; i < statements.size(); i++) {
+            Statement statement = statements.get(i);
+            before(statement.trivia().leading(), i > 0, i > 0 && statement instanceof Function, true);
+            statement(statement, widths[i]);
+        }
+        before(close, !statements.isEmpty(), false, false);
+        level--;
+        indent();
+        out.append('}');
+        lineEnd(trivia);
+    }
+
+    private void lineEnd(Trivia trivia) {
+        if (trivia.lineEnd() != null) {
+            out.append(' ').append(text(trivia.lineEnd()));
+        }
+        out.append('\n');
+    }
+
+    /**
+     * The width of the name of each <code>var</code> line, the longest name in its run: the <code>var</code> lines
+     * that follow one another with no blank line and no comment line between them. 0 for the other statements.
+     */
+    private static int[] varWidths(List<? extends Statement> statements) {
+        int[] widths = new int[statements.size()];
+        int start = 0;
+        while (start < statements.size()) {
+            int end = start + 1;
+            if (statements.get(start) instanceof Var first) {
+                int width = first.name().text().length();
+                while (end < statements.size() && statements.get(end) instanceof Var next && !startsRun(next)) {
+                    width = Math.max(width, next.name().text().length());
+                    end++;
+                }
+                Arrays.fill(widths, start, end, width);
+            }
+            start = end;
+        }
+        return widths;
+    }
+
+    private static boolean startsRun(Var variable) {
+        Trivia trivia = variable.trivia();
+        return trivia.leading().blankLines() > 0 || !trivia.leading().comments().isEmpty() || !trivia.inner().isEmpty();
+    }
+
+    private void statement(Statement statement, int width) {
+        switch (statement) {
+            case Header header -> header(header, width);
+            case JwtLine line -> jwtLine(line);
+            case Function function -> function(function);
+            case RequestLine line -> requestLine(line);
+            case PaginateLine line -> paginateLine(line);
+            case Step step -> step(step);
+            case ItemVariable variable -> line(variable.trivia(),
+                    new Line().word("var").name(variable.name()).word(EQUALS).query(variable.query()));
+            case StateEntry entry -> line(entry.trivia(), new Line().name(entry.name()).word(EQUALS)
+                    .value(entry.value()));
+            case Specification specification -> specification(specification);
+        }
+    }
+
+    private void specification(Specification specification) {
+        StringLiteral name = required(specification.name(), "the name of the specification");
+        open(specification.trivia(), new Line().word("specification").name(specification.id())
+                .word(name.written()).word(OPEN));
+        List<Statement> statements = new ArrayList<>(specification.headers());
+        statements.addAll(specification.functions());
+        block(specification.trivia(), statements, specification.close());
+    }
+
+    private void header(Header header, int width) {
+        switch (header) {
+            case Topic topic -> line(topic.trivia(), new Line().word("topic").word(topic.topic().written()));
+            case Limit limit -> line(limit.trivia(), new Line().word("limit").word(limit.entries().written())
+                    .word("entries"));
+            case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
+                    .word(certificate.bundle().written()));
+            case HeaderLine line -> headerLine(line);
+            case Var variable -> {
+                Line line = new Line().word("var");
+                if (variable.value() == null) {
+                    line.name(variable.name());
+                } else {
+                    line.padded(variable.name().text(), width).word(EQUALS).value(variable.value());
+                }
+                line(variable.trivia(), line);
+            }
+            case Identity identity -> {
+                open(identity.trivia(), new Line().word("identity").name(identity.name()).word("jwt").word(OPEN));
+                block(identity.trivia(), identity.lines(), identity.close());
+            }
+        }
+    }
+
+    private void headerLine(HeaderLine line) {
+        line(line.trivia(), new Line().word("header").name(line.name()).word(EQUALS).value(line.value()));
+    }
+
+    private void jwtLine(JwtLine line) {
+        switch (line) {
+            case Bundle bundle -> line(bundle.trivia(), new Line().padded("bundle", IDENTITY_WORD_WIDTH)
+                    .word(bundle.bundle().written()));
+            case Issuer issuer -> identityValue(issuer.trivia(), "issuer", issuer.value());
+            case Audience audience -> identityValue(audience.trivia(), "audience", audience.value());
+            case Scope scope -> identityValue(scope.trivia(), "scope", scope.value());
+            case TimeToLive ttl -> identityValue(ttl.trivia(), "ttl", ttl.value());
+            case Claim claim -> line(claim.trivia(), new Line().word("claim").name(claim.name()).word(EQUALS)
+                    .value(claim.value()));
+        }
+    }
+
+    private void identityValue(Trivia trivia, String word, Value value) {
+        line(trivia, new Line().padded(word, IDENTITY_WORD_WIDTH).value(value));
+    }
+
+    private void function(Function function) {
+        switch (function) {
+            case Request request -> {
+                Value url = required(request.url(), "the URL of a request");
+                open(request.trivia(), new Line().word(request.method().name().toLowerCase(Locale.ROOT))
+                        .name(request.name()).value(url).word(OPEN));
+                List<Statement> statements = new ArrayList<>(request.lines());
+                statements.addAll(request.steps());
+                block(request.trivia(), statements, request.close());
+            }
+            case Paginate paginate -> {
+                Call call = required(paginate.call(), "the call of a paginate");
+                open(paginate.trivia(), new Line().word("paginate").name(paginate.name()).word(OPEN));
+                List<Statement> statements = new ArrayList<>(paginate.lines());
+                statements.add(call);
+                block(paginate.trivia(), statements, paginate.close());
+            }
+        }
+    }
+
+    private void requestLine(RequestLine line) {
+        switch (line) {
+            case HeaderLine header -> headerLine(header);
+            case Body body -> {
+                Line text = new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT));
+                if (body.sign() != null) {
+                    text.word("sign").name(body.sign().identity()).word("as").name(body.sign().variable())
+                            .breakLine(level + 1);
+                }
+                line(body.trivia(), text.value(body.value()));
+            }
+            case Part part -> {
+                Line text = new Line().word("part").name(part.name());
+                if (part.file() != null) {
+                    text.word("file").value(part.file());
+                }
+                text.word(EQUALS).value(part.value());
+                if (part.charset() != null) {
+                    text.word("charset").word(part.charset().written());
+                }
+                line(part.trivia(), text);
+            }
+            case Retry retry -> line(retry.trivia(), new Line().word("retry").word("while")
+                    .word(retry.status().written()).word("every").word(retry.every().written()));
+            case Accept accept -> accept(accept);
+        }
+    }
+
+    private void accept(Accept accept) {
+        Line text = new Line().word("accept");
+        for (int i = 0; i < accept.codes().size(); i++) {
+            Code code = accept.codes().get(i);
+            if (i > 0) {
+                text.tight(COMMA);
+            }
+            text.word(code.from().written());
+            if (code.to() != null) {
+                text.tight("..").tight(code.to().written());
+            }
+        }
+        if (accept.when() != null) {
+            text.word("when").query(accept.when()).word("is");
+            for (int i = 0; i < accept.values().size(); i++) {
+                if (i > 0) {
+                    text.tight(COMMA);
+                }
+                text.word(accept.values().get(i).written());
+            }
+        }
+        line(accept.trivia(), text);
+    }
+
+    private void paginateLine(PaginateLine line) {
+        switch (line) {
+            case Cursor cursor -> line(cursor.trivia(), new Line().word("cursor").name(cursor.name()).word(EQUALS)
+                    .name(cursor.variable()));
+            case UntilNull until -> line(until.trivia(), new Line().word("until").name(until.variable()).word("is")
+                    .word("null"));
+            case UntilExpression until -> line(until.trivia(), new Line().word("until")
+                    .word(until.condition().written()));
+            case ReadAhead readAhead -> line(readAhead.trivia(), new Line().word("read-ahead")
+                    .word(readAhead.positions().written()));
+            case KeepPages keepPages -> line(keepPages.trivia(), new Line().word("keep-pages"));
+        }
+    }
+
+    private void step(Step step) {
+        switch (step) {
+            case Call call -> call(call);
+            case Items items -> {
+                Query key = required(items.key(), "the key of an items block");
+                deeper();
+                open(items.trivia(), new Line().word("items").query(items.split()).word("key").query(key)
+                        .word(OPEN));
+                List<Statement> statements = new ArrayList<>(items.variables());
+                statements.addAll(items.steps());
+                block(items.trivia(), statements, items.close());
+                nesting--;
+            }
+            case Each each -> {
+                deeper();
+                open(each.trivia(), new Line().word("each").query(each.query()).word(OPEN));
+                block(each.trivia(), each.steps(), each.close());
+                nesting--;
+            }
+            case Store store -> store(store);
+            case Next next -> line(next.trivia(), new Line().word("next").name(next.name()).word(EQUALS)
+                    .query(next.query()));
+            case Console console -> line(console.trivia(), new Line().word("console"));
+            case Process process -> line(process.trivia(), new Line().word("process")
+                    .word(process.processor().written()).names("yields", process.yields()));
+        }
+    }
+
+    private void deeper() {
+        if (++nesting > SpecificationParser.MAX_NESTING) {
+            throw new IllegalArgumentException("the tree nests items and each blocks deeper than "
+                    + SpecificationParser.MAX_NESTING);
+        }
+    }
+
+    /** A call: with two or more arguments, each on a line of its own, and the <code>)</code> on its own too. */
+    private void call(Call call) {
+        Line text = new Line().word("call").name(call.function()).tight("(");
+        List<Argument> arguments = call.arguments();
+        boolean broken = arguments.size() > 1;
+        for (int i = 0; i < arguments.size(); i++) {
+            Argument argument = arguments.get(i);
+            if (broken) {
+                text.breakLine(level + 1).name(argument.name());
+            } else {
+                text.tight(argument.name().text());
+            }
+            text.word(EQUALS).query(argument.query());
+            if (i < arguments.size() - 1) {
+                text.tight(COMMA);
+            }
+        }
+        if (broken) {
+            text.breakLine(level);
+        }
+        line(call.trivia(), text.tight(")").names("require", call.require()));
+    }
+
+    private void store(Store store) {
+        Line text = new Line().word("store");
+        if (store.name() != null) {
+            text.name(store.name());
+        } else {
+            text.value(required(store.value(), "the content key of a store"));
+        }
+        if (store.state() == null) {
+            line(store.trivia(), text);
+            return;
+        }
+        open(store.trivia(), text.word("with").word(OPEN));
+        block(store.trivia(), store.state().entries(), store.state().close());
+    }
+
+    private static <T> T required(T part, String what) {
+        if (part == null) {
+            throw new IllegalArgumentException("the tree lacks " + what + ": only a tree without mistakes is printed");
+        }
+        return part;
+    }
+}

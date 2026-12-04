@@ -1,0 +1,14 @@
+specification INDENT "Two spaces per level" {
+topic "t"
+      identity grant jwt {
+ bundle "b"
+            }
+
+get page "u" {
+        items jq '.items[]' key jq '.id' {
+  each jq '.parts[]' {
+store part
+          }
+    }
+}
+}

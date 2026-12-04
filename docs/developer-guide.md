@@ -268,6 +268,12 @@ parses the 15 documents of the language's design (`src/test/resources/documents/
 mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
 `mistakes/<name>.dc` with `mistakes/<name>.txt`, one per line with its line, column, offsets, code and message.
 `CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
+`FormatterTest` checks that each document formats to itself, byte for byte, and compares the formatted text of each
+`formatting/input/<rule>.dc`, one for each rule of the layout in
+[Specification language](specification-language.md#formatting), with `formatting/output/<rule>.dc`, and that of
+`comments/every-place.dc` with `formatting/output/every-place.dc`. Every valid text of the module's tests must format
+to a text that reads back to the same tree, with every comment, and formats to itself again (`FormatCheck`), and
+`LayoutTest` damages the layout of each document, seeded, and checks that it formats back to the document.
 `GrammarTest` has a test named for each production of the grammar in
 [Specification language](specification-language.md#grammar), and checks that none is missing. A missing golden
 file is written and the test fails once; `-Dgolden.update=true` rewrites them.

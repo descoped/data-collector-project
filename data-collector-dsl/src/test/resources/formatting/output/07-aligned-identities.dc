@@ -1,0 +1,25 @@
+specification IDENTITIES "Aligned identity lines" {
+  identity grant jwt {
+    bundle   "b"
+    issuer   ${clientId}
+    audience "a"
+    scope    "s"
+    ttl      "30"
+    claim resource = "r"
+    claim other = "o"
+  }
+
+  identity small jwt {
+    ttl      "30"
+    scope    "s"
+  }
+
+  get page "u" {
+    header Authorization = "Bearer ${accessToken}"
+    header Accept = "application/xml"
+    store entry with {
+      a = "1"
+      longer = "2"
+    }
+  }
+}

@@ -14,19 +14,34 @@ import java.util.List;
  * A syntax tree as plain text, for the golden files: one line per node, in the order of its record components, with
  * its span (<code>start-end line:column</code>) and its plain properties on the node's line, and one line per
  * property that is a node, a list or {@code null}. Trivia are written compactly, and left out when empty.
+ * <p>
+ * {@link #shape} writes what the formatter keeps of a tree, to compare the tree of a text with the tree of its
+ * formatted text. It leaves out exactly these: every span; the blank line counts ({@code Leading.blankLines},
+ * {@code Comment.blankLinesBefore}); where an inner comment is (a statement's comments before it and between its
+ * tokens are one list, in order, with no anchor); and the white space at the end of a comment.
  */
 final class SyntaxDump {
 
-    private SyntaxDump() {
+    private final boolean shape;
+    private final StringBuilder out = new StringBuilder();
+
+    private SyntaxDump(boolean shape) {
+        this.shape = shape;
     }
 
     static String dump(Record tree) {
-        StringBuilder out = new StringBuilder();
-        node(out, 0, null, tree);
-        return out.toString();
+        SyntaxDump dump = new SyntaxDump(false);
+        dump.node(0, null, tree);
+        return dump.out.toString();
     }
 
-    private static void node(StringBuilder out, int indent, String label, Record node) {
+    static String shape(Record tree) {
+        SyntaxDump dump = new SyntaxDump(true);
+        dump.node(0, null, tree);
+        return dump.out.toString();
+    }
+
+    private void node(int indent, String label, Record node) {
         StringBuilder line = new StringBuilder("  ".repeat(indent));
         if (label != null) {
             line.append(label).append(' ');
@@ -36,8 +51,14 @@ final class SyntaxDump {
         for (RecordComponent component : components) {
             Object value = value(node, component);
             if (value instanceof Span span) {
-                line.append(' ').append(span.start()).append('-').append(span.end()).append(' ')
-                        .append(span.line()).append(':').append(span.column());
+                if (!shape) {
+                    line.append(' ').append(span.start()).append('-').append(span.end()).append(' ')
+                            .append(span.line()).append(':').append(span.column());
+                }
+            } else if (shape && node instanceof Comment comment) {
+                if (component.getName().equals("text")) {
+                    line.append(" text=").append(plain(comment.text().stripTrailing()));
+                }
             } else if (isPlain(component.getType())) {
                 line.append(' ').append(component.getName()).append('=').append(plain(value));
             }
@@ -50,37 +71,41 @@ final class SyntaxDump {
             }
             String indentation = "  ".repeat(indent + 1);
             if (value instanceof Trivia trivia) {
-                trivia(out, indent + 1, trivia);
+                trivia(indent + 1, trivia);
             } else if (value instanceof Leading leading) {
-                leading(out, indent + 1, component.getName(), leading);
+                leading(indent + 1, component.getName(), leading);
             } else if (value == null) {
                 out.append(indentation).append(component.getName()).append(" null\n");
             } else if (value instanceof List<?> list) {
                 out.append(indentation).append(component.getName()).append(list.isEmpty() ? " []\n" : "\n");
                 for (Object element : list) {
-                    node(out, indent + 2, null, (Record) element);
+                    node(indent + 2, null, (Record) element);
                 }
             } else {
-                node(out, indent + 1, component.getName(), (Record) value);
+                node(indent + 1, component.getName(), (Record) value);
             }
         }
     }
 
     // trivia, compact: the blank lines and comments before, the inner comments, the comment at the line end
-    private static void trivia(StringBuilder out, int indent, Trivia trivia) {
-        leading(out, indent, "trivia", trivia.leading());
+    private void trivia(int indent, Trivia trivia) {
+        leading(indent, "trivia", trivia.leading());
         for (InnerComment inner : trivia.inner()) {
-            node(out, indent + 1, "inner afterToken=" + inner.afterToken(), inner.comment());
+            node(indent + 1, shape ? "before" : "inner afterToken=" + inner.afterToken(), inner.comment());
         }
         if (trivia.lineEnd() != null) {
-            node(out, indent + 1, "lineEnd", trivia.lineEnd());
+            node(indent + 1, "lineEnd", trivia.lineEnd());
         }
     }
 
-    private static void leading(StringBuilder out, int indent, String label, Leading leading) {
-        out.append("  ".repeat(indent)).append(label).append(" blankLines=").append(leading.blankLines()).append('\n');
+    private void leading(int indent, String label, Leading leading) {
+        out.append("  ".repeat(indent)).append(label);
+        if (!shape) {
+            out.append(" blankLines=").append(leading.blankLines());
+        }
+        out.append('\n');
         for (Comment comment : leading.comments()) {
-            node(out, indent + 1, "before", comment);
+            node(indent + 1, "before", comment);
         }
     }
 
@@ -96,10 +121,15 @@ final class SyntaxDump {
         return type.isPrimitive() || type == String.class || type.isEnum();
     }
 
-    private static boolean isEmpty(Object value) {
-        return Leading.NONE.equals(value)
-                || (value instanceof Trivia trivia && Leading.NONE.equals(trivia.leading()) && trivia.inner().isEmpty()
+    private boolean isEmpty(Object value) {
+        return (value instanceof Leading leading && isEmpty(leading))
+                || (value instanceof Trivia trivia && isEmpty(trivia.leading()) && trivia.inner().isEmpty()
                 && trivia.lineEnd() == null);
+    }
+
+    // in a shape, blank lines alone are not written
+    private boolean isEmpty(Leading leading) {
+        return Leading.NONE.equals(leading) || (shape && leading.comments().isEmpty());
     }
 
     private static String plain(Object value) {

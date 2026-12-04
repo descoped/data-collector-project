@@ -532,7 +532,7 @@ class GrammarTest {
         return out.toString();
     }
 
-    private static Path repository() {
+    static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
             if (Files.isRegularFile(dir.resolve("docs/specification-language.md"))) {
                 return dir;

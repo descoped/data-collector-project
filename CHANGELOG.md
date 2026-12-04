@@ -21,6 +21,12 @@ may change. Every such change is listed here.
   each mistake once and goes on, never shows the text of a string, a query or an expression in a message, nests
   blocks at most 64 deep and reports at most 100 mistakes. Nothing uses it yet: the server still takes a specification as JSON. See
   [Specification language](docs/specification-language.md).
+- **The text language has a formatter.** `SpecificationFormatter.format(file, text)` (`data-collector-dsl`) prints
+  a specification in one fixed layout, whatever the layout of the text: two spaces per block level, one statement
+  per line, the `=` of `var` lines lined up, and a blank line between functions. Every comment is kept, and a blank
+  line where the author wrote one or more. A text with mistakes is not formatted: the result has its diagnostics and
+  no text. It has no options. The rules are in
+  [Specification language](docs/specification-language.md#formatting).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or

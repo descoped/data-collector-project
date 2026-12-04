@@ -51,12 +51,13 @@ final class Texts {
         }
     }
 
-    /** Parses a text that must have no mistake. */
+    /** Parses a text that must have no mistake, and checks that it formats ({@link FormatCheck}). */
     static ParseResult valid(String text) {
         ParseResult result = SpecificationParser.parse("test.dc", text);
         if (result.hasErrors()) {
             fail("the text has mistakes:\n" + diagnostics(result) + "\n" + text);
         }
+        FormatCheck.assertFormats(text, result.tree());
         return result;
     }
 

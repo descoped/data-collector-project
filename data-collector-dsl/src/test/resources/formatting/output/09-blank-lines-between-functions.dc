@@ -1,0 +1,17 @@
+specification FUNCTIONS "Blank lines between functions" {
+  topic "t"
+
+  paginate loop {
+    call page()
+  }
+
+  get page "u" {
+    store entry
+  }
+
+  // a comment before a function
+
+  get other "u" {
+    store other
+  }
+}

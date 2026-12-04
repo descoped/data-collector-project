@@ -1,0 +1,91 @@
+// A specification with a comment in every kind of place.
+// Two lines at the top of the file.
+
+// After a blank line, before the specification.
+specification COMMENTS "Comments" { // after the opening brace of the specification
+  // before the topic
+  topic "comments" // at the end of the topic
+  // after the number
+  limit 10 entries // after a word on a line of its own
+  certificate "bundle"
+  // after the equals sign
+  header accept = "application/json"
+
+  // two blank lines before this comment, and one after it
+
+  var plain // a variable without a value
+  var url    = "https://example.org/api" // a string with // inside is not a comment
+  var cursor = ${contentStream.lastOrInitialPosition("//no comment")} // after an expression
+
+  identity grant jwt { // after the opening brace of an identity
+    bundle   "bundle" // after the bundle
+    issuer   ${clientId}
+    // before the audience
+    audience "https://example.org/"
+    scope    "read"
+    ttl      "30"
+    claim resource = "r" // after a claim
+    // before the closing brace of an identity
+  } // after the closing brace of an identity
+
+  post token "${url}/token" {
+    // after the sign, before the value on the next line
+    body form sign grant as JWT
+      "assertion=${JWT}"
+    part data file "data.txt" = "content" charset "UTF-8" // after a part
+    retry while 404 every 15s // after a retry
+    accept 200, 202..206 when jq '.status' is "ok", "done" // after an accept
+    // after the opening parenthesis
+    // before the first argument
+    // after the first argument and its comma
+    // after the second argument
+    call loop(
+      accessToken = jq '.access_token',
+      other = body as text | ${text}
+    ) require accessToken, other // after the call
+    // before the closing brace of a request
+  }
+
+  paginate loop { // after the opening brace of a paginate
+    cursor fromPage = nextPage // after the cursor
+    until nextPage is null
+    read-ahead 5
+    keep-pages // after keep-pages
+    // before the call of the page
+    call page()
+    // before the closing brace of a paginate
+  }
+
+  get page "${url}/page?from=${fromPage}" {
+    header Authorization = "Bearer ${accessToken}" // after a header of a request
+    console // after console
+    // after the query of items, before key
+    items jq '.items[]' key jq '.id' with { id, other = name } { // after the opening brace of items
+      // before the variable of an item
+      var name = jq '.name' // after the variable of an item
+      store entry with { // after the opening brace of with
+        // before an entry
+        a = "1" // after an entry
+        b = ${name}
+        // before the closing brace of with
+      } // after the closing brace of with
+      each jq '.parts[]' { // after the opening brace of each
+        process "split" yields first, second // after process
+        // before the closing brace of each
+      }
+      store "file-${name}"
+      // before the closing brace of items
+    } // after the closing brace of items
+    next nextPage = jq '.next' as n | ${n + 1} // after next
+  }
+
+  delete empty "${url}/empty" { // a block with only comments
+    // and nothing else
+  }
+
+  put nothing "${url}/nothing" {
+  }
+  // before the closing brace of the specification
+} // after the closing brace of the specification
+
+// at the end of the file

@@ -1,0 +1,33 @@
+specification LINES "One statement per line" {
+  topic "t"
+  limit 10 entries
+  var a = "1"
+  var b
+
+  paginate loop {
+    cursor from = next
+    until next is null
+    read-ahead 5
+    keep-pages
+    call page()
+  }
+
+  get page "https://example.org/a/very/long/url/that/stays/on/its/line/however/long/it/is?with=${many}&parts=${in}&it=${too}" {
+    header accept = "application/json"
+    accept 200
+    items jq '.items[]' key jq '.id' {
+      store entry with {
+        a = "1"
+        b = ${x}
+      }
+      console
+    }
+    next next = jq '.next'
+  }
+
+  get empty "u" {
+  }
+
+  put nothing "u" {
+  }
+}

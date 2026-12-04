@@ -1,0 +1,16 @@
+specification BLANK "Blank lines" {
+  topic "t"
+
+  var a = "1"
+  var b = "2"
+
+  get page "u" {
+    console
+
+    // a comment after two blank lines
+
+    store entry
+
+    // a comment before the closing brace, after a blank line
+  }
+}

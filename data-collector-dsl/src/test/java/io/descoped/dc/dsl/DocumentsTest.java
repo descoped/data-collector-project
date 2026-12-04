@@ -16,7 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
  * The 15 documents of the language's design (14 examples and {@code page-test}), copied as written into
- * {@code src/test/resources/documents}: each parses with no mistake, and its tree is the golden file
+ * {@code src/test/resources/documents}, but for three calls with one argument, which the formatter's layout puts on
+ * one line: each parses with no mistake, and its tree is the golden file
  * {@code src/test/resources/syntax/<name>.txt} ({@link SyntaxDump}).
  */
 class DocumentsTest {

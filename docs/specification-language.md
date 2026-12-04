@@ -1,10 +1,10 @@
 # Specification language
 
 dc has a text language for specifications. This document describes it: the lexical rules, the grammar, the syntax
-tree, and the mistakes the parser reports.
+tree, the mistakes the parser reports, and the layout the formatter prints.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
-reports the mistakes in it. It stands alone: it depends on nothing but the JDK, and knows nothing of dc's model, plan
+reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK, and knows nothing of dc's model, plan
 or engine. Nothing else uses it yet: the server still takes a specification as JSON (see
 [Specification DSL](specification-dsl.md)).
 
@@ -16,6 +16,7 @@ or engine. Nothing else uses it yet: the server still takes a specification as J
 - [Comments and blank lines](#comments-and-blank-lines)
 - [Mistakes](#mistakes)
 - [Limits](#limits)
+- [Formatting](#formatting)
 
 ## An example
 
@@ -233,3 +234,95 @@ The text is input from outside, so the parser holds these limits:
 - Blocks nest through `items` and `each`: at most 64 of them in one another (`syntax.too-deep`). No other recursion
   depends on the text; the braces of an expression are counted in a loop.
 - At most 100 diagnostics for one text, then one that says the rest are not reported, and the parse stops.
+
+## Formatting
+
+`SpecificationFormatter` prints a specification in one fixed layout, the layout of the 15 documents the language was
+designed with. The layout does not depend on how the text was laid out: the same tokens, comments and blank lines
+give the same text. It has no options and no line width.
+
+```java
+FormatResult result = SpecificationFormatter.format("enhetsregisteret.dc", text);
+String formatted = result.text();                        // null when the text has mistakes
+List<SyntaxDiagnostic> mistakes = result.diagnostics(); // empty when there is a text
+
+String again = SpecificationFormatter.format(tree);      // a tree read without mistakes
+```
+
+**A text with a mistake is never formatted:** the result has its diagnostics and no text, since a tree read after a
+mistake can lack parts, and printing it would lose what the author wrote. `format(tree)` takes a tree that
+`SpecificationParser` read without mistakes, or one built to the same rules, and refuses a tree that lacks a part the
+grammar requires or nests its blocks deeper than 64. The formatter reads the tree once, in time linear in the length
+of the text, and its recursion is no deeper than the parser's.
+
+The rules:
+
+1. **Indentation.** Two spaces for each level of block: the content of a block is two spaces deeper than the line
+   that opens it. The specification, and the comments before and after it, start in the first column.
+2. **One statement per line.** A block's `{` ends the line that opens it, and its `}` stands on a line of its own at
+   the level of that line, also when the block is empty. A statement is on one line however long it is, but for the
+   two in rules 4 and 5.
+3. **Spaces.** One space between two tokens, but none before `,` and `)`, none after `(`, none between the function
+   of a call and its `(`, and none around the `..` of a range of codes. The bindings of a query are written
+   `with { a, b = c }`.
+4. **Calls.** A call with two or more arguments has each argument on a line of its own, one level deeper, each but
+   the last followed by `,`, and its `)` on a line of its own at the level of the call, followed by its `require`. A
+   call with no argument or one argument is on one line.
+5. **Signed bodies.** A `body` with `sign` has its value on the next line, one level deeper.
+6. **Aligned variables.** The `var` lines of a specification that follow one another make a run: their names are
+   padded to the longest name of the run, so that their `=` line up. A blank line, a comment on a line of its own or
+   a line of another kind ends a run. A `var` without a value has no padding, but its name counts.
+7. **Aligned identities.** In an identity, the words `bundle`, `issuer`, `audience`, `scope` and `ttl` are padded to
+   the width of `audience`, so that their values line up. Nothing else is aligned: not a `header`, a `claim`, the
+   `var` lines of an items block, the entries of a `with` block, nor the arguments of a call.
+8. **Blank lines.** Where the author wrote one or more blank lines between two statements, or before or after a
+   comment on a line of its own, there is one. There is none at the start of the file, directly after a `{`,
+   directly before a `}` or after the last line.
+9. **Blank lines between functions.** There is always one blank line between the last header and the first
+   function, and between two functions; when comments stand before the function, the blank line is before them.
+10. **Comments on lines of their own.** A comment on a line of its own stays on a line of its own, in its order,
+    indented as the statement after it, or as the content of the block when a `}` follows it.
+11. **Comments at the end of a line.** A comment after the last token of a statement stays at the end of the
+    statement's last line, one space after its last token. For a block, that is the line of its `}`.
+12. **Comments inside a statement.** A comment after the `{` of a block stays at the end of that line. Every other
+    comment between the tokens of a statement goes on a line of its own before the statement, after the comments
+    that stand before it, in its order: the statement is printed on one line, so the place it had cannot be kept.
+13. **As written.** Words, names, strings, raw literals, expressions, numbers and durations are printed as the
+    author wrote them: nothing is escaped again or changed. A comment is printed as written, but for the white
+    space at its end.
+14. **Line ends.** Every line ends with `\n`, whatever the text used, no line ends with white space, and the file ends
+    with exactly one `\n`.
+
+Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
+
+```
+specification EXAMPLE "Example" { topic "example"
+var baseURL="https://example.org/api"
+var pageSize = "20" // per page
+    get page "${baseURL}/items?size=${pageSize}" { items jq '.items[]' key jq '.id' {
+  call item(id=jq '.id', name = jq '.name') }
+next nextPage = // the next page
+  jq '.next' } }
+```
+
+```
+specification EXAMPLE "Example" {
+  topic "example"
+  var baseURL  = "https://example.org/api"
+  var pageSize = "20" // per page
+
+  get page "${baseURL}/items?size=${pageSize}" {
+    items jq '.items[]' key jq '.id' {
+      call item(
+        id = jq '.id',
+        name = jq '.name'
+      )
+    }
+    // the next page
+    next nextPage = jq '.next'
+  }
+}
+```
+
+Each rule has a pair of golden files in `data-collector-dsl/src/test/resources/formatting`: `input/<rule>.dc` and
+its formatted text `output/<rule>.dc`, named for the rule's number and name here (`06-aligned-variables.dc`).
