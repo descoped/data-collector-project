@@ -1,0 +1,186 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.AcceptWhen;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.Part;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.syntax.Body;
+import io.descoped.dc.dsl.syntax.BodyEncoding;
+import io.descoped.dc.dsl.syntax.Code;
+import io.descoped.dc.dsl.syntax.DurationLiteral;
+import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.RequestLine;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The lines of one request, the mirror of {@link RequestLineReader}: the values of a header are one line each, in
+ * order; a multipart body is its <code>part</code> lines; one {@link Accept} is one <code>accept</code> line, and a
+ * range of one code is the code alone; a retry waits for a duration in the largest unit that gives it exactly. The
+ * lines are in the order headers, body or parts, retry, accept.
+ */
+final class RequestLineWriter {
+
+    private static final long MILLIS_PER_SECOND = 1000;
+    private static final long NANOS_PER_MILLI = 1_000_000;
+    private static final long SECONDS_PER_MINUTE = 60;
+    private static final long SECONDS_PER_HOUR = 3600;
+    private static final String BODY = "body";
+    private static final String VALUE = "value";
+    private static final String EVERY = "every";
+    private static final String FUNCTION = "function";
+    private static final String SECONDS = "s";
+
+    private final Printing printing;
+    private final StepAddress at;
+    private final String function;
+    private final List<RequestLine> lines = new ArrayList<>();
+
+    // at: the address of the request
+    RequestLineWriter(Printing printing, StepAddress at, String function) {
+        this.printing = printing;
+        this.at = at;
+        this.function = function;
+    }
+
+    List<RequestLine> lines(Request request) {
+        headers(printing, request.headers(), at, "headers", lines);
+        if (request.body() != null) {
+            body(request.body());
+        }
+        if (request.retry() != null) {
+            retry(request.retry());
+        }
+        for (int i = 0; i < request.accept().size(); i++) {
+            accept(request.accept().get(i), at.part("accept").index(i));
+        }
+        return lines;
+    }
+
+    /**
+     * The header lines of a map of headers, one for each value, in order.
+     *
+     * @param address the address of the record whose field the headers are, {@code null} for the specification
+     */
+    static void headers(Printing printing, Map<String, List<Value>> headers, StepAddress address, String field,
+                        List<? super HeaderLine> lines) {
+        headers.forEach((name, values) -> {
+            Name written = printing.name(name, address, field, "the header");
+            for (Value value : values) {
+                lines.add(new HeaderLine(Printing.NO_SPAN, Printing.NO_TRIVIA, written, ValueWriter.value(printing,
+                        value, address, field, Printing.named("header", name) + " has a value that")));
+            }
+        });
+    }
+
+    private void body(RequestBody body) {
+        StepAddress field = at.part(BODY);
+        switch (body) {
+            case Text text -> lines.add(body(BodyEncoding.TEXT, text.value(), text.sign(), field));
+            case Form form -> lines.add(body(BodyEncoding.FORM, form.value(), form.sign(), field));
+            case Multipart multipart -> {
+                if (multipart.parts().isEmpty()) {
+                    printing.report(PrintCodes.EMPTY_MULTIPART, at, BODY, "the multipart body of "
+                            + Printing.named(FUNCTION, function) + " has no part; the text writes a multipart body"
+                            + " as its part lines");
+                }
+                for (int i = 0; i < multipart.parts().size(); i++) {
+                    lines.add(part(multipart.parts().get(i), field.part("parts").index(i)));
+                }
+            }
+        }
+    }
+
+    private Body body(BodyEncoding encoding, Value value, Sign sign, StepAddress field) {
+        io.descoped.dc.dsl.syntax.Sign written = null;
+        if (sign != null) {
+            StepAddress signField = field.part("sign");
+            written = new io.descoped.dc.dsl.syntax.Sign(Printing.NO_SPAN,
+                    printing.name(sign.identity(), signField, "identity", "the identity that signs"),
+                    printing.name(sign.bind(), signField, "bind", "the variable of the signed grant"));
+        }
+        return new Body(Printing.NO_SPAN, Printing.NO_TRIVIA, encoding, written,
+                ValueWriter.value(printing, value, field, VALUE, "the body of " + Printing.named("function",
+                        function)));
+    }
+
+    private io.descoped.dc.dsl.syntax.Part part(Part part, StepAddress field) {
+        String what = Printing.named("part", part.name());
+        io.descoped.dc.dsl.syntax.Value file = part.file() == null ? null
+                : ValueWriter.value(printing, part.file(), field, "file", "the file name of " + what);
+        StringLiteral charset = part.charset() == null ? null
+                : ValueWriter.plain(printing, part.charset(), field, "charset", "the charset of " + what);
+        return new io.descoped.dc.dsl.syntax.Part(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                printing.name(part.name(), field, "name", "the part"), file,
+                ValueWriter.value(printing, part.value(), field, VALUE, "the value of " + what), charset);
+    }
+
+    private void retry(Retry retry) {
+        lines.add(new io.descoped.dc.dsl.syntax.Retry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                Printing.integer(retry.status()), duration(retry.every(), at.part("retry"))));
+    }
+
+    // the largest unit that gives the duration in a whole number; a model's duration is longer than zero
+    private DurationLiteral duration(Duration every, StepAddress field) {
+        long seconds = every.getSeconds();
+        long nanos = every.getNano();
+        if (nanos == 0) {
+            if (seconds % SECONDS_PER_HOUR == 0) {
+                return duration(seconds / SECONDS_PER_HOUR, "h");
+            }
+            return seconds % SECONDS_PER_MINUTE == 0 ? duration(seconds / SECONDS_PER_MINUTE, "m")
+                    : duration(seconds, SECONDS);
+        }
+        if (nanos % NANOS_PER_MILLI != 0) {
+            printing.report(PrintCodes.INEXACT_DURATION, field, EVERY, "the wait of the retry of "
+                    + Printing.named(FUNCTION, function) + " is " + every + ", which no unit of the language"
+                    + " (ms, s, m, h) gives in a whole number");
+            return duration(1, SECONDS);
+        }
+        long millis = nanos / NANOS_PER_MILLI;
+        if (seconds > (Long.MAX_VALUE - millis) / MILLIS_PER_SECOND) {
+            printing.report(PrintCodes.OUT_OF_RANGE, field, EVERY, "the wait of the retry of "
+                    + Printing.named(FUNCTION, function) + " is " + every + ", more milliseconds, its only exact"
+                    + " unit, than the language writes");
+            return duration(1, SECONDS);
+        }
+        return duration(seconds * MILLIS_PER_SECOND + millis, "ms");
+    }
+
+    private static DurationLiteral duration(long amount, String unit) {
+        return new DurationLiteral(Printing.NO_SPAN, amount + unit, amount, unit);
+    }
+
+    private void accept(Accept accept, StepAddress field) {
+        List<Code> codes = new ArrayList<>(accept.codes().size());
+        for (StatusRange range : accept.codes()) {
+            codes.add(new Code(Printing.NO_SPAN, Printing.integer(range.from()),
+                    range.from() == range.to() ? null : Printing.integer(range.to())));
+        }
+        AcceptWhen when = accept.when();
+        io.descoped.dc.dsl.syntax.Query query = null;
+        List<StringLiteral> values = new ArrayList<>();
+        if (when != null) {
+            StepAddress whenField = field.part("when");
+            query = QueryWriter.query(printing, when.query(), whenField.part("query"));
+            for (String value : when.values()) {
+                values.add(ValueWriter.plain(printing, value, whenField, "values", "a value of an accept line"));
+            }
+        }
+        lines.add(new io.descoped.dc.dsl.syntax.Accept(Printing.NO_SPAN, Printing.NO_TRIVIA, codes, query, values));
+    }
+}

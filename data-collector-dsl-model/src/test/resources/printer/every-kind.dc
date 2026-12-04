@@ -1,0 +1,82 @@
+specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
+  topic "every-kind"
+  limit 1000 entries
+  header Accept = "application/json"
+  header Accept = ${accept}
+  certificate "client-certs"
+  var baseURL  = "https://example.org/api"
+  var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
+  var token
+  identity grant jwt {
+    bundle   "jwt-certs"
+    issuer   ${clientId}
+    audience "https://example.org/"
+    scope    "read write"
+    ttl      "30"
+    claim resource = "https://example.org/resource"
+  }
+
+  post grant "${baseURL}/token" {
+    body form sign grant as JWT
+      "grant_type=jwt&assertion=${JWT}"
+    call loop(accessToken = jq '.access_token')
+  }
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead 30
+    keep-pages
+    call page() require token
+  }
+
+  paginate until {
+    cursor fromPage = nextPage
+    until ${nextPage > 10}
+    call page()
+  }
+
+  get page "${baseURL}/items?page=${fromPage}" {
+    header Authorization = "Bearer ${token}"
+    accept 200..206
+    accept 404, 410 when xpath '/error/code' is "E-1", "it's \"quoted\""
+    items jq '.items[]' key jq '.id' | regex '[0-9]+' {
+      var name = jq '.name'
+      store entry with {
+        id = ${position}
+      }
+      store "file-${id}"
+      each jq '.parts[]' {
+        call part(
+          body = body,
+          sum = jq '.x | $v + $w' with { v, w = token } as x | ${x + 1},
+          one = ${1}
+        ) require token, id
+      }
+      process "processor" yields one, two
+      console
+    }
+    next nextPage = jq '.page' as page | ${page + 1}
+  }
+
+  get download ${downloadURL} {
+    retry while 503 every 15s
+    items json-items key jq '.id' {
+      store ${'file-' + position}
+    }
+    items xml-items key xpath '/entry/@id' {
+      store entry
+    }
+  }
+
+  put upload "${baseURL}/upload" {
+    part file file "a.txt" = "content" charset "UTF-8"
+    part note = ${note}
+    retry while 429 every 1500ms
+  }
+
+  delete remove "${baseURL}/items" {
+    body text "{\"all\": true}"
+    retry while 503 every 2h
+  }
+}

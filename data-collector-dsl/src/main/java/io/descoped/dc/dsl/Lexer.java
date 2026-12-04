@@ -282,6 +282,16 @@ final class Lexer {
 
     // ---- the expression mode: balanced braces, counted in a loop; ' " ` quote, and hide braces
 
+    /**
+     * The expression whose <code>${</code> is at the offset, read as in a string: to its closing brace, or reported
+     * and to the line end. {@link Tokens} uses it to find the expressions of a template, and reads only where the
+     * expression ends: the line and the column of its span are not counted.
+     */
+    Expression expressionAt(int start) {
+        pos = start;
+        return expression(start, start - lineStart + 1);
+    }
+
     private Expression expression(int start, int column) {
         pos += 2;
         int depth = 1;
