@@ -46,6 +46,8 @@ import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * A worker's health is built from the engine's events alone. The events of the pinned health run (WorkerHealthPinTest)
@@ -142,6 +144,37 @@ class WorkerHealthEventsTest {
             assertEquals(Files.readString(WorkerHealthPinTest.GOLDEN, StandardCharsets.UTF_8), pinned(rebuilt));
         } finally {
             EngineObservers.instance().remove(observed.recorder());
+        }
+    }
+
+    // a document is refused on each attempt, and the run fails after its retries
+    @Test
+    @Timeout(60)
+    void thatTheHealthOfARunThatFailsShowsTheFailureAndTheFailedAttempts() {
+        RecordedSource.reset(EngineEdgePinsTest.RECORDING);
+        Map<String, String> configuration = Map.of(
+                "content.stream.connector", "rawdata",
+                "rawdata.client.provider", "memory",
+                "data.collector.http.request.napOnRetryInMillis", "0",
+                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, EngineEdgePinsTest.ORIGIN, EngineEdgePinsTest.RECORDING));
+        Observed observed = new Observed();
+        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+            Worker worker = Worker.newBuilder()
+                    .specification(EngineEdgePinsTest.pages(EngineEdgePinsTest.FAILURE, "health-of-a-failure", false))
+                    .configuration(configuration)
+                    .contentStore(contentStore)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .workerObserver(observed.workerObserver(contentStore.monitor()))
+                    .build();
+            assertThrows(RuntimeException.class, worker::run);
+
+            ObjectNode health = rendered(observed.health().get());
+            assertEquals("FAILED", health.get("status").asText());
+            assertNotNull(health.get("ended"), "the run's end");
+            assertTrue(health.get("failure-cause").asText().contains("HttpErrorException"), "the failure, with its cause");
+            assertTrue(health.get("thread-dump").isObject(), "the threads when the run failed");
+            assertEquals(3, health.at("/request-info/retry-on-failure-count").asInt(), "the refused document's attempts");
+            assertTrue(health.at("/request-info/request-count").asInt() > 0, "the requests that completed");
         }
     }
 

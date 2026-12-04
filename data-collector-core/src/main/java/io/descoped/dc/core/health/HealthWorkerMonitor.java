@@ -39,7 +39,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>
  * The events come on the worker's thread and on its pool's. Each value is an atomic reference or counter of its own,
  * written by one event and read by a snapshot on another thread, such as one of {@code /health}; a snapshot is not
- * taken at one instant of the run.
+ * taken at one instant of the run. After a run that failed or was cancelled, tasks of the pool that are still at
+ * work send their events after the run's end, so the counts can still rise while the status already says how the run
+ * ended: they count work that was done.
  */
 public class HealthWorkerMonitor implements EngineObserver {
 

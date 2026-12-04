@@ -128,6 +128,13 @@ public class WorkerService implements Service {
     void onWorkerFinish(WorkerObservable observable, WorkerStatus status) {
         Optional<Consumer<WorkerLifecycleCallback>> workerLifecycleConsumer = Optional.ofNullable(this.workerLifecycleCallback);
 
+        // first, so that the monitor does not stay with the engine's observers when a step below throws; the worker's
+        // pool has stopped, so no event of the worker is still to come
+        HealthWorkerResource healthWorkerResource = healthResourceFactory.getHealthResource(observable.workerId());
+        if (healthWorkerResource != null) {
+            EngineObservers.instance().remove(healthWorkerResource.getMonitor());
+        }
+
         workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_BEFORE_TRY_LOCK, workManager, observable, status)));
         workManager.lock(observable.specificationId());
         workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_AFTER_TRY_LOCK, workManager, observable, status)));
@@ -141,11 +148,7 @@ public class WorkerService implements Service {
             workManager.remove(observable.workerId());
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_AFTER_REMOVE_WORKER, workManager, observable, status)));
 
-            HealthWorkerResource healthWorkerResource = healthResourceFactory.getHealthResource(observable.workerId());
             healthResourceFactory.removeHealthResource(observable.workerId());
-            if (healthWorkerResource != null) {
-                EngineObservers.instance().remove(healthWorkerResource.getMonitor());
-            }
             healthResourceFactory.getHealthResource(HealthWorkerHistoryResource.class).add(healthWorkerResource);
         } finally {
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_BEFORE_UNLOCK, workManager, observable, status)));
