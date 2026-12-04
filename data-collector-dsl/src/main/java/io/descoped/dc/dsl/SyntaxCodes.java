@@ -1,0 +1,99 @@
+package io.descoped.dc.dsl;
+
+import java.util.List;
+
+/**
+ * The codes of the diagnostics that {@link SpecificationParser} gives: each names what is wrong in the text. Every
+ * such diagnostic is an error, has a range (offsets in the text) and an origin (the file, the line and the column),
+ * and has no step address and no field.
+ */
+public final class SyntaxCodes {
+
+    /**
+     * A character that starts no token, such as <code>#</code>, or a <code>$</code> that is not before <code>{</code>
+     * outside a string.
+     */
+    public static final String UNEXPECTED_CHARACTER = "syntax.unexpected-character";
+
+    /**
+     * A string whose closing <code>"</code> is missing before the end of its line.
+     */
+    public static final String UNCLOSED_STRING = "syntax.unclosed-string";
+
+    /**
+     * An expression whose closing <code>}</code> is missing before the end of its line.
+     */
+    public static final String UNCLOSED_EXPRESSION = "syntax.unclosed-expression";
+
+    /**
+     * A raw literal (a query) whose closing <code>'</code> is missing before the end of its line.
+     */
+    public static final String UNCLOSED_LITERAL = "syntax.unclosed-literal";
+
+    /**
+     * A backslash in a string that is not one of the escapes <code>\"</code>, <code>\\</code> and <code>\$</code>.
+     */
+    public static final String UNKNOWN_ESCAPE = "syntax.unknown-escape";
+
+    /**
+     * A duration whose unit is not <code>ms</code>, <code>s</code>, <code>m</code> or <code>h</code>.
+     */
+    public static final String UNKNOWN_UNIT = "syntax.unknown-unit";
+
+    /**
+     * A whole number larger than a {@code long} holds.
+     */
+    public static final String NUMBER_TOO_LARGE = "syntax.number-too-large";
+
+    /**
+     * Something else stands where the grammar expects a word, a name, a value or a sign.
+     */
+    public static final String EXPECTED = "syntax.expected";
+
+    /**
+     * A block whose closing <code>}</code> is missing: reported where the next function or the end of the file starts.
+     */
+    public static final String UNCLOSED_BLOCK = "syntax.unclosed-block";
+
+    /**
+     * A line in the wrong order: a header after the first function, a request line after a step, a <code>var</code>
+     * after a step of an items block, or a paginate line after the call. The line is read all the same.
+     */
+    public static final String OUT_OF_ORDER = "syntax.out-of-order";
+
+    /**
+     * A word kept for a later version of the language, where a statement is expected.
+     */
+    public static final String NOT_YET_SUPPORTED = "syntax.not-yet-supported";
+
+    /**
+     * A second specification in the file.
+     */
+    public static final String SECOND_SPECIFICATION = "syntax.second-specification";
+
+    /**
+     * Text after the closing <code>}</code> of the specification.
+     */
+    public static final String AFTER_END = "syntax.after-end";
+
+    /**
+     * Items and each blocks nested in one another deeper than the limit, {@value SpecificationParser#MAX_NESTING}.
+     */
+    public static final String TOO_DEEP = "syntax.too-deep";
+
+    /**
+     * The last diagnostic of a text with more mistakes than the limit, {@value SpecificationParser#MAX_DIAGNOSTICS}:
+     * the rest are not reported.
+     */
+    public static final String TOO_MANY_MISTAKES = "syntax.too-many-mistakes";
+
+    /**
+     * Every code, in the order above.
+     */
+    public static final List<String> ALL = List.of(UNEXPECTED_CHARACTER, UNCLOSED_STRING, UNCLOSED_EXPRESSION,
+            UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, UNCLOSED_BLOCK, OUT_OF_ORDER,
+            NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP, TOO_MANY_MISTAKES);
+
+    private SyntaxCodes() {
+    }
+}

@@ -1,0 +1,90 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.api.plan.Diagnostic;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * What the tests share: the test files, a parse that must succeed, the diagnostics as text, and the golden files. A
+ * missing golden file is written and the test fails once, so a new file is read before it is committed; run with
+ * {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and read their diff.
+ */
+final class Texts {
+
+    static final Path RESOURCES = Path.of("src/test/resources");
+    static final Path DOCUMENTS = RESOURCES.resolve("documents");
+    static final Path MISTAKES = RESOURCES.resolve("mistakes");
+    private static final String UPDATE_PROPERTY = "golden.update";
+
+    private Texts() {
+    }
+
+    /** The files of a directory with the extension, sorted. */
+    static List<Path> files(Path directory, String extension) {
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.filter(path -> path.toString().endsWith(extension)).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** A file's name without its extension. */
+    static String name(Path file) {
+        String name = file.getFileName().toString();
+        return name.substring(0, name.lastIndexOf('.'));
+    }
+
+    static String read(Path file) {
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Parses a text that must have no mistake. */
+    static ParseResult valid(String text) {
+        ParseResult result = SpecificationParser.parse("test.dc", text);
+        if (result.hasErrors()) {
+            fail("the text has mistakes:\n" + diagnostics(result) + "\n" + text);
+        }
+        return result;
+    }
+
+    /** The diagnostics, one per line: line:column [start-end] code: message. */
+    static String diagnostics(ParseResult result) {
+        return result.diagnostics().stream().map(Texts::line).collect(Collectors.joining("\n"));
+    }
+
+    static String line(Diagnostic diagnostic) {
+        return diagnostic.origin().line() + ":" + diagnostic.origin().column() + " [" + diagnostic.range().start()
+                + "-" + diagnostic.range().end() + "] " + diagnostic.code() + ": " + diagnostic.message();
+    }
+
+    static void assertGolden(String actual, Path goldenFile) {
+        try {
+            boolean exists = Files.exists(goldenFile);
+            if (Boolean.getBoolean(UPDATE_PROPERTY) || !exists) {
+                Files.createDirectories(goldenFile.toAbsolutePath().getParent());
+                Files.writeString(goldenFile, actual, StandardCharsets.UTF_8);
+                if (!exists) {
+                    fail("Wrote the new golden file " + goldenFile + "; check it and run again");
+                }
+                return;
+            }
+            assertEquals(Files.readString(goldenFile, StandardCharsets.UTF_8), actual, "differs from " + goldenFile);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

@@ -1,0 +1,61 @@
+specification ALTINN-TEST "Altinn 3" {
+  topic "altinn-test"
+
+  var nextPage
+  var appId                       = ${ENV.'ssb.altinn.appId'}
+  var clientId                    = ${ENV.'maskinporten.clientId'}
+  var jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}
+
+  identity maskinporten jwt {
+    bundle   "ssb-test-certs"
+    issuer   ${clientId}
+    audience "https://ver2.maskinporten.no/"
+    scope    "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+    ttl      ${jwtGrantTimeToLiveInSeconds}
+    claim resource = "https://tt02.altinn.no/maskinporten-api/"
+  }
+
+  post maskinporten-jwt-grant "https://ver2.maskinporten.no/token/api/v1/token" {
+    body form sign maskinporten as JWT_GRANT
+      "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+    call altinn-jwt-replacement-token(accessToken = jq '.access_token')
+  }
+
+  get altinn-jwt-replacement-token "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten" {
+    header Content-Type = "plain/text"
+    header Authorization = "Bearer ${accessToken}"
+    call loop(accessToken = body)
+  }
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead 0
+    call page() require accessToken
+  }
+
+  get page "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}" {
+    header Authorization = "Bearer ${accessToken}"
+    items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
+      var ownerPartyId = jq '.instanceOwner.partyId'
+      store entry with {
+        ownerPartyId = ${ownerPartyId}
+        instanceGuid = ${position}
+        ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}"
+      }
+      each jq '.data[]' {
+        call download-file(
+          dataId = jq '.id',
+          instanceGuid = jq '.instanceGuid'
+        ) require accessToken
+      }
+    }
+  }
+
+  get download-file "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
+    header Authorization = "Bearer ${accessToken}"
+    header Accept = "application/xml"
+    accept 200, 404, 500
+    store "file-${dataId}"
+  }
+}

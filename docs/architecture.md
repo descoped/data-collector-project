@@ -1,7 +1,8 @@
 # Architecture
 
 This document describes how Data Collector (dc) 3.0 is built: its modules, how a specification runs, the server, and
-the metrics it exports. For the specification format see [Specification DSL](specification-dsl.md). For running the
+the metrics it exports. For the specification format see [Specification DSL](specification-dsl.md), and for the
+text language [Specification language](specification-language.md). For running the
 server see [Getting started](getting-started.md), [REST API](rest-api.md) and [Administration](administration.md). For
 building, testing and extending dc see the [Developer guide](developer-guide.md).
 
@@ -37,6 +38,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
 | `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
+| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as diagnostics. Nothing uses it yet. See [Specification language](specification-language.md). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
@@ -54,6 +56,7 @@ Maven dependencies.
 ```mermaid
 flowchart BT
     api["data-collector-api<br/>io.descoped.dc.api"]
+    dsl["data-collector-dsl<br/>io.descoped.dc.dsl"]
     core["data-collector-core<br/>io.descoped.dc.core"]
     discarding["data-collector-connector-content-stream-discarding<br/>io.descoped.dc.content.discarding"]
     rawdata["data-collector-connector-content-stream-rawdata<br/>io.descoped.dc.content.rawdata"]
@@ -62,6 +65,7 @@ flowchart BT
     testutils["data-collector-testutils<br/>(class path)"]
     samples["data-collector-samples<br/>(not published)"]
 
+    dsl -->|requires transitive| api
     core -->|requires transitive| api
     discarding -->|requires transitive| api
     rawdata -->|requires transitive| api
@@ -88,6 +92,7 @@ The Descoped libraries each module requires:
 | Module | Requires | Run-time providers (POM `runtime` scope) |
 |---|---|---|
 | `io.descoped.dc.api` | `io.descoped.service.provider.api` (transitive) | |
+| `io.descoped.dc.dsl` | none | |
 | `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config`, `io.descoped.rawdata.api`, `io.descoped.secrets.api` | secrets `safe-configuration`, `dynamic-configuration` |
 | `io.descoped.dc.content.discarding` | `io.descoped.service.provider.api` | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
@@ -98,9 +103,9 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 ### Using the BOM
 
-`data-collector-bom` manages `data-collector-api`, `data-collector-core`, both connectors, `data-collector-server-base`,
-`data-collector-server` and `data-collector-testutils`. It does not manage third-party versions. See
-[Using dc as a library](developer-guide.md#using-dc-as-a-library).
+`data-collector-bom` manages `data-collector-api`, `data-collector-dsl`, `data-collector-core`, both connectors,
+`data-collector-server-base`, `data-collector-server` and `data-collector-testutils`. It does not manage third-party
+versions. See [Using dc as a library](developer-guide.md#using-dc-as-a-library).
 
 ## Execution model
 

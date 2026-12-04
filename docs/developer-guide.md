@@ -263,6 +263,15 @@ writer and not the nodes' `equals` or `toString`, so it stays the same while the
 holds every node kind and property the examples leave out with `model/hand-built.txt`. A missing file is written and
 the test fails once; `-Dgolden.update=true` rewrites them.
 
+**Syntax trees and mistakes** of the text language (data-collector-dsl) have golden files too. `DocumentsTest`
+parses the 15 documents of the language's design (`src/test/resources/documents/<name>.dc`), which must have no
+mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
+`mistakes/<name>.dc` with `mistakes/<name>.txt`, one per line with its line, column, offsets, code and message.
+`CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
+`GrammarTest` has a test named for each production of the grammar in
+[Specification language](specification-language.md#grammar), and checks that none is missing. A missing golden
+file is written and the test fails once; `-Dgolden.update=true` rewrites them.
+
 `BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.

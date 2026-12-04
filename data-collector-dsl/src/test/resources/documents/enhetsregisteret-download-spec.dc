@@ -1,0 +1,9 @@
+specification Enhetsregisteret "Collect enhetsregiseret" {
+  topic "enhetsregister"
+
+  get enheter-download "https://data.brreg.no/enhetsregisteret/api/enheter/lastned" {
+    items json-items key jq '.organisasjonsnummer' {
+      store enhet
+    }
+  }
+}

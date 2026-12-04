@@ -1,0 +1,1 @@
+33:3 [703-704] syntax.expected: expected a content key (a name, a string or ${...}) after 'store', found '}'

@@ -1,0 +1,229 @@
+SpecificationFile 0-1563 1:1
+  specification Specification 0-1562 1:1
+    id Name 14-25 1:15 text="MOVEIT-TEST"
+    name StringLiteral 26-39 1:27 written="\"MoveIt Test\""
+      parts
+        TextPart 27-38 1:28 written="MoveIt Test" text="MoveIt Test"
+    headers
+      Topic 44-63 2:3
+        topic StringLiteral 50-63 2:9 written="\"moveit-test\""
+          parts
+            TextPart 51-62 2:10 written="moveit-test" text="moveit-test"
+      Var 67-114 4:3
+        trivia blankLines=1
+        name Name 71-78 4:7 text="baseURL"
+        value StringLiteral 84-114 4:20 written="\"https://moveitapitest.ssb.no\""
+          parts
+            TextPart 85-113 4:21 written="https://moveitapitest.ssb.no" text="https://moveitapitest.ssb.no"
+      Var 117-151 5:3
+        name Name 121-131 5:7 text="rootFolder"
+        value StringLiteral 134-151 5:20 written="\"/Home/moveitapi\""
+          parts
+            TextPart 135-150 5:21 written="/Home/moveitapi" text="/Home/moveitapi"
+      Var 154-174 6:3
+        name Name 158-166 6:7 text="pageSize"
+        value StringLiteral 171-174 6:20 written="\"5\""
+          parts
+            TextPart 172-173 6:21 written="5" text="5"
+      Var 177-252 7:3
+        name Name 181-189 7:7 text="nextPage"
+        value Expression 194-252 7:20 written="${cast.toLong(contentStream.lastOrInitialPagePosition(1))}" source="cast.toLong(contentStream.lastOrInitialPagePosition(1))"
+    functions
+      Request 256-480 9:3 method=POST
+        trivia blankLines=1
+        name Name 261-270 9:8 text="authorize"
+        url StringLiteral 271-296 9:18 written="\"${baseURL}/api/v1/token\""
+          parts
+            Expression 272-282 9:19 written="${baseURL}" source="baseURL"
+            TextPart 282-295 9:29 written="/api/v1/token" text="/api/v1/token"
+        lines
+          Body 303-416 10:5 encoding=TEXT
+            sign null
+            value StringLiteral 313-416 10:15 written="\"grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}\""
+              parts
+                TextPart 314-343 10:16 written="grant_type=password&username=" text="grant_type=password&username="
+                Expression 343-374 10:45 written="${ENV.'moveIt.server.username'}" source="ENV.'moveIt.server.username'"
+                TextPart 374-384 10:76 written="&password=" text="&password="
+                Expression 384-415 10:86 written="${ENV.'moveIt.server.password'}" source="ENV.'moveIt.server.password'"
+        steps
+          Call 421-476 11:5
+            function Name 426-442 11:10 text="find-root-folder"
+            arguments
+              Argument 443-475 11:27
+                name Name 443-454 11:27 text="accessToken"
+                query Query 457-475 11:41
+                  terms
+                    LanguageTerm 457-475 11:41
+                      language Name 457-459 11:41 text="jq"
+                      text RawLiteral 460-475 11:44 written="'.access_token'" text=".access_token"
+                      bindings []
+                      as null
+            require []
+      Request 484-706 14:3 method=GET
+        trivia blankLines=1
+        name Name 488-504 14:7 text="find-root-folder"
+        url StringLiteral 505-532 14:24 written="\"${baseURL}/api/v1/folders\""
+          parts
+            Expression 506-516 14:25 written="${baseURL}" source="baseURL"
+            TextPart 516-531 14:35 written="/api/v1/folders" text="/api/v1/folders"
+        lines
+          HeaderLine 539-585 15:5
+            name Name 546-559 15:12 text="Authorization"
+            value StringLiteral 562-585 15:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 563-570 15:29 written="Bearer " text="Bearer "
+                Expression 570-584 15:36 written="${accessToken}" source="accessToken"
+        steps
+          Call 590-702 16:5
+            function Name 595-599 16:10 text="loop"
+            arguments
+              Argument 600-681 16:15
+                name Name 600-608 16:15 text="folderId"
+                query Query 611-681 16:26
+                  terms
+                    LanguageTerm 611-681 16:26
+                      language Name 611-613 16:26 text="jq"
+                      text RawLiteral 614-661 16:29 written="'.items[] | select(.path == $rootFolder) | .id'" text=".items[] | select(.path == $rootFolder) | .id"
+                      bindings
+                        Binding 669-679 16:84
+                          name Name 669-679 16:84 text="rootFolder"
+                          variable null
+                      as null
+            require
+              Name 691-702 16:106 text="accessToken"
+      Paginate 710-873 19:3
+        trivia blankLines=1
+        name Name 719-723 19:12 text="loop"
+        lines
+          Cursor 730-756 20:5
+            name Name 737-745 20:12 text="fromPage"
+            variable Name 748-756 20:23 text="nextPage"
+          UntilExpression 761-791 21:5
+            condition Expression 767-791 21:11 written="${nextPage > totalPages}" source="nextPage > totalPages"
+          ReadAhead 796-808 22:5
+            positions IntegerLiteral 807-808 22:16 written="8" value=8
+          KeepPages 813-823 23:5
+        call Call 828-869 24:5
+          function Name 833-837 24:10 text="page"
+          arguments []
+          require
+            Name 848-859 24:25 text="accessToken"
+            Name 861-869 24:38 text="folderId"
+      Request 877-1400 27:3 method=GET
+        trivia blankLines=1
+        name Name 881-885 27:7 text="page"
+        url StringLiteral 886-1008 27:12 written="\"${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp\""
+          parts
+            Expression 887-897 27:13 written="${baseURL}" source="baseURL"
+            TextPart 897-913 27:23 written="/api/v1/folders/" text="/api/v1/folders/"
+            Expression 913-924 27:39 written="${folderId}" source="folderId"
+            TextPart 924-936 27:50 written="/files?page=" text="/files?page="
+            Expression 936-947 27:62 written="${nextPage}" source="nextPage"
+            TextPart 947-956 27:73 written="&perPage=" text="&perPage="
+            Expression 956-967 27:82 written="${pageSize}" source="pageSize"
+            TextPart 967-1007 27:93 written="&sortDirection=asc&sortField=uploadStamp" text="&sortDirection=asc&sortField=uploadStamp"
+        lines
+          HeaderLine 1015-1061 28:5
+            name Name 1022-1035 28:12 text="Authorization"
+            value StringLiteral 1038-1061 28:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 1039-1046 28:29 written="Bearer " text="Bearer "
+                Expression 1046-1060 28:36 written="${accessToken}" source="accessToken"
+        steps
+          Items 1066-1269 29:5
+            split Query 1072-1085 29:11
+              terms
+                LanguageTerm 1072-1085 29:11
+                  language Name 1072-1074 29:11 text="jq"
+                  text RawLiteral 1075-1085 29:14 written="'.items[]'" text=".items[]"
+                  bindings []
+                  as null
+            key Query 1090-1098 29:29
+              terms
+                LanguageTerm 1090-1098 29:29
+                  language Name 1090-1092 29:29 text="jq"
+                  text RawLiteral 1093-1098 29:32 written="'.id'" text=".id"
+                  bindings []
+                  as null
+            variables []
+            steps
+              Store 1107-1118 30:7
+                name Name 1113-1118 30:13 text="entry"
+                value null
+                state null
+              Call 1125-1263 31:7
+                function Name 1130-1143 31:12 text="download-file"
+                arguments
+                  Argument 1153-1170 32:9
+                    name Name 1153-1157 32:9 text="name"
+                    query Query 1160-1170 32:16
+                      terms
+                        LanguageTerm 1160-1170 32:16
+                          language Name 1160-1162 32:16 text="jq"
+                          text RawLiteral 1163-1170 32:19 written="'.name'" text=".name"
+                          bindings []
+                          as null
+                  Argument 1180-1197 33:9
+                    name Name 1180-1184 33:9 text="path"
+                    query Query 1187-1197 33:16
+                      terms
+                        LanguageTerm 1187-1197 33:16
+                          language Name 1187-1189 33:16 text="jq"
+                          text RawLiteral 1190-1197 33:19 written="'.path'" text=".path"
+                          bindings []
+                          as null
+                  Argument 1207-1238 34:9
+                    name Name 1207-1218 34:9 text="uploadStamp"
+                    query Query 1221-1238 34:23
+                      terms
+                        LanguageTerm 1221-1238 34:23
+                          language Name 1221-1223 34:23 text="jq"
+                          text RawLiteral 1224-1238 34:26 written="'.uploadStamp'" text=".uploadStamp"
+                          bindings []
+                          as null
+                require
+                  Name 1255-1263 35:17 text="folderId"
+          Next 1274-1350 37:5
+            name Name 1279-1287 37:10 text="nextPage"
+            query Query 1290-1350 37:21
+              terms
+                LanguageTerm 1290-1319 37:21
+                  language Name 1290-1292 37:21 text="jq"
+                  text RawLiteral 1293-1307 37:24 written="'.paging.page'" text=".paging.page"
+                  bindings []
+                  as Name 1311-1319 37:42 text="lastPage"
+                ExpressionTerm 1322-1350 37:53
+                  expression Expression 1322-1350 37:53 written="${cast.toLong(lastPage) + 1}" source="cast.toLong(lastPage) + 1"
+                  as null
+          Next 1355-1396 38:5
+            name Name 1360-1370 38:10 text="totalPages"
+            query Query 1373-1396 38:23
+              terms
+                LanguageTerm 1373-1396 38:23
+                  language Name 1373-1375 38:23 text="jq"
+                  text RawLiteral 1376-1396 38:26 written="'.paging.totalPages'" text=".paging.totalPages"
+                  bindings []
+                  as null
+      Request 1404-1560 41:3 method=GET
+        trivia blankLines=1
+        name Name 1408-1421 41:7 text="download-file"
+        url StringLiteral 1422-1488 41:21 written="\"${baseURL}/api/v1/folders/${folderId}/files/${position}/download\""
+          parts
+            Expression 1423-1433 41:22 written="${baseURL}" source="baseURL"
+            TextPart 1433-1449 41:32 written="/api/v1/folders/" text="/api/v1/folders/"
+            Expression 1449-1460 41:48 written="${folderId}" source="folderId"
+            TextPart 1460-1467 41:59 written="/files/" text="/files/"
+            Expression 1467-1478 41:66 written="${position}" source="position"
+            TextPart 1478-1487 41:77 written="/download" text="/download"
+        lines
+          HeaderLine 1495-1541 42:5
+            name Name 1502-1515 42:12 text="Authorization"
+            value StringLiteral 1518-1541 42:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 1519-1526 42:29 written="Bearer " text="Bearer "
+                Expression 1526-1540 42:36 written="${accessToken}" source="accessToken"
+        steps
+          Store 1546-1556 43:5
+            name Name 1552-1556 43:11 text="file"
+            value null
+            state null

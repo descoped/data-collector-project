@@ -1,0 +1,33 @@
+specification SKE-FREG-UTTREKK-BATCH "Collect FREG Bulk Uttrekk" {
+  topic "freg-uttrekk-komplett"
+  certificate "ske-p12-certs"
+
+  var ProduksjonURL    = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
+  var fromFeedSequence = "0"
+  var nextBatch        = "0"
+
+  get create-job "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
+    call loop(jobId = jq '.jobbId') require jobId
+  }
+
+  paginate loop {
+    cursor fromBatch = nextBatch
+    until nextBatch is null
+    read-ahead 100000
+    call batch-list() require jobId, fromBatch
+  }
+
+  get batch-list "${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${fromBatch}" {
+    retry while 404 every 15s
+    items jq '.dokumentidentifikator[]' key jq '.' {
+      store entry
+      call person-document(personDocumentId = jq '.')
+    }
+    next nextBatch = ${cast.toLong(fromBatch) + 1}
+  }
+
+  get person-document "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" {
+    header Accept = "application/xml"
+    store person
+  }
+}

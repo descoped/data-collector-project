@@ -1,0 +1,52 @@
+specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
+  topic "freg-brsv-uttrekk-komplett"
+
+  var clientId                    = ${ENV.'ssb.ske.freg.prod.clientId'}
+  var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
+  var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
+  var fromFeedSequence            = "0"
+  var nextBatch                   = "0"
+
+  identity maskinporten jwt {
+    bundle   "ske-p12-certs"
+    issuer   ${clientId}
+    audience "https://maskinporten.no/"
+    scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+    ttl      ${jwtGrantTimeToLiveInSeconds}
+  }
+
+  post maskinporten-jwt-grant "https://maskinporten.no/token/v1/token" {
+    body form sign maskinporten as JWT_GRANT
+      "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+    call create-job(accessToken = jq '.access_token')
+  }
+
+  get create-job "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
+    header Authorization = "Bearer ${accessToken}"
+    console
+    call loop(jobId = jq '.jobbId') require accessToken, jobId
+  }
+
+  paginate loop {
+    cursor fromBatch = nextBatch
+    until nextBatch is null
+    read-ahead 100000
+    call batch-list() require accessToken, jobId, fromBatch
+  }
+
+  get batch-list "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}" {
+    header Authorization = "Bearer ${accessToken}"
+    retry while 404 every 15s
+    items jq '.dokumentidentifikator[]' key jq '.' {
+      store entry
+      call person-document(personDocumentId = jq '.') require accessToken
+    }
+    next nextBatch = ${cast.toLong(fromBatch) + 1}
+  }
+
+  get person-document "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk" {
+    header Authorization = "Bearer ${accessToken}"
+    header Accept = "application/xml"
+    store person
+  }
+}

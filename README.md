@@ -46,6 +46,7 @@ make stop-filesystem-dev
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
 | [Specification DSL](docs/specification-dsl.md) | Writing specifications: nodes, queries, expressions, security |
+| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar and the mistakes the parser reports |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
@@ -63,6 +64,7 @@ Import `data-collector-bom` to align their versions.
 | Module | JPMS module | Role |
 |---|---|---|
 | [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The specification DSL, the expression language, and the service interfaces |
+| [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, node handlers, HTTP client, client certificates, Maskinporten JWT, metrics |
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |

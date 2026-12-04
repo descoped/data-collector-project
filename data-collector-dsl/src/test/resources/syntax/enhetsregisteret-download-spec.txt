@@ -1,0 +1,38 @@
+SpecificationFile 0-254 1:1
+  specification Specification 0-253 1:1
+    id Name 14-30 1:15 text="Enhetsregisteret"
+    name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
+      parts
+        TextPart 32-55 1:33 written="Collect enhetsregiseret" text="Collect enhetsregiseret"
+    headers
+      Topic 61-83 2:3
+        topic StringLiteral 67-83 2:9 written="\"enhetsregister\""
+          parts
+            TextPart 68-82 2:10 written="enhetsregister" text="enhetsregister"
+    functions
+      Request 87-251 4:3 method=GET
+        trivia blankLines=1
+        name Name 91-107 4:7 text="enheter-download"
+        url StringLiteral 108-168 4:24 written="\"https://data.brreg.no/enhetsregisteret/api/enheter/lastned\""
+          parts
+            TextPart 109-167 4:25 written="https://data.brreg.no/enhetsregisteret/api/enheter/lastned" text="https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
+        lines []
+        steps
+          Items 175-247 5:5
+            split Query 181-191 5:11
+              terms
+                JsonItemsTerm 181-191 5:11
+                  as null
+            key Query 196-221 5:26
+              terms
+                LanguageTerm 196-221 5:26
+                  language Name 196-198 5:26 text="jq"
+                  text RawLiteral 199-221 5:29 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
+                  bindings []
+                  as null
+            variables []
+            steps
+              Store 230-241 6:7
+                name Name 236-241 6:13 text="enhet"
+                value null
+                state null

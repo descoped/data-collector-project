@@ -1,0 +1,1 @@
+22:7 [477-482] syntax.expected: expected var, a step (call, items, each, store, next, console, process) or '}', found 'stroe'

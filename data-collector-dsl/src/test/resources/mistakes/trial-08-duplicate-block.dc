@@ -1,0 +1,30 @@
+specification MISTAKE "Mistakes" {
+  topic "mistakes"
+
+  var baseURL = "https://example.org/api"
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    call page()
+  }
+
+  get page "${baseURL}/items?page=${fromPage}" {
+    header Authorization = "Bearer ${accessToken}"
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next nextPage = jq '.page' as p | ${cast.toLong(p) + 1}
+  }
+
+  get detail "${baseURL}/items/${position}" {
+    store detail
+  }
+}
+
+specification SECOND "Second" {
+  topic "second"
+  get one "https://example.org" {
+    store one
+  }
+}

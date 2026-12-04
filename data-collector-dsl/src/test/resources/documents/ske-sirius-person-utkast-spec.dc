@@ -1,0 +1,38 @@
+specification SKE-SIRIUS-UTKAST "Collect Sirius" {
+  topic "sirius-person-utkast"
+  header accept = "application/xml"
+  certificate "ske-test-certs"
+
+  var baseURL                     = "https://api-at.sits.no"
+  var rettighetspakke             = "ssb"
+  var hentAntallMeldingerOmGangen = "100"
+  var hendelse                    = "utkast"
+  var nextSequence                = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+
+  paginate loop {
+    cursor fromSequence = nextSequence
+    until nextSequence is null
+    read-ahead 150
+    keep-pages
+    call parts()
+  }
+
+  get parts "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}" {
+    items xpath '/hendelser/hendelse' key xpath '/hendelse/sekvensnummer' {
+      store entry
+      call utkast-melding(
+        utkastIdentifikator = xpath '/hendelse/identifikator',
+        gjelderPeriode = xpath '/hendelse/gjelderPeriode',
+        registreringstidspunkt = xpath '/hendelse/registreringstidspunkt'
+      )
+    }
+    next nextSequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' as lastSequence | ${cast.toLong(lastSequence) + 1}
+  }
+
+  get utkast-melding "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}" {
+    accept 200
+    accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"
+    accept 410 when xpath '/feil/kode' is "SM-013"
+    store skattemelding
+  }
+}

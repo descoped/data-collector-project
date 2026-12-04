@@ -1,0 +1,1 @@
+25:22 [548-550] syntax.expected: expected '=' after the name of the argument, found 'jq'

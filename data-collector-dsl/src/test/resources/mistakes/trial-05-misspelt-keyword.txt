@@ -1,0 +1,1 @@
+15:7 [340-345] syntax.expected: expected var, a step (call, items, each, store, next, console, process) or '}', found 'sotre'

@@ -1,0 +1,52 @@
+specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
+  topic "freg-brsv-konsument-test"
+
+  var clientId                    = ${ENV.'ssb.ske.freg.clientId'}
+  var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
+  var ProdusentTestURL            = "https://folkeregisteret-api-ekstern.sits.no"
+  var KonsumentTestURL            = "https://folkeregisteret-api-konsument.sits.no"
+  var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no"
+  var PlaygroundURL               = "https://folkeregisteret-api-konsument-playground.sits.no"
+  var nextSequence                = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+
+  identity maskinporten jwt {
+    bundle   "ssb-test-certs"
+    issuer   ${clientId}
+    audience "https://ver2.maskinporten.no/"
+    scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+    ttl      ${jwtGrantTimeToLiveInSeconds}
+  }
+
+  post maskinporten-jwt-grant "https://ver2.maskinporten.no/token/v1/token" {
+    body form sign maskinporten as JWT_GRANT
+      "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+    call loop(accessToken = jq '.access_token')
+  }
+
+  paginate loop {
+    cursor fromSequence = nextSequence
+    until nextSequence is null
+    read-ahead 1500
+    keep-pages
+    call event-list() require accessToken
+  }
+
+  get event-list "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}" {
+    header Authorization = "Bearer ${accessToken}"
+    header accept = "application/xml"
+    items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
+      store entry
+      call person-document(
+        personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'
+      ) require accessToken
+    }
+    next nextSequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+  }
+
+  get person-document "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk" {
+    header Authorization = "Bearer ${accessToken}"
+    header accept = "application/xml"
+    store person
+    console
+  }
+}
