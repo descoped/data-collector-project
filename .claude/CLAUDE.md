@@ -137,6 +137,11 @@ owner's notes; the work goes PR by PR.
   (`Simulator.scripted()`), and its one method `worker` builds every worker, the place that will choose the engine
   (`dc.engine`). A shape the text cannot say keeps its node-built pin in `OldEngineOnlyPinsTest`, which goes with
   today's engine.
+- An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine
+  does not fix (two requests that two threads send at the same time: assert them sorted, or as a set and a count), and
+  a test whose outcome depends on how many threads are free sets `data.collector.worker.threads` itself, because the
+  pool's default is the processors plus two. Before a new engine test is pushed it is also run with few processors:
+  `JDK_JAVA_OPTIONS="-XX:ActiveProcessorCount=1" ./mvnw …`, then 2 and 4 (`-DargLine` does not reach the test JVM).
 - A test that calls a real public API (brreg) is tagged `@Tag("live")`: the default build leaves it out, `-P live`
   runs only those, and `live.yml` runs them weekly. Never let a pull request depend on an outside service.
 - When a change switches on tests that never ran, run the suite about ten times before pushing
