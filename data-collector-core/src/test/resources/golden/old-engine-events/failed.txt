@@ -76,4 +76,4 @@ requests ended, counted:
 the run's failure, and its causes:
   java.util.concurrent.CompletionException
   java.lang.IllegalStateException
-  io.descoped.dc.core.handler.HttpErrorException
+  io.descoped.dc.core.http.HttpErrorException

@@ -249,7 +249,8 @@ class ConcurrencyPinsTest {
 
     // F20, C16: a large read-ahead is held back by the pool alone: pages and documents share it, and held documents
     // take every thread, so the source has as many requests at once as the pool has threads and no more. Eight
-    // threads, fewer than the forty documents
+    // threads, fewer than the forty documents. On the engine that runs the model (F20 in docs/new-engine.md), the
+    // limit counts items only: eight documents are held, and a page request, answered at once, can come beside them
     @Test
     @Timeout(60)
     void thatALargeReadAheadIsHeldBackByThePoolAlone() throws Exception {
@@ -261,7 +262,12 @@ class ConcurrencyPinsTest {
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 8, "the pool's threads are taken");
                 window();
-                assertEquals(8, engineCase.source().maxInFlight());
+                if (EngineCase.onTheModelEngine()) {
+                    assertEquals(8, engineCase.source().inFlight(), "eight documents at once");
+                    assertTrue(engineCase.source().maxInFlight() <= 9, "and at most one page beside them");
+                } else {
+                    assertEquals(8, engineCase.source().maxInFlight());
+                }
             } finally {
                 hold.release();
             }
@@ -273,7 +279,8 @@ class ConcurrencyPinsTest {
 
     // F21, W9, X22: with json-items each item takes two threads of the pool, one that runs it and one that waits for
     // it, so four threads give two requests at once. Under a paginate the page takes one more: two threads give one
-    // request at a time
+    // request at a time. On the engine that runs the model (X22 in docs/new-engine.md), each item takes one place,
+    // and a page none: four and two items at once
     @Test
     @Tag("odd")
     @Timeout(60)
@@ -286,7 +293,7 @@ class ConcurrencyPinsTest {
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 2, "two documents are in flight");
                 window();
-                assertEquals(2, engineCase.source().maxInFlight(), "four threads, two items at once");
+                assertEquals(EngineCase.onTheModelEngine() ? 4 : 2, engineCase.source().maxInFlight(), "four threads, two items at once");
             } finally {
                 hold.release();
             }
@@ -301,7 +308,8 @@ class ConcurrencyPinsTest {
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 1, "a document is in flight");
                 window();
-                assertEquals(1, engineCase.source().maxInFlight(), "two threads under a paginate, one item at a time");
+                assertEquals(EngineCase.onTheModelEngine() ? 2 : 1, engineCase.source().maxInFlight(),
+                        "two threads under a paginate, one item at a time");
             } finally {
                 hold.release();
             }

@@ -158,7 +158,8 @@ class StorePinsTest {
         }
     }
 
-    // A8: after a call in the item, a store in an each stores the called function's response
+    // A8: after a call in the item, a store in an each stores the called function's response. On the engine that
+    // runs the model (X12 in docs/new-engine.md), the response of its own function, the list
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -187,7 +188,8 @@ class StorePinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals("{\"document\": 1}", engineCase.messages(TOPIC).getFirst().text(PART));
+            assertEquals(EngineCase.onTheModelEngine() ? PAGE_BODY : "{\"document\": 1}",
+                    engineCase.messages(TOPIC).getFirst().text(PART));
         }
     }
 
@@ -236,11 +238,12 @@ class StorePinsTest {
         }
     }
 
-    // A19: an item whose key finds nothing (null) fails the run when it stores; the item before it is published
+    // A19: an item whose key finds nothing (null) fails the run when it stores; the item before it is published.
+    // One thread, so the item before it is done before it starts
     @Test
     @Timeout(120)
     void thatAnItemWithoutAKeyFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.worker.threads", "1")) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}, {"name": "no id"}, {"id": "3"}]}"""));
             Ending ending = engineCase.run("""

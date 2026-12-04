@@ -51,6 +51,7 @@ make stop-filesystem-dev
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
 | [Developer guide](docs/developer-guide.md) | Building, testing, using dc as a library, writing connectors |
+| [The engine that runs the model](docs/new-engine.md) | The second engine, behind the development switch `dc.engine`, and how it differs |
 | [Examples](examples/README.md) | Compose setups, configuration profiles and real-world specifications |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 | [Roadmap](ROADMAP.md) | What comes next |

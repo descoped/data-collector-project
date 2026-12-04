@@ -329,6 +329,7 @@ services these modules `use`; every other jar moves to the class path directory.
 `/opt/dc/java.args` starts the server like this:
 
 ```text
+--enable-preview
 -XX:+UseContainerSupport
 -XX:+StartAttachListener
 --enable-native-access=ALL-UNNAMED
@@ -343,6 +344,9 @@ services these modules `use`; every other jar moves to the class path directory.
 --module io.descoped.dc.server/io.descoped.dc.server.Server
 ```
 
+`--enable-preview` turns on JDK 27's preview features: dc is compiled with them, for structured concurrency
+(`StructuredTaskScope`). A `java` that starts dc's jars without it cannot load the classes that use them.
+
 No Java agent is loaded: the engine reports to its observers itself (see
 [Architecture: metrics and monitoring](architecture.md#metrics-and-monitoring)).
 
@@ -350,6 +354,7 @@ No Java agent is loaded: the engine reports to its observers itself (see
 resolves the same modules as the server:
 
 ```text
+--enable-preview
 --add-modules ALL-MODULE-PATH
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*
@@ -470,7 +475,7 @@ the log configuration (see [Logging](#logging)).
 jars into `target/dependency` (module path) and `target/classpath` (class path) with `docker/SplitModulePath.java`,
 and starts `io.descoped.dc.server.Server` in the foreground. It must be run from `data-collector-server`. With
 `ENABLE_JMX_REMOTE_DEBUGGING=true` it opens JMX remote on port 9992. Its `java` command adds
-`--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`.
+`--enable-preview` and `--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`.
 
 The working directory is `data-collector-server`, so the log file is `data-collector-server/application.log` and the
 indexes go to `data-collector-server/lmdb`. Without `/conf`, the class path defaults apply: port 9990,

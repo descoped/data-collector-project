@@ -46,6 +46,10 @@
         <!-- The JaCoCo agent: the coverage profile's prepare-agent sets it. Every module that gives surefire an
              argLine starts it with @{argLine}, so coverage reaches its tests; empty when coverage is off. -->
         <argLine/>
+        <!-- JDK 27's preview features are on everywhere: javac, javadoc, every test JVM and the server's java. dc uses
+             them only for StructuredTaskScope, each use with @SuppressWarnings("preview"). A module that gives
+             surefire an argLine of its own starts it with @{argLine} ${preview.argLine}. -->
+        <preview.argLine>--enable-preview</preview.argLine>
         <!-- Tests tagged "live" call real public APIs (brreg). The default build leaves them out; -P live runs only
              them. -->
         <surefire.groups/>
@@ -178,6 +182,8 @@
                 <sonar.projectKey>descoped_data-collector-project</sonar.projectKey>
                 <sonar.projectName>Data Collector project</sonar.projectName>
                 <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+                <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
+                <sonar.java.enablePreview>true</sonar.java.enablePreview>
             </properties>
             <build>
                 <plugins>
@@ -202,6 +208,8 @@
                         <!-- No annotation processors are used (log4j-core ships one); javac 23 and later run none by
                              default, and this keeps it so. -->
                         <proc>none</proc>
+                        <!-- JDK 27's preview features, for StructuredTaskScope (see preview.argLine) -->
+                        <enablePreview>true</enablePreview>
                         <!-- -classfile: dependencies' class files reference annotation classes they do not ship
                              (log4j-core's SpotBugs annotations); that is not this project's code. -this-escape: some
                              classes that stay open for subclassing (the operation and paginate builders, the
@@ -243,6 +251,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.6.1</version>
                     <configuration>
+                        <argLine>@{argLine} ${preview.argLine}</argLine>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                     </configuration>
@@ -255,6 +264,10 @@
                     <configuration>
                         <doclint>all${doclint.exclusions}</doclint>
                         <failOnWarnings>true</failOnWarnings>
+                        <release>${maven.compiler.release}</release>
+                        <additionalOptions>
+                            <additionalOption>${preview.argLine}</additionalOption>
+                        </additionalOptions>
                     </configuration>
                 </plugin>
 

@@ -135,12 +135,29 @@
 
     <build>
         <plugins>
+            <!-- A test that names TaskGroup, whose class file is marked as using a preview API (StructuredTaskScope),
+                 gets javac's warning for that class file, which no annotation suppresses. The tests of this module are
+                 compiled without the preview lint; its main code keeps it. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs combine.children="append">
+                                <arg>-Xlint:-preview</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine}
+                        @{argLine} ${preview.argLine}
                         -Xmx1500m
                     </argLine>
                 </configuration>

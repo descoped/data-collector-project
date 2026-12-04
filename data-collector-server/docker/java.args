@@ -1,3 +1,4 @@
+--enable-preview
 -XX:+UseContainerSupport
 -XX:+StartAttachListener
 --enable-native-access=ALL-UNNAMED

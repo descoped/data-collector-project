@@ -40,6 +40,15 @@ public class CorrelationIds {
     }
 
     /**
+     * Creates empty correlation ids that no context holds.
+     *
+     * @return the correlation ids
+     */
+    public static CorrelationIds create() {
+        return new CorrelationIds();
+    }
+
+    /**
      * Creates empty correlation ids and puts them in the context's state, replacing any there.
      *
      * @param context the context

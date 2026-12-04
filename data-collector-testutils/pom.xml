@@ -109,7 +109,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine}
+                        @{argLine} ${preview.argLine}
                         -Xmx1500m
                     </argLine>
                 </configuration>

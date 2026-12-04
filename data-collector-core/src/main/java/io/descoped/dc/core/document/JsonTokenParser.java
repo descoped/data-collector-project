@@ -1,4 +1,4 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;

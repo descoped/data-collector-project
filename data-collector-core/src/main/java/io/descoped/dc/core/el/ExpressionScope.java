@@ -28,6 +28,13 @@ public final class ExpressionScope {
         this.evaluateLastContentStreamPosition = new EvaluateLastContentStreamPosition(context);
     }
 
+    private ExpressionScope(ConfigurationMap configuration, Map<String, ?> variables,
+                            EvaluateLastContentStreamPosition positions) {
+        this.configuration = configuration;
+        this.variables = new LinkedHashMap<>(variables);
+        this.evaluateLastContentStreamPosition = positions;
+    }
+
     /**
      * The scope of a context: a copy of its variables, with the configuration from its services, and
      * {@code contentStream} reading the topic and the content store of the context.
@@ -37,6 +44,21 @@ public final class ExpressionScope {
      */
     public static ExpressionScope of(ExecutionContext context) {
         return new ExpressionScope(context);
+    }
+
+    /**
+     * The scope of plain values: a copy of the variables, with the configuration, and {@code contentStream} reading
+     * through a reader of positions.
+     *
+     * @param configuration the configuration, whose {@code spec.*} keys {@code ENV} reads, or {@code null} for a scope
+     *                      without {@code ENV}
+     * @param variables     the variables, which may hold {@code null}
+     * @param positions     what {@code contentStream} reads the last positions with
+     * @return the scope
+     */
+    public static ExpressionScope of(ConfigurationMap configuration, Map<String, ?> variables,
+                                     EvaluateLastContentStreamPosition positions) {
+        return new ExpressionScope(configuration, variables, positions);
     }
 
     // the JEXL context of one evaluation: the copied variables with the bound objects set over them

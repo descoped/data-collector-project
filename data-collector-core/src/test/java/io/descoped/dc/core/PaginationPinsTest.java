@@ -246,13 +246,28 @@ class PaginationPinsTest {
     }
 
     // C16: on one thread a read-ahead page waits behind the items already queued: every document of page 0 is asked
-    // for before page 1
+    // for before page 1. On the engine that runs the model (F20 in docs/new-engine.md), a page takes no place: the
+    // documents are asked for one at a time, in order, and each page before its own documents, but a page read ahead
+    // can be asked for while the last document of the page before it is
     @Test
     @Timeout(120)
     void thatOnOneThreadAReadAheadPageWaitsBehindTheQueuedItems() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
             engineCase.source().script(PaginationPinsTest::feed);
             assertEquals(Status.COMPLETED, engineCase.run(FEED.formatted(10)).status());
+            if (EngineCase.onTheModelEngine()) {
+                List<String> lines = engineCase.source().lines();
+                assertEquals(get(DOC_1, DOC_2, DOC_3, "/doc/4", "/doc/5", "/doc/6", "/doc/7", "/doc/8", "/doc/9"),
+                        lines.stream().filter(line -> line.contains("/doc/")).toList());
+                assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2), pageTarget(3)),
+                        lines.stream().filter(line -> line.contains(ITEMS)).toList());
+                for (int page = 0; page < 3; page++) {
+                    assertTrue(lines.indexOf(GET + " " + pageTarget(page)) < lines.indexOf(GET + " /doc/" + (3 * page + 1)),
+                            lines::toString);
+                }
+                assertEquals(List.of("0", "1", "2"), engineCase.positions(PAGES_TOPIC));
+                return;
+            }
 
             assertEquals(get(pageTarget(0), DOC_1, DOC_2, DOC_3, pageTarget(1), "/doc/4", "/doc/5", "/doc/6",
                     pageTarget(2), "/doc/7", "/doc/8", "/doc/9", pageTarget(3)), engineCase.source().lines());
@@ -327,15 +342,21 @@ class PaginationPinsTest {
             }
             """;
 
-    // C19, X11: a paginate whose page has no items fails after its first page with a NullPointerException
+    // C19, X11: a paginate whose page has no items fails after its first page with a NullPointerException. On the
+    // engine that runs the model (X11 in docs/new-engine.md), it pages on: page 1 has no next, and the run completes
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAPageWithoutItemsFailsAfterTheFirstPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> Answer.json("""
-                    {"next": "1"}"""));
+            engineCase.source().script(request -> Answer.json("0".equals(request.query(PAGE)) ? """
+                    {"next": "1"}""" : "{}"));
             Ending ending = engineCase.run(WITHOUT_ITEMS);
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(get(pageTarget(0), pageTarget(1)), engineCase.source().lines());
+                return;
+            }
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
@@ -360,7 +381,8 @@ class PaginationPinsTest {
     // documents are held, so none finishes first; the pool waits 5 s for them and interrupts them, so nothing is
     // published. Five threads: the page's and one for each of the three items, so all three ask for their documents
     // while the page's thread sends /other (on fewer, an item queued behind a held one never runs). The items and
-    // the page send at once, so the requests are compared sorted
+    // the page send at once, so the requests are compared sorted. On the engine that runs the model (X11 in
+    // docs/new-engine.md), the page waits for its items and the run completes
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -372,7 +394,7 @@ class PaginationPinsTest {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1);
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
             ScriptedSource.Hold third = engineCase.source().hold(GET, DOC_3);
-            Ending ending = engineCase.run("""
+            String text = """
                     specification PAGINATION "a call after the items" {
                       topic "pagination"
                       var nextPage = "0"
@@ -400,7 +422,12 @@ class PaginationPinsTest {
                       get other "https://source.test/other" {
                       }
                     }
-                    """);
+                    """;
+            if (EngineCase.onTheModelEngine()) {
+                assertAPageWaitsForItsItemsBeforeItsCall(engineCase, text, List.of(first, second, third));
+                return;
+            }
+            Ending ending = engineCase.run(text);
             List.of(first, second, third).forEach(ScriptedSource.Hold::release);
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
@@ -409,6 +436,24 @@ class PaginationPinsTest {
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
         }
+    }
+
+    // X11 on the engine that runs the model: the page's call runs while its items do, and the page waits for its items;
+    // the feed's three pages are written in full, and the empty page after them calls nothing
+    static void assertAPageWaitsForItsItemsBeforeItsCall(EngineCase engineCase, String text, List<ScriptedSource.Hold> holds)
+            throws InterruptedException {
+        EngineCase.Run run = engineCase.start(text);
+        try {
+            EngineCase.await(() -> requested(engineCase, DOC_1) && requested(engineCase, DOC_2) && requested(engineCase, DOC_3)
+                    && requested(engineCase, "/other"), "the three items ask for their documents and the page calls other");
+        } finally {
+            holds.forEach(ScriptedSource.Hold::release);
+        }
+        Ending ending = run.awaitEnd();
+        assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), engineCase.positions(TOPIC));
+        assertEquals(List.of("0", "1", "2"), engineCase.positions(PAGES_TOPIC));
+        assertEquals(3, engineCase.source().lines().stream().filter("GET /other"::equals).count());
     }
 
     // ---- X3: an item that stores nothing, under a paginate ----
@@ -439,6 +484,14 @@ class PaginationPinsTest {
             }
             """;
 
+    // X3 on the engine that runs the model: every position that stores is published, every page with items is kept
+    static void assertEveryPositionThatStoresIsPublished(EngineCase engineCase, int readAhead) throws InterruptedException {
+        assertEquals(Status.COMPLETED, engineCase.run(STORES_NOTHING.formatted(readAhead)).status());
+        assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
+        assertEquals(List.of("1", "3", "4", "5", "6"), engineCase.positions(TOPIC));
+        assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
+    }
+
     static Answer partsFeed(Received request) {
         return switch (request.target()) {
             case "/items?page=0" -> Answer.json("""
@@ -453,13 +506,18 @@ class PaginationPinsTest {
 
     // X3, question 3, read-ahead 1: page 0 is kept, although 3 is never published; two positions stay unpublished,
     // so page 1 is never asked for, and the paginate waits for ever. A stop does not end the wait (X2); an interrupt
-    // of the run's thread does, and the run fails
+    // of the run's thread does, and the run fails. On the engine that runs the model (X3 in docs/new-engine.md), 2 is
+    // no message and holds nothing back
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAnItemThatStoresNothingHangsAPaginateThatReadsAheadOne() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(PaginationPinsTest::partsFeed);
+            if (EngineCase.onTheModelEngine()) {
+                assertEveryPositionThatStoresIsPublished(engineCase, 1);
+                return;
+            }
             EngineCase.Run run = engineCase.start(STORES_NOTHING.formatted(1));
             EngineCase.await(() -> "0".equals(engineCase.store().lastPosition(PAGES_TOPIC)), "page 0 is kept");
 
@@ -487,6 +545,10 @@ class PaginationPinsTest {
     void thatAnItemThatStoresNothingDropsEveryLaterPositionAndKeepsThePagesWhenReadingAheadTen() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(PaginationPinsTest::partsFeed);
+            if (EngineCase.onTheModelEngine()) {
+                assertEveryPositionThatStoresIsPublished(engineCase, 10);
+                return;
+            }
             assertEquals(Status.COMPLETED, engineCase.run(STORES_NOTHING.formatted(10)).status());
 
             assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());

@@ -1,0 +1,237 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.CorrelationIds;
+import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.http.BodyHandler;
+import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.http.Response;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.document.FileBodyHandler;
+import io.descoped.dc.core.document.TempFileBodyHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Sends one request of a function, as today's engine sends it: the headers (the specification's, filled in, or else
+ * the worker's as given, then the request's own, filled in), the URL filled in, the body made once. An attempt that
+ * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
+ * up to the configured count; then the request fails with "No response received", the last failure its cause. With
+ * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
+ * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
+ * and an interrupted attempt is not tried again.
+ */
+final class RequestSender {
+
+    private static final Logger LOG = LoggerFactory.getLogger(RequestSender.class);
+
+    private final Client client;
+    private final Settings settings;
+    private final Map<String, List<Value>> specificationHeaders;
+    private final Map<String, List<String>> workerHeaders;
+    private final Expressions expressions;
+    private final RequestBodies bodies;
+    private final QueryRunner queries;
+    private final EngineEvents events;
+
+    RequestSender(Client client, Settings settings, Map<String, List<Value>> specificationHeaders,
+                  Map<String, List<String>> workerHeaders, Expressions expressions, RequestBodies bodies,
+                  QueryRunner queries, EngineEvents events) {
+        this.client = client;
+        this.settings = settings;
+        this.specificationHeaders = specificationHeaders;
+        this.workerHeaders = workerHeaders;
+        this.expressions = expressions;
+        this.bodies = bodies;
+        this.queries = queries;
+        this.events = events;
+    }
+
+    /**
+     * Sends a request of a function.
+     *
+     * @param function  the function
+     * @param variables its variables
+     * @param retry     the {@code retry while} rule it follows, or {@code null}
+     * @param toFile    whether the body goes to a temporary file, for an item stream
+     * @return the answer, accepted
+     */
+    Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
+                 boolean toFile) {
+        Request.Builder builder = Request.newRequestBuilder();
+        switch (function.method()) {
+            case GET -> builder.GET();
+            case POST -> builder.POST(bodies.body(function.body(), variables, builder));
+            case PUT, DELETE -> throw new UnsupportedOperationException(
+                    "The engine that runs the model does not send a " + function.method() + " yet");
+        }
+        headers(builder, variables, function.headers());
+        String url = expressions.fill(function.url(), variables, "url");
+        builder.url(url);
+        Request request = builder.build();
+        Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
+        Attempts attempts = new Attempts(request, acceptance, variables, retry,
+                toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
+        long started = System.currentTimeMillis();
+        Response response = attempts.send();
+        long duration = System.currentTimeMillis() - started;
+        events.requestAnswered(url, response == null ? -1 : response.statusCode(), Duration.ofMillis(duration));
+        if (response == null) {
+            // the failure of the last attempt is the cause, so the run's failure says why
+            throw new IllegalStateException("No response received. An unhandled error occurred: "
+                    + Masking.url(request.url()), attempts.lastFailure);
+        }
+        Masking masking = settings.masking();
+        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), url, response.statusCode(),
+                masking.headers(request.headers()), masking.headers(response.headers()), duration));
+    }
+
+    // the specification's headers, each a template, or else the worker's, as given; then the request's own
+    private void headers(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> own) {
+        if (!specificationHeaders.isEmpty()) {
+            fill(builder, variables, specificationHeaders, "the specification's headers");
+        } else {
+            workerHeaders.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+        }
+        fill(builder, variables, own, "headers");
+    }
+
+    private void fill(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> headers,
+                      String field) {
+        headers.forEach((name, values) -> values.forEach(value ->
+                builder.header(name, expressions.fill(value, variables, field + "[" + name + "]"))));
+    }
+
+    // the attempts of one request
+    private final class Attempts {
+        private final Request request;
+        private final Acceptance acceptance;
+        private final Map<String, Object> variables;
+        private final Retry retry;
+        private FileBodyHandler file;
+        private Exception lastFailure;
+
+        Attempts(Request request, Acceptance acceptance, Map<String, Object> variables, Retry retry,
+                 FileBodyHandler file) {
+            this.request = request;
+            this.acceptance = acceptance;
+            this.variables = variables;
+            this.retry = retry;
+            this.file = file;
+        }
+
+        // null when every attempt failed; lastFailure then holds the last failure
+        Response send() {
+            int count = settings.retryCount();
+            for (int attempt = 0; attempt < count; attempt++) {
+                try {
+                    return retry == null ? attempt(true) : whileTheRuleMatches();
+                } catch (RuntimeException e) {
+                    // an interrupted thread (the run is stopped or failed) does not try again
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw e;
+                    }
+                    lastFailure = e;
+                    if (LOG.isErrorEnabled()) {
+                        LOG.error("Request error occurred - retrying {} of {}: {}", attempt + 1, count,
+                                Masking.url(request.url()));
+                    }
+                    nap();
+                }
+            }
+            return null;
+        }
+
+        // sent again after the rule's wait while the answer has the rule's status; then checked
+        private Response whileTheRuleMatches() {
+            Response response = attempt(false);
+            while (response.statusCode() == retry.status()) {
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("Retry in {} cause {} @ {}", retry.every(), Masking.body(response.body(), response.headers()),
+                            Masking.url(request.url()));
+                }
+                sleep(retry.every());
+                response = attempt(false);
+            }
+            acceptance.check(request, response, variables);
+            return response;
+        }
+
+        // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
+        // wait's, or the refusal of the answer
+        private Response attempt(boolean check) {
+            events.requestSent(request.url());
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
+            CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
+                failure.compareAndSet(null, throwable);
+                throw unchecked(throwable);
+            });
+            try {
+                Response response = answer.get(settings.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
+                if (check) {
+                    acceptance.check(request, response, variables);
+                }
+                return response;
+            } catch (Exception e) {
+                failure.compareAndSet(null, e);
+                if (e instanceof InterruptedException || e instanceof TimeoutException) {
+                    // a request that is not waited for any more is aborted
+                    sent.cancel(true);
+                }
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                throw unchecked(failure.get());
+            }
+        }
+
+        // a file receives one attempt's body: a later attempt writes the file again from the start
+        private BodyHandler<?> handler() {
+            if (!file.claim()) {
+                file = file.restart();
+                file.claim();
+            }
+            return file;
+        }
+
+        private static RuntimeException unchecked(Throwable throwable) {
+            if (throwable instanceof RuntimeException runtimeException) {
+                return runtimeException;
+            }
+            if (throwable instanceof Error error) {
+                throw error;
+            }
+            return new ExecutionException(throwable);
+        }
+
+        private void nap() {
+            try {
+                Thread.sleep(settings.nap());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        private void sleep(Duration wait) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            }
+        }
+    }
+}

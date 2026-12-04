@@ -11,6 +11,7 @@ import io.descoped.dc.api.node.Sequence;
 import io.descoped.dc.api.node.XmlToken;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.observer.EngineObservers;
+import io.descoped.dc.core.document.TempFileBodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

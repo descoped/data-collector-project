@@ -10,6 +10,7 @@ import io.descoped.dc.api.node.ResponsePredicate;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.Executor;
+import io.descoped.dc.core.http.HttpErrorException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

@@ -55,7 +55,8 @@ class StopPinsTest {
     }
 
     // E5, X21: a run with no paginate and no items never sees a stop: the second of three chained calls is held, the
-    // run is stopped, and when the source answers, the third call is sent and the run completes
+    // run is stopped, and when the source answers, the third call is sent and the run completes. On the engine that
+    // runs the model (X21 in docs/new-engine.md), the stop aborts the held call and the run is canceled
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -79,13 +80,22 @@ class StopPinsTest {
                       }
                     }
                     """);
+            Ending ending;
             try {
                 assertTrue(second.awaitArrived(20, TimeUnit.SECONDS), "the second call is sent");
                 run.stop();
+                // the engine that runs the model ends while the source still holds the call
+                ending = EngineCase.onTheModelEngine() ? run.awaitEnd() : null;
             } finally {
                 second.release();
             }
-            Ending ending = run.awaitEnd();
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(Status.CANCELED, ending.status());
+                assertEquals(List.of(TERMINATION), ending.kinds());
+                assertEquals(get("/first", "/second"), engineCase.source().lines());
+                return;
+            }
+            ending = run.awaitEnd();
 
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals(get("/first", "/second", "/third"), engineCase.source().lines());
@@ -136,7 +146,8 @@ class StopPinsTest {
     }
 
     // E6: a stop does not stop a request's retries: the source never answers, each attempt times out after 1 s and
-    // is tried again, three attempts in all; the run without a paginate then fails
+    // is tried again, three attempts in all; the run without a paginate then fails. On the engine that runs the
+    // model (E6 in docs/new-engine.md), the stop aborts the first attempt and the run is canceled
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -161,6 +172,12 @@ class StopPinsTest {
                 slow.release();
             }
 
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(Status.CANCELED, ending.status());
+                assertEquals(List.of(TERMINATION), ending.kinds());
+                assertEquals(get(SLOW), engineCase.source().lines());
+                return;
+            }
             assertEquals(Status.FAILED, ending.status());
             assertEquals(get(SLOW, SLOW, SLOW), engineCase.source().lines());
             assertEquals(List.of("IllegalStateException", "ExecutionException", "TimeoutException"), ending.kinds(),
@@ -169,7 +186,8 @@ class StopPinsTest {
     }
 
     // E7, X16: a stop never ends a retry while loop: the source answers 404 again and again; after the stop, the loop
-    // goes on (three more requests); once the source answers 200 the loop ends and the run completes
+    // goes on (three more requests); once the source answers 200 the loop ends and the run completes. On the engine
+    // that runs the model (X16 in docs/new-engine.md), the stop ends the loop and the run is canceled
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -189,6 +207,12 @@ class StopPinsTest {
             try {
                 EngineCase.await(() -> count(engineCase, POLL) >= 2, "the loop runs");
                 run.stop();
+                if (EngineCase.onTheModelEngine()) {
+                    Ending ending = run.awaitEnd();
+                    assertEquals(Status.CANCELED, ending.status());
+                    assertEquals(List.of(TERMINATION), ending.kinds());
+                    return;
+                }
                 long atStop = count(engineCase, POLL);
                 EngineCase.await(() -> count(engineCase, POLL) >= atStop + 3, "the loop goes on after the stop");
                 assertFalse(run.hasEnded(), "the run has not ended");

@@ -61,11 +61,14 @@ final class EngineCase implements AutoCloseable {
     static final String ORIGIN = "https://source.test";
 
     /**
-     * The system property that will choose the engine a case runs on. Today there is one engine.
+     * The development switch that picks the engine a worker built from a model runs on, which the worker reads:
+     * {@code nodes} (today's engine, the default) or {@code model} (the engine that runs the model).
      */
     static final String ENGINE = "dc.engine";
 
     private static final String NODE_ENGINE = "nodes";
+
+    private static final String MODEL_ENGINE = "model";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
     // how long close waits for a run once it has interrupted the run's thread
@@ -228,15 +231,21 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
-     * The worker of a run: the one place that builds it, and so the one place that will choose the engine. It reads
-     * the model, as a caller does, and tells the status of the run when the run ends.
+     * Whether the tests run on the engine that runs the model ({@code -Ddc.engine=model}), for a test of a behaviour
+     * in which the engines differ on purpose: it asserts each engine's own outcome.
+     *
+     * @return {@code true} on the engine that runs the model, {@code false} on today's engine
+     */
+    static boolean onTheModelEngine() {
+        return MODEL_ENGINE.equals(System.getProperty(ENGINE, NODE_ENGINE));
+    }
+
+    /**
+     * The worker of a run: the one place that builds it. It is built from the model, as a caller does, so it runs on
+     * the engine the development switch {@link #ENGINE} picks, and it tells the status of the run when the run ends.
      */
     private static Worker worker(Specification model, Map<String, String> configuration, ContentStore store,
                                  AtomicReference<Status> status, Settings settings, WorkerObserver health) {
-        String engine = System.getProperty(ENGINE, NODE_ENGINE);
-        if (!NODE_ENGINE.equals(engine)) {
-            fail("No engine " + engine + ": the only engine is " + NODE_ENGINE);
-        }
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(model)
                 .configuration(configuration)

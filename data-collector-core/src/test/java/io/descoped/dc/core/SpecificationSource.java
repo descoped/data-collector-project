@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Where a golden run, and every other test of an example, takes its specification from: the text of the example, in
- * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model and lowered to the engine's nodes.
+ * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model, and for a test of today's nodes
+ * lowered to them.
  */
 public final class SpecificationSource {
 
@@ -57,22 +58,23 @@ public final class SpecificationSource {
     }
 
     /**
-     * An example specification, read and lowered.
+     * The model of an example specification, which a worker runs on the engine the development switch
+     * {@code dc.engine} picks.
      *
      * @param name the example's name, without {@code -spec}
-     * @return the specification
+     * @return the model
      */
-    public static Specification example(String name) {
-        return lowered(EXAMPLES.resolve(name + "-spec.dc"));
+    public static io.descoped.dc.api.model.Specification example(String name) {
+        return model(EXAMPLES.resolve(name + "-spec.dc"));
     }
 
     /**
-     * The specification the server ships as its example task, read and lowered.
+     * The model of the specification the server ships as its example task.
      *
-     * @return the specification
+     * @return the model
      */
-    public static Specification pageTest() {
-        return lowered(PAGE_TEST);
+    public static io.descoped.dc.api.model.Specification pageTest() {
+        return model(PAGE_TEST);
     }
 
     /**

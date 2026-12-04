@@ -1,4 +1,4 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.handler.DocumentParserFeature;
@@ -50,7 +50,13 @@ public class XPathParser implements DocumentParserFeature {
         }
     }
 
-    static DocumentBuilder createDocumentBuilder() {
+    /**
+     * A builder of XML documents that refuses a document type declaration, expands no entity and does not read
+     * namespaces.
+     *
+     * @return the builder
+     */
+    public static DocumentBuilder createDocumentBuilder() {
         try {
             DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
 

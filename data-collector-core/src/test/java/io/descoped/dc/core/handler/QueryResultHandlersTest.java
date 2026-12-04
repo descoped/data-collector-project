@@ -10,6 +10,7 @@ import io.descoped.dc.api.node.builder.XmlTokenBuilder;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.core.document.FileBodyHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

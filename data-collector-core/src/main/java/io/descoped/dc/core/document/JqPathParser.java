@@ -1,4 +1,4 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.util.JsonParser;

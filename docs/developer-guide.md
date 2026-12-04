@@ -17,6 +17,8 @@ in the [specification language](specification-language.md); the nodes the engine
 ### Requirements
 
 - JDK 27. The build compiles with `release 27`, and the enforcer plugin fails the build on a Java older than 27.
+  JDK 27's preview features are on: the build gives `--enable-preview` to javac, Javadoc and every test JVM
+  (`preview.argLine` in the root POM). dc uses them only for structured concurrency (`StructuredTaskScope`).
 - Maven comes with the Maven Wrapper, `./mvnw`. The enforcer plugin requires Maven 3.6.3 or later and below 4.
 - Docker with Compose v2, only to build and run the server image. See [Getting started](getting-started.md).
 
@@ -430,8 +432,8 @@ one, and shows they do the same.
 
 - The specification is text, in the test as a text block. The case reads it with `SpecificationReader` and gives the
   model to `Worker.newBuilder().specification(model)`; a text with a diagnostic fails the test. One method,
-  `EngineCase.worker`, builds every worker: it is the one place that will choose the engine (the system property
-  `dc.engine`; today there is one engine).
+  `EngineCase.worker`, builds every worker, so every case runs on the engine the development switch `dc.engine`
+  picks (below), and `EngineCase.onTheModelEngine()` tells a test which one that is.
 - The source is the scripted source, at `https://source.test` in the text (`EngineCase.ORIGIN`); the worker is sent
   there by `data.collector.http.hostMapping`.
 - The store is a `rawdata` store in memory, opened with the case and closed with it. Every run of the case writes to
@@ -460,7 +462,8 @@ the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEnd
 `RunStartVariablesTest`, `TemplateNullTest`, `SharedSpecificationTest`, `ExpressionCallSitePinsTest` and
 `WorkerPageTopicTest` are written this way (`GetTest`, `PostTest` and `RecordedSourceTest` keep a few unit tests of
 today's classes beside them), and so are the pins of what the engine does with the stream: `StorePinsTest`,
-`PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, and of what unit
+`PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, with
+`NestedFetchTest` (the owner's case of nested fetches), and of what unit
 tests of today's engine show a caller: `RunPinsTest`, `RunHealthPinsTest`, `StatusPinsTest`, `MaskingPinsTest` and
 `TextQueryPinsTest`, and of what a source receives, what queries and expressions give, how much runs at once and
 what a run leaves behind: `RequestPinsTest`, `SigningPinsTest`, `RequestStatusPinsTest`, `RequestBodyPinsTest`,
@@ -507,6 +510,26 @@ void thatAPageIsPublishedInOrder() throws Exception {
     }
 }
 ```
+
+### The development switch `dc.engine`
+
+Two engines live side by side while the engine that runs the model is built: today's engine, which runs the nodes
+the lowering makes from the model, and the engine that runs the model directly (`io.descoped.dc.core.engine`, see
+[The engine that runs the model](new-engine.md)). The system property `dc.engine` is a **development switch**, read
+in one place (`EngineSwitch`, when a worker is built from a model): `nodes`, the default, runs today's engine, and
+`model` runs the new one. Any other value fails the worker's build. A worker built from nodes or from a
+`SpecificationBuilder` always runs today's engine. Nothing in the server, the image or the examples sets the switch;
+it exists so that the same tests run on both engines, and it goes when the new engine replaces today's.
+
+```sh
+./mvnw verify -Ddc.engine=model                                   # every module's tests on the new engine
+./mvnw verify -pl data-collector-core -am -Ddc.engine=model -Dtest=DurableStreamTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Surefire passes the property to each forked test JVM (core, server and samples). A test of a behaviour in which the
+engines differ on purpose asserts each engine's own outcome with `EngineCase.onTheModelEngine()`, never a weaker
+assertion that both pass; the difference is in the table of `docs/new-engine.md`. CI runs the classes that must pass
+on the new engine in a step of its own (`ci.yml`, the build job).
 
 ## Using dc as a library
 
@@ -566,6 +589,9 @@ with the version of the root POM's `rawdata-client.version` property.
 On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). `io.descoped.dc.api`
 does not declare `uses` for `ContentStoreInitializer`, so a connector module is resolved only when a module requires it
 or it is added with `--add-modules`. The server's start script uses `--add-modules ALL-MODULE-PATH`.
+
+dc is compiled with JDK 27's preview features on (structured concurrency): start the JVM that runs it with
+`--enable-preview`, as the server's `java.args` does.
 
 ### Running a specification
 

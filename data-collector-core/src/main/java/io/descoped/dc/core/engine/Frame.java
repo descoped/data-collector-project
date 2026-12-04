@@ -1,0 +1,76 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.model.Retry;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Where a step runs: the variables it reads, the document its queries read, the response of the function it is a step
+ * of, and, under an item, the item's slot in the stream. A frame belongs to one thread; a call, an item and an element
+ * of an {@code each} run in a new frame made from it.
+ *
+ * @param variables the variables, which the frame's own steps add to ({@code next})
+ * @param document  the document queries read: the function's response, the item, or the element of an {@code each};
+ *                  {@code null} before any request
+ * @param response  the response of the function, {@code null} before any request
+ * @param slot      the slot of the item the frame is under, or {@code null}
+ * @param isItem    whether the frame is the item itself, whose {@code store} stores the item; under a call or in an
+ *                  {@code each}, a {@code store} stores the function's response
+ * @param retry     the {@code retry while} rule of the nearest {@code get} on the path that has one, or {@code null}
+ */
+record Frame(Map<String, Object> variables, Doc document, Fetched response, Slot slot, boolean isItem, Retry retry) {
+
+    /**
+     * The frame of a run's start, before any request.
+     *
+     * @param variables the run's variables
+     * @return the frame
+     */
+    static Frame start(Map<String, Object> variables) {
+        return new Frame(new LinkedHashMap<>(variables), null, null, null, false, null);
+    }
+
+    /**
+     * The frame of a function that fetched a response.
+     *
+     * @param variables the function's variables
+     * @param response  its response
+     * @param retry     its {@code retry while} rule
+     * @return the frame, under the same item as this one
+     */
+    Frame function(Map<String, Object> variables, Fetched response, Retry retry) {
+        return new Frame(new LinkedHashMap<>(variables), Doc.of(response.body()), response, slot, false, retry);
+    }
+
+    /**
+     * The frame of an item.
+     *
+     * @param variables the item's variables
+     * @param item      the item
+     * @param itemSlot  its slot
+     * @return the frame
+     */
+    Frame item(Map<String, Object> variables, Doc item, Slot itemSlot) {
+        return new Frame(new LinkedHashMap<>(variables), item, response, itemSlot, true, retry);
+    }
+
+    /**
+     * The frame of an element of an {@code each}.
+     *
+     * @param element the element
+     * @return the frame, with a copy of the variables
+     */
+    Frame element(Doc element) {
+        return new Frame(new LinkedHashMap<>(variables), element, response, slot, false, retry);
+    }
+
+    /**
+     * The body of the response, which {@code body} reads.
+     *
+     * @return the body, or {@code null} before any request
+     */
+    byte[] body() {
+        return response == null ? null : response.body();
+    }
+}

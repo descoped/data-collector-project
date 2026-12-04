@@ -1,0 +1,54 @@
+package io.descoped.dc.core.engine;
+
+/**
+ * The place of one item in the stream: its position, whether the item stored anything there, and whether it is done.
+ */
+final class Slot {
+
+    /**
+     * What a slot's owner is told when the writer has released slots of it.
+     */
+    interface Owner {
+        /**
+         * The writer released slots of this owner.
+         *
+         * @param count how many
+         */
+        void released(int count);
+    }
+
+    private final String position;
+    private final Owner owner;
+    private volatile boolean stored;
+    private volatile boolean done;
+
+    Slot(String position, Owner owner) {
+        this.position = position;
+        this.owner = owner;
+    }
+
+    String position() {
+        return position;
+    }
+
+    Owner owner() {
+        return owner;
+    }
+
+    // the item stored something at its position
+    void stored() {
+        stored = true;
+    }
+
+    boolean isStored() {
+        return stored;
+    }
+
+    boolean isDone() {
+        return done;
+    }
+
+    void done() {
+        done = true;
+    }
+}

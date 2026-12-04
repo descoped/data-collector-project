@@ -9,6 +9,7 @@
 | [REST API](rest-api.md) | Call the server: tasks, integrity check, recovery, health, metrics |
 | [Administration](administration.md) | Configure and operate the server: every configuration key, the Docker image, logging, metrics |
 | [Developer guide](developer-guide.md) | Build and test dc, use it as a library, write a content store connector |
+| [The engine that runs the model](new-engine.md) | Run the tests on the second engine (the development switch `dc.engine`) and see every difference a caller can see |
 
 See also the [examples](../examples/README.md), the [changelog](../CHANGELOG.md) and the
 [project README](../README.md).

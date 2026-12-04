@@ -1,4 +1,4 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import org.junit.jupiter.api.Test;
 
