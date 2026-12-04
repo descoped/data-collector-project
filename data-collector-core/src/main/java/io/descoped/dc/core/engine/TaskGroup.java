@@ -22,6 +22,8 @@ final class TaskGroup implements AutoCloseable {
 
     @SuppressWarnings("preview")
     private final java.util.concurrent.StructuredTaskScope<Object, ?, RuntimeException> scope;
+    // bound for a moment only, to settle the thread's scoped value bindings, see settle()
+    private static final ScopedValue<Boolean> SETTLING = ScopedValue.newInstance();
     private boolean joining;
 
     @SuppressWarnings("preview")
@@ -36,6 +38,7 @@ final class TaskGroup implements AutoCloseable {
      */
     @SuppressWarnings("preview")
     static TaskGroup failFast() {
+        settle();
         return new TaskGroup(java.util.concurrent.StructuredTaskScope.open(
                 java.util.concurrent.StructuredTaskScope.Joiner.<Object, RuntimeException>awaitAllSuccessfulOrThrow(Failed::new)));
     }
@@ -47,8 +50,19 @@ final class TaskGroup implements AutoCloseable {
      */
     @SuppressWarnings("preview")
     static TaskGroup independent() {
+        settle();
         return new TaskGroup(java.util.concurrent.StructuredTaskScope.open(
                 java.util.concurrent.StructuredTaskScope.Joiner.<Object>allUntil(_ -> false)));
+    }
+
+    // A scope keeps the scoped value bindings its owner has when it opens, and a fork refuses to start a task when
+    // the owner's are not the same object then. A thread that never bound a scoped value holds a mark for none, which
+    // the first binding on it, by any library, leaves replaced by an empty set: a binding between the open and a fork
+    // would then fail the fork. The thread binds once here, before the scope opens, so the scope keeps the empty set
+    private static void settle() {
+        ScopedValue.where(SETTLING, Boolean.TRUE).run(() -> {
+            // nothing: the binding itself settles the thread
+        });
     }
 
     /**
