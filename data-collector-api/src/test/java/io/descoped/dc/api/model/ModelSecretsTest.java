@@ -1,0 +1,90 @@
+package io.descoped.dc.api.model;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static io.descoped.dc.api.model.Models.ordered;
+import static java.util.Map.entry;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// the toString of a record never shows what may be a secret: every record is built with a marker in each such field,
+// and no record's text holds the marker; the dump, which is not for a log, shows it
+class ModelSecretsTest {
+
+    private static final String MARKER = "s3cr3t-marker";
+    private static final Template TEMPLATE = new Template(MARKER);
+    private static final Expression EXPRESSION = new Expression(MARKER);
+    private static final LanguageQuery QUERY = new LanguageQuery(Models.JQ, MARKER, null, Map.of());
+    private static final String REQUEST = "request";
+    private static final String PAGINATE = "paginate";
+    private static final String BOUND = "bound";
+    private static final Sign SIGN = new Sign("signer", "GRANT");
+
+    @Test
+    void noRecordShowsASecretInItsText() {
+        List<Object> records = records();
+        for (Object model : records) {
+            assertFalse(model.toString().contains(MARKER), () -> model.getClass().getSimpleName() + ": " + model);
+        }
+        Set<Class<?>> built = records.stream().map(Object::getClass).collect(Collectors.toSet());
+        Set<Class<?>> all = Models.types().stream().filter(Class::isRecord).collect(Collectors.toSet());
+        assertEquals(all, built, "every record of the package is built here");
+    }
+
+    @Test
+    void theDumpShowsTheSecretsAsWritten() {
+        assertTrue(SpecificationDump.dump(specification()).contains(MARKER));
+    }
+
+    // one of each record, each field that may be a secret holding the marker
+    private static List<Object> records() {
+        Specification specification = specification();
+        Request request = (Request) specification.functions().get(REQUEST);
+        Paginate paginate = (Paginate) specification.functions().get(PAGINATE);
+        Accept accept = request.accept().getFirst();
+        Multipart multipart = new Multipart(List.of(new Part("part", TEMPLATE, TEMPLATE, "UTF-8")));
+        List<Object> records = new ArrayList<>(List.of(specification, specification.identities().getFirst(),
+                request, paginate, paginate.cursor(), paginate.until(), new IsNull("variable"), accept, accept.when(),
+                accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
+                multipart.parts().getFirst(), SIGN, TEMPLATE, EXPRESSION, QUERY, new Eval(QUERY, BOUND, EXPRESSION),
+                new ResponseBody(), new StreamItems(StreamFormat.XML)));
+        records.addAll(request.steps());
+        return records;
+    }
+
+    private static Specification specification() {
+        Map<String, Value> variables = new LinkedHashMap<>();
+        variables.put("password", TEMPLATE);
+        variables.put("token", EXPRESSION);
+        variables.put("unset", null);
+        JwtIdentity identity = new JwtIdentity("signer", MARKER, EXPRESSION, TEMPLATE, TEMPLATE, TEMPLATE,
+                ordered(entry("claim", TEMPLATE)));
+        Request request = new Request(REQUEST, Method.POST, TEMPLATE,
+                ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))), new Text(TEMPLATE, SIGN),
+                new Retry(503, Duration.ofSeconds(1)),
+                List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
+                List.of(
+                        new Call(PAGINATE, ordered(entry("argument", QUERY)), List.of("required")),
+                        new Items(QUERY, QUERY, ordered(entry("variable", QUERY)), List.of(
+                                new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", EXPRESSION))))),
+                        new Next("next", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
+                        new Each(QUERY, List.of(new Console())),
+                        new ProcessStep("processor", List.of("yielded")),
+                        new Store(EXPRESSION, Map.of()),
+                        new Console()));
+        Paginate paginate = new Paginate(PAGINATE, new Cursor("from", "next"), new IsTrue(EXPRESSION), 1, true,
+                new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))), List.of()));
+        return new Specification("secrets", "Secrets", "secrets", 10L,
+                ordered(entry("Authorization", List.of(TEMPLATE))), variables, "certificates", List.of(identity),
+                Models.functions(request, paginate), REQUEST);
+    }
+}

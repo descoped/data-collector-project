@@ -37,7 +37,7 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
+| `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the model of a specification as an author writes it (`model`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`). It depends on nothing but the JDK, and nothing uses it yet. See [Specification language](specification-language.md). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
@@ -118,6 +118,12 @@ the order they were declared (`functions()`) and the id of the function it start
 is a record of `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on). A built
 specification is immutable data: no run writes to it, so one `Specification` can be run any number of times, also by
 several workers at once. See [Specification DSL](specification-dsl.md) for each node.
+
+`io.descoped.dc.api.model` holds the model of a specification as an author writes it: a `Request` or a `Paginate`
+with one cursor, and the steps of a page (`Items` with one split and one key, `Store`, `Next`, `Call`, `Each`,
+`ProcessStep`, `Console`), as records in sealed families that depend on nothing but the JDK.
+`SpecificationDump` prints a model as text. Nothing reads or runs this model yet: the engine runs the nodes of
+`io.descoped.dc.api.node`.
 
 The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
 global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the

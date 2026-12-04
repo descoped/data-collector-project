@@ -1,0 +1,66 @@
+package io.descoped.dc.api.model;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * A function that sends one HTTP request and runs its steps on the response.
+ *
+ * @param id      the function's id
+ * @param method  the request's method
+ * @param url     the request's URL
+ * @param headers the request's own headers, the values by header name, in the order written: a name written twice
+ *                has two values
+ * @param body    the request's body, or {@code null} for none
+ * @param retry   when the request is sent again, or {@code null} for never
+ * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
+ * @param steps   the steps run on the response, in order
+ */
+public record Request(String id, Method method, Value url, Map<String, List<Value>> headers, RequestBody body,
+                      Retry retry, List<Accept> accept, List<Step> steps) implements Function {
+
+    /**
+     * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
+     *
+     * @param id      the function's id
+     * @param method  the method
+     * @param url     the URL
+     * @param headers the request's own headers
+     * @param body    the body, or {@code null}
+     * @param retry   when the request is sent again, or {@code null}
+     * @param accept  the answers the request accepts
+     * @param steps   the steps
+     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
+     * @throws IllegalArgumentException if the id or a header's name is blank
+     */
+    public Request {
+        ModelCollections.name(id, "id");
+        Objects.requireNonNull(method, "method");
+        Objects.requireNonNull(url, "url");
+        headers = ModelCollections.mapOfLists(headers, "headers");
+        accept = ModelCollections.list(accept, "accept");
+        steps = ModelCollections.list(steps, "steps");
+    }
+
+    /**
+     * {@code Request}.
+     *
+     * @return the kind
+     */
+    @Override
+    public String kind() {
+        return "Request";
+    }
+
+    /**
+     * The id, the method and the names of the headers, without the URL, a header's value or the body: each may hold
+     * a secret.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return kind() + "[id=" + id + ", method=" + method + ", headers=" + headers.keySet() + "]";
+    }
+}

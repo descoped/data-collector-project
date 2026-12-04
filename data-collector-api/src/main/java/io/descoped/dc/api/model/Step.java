@@ -1,0 +1,14 @@
+package io.descoped.dc.api.model;
+
+/**
+ * A step of a function, run on the document at hand: the response of a {@link Request}, or one item of it.
+ */
+public sealed interface Step permits Call, Items, Store, Next, Each, ProcessStep, Console {
+
+    /**
+     * The step's kind, the name metrics and health show for it.
+     *
+     * @return the kind
+     */
+    String kind();
+}
