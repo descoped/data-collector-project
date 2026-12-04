@@ -1,6 +1,5 @@
 package io.descoped.dc.server;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -12,8 +11,6 @@ import javax.inject.Inject;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.get;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,15 +37,19 @@ class RoutingTest {
         assertEquals(200, client.get("/tasks").response().statusCode());
     }
 
-    // S1: the body of PUT /tasks is UTF-8. Before, it was read as ISO-8859-1, and the id below came out damaged
+    // S1: the body of PUT /tasks is UTF-8. Before, it was read as ISO-8859-1, and the name below came out damaged
     @Test
     @Timeout(60)
     void thatASpecificationIsReadAsUtf8() {
-        String id = "s1-bl\u00e5b\u00e6r-\u65e5\u672c";
-        String specification = Specification.start(id, "a name outside ASCII", "list")
-                .configure(context().topic("s1-utf8"))
-                .function(get("list").url(server.testURL("/api/events?position=1&pageSize=1")))
-                .serialize();
+        String name = "s1-bl\u00e5b\u00e6r-\u65e5\u672c";
+        String specification = """
+                specification s1-utf8 "%s" {
+                  topic "s1-utf8"
+
+                  get list "%s" {
+                  }
+                }
+                """.formatted(name, server.testURL("/api/events?position=1&pageSize=1"));
 
         client.put("/tasks", specification).expect201Created();
 
@@ -56,11 +57,11 @@ class RoutingTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         boolean found = false;
         while (!found && System.nanoTime() < deadline) {
-            found = client.get("/health").expect200Ok().body().contains(id);
+            found = client.get("/health").expect200Ok().body().contains(name);
             if (!found) {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(100));
             }
         }
-        assertTrue(found, "the health report names the specification by its id");
+        assertTrue(found, "the health report names the specification by its name");
     }
 }

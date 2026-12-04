@@ -1,8 +1,8 @@
 package io.descoped.dc.server.task;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.application.controller.DispatchController;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.security.AuthenticationHandler;
@@ -42,8 +42,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.get;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -80,13 +78,17 @@ class TaskControllerTest {
         server.start();
         try {
             int port = ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
-            byte[] body = Specification.start("s2", "a body that comes late", "list")
-                    .configure(context().topic("s2"))
-                    .function(get("list").url("http://localhost/list"))
-                    .serialize().getBytes(StandardCharsets.UTF_8);
+            byte[] body = """
+                    specification s2 "a body that comes late" {
+                      topic "s2"
+
+                      get list "http://localhost/list" {
+                      }
+                    }
+                    """.getBytes(StandardCharsets.UTF_8);
             try (Socket socket = new Socket("localhost", port)) {
                 OutputStream out = socket.getOutputStream();
-                out.write(("PUT /tasks HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: "
+                out.write(("PUT /tasks HTTP/1.1\r\nHost: localhost\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: "
                         + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                 out.flush();
                 // the controller reads the body once the request is authenticated, and finds none yet
@@ -125,13 +127,17 @@ class TaskControllerTest {
         server.start();
         try (HttpClient client = HttpClient.newHttpClient()) {
             String base = "http://localhost:" + ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
-            String wrongExpression = Specification.start("refused", "a wrong expression", "list")
-                    .configure(context().topic("refused"))
-                    .function(get("list").url("http://localhost/list?from=${}"))
-                    .serialize();
+            String wrongExpression = """
+                    specification refused "a wrong expression" {
+                      topic "refused"
+
+                      get list "http://localhost/list?from=${}" {
+                      }
+                    }
+                    """;
 
             assertEquals(400, send(client, "PUT", base + "/tasks", wrongExpression).statusCode());
-            assertEquals(400, send(client, "PUT", base + "/tasks", "{ not a specification").statusCode());
+            assertEquals(400, send(client, "PUT", base + "/tasks", "specification { not a specification").statusCode());
             assertEquals(200, send(client, "POST", base + "/specifications/validate", wrongExpression).statusCode());
 
             assertTrue(workerService.list().isEmpty(), "no task is created");

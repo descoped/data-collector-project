@@ -2,15 +2,15 @@ package io.descoped.dc.server.specification;
 
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.core.executor.SpecificationCheck;
 import io.undertow.server.HttpServerExchange;
 
 import java.util.Set;
 
 /**
- * Serves {@code /specifications}: {@code POST /specifications/validate} checks a specification without running it.
- * The check is the one {@code PUT /tasks} runs before it starts a task ({@link SpecificationCheck}); it creates no
- * task, opens no topic and sends no request to a source.
+ * Serves {@code /specifications}: {@code POST /specifications/validate} checks the text of a specification without
+ * running it. The check is the one {@code PUT /tasks} runs before it starts a task
+ * ({@link SpecificationBody#check(String, String)}); it creates no task, opens no topic and sends no request to a
+ * source.
  */
 public class SpecificationController implements Controller {
 
@@ -43,9 +43,8 @@ public class SpecificationController implements Controller {
         exchange.setStatusCode(400);
     }
 
-    // the request was understood whatever the specification is, so the answer is 200, also for a body that is not a
-    // specification
+    // the request was understood whatever the text is, so the answer is 200, also for a body that does not read
     private static void validate(HttpServerExchange exchange, String body) {
-        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(body));
+        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body).diagnostics());
     }
 }

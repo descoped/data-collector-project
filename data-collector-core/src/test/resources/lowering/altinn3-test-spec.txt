@@ -173,8 +173,8 @@ Specification
         HttpStatusValidation
           success
             200 []
-            500 []
             404 []
+            500 []
           failed []
       pipes
         AddContent

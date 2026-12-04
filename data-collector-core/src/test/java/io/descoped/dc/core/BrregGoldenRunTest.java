@@ -8,9 +8,8 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.nio.file.Files;
@@ -27,8 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with golden streams in src/test/resources/golden/<specification>/. The golden files pin the behaviour of the code as
  * it was recorded, defects included: a change to them is a change of behaviour and needs its reason.
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * Each recording ends where the iteration limit stops the run, so no request goes beyond it. The limit counts both
  * pages and entries (ParallelHandler: the count starts at -1 and adds one for each page and one for each entry, on the
@@ -69,10 +67,10 @@ class BrregGoldenRunTest {
     }
 
     // one run on a given store, which stays open; null for no iteration limit
-    void run(SpecificationSource source, String specification, String recording, ContentStore contentStore,
+    void run(String specification, String recording, ContentStore contentStore,
              Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(source.example(specification))
+                .specification(SpecificationSource.example(specification))
                 .configuration(configuration(recording))
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
@@ -95,12 +93,11 @@ class BrregGoldenRunTest {
         StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, topic), GOLDEN.resolve(specification).resolve(file));
     }
 
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretTest(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretTest() throws Exception {
         RecordedSource.reset("brreg-enheter");
         try (ContentStore contentStore = store("brreg-enheter")) {
-            run(source, "enhetsregisteret-test", "brreg-enheter", contentStore, pages(3));
+            run("enhetsregisteret-test", "brreg-enheter", contentStore, pages(3));
             assertNoMiss("brreg-enheter");
             assertEquals(4, RecordedSource.requests("brreg-enheter").size(), "pages 0..3, each once");
             assertGolden(contentStore, "enhetsregister", "enhetsregisteret-test", "stream.txt");
@@ -109,25 +106,23 @@ class BrregGoldenRunTest {
     }
 
     // resumes by page: the first run publishes page 0 and stops at page 1; the second starts at page 1
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretTestStopAndContinue(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretTestStopAndContinue() throws Exception {
         RecordedSource.reset("brreg-enheter");
         try (ContentStore contentStore = store("brreg-enheter")) {
-            run(source, "enhetsregisteret-test", "brreg-enheter", contentStore, pages(1));
-            run(source, "enhetsregisteret-test", "brreg-enheter", contentStore, pages(2));
+            run("enhetsregisteret-test", "brreg-enheter", contentStore, pages(1));
+            run("enhetsregisteret-test", "brreg-enheter", contentStore, pages(2));
             assertNoMiss("brreg-enheter");
             assertGolden(contentStore, "enhetsregister", "enhetsregisteret-test", "stream.txt");
             assertGolden(contentStore, "enhetsregister-pages", "enhetsregisteret-test", "pages.txt");
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretUpdates(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretUpdates() throws Exception {
         RecordedSource.reset("brreg-updates");
         try (ContentStore contentStore = store("brreg-updates")) {
-            run(source, "enhetsregisteret-updates", "brreg-updates", contentStore, pages(2));
+            run("enhetsregisteret-updates", "brreg-updates", contentStore, pages(2));
             assertNoMiss("brreg-updates");
             assertEquals(1 + 3 + 40, RecordedSource.requests("brreg-updates").size(),
                     "the first position, three pages and the documents of the two published pages, each once");
@@ -137,25 +132,23 @@ class BrregGoldenRunTest {
     }
 
     // resumes by entry position: the second run asks for the page after the last position, which is recorded
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretUpdatesStopAndContinue(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretUpdatesStopAndContinue() throws Exception {
         RecordedSource.reset("brreg-updates");
         try (ContentStore contentStore = store("brreg-updates")) {
-            run(source, "enhetsregisteret-updates", "brreg-updates", contentStore, pages(1));
-            run(source, "enhetsregisteret-updates", "brreg-updates", contentStore, pages(1));
+            run("enhetsregisteret-updates", "brreg-updates", contentStore, pages(1));
+            run("enhetsregisteret-updates", "brreg-updates", contentStore, pages(1));
             assertNoMiss("brreg-updates");
             assertGolden(contentStore, "enhetsregister-update", "enhetsregisteret-updates", "stream.txt");
             assertGolden(contentStore, "enhetsregister-update-pages", "enhetsregisteret-updates", "pages.txt");
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretDownload(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretDownload() throws Exception {
         RecordedSource.reset("brreg-download");
         try (ContentStore contentStore = store("brreg-download")) {
-            run(source, "enhetsregisteret-download", "brreg-download", contentStore, null);
+            run("enhetsregisteret-download", "brreg-download", contentStore, null);
             assertNoMiss("brreg-download");
             assertEquals(List.of("GET /enhetsregisteret/api/enheter/lastned"), RecordedSource.requests("brreg-download"));
             assertGolden(contentStore, "enhetsregister", "enhetsregisteret-download", "stream.txt");
@@ -164,15 +157,14 @@ class BrregGoldenRunTest {
 
     // without a paginate there is no resume mark: the second run asks for the whole file again, and the positions the
     // first run committed are not written twice
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void enhetsregisteretDownloadStopAndContinue(SpecificationSource source) throws Exception {
+    @Test
+    void enhetsregisteretDownloadStopAndContinue() throws Exception {
         RecordedSource.reset("brreg-download");
         try (ContentStore contentStore = store("brreg-download")) {
-            run(source, "enhetsregisteret-download", "brreg-download", contentStore, 11);
+            run("enhetsregisteret-download", "brreg-download", contentStore, 11);
             long published = StreamSnapshot.read(contentStore, "enhetsregister").lines().filter(line -> line.startsWith("position ")).count();
             assertEquals(11, published, "the limit counts the entries: 11 are published, of 30");
-            run(source, "enhetsregisteret-download", "brreg-download", contentStore, null);
+            run("enhetsregisteret-download", "brreg-download", contentStore, null);
             assertNoMiss("brreg-download");
             assertEquals(List.of("GET /enhetsregisteret/api/enheter/lastned", "GET /enhetsregisteret/api/enheter/lastned"),
                     RecordedSource.requests("brreg-download"));

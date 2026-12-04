@@ -1,12 +1,12 @@
 package io.descoped.dc.server.task;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
+import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
@@ -24,14 +24,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -54,12 +46,7 @@ class SharedTopicPinTest {
     static final String TOPIC = "k2";
     static final String SLOW = "K2-SLOW";
     static final String QUICK = "K2-QUICK";
-    static final String ITEMS = ".items[]";
-    static final String ID = ".id";
-    static final String POSITION = "position";
-    static final String POSITION_EXPRESSION = "${position}";
     static final String ENTRY = "entry";
-    static final String LIST = "list";
 
     @Inject
     TestServer testServer;
@@ -68,39 +55,49 @@ class SharedTopicPinTest {
         return RecordedSource.baseURL(testServer, RECORDING) + target;
     }
 
-    SpecificationBuilder slow() {
-        return Specification.start(SLOW, "held back at its document", LIST)
-                .configure(context().topic(TOPIC))
-                .function(get(LIST)
-                        .url(url("/list/1"))
-                        .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)))
-                        .pipe(parallel(jqpath(ITEMS))
-                                .variable(POSITION, jqpath(ID))
-                                .pipe(addContent(POSITION_EXPRESSION, ENTRY))
-                                .pipe(execute("doc"))
-                                .pipe(publish(POSITION_EXPRESSION))))
-                .function(get("doc")
-                        .url(url("/doc"))
-                        .pipe(addContent(POSITION_EXPRESSION, "doc")));
+    Specification slow() {
+        return SpecificationTexts.read("""
+                specification K2-SLOW "held back at its document" {
+                  topic "k2"
+
+                  get list "%s" {
+                    items jq '.items[]' key jq '.id' {
+                      store entry
+                      call doc()
+                    }
+                  }
+
+                  get doc "%s" {
+                    store doc
+                  }
+                }
+                """.formatted(url("/list/1"), url("/doc")));
     }
 
-    SpecificationBuilder quick() {
-        return Specification.start(QUICK, "from start to end at once", LIST)
-                .configure(context().topic(TOPIC))
-                .function(get(LIST)
-                        .url(url("/list/2"))
-                        .pipe(sequence(jqpath(ITEMS)).expected(jqpath(ID)))
-                        .pipe(parallel(jqpath(ITEMS))
-                                .variable(POSITION, jqpath(ID))
-                                .pipe(addContent(POSITION_EXPRESSION, ENTRY))
-                                .pipe(publish(POSITION_EXPRESSION))));
+    Specification quick() {
+        return SpecificationTexts.read("""
+                specification K2-QUICK "from start to end at once" {
+                  topic "k2"
+
+                  get list "%s" {
+                    items jq '.items[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """.formatted(url("/list/2")));
     }
 
     // a specification whose topic is the page topic of the others
-    SpecificationBuilder onThePageTopic() {
-        return Specification.start("K2-PAGES", "on the page topic", LIST)
-                .configure(context().topic(TOPIC + "-pages"))
-                .function(get(LIST).url(url("/list/2")));
+    Specification onThePageTopic() {
+        return SpecificationTexts.read("""
+                specification K2-PAGES "on the page topic" {
+                  topic "k2-pages"
+
+                  get list "%s" {
+                  }
+                }
+                """.formatted(url("/list/2")));
     }
 
     static boolean awaitEnd(WorkerService workerService, String specificationId) {
@@ -138,16 +135,16 @@ class SharedTopicPinTest {
         ContentStoreComponent store = ContentStoreComponent.create(testServer.getConfiguration());
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),health, null, store);
         try {
-            assertNotNull(workerService.createOrRejectTask(slow().end()));
+            assertNotNull(workerService.createOrRejectTask(slow()));
             assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the slow specification has buffered its entry and waits for its document");
 
-            assertNull(workerService.createOrRejectTask(quick().end()), "the topic has a writer, so the second specification is refused");
-            assertNull(workerService.createOrRejectTask(onThePageTopic().end()), "and so is one that would write to its page topic");
+            assertNull(workerService.createOrRejectTask(quick()), "the topic has a writer, so the second specification is refused");
+            assertNull(workerService.createOrRejectTask(onThePageTopic()), "and so is one that would write to its page topic");
             assertEquals(List.of(SLOW), workerService.list().stream().map(task -> task.specificationId).toList());
             RecordedSource.release(RECORDING);
             assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
 
-            assertNotNull(workerService.createOrRejectTask(quick().end()), "the topic is free again");
+            assertNotNull(workerService.createOrRejectTask(quick()), "the topic is free again");
             assertTrue(awaitEnd(workerService, QUICK), "the quick specification ends");
         } finally {
             // a failure above leaves nothing held and no task running on the shared test server

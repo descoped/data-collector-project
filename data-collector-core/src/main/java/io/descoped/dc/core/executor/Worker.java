@@ -472,6 +472,7 @@ public class Worker {
         private static final Logger LOG = LoggerFactory.getLogger(WorkerBuilder.class);
         boolean printConfiguration;
         private Specification specification;
+        private io.descoped.dc.api.model.Specification model;
         private ConfigurationMap configurationMap;
         private final Headers headers = new Headers();
         private final Services services = Services.create();
@@ -504,6 +505,22 @@ public class Worker {
          */
         public WorkerBuilder specification(Specification specification) {
             this.specification = specification;
+            this.model = null;
+            return this;
+        }
+
+        /**
+         * Sets the model of the specification to run. {@link #build()} checks it and lowers it to the engine's nodes
+         * ({@link SpecificationCheck#of(io.descoped.dc.api.model.Specification)}) before it compiles them, and refuses
+         * a model the checks or the lowering find an error in as it refuses nodes that do not compile. A model cannot
+         * be changed, so one model can be given to any number of workers, also at once.
+         *
+         * @param model the model of the specification
+         * @return this builder
+         */
+        public WorkerBuilder specification(io.descoped.dc.api.model.Specification model) {
+            this.model = model;
+            this.specification = null;
             return this;
         }
 
@@ -519,9 +536,9 @@ public class Worker {
         }
 
         /**
-         * The specification to run.
+         * The specification to run, as nodes.
          *
-         * @return the specification, or {@code null} when none is set
+         * @return the specification, or {@code null} when none is set or a model is set
          */
         public Specification getSpecification() {
             return specification;
@@ -723,7 +740,9 @@ public class Worker {
          *                                  functions execute each other in a cycle, a text of it holds an
          *                                  expression that is not valid, or a query of it does not compile, holds a
          *                                  <code>${</code> or has a binding no variable of the run reaches; the
-         *                                  exception carries the diagnostics of both
+         *                                  exception carries the diagnostics of both. For a model, also when the
+         *                                  checks on the model or its lowering find an error; the exception then
+         *                                  carries their diagnostics first
          * @throws UnresolvedNameException  when a processor a {@code Process} node names is neither a provider's nor
          *                                  registered ({@link #processor(Class)}), or the certificate bundle the
          *                                  specification or the builder names is not among the bundles loaded
@@ -745,15 +764,16 @@ public class Worker {
                     configurationMap.contains("data.collector.worker.threads") ? Integer.parseInt(configurationMap.get("data.collector.worker.threads")) : -1)
             );
 
-            if (specification == null) {
+            if (specification == null && model == null) {
                 throw new IllegalStateException("The specification is undefined!");
             }
-            if (printConfiguration && LOG.isInfoEnabled()) {
-                LOG.info("Execute specification:\n{}", ModelDump.dump(specification, Masking.of(configurationMap)));
+            // a model checked and lowered to nodes, the nodes expanded from their start function, then compiled for the
+            // run, by the check anyone can run without a worker; one that does not pass every step does not run
+            SpecificationCheck check = model == null ? SpecificationCheck.of(specification) : SpecificationCheck.of(model);
+            Specification nodes = check.specification();
+            if (printConfiguration && nodes != null && LOG.isInfoEnabled()) {
+                LOG.info("Execute specification:\n{}", ModelDump.dump(nodes, Masking.of(configurationMap)));
             }
-            // the specification expanded from its start function, then compiled for the run, by the check anyone can run
-            // without a worker; one that does not compile in either pass does not run
-            SpecificationCheck check = SpecificationCheck.of(specification);
             if (check.hasErrors()) {
                 throw new PlanException(check.diagnostics());
             }
@@ -763,10 +783,10 @@ public class Worker {
             services.register(CompiledTexts.class, compiled.texts());
             services.register(CompiledQueries.class, compiled.queries());
 
-            services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(specification), processors));
+            services.register(ProcessorRegistry.class, ProcessorRegistry.resolve(processorNames(nodes), processors));
 
             if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
-                Security nodeSecurityConfig = specification.security();
+                Security nodeSecurityConfig = nodes.security();
                 if (nodeSecurityConfig == null) {
                     throw new IllegalStateException("Found CertificateFactory, but now bundleName is defined in neither Worker or FlowBuilder");
                 }
@@ -784,9 +804,9 @@ public class Worker {
             configureClient();
 
             // the worker's topic, or else the specification's, is the topic of everything the run does (C11)
-            String runTopic = topicName != null ? topicName : specification.flowContext().topic();
+            String runTopic = topicName != null ? topicName : nodes.flowContext().topic();
             globalState.put(GLOBAL_TOPIC, runTopic);
-            SpecificationRun run = SpecificationRun.of(specification, runTopic, variables);
+            SpecificationRun run = SpecificationRun.of(nodes, runTopic, variables);
             services.register(SpecificationRun.class, run);
 
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {

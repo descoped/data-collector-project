@@ -145,18 +145,18 @@ sequenceDiagram
 
     C->>U: PUT /tasks (specification)
     U->>T: dispatch by first path segment
-    T->>T: read the body into a specification
-    alt the body is not a readable specification
-        T-->>C: 400 Bad Request (specification.unreadable)
+    T->>T: read the text into the model; check, lower and compile it
+    alt the text has a mistake, or the check finds an error
+        T-->>C: 400 Bad Request (diagnostics, each with its place)
     end
-    T->>S: createOrRejectTask(specification)
-    S->>S: refuse a missing id, reject an empty id, lock the id, look for a running task with it
-    alt id empty, or a task with this id or on this topic is running
+    T->>S: createOrRejectTask(model)
+    S->>S: lock the id, look for a running task with it or on its topic
+    alt a task with this id or on this topic is running
         S-->>T: rejected
         T-->>C: 409 Conflict
     else
-        S->>W: build: check (compile both passes), processors, certificates, client, content store
-        alt the check finds an error, or a name the server does not have
+        S->>W: build: the same check, processors, certificates, client, content store
+        alt a name the server does not have
             W-->>S: refused, nothing started
             S-->>T: refused with diagnostics
             T-->>C: 400 Bad Request (diagnostics)
@@ -191,38 +191,67 @@ Start a task.
 |---|---|
 | Path parameters | none |
 | Query parameters | none |
-| Headers | none are read; `Content-Type: application/json` is customary |
-| Request body | a specification, as JSON (see [Specification DSL](specification-dsl.md)). The body is read as UTF-8, with Jackson's YAML parser, so YAML is accepted too. |
+| Headers | none are read; `Content-Type: text/plain; charset=utf-8` is customary |
+| Request body | the text of a specification, in the [specification language](specification-language.md), read as UTF-8 whatever the request says. Send a file with `curl --data-binary`, which keeps its line ends; `-d` drops them, and a `//` comment then runs to the end of the body. |
 | Response body | none, except for a refused specification: the diagnostics, as JSON |
 
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at before the specification is compiled. |
-| `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
+| `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at after the text is checked, before the worker is built. |
+| `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found, and the warnings of the check with them. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
 | `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
+
+The server reads the body in steps, and each step runs only when the ones before it found no error:
+
+1. A body that is empty or holds only white space is one error, `specification.empty`.
+2. The text is read into the model. A mistake of the text is answered with the reader's diagnostics alone: those of
+   the parser (`syntax.*`) or, when the parser found none, what the model cannot hold (`model.*`).
+3. The model is checked ([Specification language](specification-language.md#checks-on-the-model)), lowered to the
+   nodes the engine runs and compiled ([the plan](architecture.md#the-plan)), the check of
+   `POST /specifications/validate`. The answer holds every diagnostic of the check, errors and warnings; the nodes
+   are compiled only when the checks and the lowering found no error. A warning alone does not stop a task.
+4. The worker is built: a processor or a certificate bundle the server does not have refuses the specification.
 
 A specification is refused for:
 
 | Code | When |
 |---|---|
-| `specification.unreadable` | The body is empty, does not parse as JSON or YAML, or is not a specification the reader can build (a node without a type or of a type dc does not know, a property it needs is missing, a property has a value of the wrong kind). The message gives the kind of problem and, when the parser says, the line and column; it never shows the body, which may hold a credential. |
-| any code of [the plan](architecture.md#the-plan) | The specification does not compile, in either pass: no start function, an `execute` of an id that is no function, a cycle, a plan that is too large, a wrong expression, a query that does not compile. This is the check of `POST /specifications/validate`. |
-| `specification.no-id` | The specification's `id` is missing, `null` or empty. |
-| `specification.no-topic` | The specification has a context that sets no topic. |
-| `process.unknown-processor` | A `Process` node names a processor that no provider on the server gives. |
+| `specification.empty` | The body is empty or holds only white space. |
+| `syntax.*` | The text does not parse: [the parser's mistakes](specification-language.md#mistakes). |
+| `model.*` | The text parses, but the model cannot hold it, for example a specification without a `topic` or a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
+| `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
+| `lower.*` | The nodes the engine runs cannot hold what the model says, for example a query language other than `jq`, `xpath` and `regex` ([Architecture](architecture.md#specifications-and-nodes)). |
+| any code of [the plan](architecture.md#the-plan) | The nodes do not compile, in either pass: a plan that is too large, a wrong expression, a query that does not compile. |
+| `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
-The last four have no address and no field.
+`specification.empty`, `process.unknown-processor` and `security.unknown-bundle` have no address, no field and no
+place. The log of a refusal names the codes only. The answer goes to the caller who sent the text, and a message
+can show a little of it: a mistake of the text shows the word, the number or the duration where the mistake is (at
+most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a
+wrong expression or a query that does not compile, as the specification has it. So a credential does not belong in
+the text of a specification: it comes from the server's configuration.
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks \
-  -H 'content-type: application/json' \
-  -d @examples/specs/enhetsregisteret-test-spec.json
+  -H 'content-type: text/plain; charset=utf-8' \
+  --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 ```
 
-A specification with a wrong expression in its URL and a jq query that does not compile:
+A text with a mistake: an `items` line without its block, in a specification whose closing brace is missing. The
+reader stops there, and the text is not checked:
+
+```text
+specification Enhetsregisteret "Collect enhetsregisteret" {
+  topic "enhetsregister"
+
+  get enheter-page "https://data.brreg.no/enhetsregisteret/api/enheter/?page=${page}" {
+    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer'
+  }
+}
+```
 
 ```http
 HTTP/1.1 400 Bad Request
@@ -233,24 +262,82 @@ Content-Type: application/json
 {
   "diagnostics" : [ {
     "severity" : "ERROR",
-    "code" : "expression.syntax",
-    "address" : "page",
-    "field" : "url",
+    "code" : "syntax.expected",
+    "address" : null,
+    "field" : null,
     "range" : {
-      "start" : 63,
-      "end" : 64
+      "start" : 242,
+      "end" : 243
     },
-    "message" : "The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression"
+    "line" : 6,
+    "column" : 3,
+    "message" : "expected '{' to open the items block, found '}'"
   }, {
     "severity" : "ERROR",
-    "code" : "query.syntax",
-    "address" : "page#0:splitToListQuery",
-    "field" : "expression",
+    "code" : "syntax.unclosed-block",
+    "address" : null,
+    "field" : null,
     "range" : {
-      "start" : 19,
-      "end" : 19
+      "start" : 246,
+      "end" : 246
     },
-    "message" : "The jq query \"._embedded.enheter[\" does not compile: Encountered \"<EOF>\" at line 1, column 19."
+    "line" : 8,
+    "column" : 1,
+    "message" : "expected '}' to close the specification opened at 1:59, found the end of the file"
+  } ]
+}
+```
+
+A diagnostic of the checks on the model: the `items` block calls `enhet()`, a function the specification does not
+have. The place is the name after `call`, on line 7:
+
+```json
+{
+  "diagnostics" : [ {
+    "severity" : "ERROR",
+    "code" : "check.unknown-function",
+    "address" : "enheter-page#0.1",
+    "field" : "target",
+    "range" : null,
+    "line" : 7,
+    "column" : 12,
+    "message" : "The call names the function enhet, which the specification does not have"
+  } ]
+}
+```
+
+A diagnostic of the compile, with a warning of the checks: the function `unused` on line 10 is never called, and the
+URL of `enheter-page`, the function on line 4, holds a wrong expression. The compile names the field of the engine's
+node (`url`), and its range is the offsets in the URL's text; the place is that of the function:
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+```
+
+```json
+{
+  "diagnostics" : [ {
+    "severity" : "WARNING",
+    "code" : "check.unreachable-function",
+    "address" : "unused",
+    "field" : null,
+    "range" : null,
+    "line" : 10,
+    "column" : 3,
+    "message" : "No call path from the start function enheter-page reaches the function unused, so it never runs"
+  }, {
+    "severity" : "ERROR",
+    "code" : "expression.syntax",
+    "address" : "enheter-page",
+    "field" : "url",
+    "range" : {
+      "start" : 64,
+      "end" : 65
+    },
+    "line" : 4,
+    "column" : 3,
+    "message" : "The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression"
   } ]
 }
 ```
@@ -309,35 +396,34 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/tasks/019a
 
 ### POST /specifications/validate
 
-Check a specification without running it: read the body as `PUT /tasks` does, and compile it in both passes ([the
-plan](architecture.md#the-plan)), the check `PUT /tasks` runs before it starts a task. It creates no task, opens no
-topic and sends no request to a source. The body is received off the I/O thread as for `PUT /tasks`, with the same
-limits. A missing `id` (`specification.no-id`) or topic (`specification.no-topic`) is reported first, as `PUT /tasks`
-does. What only a run on this server needs is not looked at: a processor and a certificate bundle, which `PUT /tasks`
-refuses with their own codes. The server image runs the same check on files, without a server, and prints each
+Check a specification without running it: read the text of the body as `PUT /tasks` does, then check, lower and
+compile its model, the steps 1 to 3 that `PUT /tasks` runs before it starts a task (see [PUT /tasks](#put-tasks)).
+It creates no task, opens no topic and sends no request to a source. The body is received off the I/O thread as for
+`PUT /tasks`, with the same limits. What only a run on this server needs is not looked at: a processor and a
+certificate bundle, which `PUT /tasks` refuses with their own codes. The server image runs the same check on files, without a server, and prints each
 diagnostic as a line of text ([Administration: checking a specification file](administration.md#checking-a-specification-file)).
 
 | | |
 |---|---|
 | Path parameters | none |
 | Query parameters | none |
-| Request body | a specification, as for `PUT /tasks` |
+| Request body | the text of a specification, as for `PUT /tasks` |
 | Response | `200 OK`, `Content-Type: application/json`: `{"valid":...,"diagnostics":[...]}` |
 
 | Field | Meaning |
 |---|---|
 | `valid` | `true` when no diagnostic is an error: `PUT /tasks` does not refuse the specification for a diagnostic of the check |
-| `diagnostics` | the [diagnostics](#the-diagnostic-object) of the check, in the order they were found; `[ ]` when it has none. A body that is not a readable specification gives `valid: false` and the one `specification.unreadable` diagnostic. |
+| `diagnostics` | the [diagnostics](#the-diagnostic-object) of the check, in the order they were found; `[ ]` when it has none. A text with a mistake gives `valid: false` and the reader's diagnostics only. |
 
 | Status | When |
 |---|---|
-| `200 OK` | The request was understood, whether the specification is valid or not, and whether the body is a specification or not. |
+| `200 OK` | The request was understood, whether the specification is valid or not, and whether the text reads or not. |
 | `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X POST localhost:9990/specifications/validate \
-  -H 'content-type: application/json' \
-  -d @examples/specs/enhetsregisteret-test-spec.json
+  -H 'content-type: text/plain; charset=utf-8' \
+  --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 ```
 
 ```json
@@ -347,18 +433,20 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST localhost:9990/specifications/
 }
 ```
 
-A body that is not finished:
+An empty body:
 
 ```json
 {
   "valid" : false,
   "diagnostics" : [ {
     "severity" : "ERROR",
-    "code" : "specification.unreadable",
+    "code" : "specification.empty",
     "address" : null,
     "field" : null,
     "range" : null,
-    "message" : "The body does not parse as JSON or YAML, at line 1, column 49"
+    "line" : null,
+    "column" : null,
+    "message" : "The text is empty"
   } ]
 }
 ```
@@ -372,10 +460,11 @@ always present:
 |---|---|
 | `severity` | `ERROR` (the specification does not run) or `WARNING` (it runs, but probably not as its author meant) |
 | `code` | a short, stable text that names the kind of problem, such as `expression.syntax` |
-| `address` | the address of the step, as text (`loop#0/fetch-page#1:splitQuery`, see [the plan](architecture.md#the-plan)), or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a body that is not read |
-| `field` | the field of the step: the node's property, with the key of a map entry (`url`, `headers[Accept]`, `variables[from]`), or `null` |
-| `range` | `{"start": ..., "end": ...}`, the offsets in the field's text, the end after the last character, or `null` when the diagnostic is about the whole field |
-| `message` | the message, for people. It shows a wrong expression or query of the specification, never a value, and never the text of a body that is not read. |
+| `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a text with a mistake. A diagnostic of the checks on the model (`check.*`) or of the lowering (`lower.*`) has an address in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in (the call of a paginate is its step 0), and the parts down to what is wrong, as in `list#1.0:split:input`; a call path from the start function is written as in the plan. A diagnostic of the compile has an address in the terms of the engine's nodes (`loop#0/fetch-page#1:splitQuery`, see [the plan](architecture.md#the-plan)). |
+| `field` | the field the diagnostic is about, or `null`: for a diagnostic of the checks or the lowering, the component of the model's record (`target`, `key`); for one of the compile, the node's property, with the key of a map entry (`url`, `headers[Accept]`, `variables[from]`) |
+| `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of the compile, the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the lowering has none |
+| `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the checks on the model or of the lowering is at the part its address and field name in the text, or else at the step or the function its address names; one with a call path in its address is at its place in the last function of the path. A diagnostic of the compile is at the start of the function its address ends in, the last function of its call path: the text has no place for the field of an engine's node. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
+| `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |
 
 ## Health
 

@@ -26,7 +26,7 @@ BASE = "https://data.brreg.no"
 ROOT = "data-collector-core/src/test/resources/recorded"
 ENHETER_PAGES = 4          # enhetsregisteret-test publishes pages 0..2 and is cut at page 3 (BrregGoldenRunTest)
 UPDATES_PAGES = 3          # enhetsregisteret-updates publishes two pages and is cut at the third
-UPDATES_OFFSET = "2021-03-11T00:00:00.000Z"   # the offsetDate of examples/specs/enhetsregisteret-updates-spec.json
+UPDATES_OFFSET = "2021-03-11T00:00:00.000Z"   # the offsetDate of examples/specs/enhetsregisteret-updates-spec.dc
 DOWNLOAD_ENTRIES = 30
 
 

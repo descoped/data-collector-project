@@ -1,7 +1,7 @@
 package io.descoped.dc.samples.enhetsregisteret;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,13 +25,13 @@ class DownloadEnhetregisterWorkerTest {
             .build();
 
     // the example file, as the server would run it (ExampleSpecifications)
-    static final SpecificationBuilder specificationBuilder = ExampleSpecifications.load("enhetsregisteret-download");
+    static final Specification specification = ExampleSpecifications.load("enhetsregisteret-download");
 
     @Tag("live")
     @Test
     void downloadEnhetregister() {
         Worker.newBuilder()
-                .specification(specificationBuilder)
+                .specification(specification)
                 .configuration(configuration.asMap())
                 .build()
                 .run();

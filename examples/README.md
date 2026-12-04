@@ -65,24 +65,24 @@ pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which
 
 ## Specifications
 
-`specs/` holds specifications for real APIs, in the JSON format the server accepts. Most of them were written by the
-tests in [data-collector-samples](../data-collector-samples), which build each specification with the Java DSL and
-serialize it here.
+`specs/` holds specifications for real APIs, in the [specification language](../docs/specification-language.md),
+the text the server takes as the body of `PUT /tasks`. The tests run each of them: core's golden runs replay every one
+against a recording, and the server checks that each is valid.
 
 | Specification | Source | Needs |
 |---|---|---|
-| `enhetsregisteret-test-spec.json` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run |
-| `enhetsregisteret-updates-spec.json` | Enhetsregisteret updates (public) | Nothing |
-| `enhetsregisteret-download-spec.json` | Enhetsregisteret full download (public, large) | Nothing |
-| `ske-freg-playground-spec.json` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
-| `ske-freg-konsument-test-spec.json` | Skatteetaten, Folkeregisteret consumer test | Business SSL (`ske-test-certs`) |
-| `ske-freg-bulk-uttrekk-spec.json` | Skatteetaten, Folkeregisteret bulk extract | Business SSL (`ske-p12-certs`) |
-| `ske-freg-brsv-bulk-uttrekk-spec.json`, `ske-freg-brsv-konsument-test-spec.json` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, signed with a business certificate (`ske-p12-certs`, `ssb-test-certs`) |
-| `ske-sirius-person-utkast-spec.json`, `ske-sirius-person-fastsatt-spec.json` | Skatteetaten, Sirius | Business SSL (`ske-test-certs`) |
-| `toll-tvinn-test-spec.json` | Tolletaten, Tvinn | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
-| `toll-tvinn-api-test-spec.json` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
-| `altinn3-test-spec.json` | Altinn 3 | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
-| `moveit-test-spec.json` | A MoveIt Automation server | Credentials in `application-override.properties` |
+| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run |
+| `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
+| `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
+| `ske-freg-playground-spec.dc` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
+| `ske-freg-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret consumer test | Business SSL (`ske-test-certs`) |
+| `ske-freg-bulk-uttrekk-spec.dc` | Skatteetaten, Folkeregisteret bulk extract | Business SSL (`ske-p12-certs`) |
+| `ske-freg-brsv-bulk-uttrekk-spec.dc`, `ske-freg-brsv-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, signed with a business certificate (`ske-p12-certs`, `ssb-test-certs`) |
+| `ske-sirius-person-utkast-spec.dc`, `ske-sirius-person-fastsatt-spec.dc` | Skatteetaten, Sirius | Business SSL (`ske-test-certs`) |
+| `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
+| `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
+| `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
+| `moveit-test-spec.dc` | A MoveIt Automation server | Credentials in `application-override.properties` |
 
 These APIs require an agreement with their owners, except the Enhetsregisteret ones.
 

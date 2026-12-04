@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,21 +26,11 @@ class CheckSpecificationsTest {
 
     static final String SECRET = "s3cr3t-T0KEN-4711";
     // a valid example, and the wrong specification CI checks in the images too
-    static final String VALID = repository().resolve("examples/specs/enhetsregisteret-test-spec.json").toString();
-    static final String WRONG = "src/test/resources/check/wrong-expression.json";
+    static final String VALID = SpecificationTexts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc").toString();
+    static final String WRONG = "src/test/resources/check/wrong-expression.dc";
 
     @TempDir
     Path dir;
-
-    // the repository root: the nearest directory above the working directory that has examples/specs
-    static Path repository() {
-        for (Path path = Path.of("").toAbsolutePath(); path != null; path = path.getParent()) {
-            if (Files.isDirectory(path.resolve("examples").resolve("specs"))) {
-                return path;
-            }
-        }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
-    }
 
     // what a check printed on each stream, and its status
     record Run(int status, String out, String err) {
@@ -79,22 +70,27 @@ class CheckSpecificationsTest {
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(1, run.lines().size(), run::toString);
         assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR expression.syntax list (url) ["), run::toString);
+        assertTrue(run.lines().getFirst().contains("] at " + WRONG + ":4:3: "), "the place of its function");
         assertEquals("", run.err());
     }
 
-    // the line says what kind of problem the file has and where, never what the file holds
+    // the line says what kind of mistake the file has and where, never what the file holds
     @Test
-    void thatAnUnreadableFileIsOneDiagnosticThatDoesNotShowTheFile() throws IOException {
-        String broken = file("broken.json", "{\"type\":\"Specification\",\"id\":\"broken\",\"functions\":"
-                + "{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"headers\":{\"Authorization\":[\"Bearer " + SECRET
-                + "\"]").toString();
+    void thatAMistakeOfTheTextIsOneDiagnosticThatDoesNotShowTheFile() throws IOException {
+        String broken = file("broken.dc", """
+                specification broken "not finished" {
+                  topic "broken"
+                  header Authorization = "Bearer %s"
+
+                  get list "http://localhost/list" {
+                """.formatted(SECRET)).toString();
 
         Run run = check(broken);
 
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(1, run.lines().size(), run::toString);
-        assertTrue(run.lines().getFirst().startsWith(broken + ": ERROR specification.unreadable (specification): "),
-                run::toString);
+        assertTrue(run.lines().getFirst().matches(Pattern.quote(broken) + ": ERROR syntax\\.[a-z-]+ \\(specification\\) "
+                + "\\[\\d+-\\d+] at " + Pattern.quote(broken) + ":\\d+:\\d+: .+"), run::toString);
         assertFalse(run.out().contains(SECRET), run::toString);
         assertFalse(run.err().contains(SECRET), run::toString);
     }
@@ -122,7 +118,7 @@ class CheckSpecificationsTest {
     // no file is checked when one is missing: the call is wrong, and has no result
     @Test
     void thatAMissingFileIsAWrongCall() {
-        String missing = dir.resolve("missing.json").toString();
+        String missing = dir.resolve("missing.dc").toString();
 
         Run run = check(VALID, missing);
 
@@ -144,14 +140,14 @@ class CheckSpecificationsTest {
     // message may hold text of the file
     @Test
     void thatAFailedCheckIsNotAnInvalidFile() throws IOException {
-        Path first = file("first.json", "{}");
-        Path second = file("second.json", "{}");
+        Path first = file("first.dc", "");
+        Path second = file("second.dc", "");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         int status;
         try (PrintStream outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
              PrintStream errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
-            status = CheckSpecifications.check(List.of(first.toString(), second.toString()), outStream, errStream, text -> {
+            status = CheckSpecifications.check(List.of(first.toString(), second.toString()), outStream, errStream, (path, text) -> {
                 throw new IllegalStateException("holds " + SECRET);
             });
         }
@@ -167,8 +163,8 @@ class CheckSpecificationsTest {
     void thatAControlCharacterInAMessageIsPrintedAsText() throws IOException {
         String escape = String.valueOf((char) 0x1b);
         String lineSeparator = String.valueOf((char) 0x2028);
-        // written as JSON escapes: the reader makes the characters of them
-        Path wrong = file("control.json", Files.readString(Path.of(WRONG)).replace("${}", "${a \\u001b[2J\\u2028 +}"));
+        // the characters themselves: the text language has no escape for them
+        Path wrong = file("control.dc", Files.readString(Path.of(WRONG)).replace("${}", "${a " + escape + "[2J" + lineSeparator + " +}"));
 
         Run run = check(wrong.toString());
 

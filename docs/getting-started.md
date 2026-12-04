@@ -118,16 +118,17 @@ curl -H "Authorization: Bearer $DC_TOKEN" -i localhost:9990/health/ready    # 20
 
 ## 3. Run a specification
 
-`examples/specs/enhetsregisteret-test-spec.json` pages through the public Enhetsregisteret API
+`examples/specs/enhetsregisteret-test-spec.dc` pages through the public Enhetsregisteret API
 (`https://data.brreg.no/enhetsregisteret/api/enheter`). It publishes each organisation as a position on the topic
-`enhetsregister`, with the organisation number as the position. Its `globalState` sets `MAX_NUMBER_OF_ITERATIONS`,
-which ends the run early, so the task finishes on its own.
+`enhetsregister`, with the organisation number as the position. Its line `limit 499 entries` ends the run early, so
+the task finishes on its own. It is written in the [specification language](specification-language.md).
 
-Submit it with `PUT /tasks`:
+Submit it with `PUT /tasks`. The body is the text of the specification, as UTF-8; `--data-binary` sends the file as
+it is, with its line ends:
 
 ```sh
 cd examples
-curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: application/json' -d @specs/enhetsregisteret-test-spec.json
+curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
 ```
 
 The server answers `201 Created` with no body; the response does not carry the task id. A second `PUT` of the same specification while it runs is answered with `409 Conflict`:
@@ -214,7 +215,7 @@ container (`/opt/dc/lmdb`, the default location) and is removed with it.
 
 ## Next steps
 
-- Write your own specification: [Specification DSL](specification-dsl.md).
+- Write your own specification: [Specification language](specification-language.md).
 - Run specifications from your own Java application with a `Worker`, without the server:
   [Developer guide](developer-guide.md).
 - Every endpoint of the server: [REST API](rest-api.md).

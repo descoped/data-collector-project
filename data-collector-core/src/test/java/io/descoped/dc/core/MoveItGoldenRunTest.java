@@ -10,10 +10,9 @@ import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.nio.file.Path;
@@ -27,8 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Transfer (MoveItSimulator, built from its public REST API reference: 23 made-up files in the root folder, read 5
  * to a page).
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -60,9 +58,9 @@ class MoveItGoldenRunTest {
     }
 
     // one run on a given store, which stays open; null for no iteration limit
-    void run(SpecificationSource source, ContentStore contentStore, Integer stopAtNumberOfIterations) {
+    void run(ContentStore contentStore, Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(source.example("moveit-test"))
+                .specification(SpecificationSource.example("moveit-test"))
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
@@ -85,12 +83,11 @@ class MoveItGoldenRunTest {
     }
 
     // the grant, the folders, pages 1 to 5 (5, 5, 5, 5 and 3 files) and each file's download
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void moveItTest(SpecificationSource source) throws Exception {
+    void moveItTest() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, contentStore, null);
+            run(contentStore, null);
             assertEquals(List.of(page(1), page(2), page(3), page(4), page(5)), pageRequests());
             assertEquals(2 + 5 + 23, Simulator.moveIt().requests().size(), Simulator.moveIt().requests().toString());
             assertGolden(contentStore, "moveit-test", "stream.txt");
@@ -100,14 +97,13 @@ class MoveItGoldenRunTest {
 
     // the first run is cut after page 2's entries, with page 3 asked for ahead; the second starts again from the last
     // page position stored (page 2) and publishes no page or entry twice, so both streams are those of one whole run
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void moveItTestStopAndContinue(SpecificationSource source) throws Exception {
+    void moveItTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, contentStore, 14);
+            run(contentStore, 14);
             List<String> first = pageRequests();
-            run(source, contentStore, null);
+            run(contentStore, null);
             List<String> all = pageRequests();
             assertEquals(List.of(page(1), page(2), page(3)), first);
             assertEquals(List.of(page(2), page(3), page(4), page(5)), all.subList(first.size(), all.size()));

@@ -1,5 +1,8 @@
 # Specification DSL
 
+The server takes a specification as the text language of [Specification language](specification-language.md); this
+document describes the nodes the engine runs and their Java builders.
+
 A specification tells Data Collector (dc) how to page through an HTTP API and what to write to the content stream. It
 is a tree of nodes: functions that make HTTP requests, steps that split and query the responses, and nodes that store
 and publish content. A specification is written in JSON or YAML, or built in Java with the builders in
@@ -67,8 +70,7 @@ In Java, `Specification.start(id, name, startFunctionId)` returns a `Specificati
 
 When a specification has no `SpecificationContext`, `end()` adds one with topic `topic`, and adds an empty
 `Security`. When a `SpecificationContext` is present but sets no topic, and the worker sets none either
-(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`; the server refuses such a
-specification with the diagnostic `specification.no-topic` ([REST API](rest-api.md#put-tasks)). A topic given to the worker
+(`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`. A topic given to the worker
 replaces the specification's for the whole run: the run reads its resume marks from it and publishes to it.
 
 ## Serialization
@@ -82,11 +84,8 @@ replaces the specification's for the whole run: the run reads its resume marks f
 | Write | `NodeBuilder.serialize()`, `LeafNodeBuilder.serialize()` | Pretty-printed JSON of a single node. |
 | Write | `NodeBuilder.serializeAsYaml()` | YAML of a single node. |
 
-The server reads the body of `PUT /tasks` and of `POST /specifications/validate` with `Specification.deserialize`
-and `end()` (`SpecificationBody`); a body it cannot read is refused with the diagnostic `specification.unreadable`,
-whose message never shows the body ([REST API](rest-api.md#put-tasks)). The test
-`ExampleSpecificationsTest` reads and builds every file in `examples/specs` and the server's `page-test.json` the same
-way.
+The server does not read this form: the body of `PUT /tasks` and of `POST /specifications/validate` is the text of
+the [specification language](specification-language.md) ([REST API](rest-api.md#put-tasks)).
 
 Rules of the reader (`NodeBuilderDeserializer`):
 
@@ -1097,9 +1096,10 @@ ExecutionContext output2 = worker2.run();
 
 ### JSON
 
-[`data-collector-server/src/main/resources/worker.config/page-test.json`](../data-collector-server/src/main/resources/worker.config/page-test.json)
-is the same specification written by `serialize()`, with id `TEST` and name `paging`. `baseURL` holds the placeholder
-`PORT`, which `DockerServerTest` replaces before it sends the file to `PUT /tasks`. The range
+[`data-collector-server/src/main/resources/worker.config/page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc)
+is the same specification in the specification language, with id `TEST` and name `paging`, which the server ships as
+its example task. `baseURL` holds the placeholder `PORT`, which `DockerServerTest` replaces before it sends the file to
+`PUT /tasks`. Below is the specification written by `serialize()`. The range
 `successRange(200, 299)` is written as the known codes 200 to 206, and `failRange(300, 599)` as the known codes from 300 to 505.
 The `event-doc` function has no `responseValidators`; when it is built, it gets `status().success(200)`.
 
@@ -1268,21 +1268,21 @@ page-loop:
 7. Positions are published to `topic` in feed order. When fewer than 5 positions are waiting to be published, the
    next page is fetched.
 
-To run the JSON with the server, send it as the body of `PUT /tasks`; see [REST API](rest-api.md).
+To run it with the server, send its text, `page-test.dc`, as the body of `PUT /tasks`; see [REST API](rest-api.md).
 
 ## Further examples
 
-Real-world specifications in [`examples/specs`](../examples/specs). Every one is read and built by
-`ExampleSpecificationsTest`.
+Real-world specifications in [`examples/specs`](../examples/specs), in the specification language. Every one is
+read, lowered to these nodes and run by the tests of data-collector-core.
 
 | File | Shows |
 |---|---|
-| [`enhetsregisteret-test-spec.json`](../examples/specs/enhetsregisteret-test-spec.json) | JSON API paged with `QueryJqPath`, `QueryEval` for the next position |
-| [`enhetsregisteret-updates-spec.json`](../examples/specs/enhetsregisteret-updates-spec.json) | A `Get` start function that computes inputs with `QueryEval` and executes a `Paginate`; `Console` |
-| [`enhetsregisteret-download-spec.json`](../examples/specs/enhetsregisteret-download-spec.json) | One large JSON array streamed with `QueryJsonToken` |
-| [`altinn3-test-spec.json`](../examples/specs/altinn3-test-spec.json) | Maskinporten JWT grant with `Post`, `JwtIdentity`, `QueryBody`, `ForEach`, `AddContent.state`, `Authorization` header |
-| [`moveit-test-spec.json`](../examples/specs/moveit-test-spec.json) | `Post` with a plain-text body built from `ENV` values, `ConditionWhenExpressionIsTrue` |
-| [`ske-freg-konsument-test-spec.json`](../examples/specs/ske-freg-konsument-test-spec.json) | XML feed with a business certificate (`Security.bundleName`), several documents per position |
-| [`ske-freg-bulk-uttrekk-spec.json`](../examples/specs/ske-freg-bulk-uttrekk-spec.json) | `HttpStatusRetryWhile` |
-| [`ske-sirius-person-fastsatt-spec.json`](../examples/specs/ske-sirius-person-fastsatt-spec.json) | `HttpStatusValidation` with `HttpResponseBodyContains` |
-| [`toll-tvinn-test-spec.json`](../examples/specs/toll-tvinn-test-spec.json) | Maskinporten JWT grant and an XML feed |
+| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | JSON API paged with `QueryJqPath`, `QueryEval` for the next position |
+| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `Get` start function that computes inputs with `QueryEval` and executes a `Paginate`; `Console` |
+| [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `QueryJsonToken` |
+| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | Maskinporten JWT grant with `Post`, `JwtIdentity`, `QueryBody`, `ForEach`, `AddContent.state`, `Authorization` header |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | `Post` with a plain-text body built from `ENV` values, `ConditionWhenExpressionIsTrue` |
+| [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | XML feed with a business certificate (`Security.bundleName`), several documents per position |
+| [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `HttpStatusRetryWhile` |
+| [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `HttpStatusValidation` with `HttpResponseBodyContains` |
+| [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | Maskinporten JWT grant and an XML feed |

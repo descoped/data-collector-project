@@ -1,15 +1,13 @@
 package io.descoped.dc.server.task;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.node.Security;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
-import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
@@ -21,14 +19,12 @@ import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
-import io.descoped.dc.server.specification.SpecificationBody;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Paths;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -158,24 +154,18 @@ public class WorkerService implements Service {
     }
 
     /**
-     * Starts a worker for a specification, unless one runs for its id or a running one writes to its topic.
+     * Starts a worker for the model of a specification, unless one runs for its id or a running one writes to its
+     * topic.
      *
-     * @param specification the specification
+     * @param specification the model of the specification
      * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
      * writes to the topic
-     * @throws RefusedSpecificationException when the specification cannot run: it has no id or no topic, it does not
-     *                                       compile, or it names a processor or a certificate bundle the server does
-     *                                       not have; then no worker is built and no topic is opened
+     * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, its lowering
+     *                                       or its compile find an error, or it names a processor or a certificate
+     *                                       bundle the server does not have; then no worker is built and no topic is
+     *                                       opened
      */
     public String createOrRejectTask(Specification specification) {
-        List<Diagnostic> missing = SpecificationBody.missing(specification);
-        if (!missing.isEmpty()) {
-            // with what the compile finds, so that one answer holds everything the check reports
-            List<Diagnostic> all = new ArrayList<>(missing);
-            all.addAll(SpecificationCheck.of(specification).diagnostics());
-            throw new RefusedSpecificationException(all);
-        }
-
         // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
         // running one writes to is refused, as a second run of the same specification is (K2). One lock for every
         // task, because the two specifications have different ids
@@ -194,10 +184,9 @@ public class WorkerService implements Service {
     // a server without certificates cannot run a specification that names a bundle: it is refused as a bundle that is
     // not found is
     private static void requireNoCertificateBundle(Specification specification) {
-        Security security = specification.security();
-        if (security != null && security.sslBundleName() != null) {
+        if (specification.certificate() != null) {
             throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE, "Unable to resolve certificate bundle: "
-                    + security.sslBundleName() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
+                    + specification.certificate() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
         }
     }
 
@@ -208,7 +197,7 @@ public class WorkerService implements Service {
                 LOG.warn("The specification '{}' is already running!", specification.id());
                 return null;
             }
-            String topic = specification.flowContext().topic();
+            String topic = specification.topic();
             if (workManager.isWritten(WorkManager.topics(topic))) {
                 LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specification.id(), topic);
                 return null;

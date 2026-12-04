@@ -60,7 +60,7 @@ class LayoutTest {
 
     @Test
     void theDamageChangesTheLayout() {
-        String text = Texts.read(Texts.DOCUMENTS.resolve("page-test.dc"));
+        String text = Texts.read(Texts.PAGE_TEST);
         for (Mode mode : Mode.values()) {
             String damaged = damage(text, new Random(SEED), mode, "\r\n");
             assertNotEquals(text, damaged);

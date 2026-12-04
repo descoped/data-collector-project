@@ -31,7 +31,7 @@ cd ../examples && make start-filesystem-dev
 export DC_TOKEN="$(cat .dc-token)"
 
 # Run a specification: the public Enhetsregisteret API (data.brreg.no)
-curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: application/json' -d @specs/enhetsregisteret-test-spec.json
+curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/tasks
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health
 

@@ -22,7 +22,7 @@ may change. Every such change is listed here.
   on nothing but the JDK, and a caller that needs dc's `Diagnostic` maps a `SyntaxDiagnostic` to it. The tree keeps
   every comment and the blank lines between statements. The parser never throws for a mistake in the text, reports
   each mistake once and goes on, never shows the text of a string, a query or an expression in a message, nests
-  blocks at most 64 deep and reports at most 100 mistakes. Nothing uses it yet: the server still takes a specification as JSON. See
+  blocks at most 64 deep and reports at most 100 mistakes. See
   [Specification language](docs/specification-language.md).
 - **The text language has a formatter.** `SpecificationFormatter.format(file, text)` (`data-collector-dsl`) prints
   a specification in one fixed layout, whatever the layout of the text: two spaces per block level, one statement
@@ -44,15 +44,13 @@ may change. Every such change is listed here.
   model cannot hold (a name written twice, a second `topic`, a status code out of range, a paginate without `until`),
   with a `model.` code. The source map gives the place in the text of each function, step and field of the model. The
   start function is the first function in the text. The reader never throws for anything in the text and never shows
-  the text of a string, a query or an expression in a message. Nothing uses it yet: the server still takes a
-  specification as JSON. See
-  [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
+  the text of a string, a query or an expression in a message. The server reads the body of `PUT /tasks` with it.
+  See [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
 - **The engine can run a specification written as text.** `Lowering.lower(model)` (`data-collector-core`, package
   `io.descoped.dc.core.lower`, not exported) turns the model of a specification into the nodes the engine runs, the
   same nodes the JSON form gives, or gives what the nodes cannot hold as `Diagnostic`s with `lower.` codes, addressed
-  so that the source map can point into the text. The tests read each of the 15 example texts and lower it: its nodes
-  are those of its JSON example, and every golden run gives the same golden files from the text as from JSON. The
-  server still takes a specification as JSON. See [Architecture](docs/architecture.md#specifications-and-nodes).
+  so that the source map can point into the text. The tests read each of the 15 example texts and lower it, and
+  every golden run runs from the text. See [Architecture](docs/architecture.md#specifications-and-nodes).
 - **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
   text of a specification's model, in the layout of the formatter, and the text reads back to the same model, with
   the start function first. What the text cannot say (an id or the name of a variable that is not a name of the
@@ -74,11 +72,15 @@ may change. Every such change is listed here.
   nothing when they give an error. The 15 example texts give no diagnostic. See
   [Specification language](docs/specification-language.md#checks-on-the-model).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
-  one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
-  as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or
-  built shows as a diff.
+  one line per node and per property, in a fixed order. The nodes of each example specification, read from its text
+  and lowered, have their dump as a golden file in `data-collector-core/src/test/resources/lowering`, so a change to
+  how specifications are read, lowered or built shows as a diff.
 - **A worker takes a built specification:** `WorkerBuilder.specification(Specification)`. The entry that takes a
-  `SpecificationBuilder` builds it first. The server builds a task's specification once and runs that.
+  `SpecificationBuilder` builds it first.
+- **A worker takes the model of a specification:** `WorkerBuilder.specification(io.descoped.dc.api.model.Specification)`,
+  as `SpecificationReader` reads it from a text. `build()` checks the model, lowers it to the nodes the engine runs
+  and compiles them, and refuses it with a `PlanException` when one of them finds an error. The server runs a task
+  from the model of its text.
 - **`Specification` shows what it holds:** `startFunctionId()`, `functions()` (the functions by id, in the order they
   were declared), `flowContext()` and `security()`.
 - **`NodeWalker` visits the nodes a function reaches** (`io.descoped.dc.api.node.NodeWalker`), through the
@@ -105,15 +107,19 @@ may change. Every such change is listed here.
   (`plan.too-large`).
 - **A check of a specification without a worker:** `SpecificationCheck.of(specification)`
   (`io.descoped.dc.core.executor`) compiles it in both passes and gives the diagnostics and whether one is an error.
-  It builds no worker and opens no topic. `WorkerBuilder.build()` runs the same check.
-- **`POST /specifications/validate`** checks a specification without running it. The body is a specification, as
-  for `PUT /tasks`. The answer is `200` with `{"valid":...,"diagnostics":[...]}`, also for a body that is not a
-  specification. It creates no task, opens no topic and sends no request, and needs authentication as every endpoint
+  It builds no worker and opens no topic. `WorkerBuilder.build()` runs the same check. `SpecificationCheck.of(model)`
+  checks the model of a specification first (`ModelChecks`) and lowers it, then compiles the nodes:
+  `modelDiagnostics()` are those of the checks and the lowering, addressed in the model's terms, and
+  `compileDiagnostics()` those of the compile, addressed in the terms of the nodes.
+- **`POST /specifications/validate`** checks a specification without running it. The body is the text of a
+  specification, as for `PUT /tasks`. The answer is `200` with `{"valid":...,"diagnostics":[...]}`, also for a body
+  that does not read. It creates no task, opens no topic and sends no request, and needs authentication as every endpoint
   does.
 - **The image checks specification files without a server:**
-  `docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java <image> @/opt/dc/check.args /spec.json`
+  `docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java <image> @/opt/dc/check.args /spec.dc`
   runs the check of `POST /specifications/validate` on each file named and prints one line for each diagnostic, the
-  file's path first, or `<path>: valid`. It ends with `0` when no file has an error, `1` when one has, `2` when a
+  file's path first and, where it is known, the diagnostic's place as `at <path>:<line>:<column>`, or
+  `<path>: valid`. It ends with `0` when no file has an error, `1` when one has, `2` when a
   file cannot be read or none is named, and `3` when the check itself failed. A control character in a message is
   printed as text. It needs no configuration and no token, starts no server and works in all
   three images. The main class is `io.descoped.dc.server.CheckSpecifications`; CI runs it in each image.
@@ -147,14 +153,23 @@ may change. Every such change is listed here.
   `IllegalStateException`, and a cycle ended in a `StackOverflowError`. An unknown id or a cycle in a function the
   start function does not reach is no longer refused: it never runs.
 - **`PUT /tasks` answers a specification it refuses with `400 Bad Request` and the diagnostics**, as JSON
-  (`{"diagnostics":[...]}`, each with its severity, code, address, field, range and message), and creates no task.
-  Before, it answered `500` with no useful body. A body that is not a readable specification is one diagnostic,
-  `specification.unreadable`, whose message gives the kind of problem and the line and column, never the body. A
-  specification without an id (`specification.no-id`; also an empty one, which answered `409` before) or without a
-  topic (`specification.no-topic`), or one that
-  names a processor (`process.unknown-processor`) or a certificate bundle (`security.unknown-bundle`) the server does
-  not have, is refused the same way. `WorkerService.createOrRejectTask` takes a `Specification`, and throws a
+  (`{"diagnostics":[...]}`, each with its severity, code, address, field, range, line, column and message), and
+  creates no task. Before, it answered `500` with no useful body. An empty body is one diagnostic,
+  `specification.empty`. A specification that names a processor (`process.unknown-processor`) or a certificate
+  bundle (`security.unknown-bundle`) the server does not have is refused the same way.
+  `WorkerService.createOrRejectTask` takes the model of a specification, and throws a
   `RefusedSpecificationException` with the diagnostics.
+- **The server takes a specification as text.** The body of `PUT /tasks` and of `POST /specifications/validate` is
+  the text of the [specification language](docs/specification-language.md), as UTF-8; JSON and YAML are not read.
+  The text is read into the model, and a mistake of the text (`syntax.*`, `model.*`) is answered with the reader's
+  diagnostics; otherwise the model is checked, lowered and compiled, and the answer holds every diagnostic, errors
+  and warnings. A warning alone does not stop a task. No answer and no log line shows the text of the body.
+- **The answer says where a diagnostic is in the text:** `line` and `column`, from 1, beside `range`. A mistake of the
+  text is at its own place; a diagnostic of the checks on the model or of the lowering is at the part, step or
+  function its address names; a diagnostic of the compile is at the function its address ends in. Both are `null`
+  when the place is not known. See [REST API](docs/rest-api.md#the-diagnostic-object).
+- **The example specifications are text:** `examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`,
+  in the specification language. The make targets of `examples` send them as the body of `PUT /tasks`.
 - **A processor or a certificate bundle the worker does not have fails `WorkerBuilder.build()` with an
   `UnresolvedNameException`**, an `IllegalStateException` whose `code()` names which. Before, an unknown bundle was an
   `IllegalArgumentException`.

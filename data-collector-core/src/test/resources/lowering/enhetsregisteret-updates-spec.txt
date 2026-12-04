@@ -129,7 +129,7 @@ Specification
           success
             200 []
             410 []
-          failed [400, 404, 500]
+          failed []
       pipes
         AddContent
           positionVariableExpression "${position}"

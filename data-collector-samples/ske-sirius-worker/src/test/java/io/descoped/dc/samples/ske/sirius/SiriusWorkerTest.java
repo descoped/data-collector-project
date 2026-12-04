@@ -8,8 +8,6 @@ import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -127,25 +125,5 @@ class SiriusWorkerTest {
                 .specification(specificationBuilder)
                 .build()
                 .run();
-    }
-
-    @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")
-    @Test
-    void writeTargetConsumerSpec() throws IOException {
-        Path currentPath = CommonUtils.currentPath().getParent().getParent();
-        Path targetPath = currentPath.resolve("examples");
-
-        boolean targetProjectExists = targetPath.toFile().exists();
-        if (!targetProjectExists) {
-            throw new RuntimeException(String.format("Couldn't locate '%s' under currentPath: %s%n", targetPath.toFile().getName(), currentPath.toAbsolutePath().toString()));
-        }
-
-        if (true) {
-            Files.writeString(targetPath.resolve("specs").resolve("ske-sirius-person-utkast-spec.json"), specificationBuilder.serialize());
-            Files.writeString(targetPath.resolve("specs").resolve("ske-sirius-person-fastsatt-spec.json"), specificationBuilder.serialize().replace("utkast", "fastsatt"));
-        } else {
-            Files.writeString(targetPath.resolve("specs").resolve("ske-sirius-person-utkast-spec.yml"), specificationBuilder.serializeAsYaml());
-            Files.writeString(targetPath.resolve("specs").resolve("ske-sirius-person-fastsatt-spec.yml"), specificationBuilder.serializeAsYaml().replace("utkast", "fastsatt"));
-        }
     }
 }

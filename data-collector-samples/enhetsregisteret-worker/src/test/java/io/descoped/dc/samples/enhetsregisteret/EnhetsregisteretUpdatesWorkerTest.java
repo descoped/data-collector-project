@@ -11,7 +11,6 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.node.builder.JqPathBuilder;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.handler.Queries;
@@ -54,7 +53,7 @@ class EnhetsregisteretUpdatesWorkerTest {
             .build();
 
     // the example file, as the server would run it (ExampleSpecifications)
-    static final SpecificationBuilder specificationBuilder = ExampleSpecifications.load("enhetsregisteret-updates");
+    static final io.descoped.dc.api.model.Specification specification = ExampleSpecifications.load("enhetsregisteret-updates");
 
     @Tag("live")
     @Test
@@ -63,7 +62,7 @@ class EnhetsregisteretUpdatesWorkerTest {
                 .configuration(configuration.asMap())
                 .stopAtNumberOfIterations(500)
                 .printConfiguration()
-                .specification(specificationBuilder)
+                .specification(specification)
                 .build()
                 .run();
     }

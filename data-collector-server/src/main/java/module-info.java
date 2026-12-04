@@ -10,6 +10,7 @@ module io.descoped.dc.server {
     requires transitive io.descoped.dynamic.config;
     requires transitive io.descoped.dc.api;
     requires transitive io.descoped.dc.core;
+    requires io.descoped.dc.dsl.model;
     requires transitive io.descoped.dc.application;
     // no class of it is used: this puts the content store provider `rawdata` in the module graph, which
     // ProviderConfigurator does not do

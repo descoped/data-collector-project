@@ -60,7 +60,7 @@ and release tags, it adds the `coverage` profile and a SonarCloud analysis (proj
 `descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
 analysed. It also builds the three
 server images (regular, distroless, debug), checks in each a valid example and the wrong specification
-`data-collector-server/src/test/resources/check/wrong-expression.json` with the image's check command, and starts each
+`data-collector-server/src/test/resources/check/wrong-expression.dc` with the image's check command, and starts each
 until it is ready; it pushes none. Nothing in this repository publishes to Maven Central.
 
 After a green build, the job `snapshot` publishes SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at
@@ -205,9 +205,8 @@ The module is not published (`maven.deploy.skip`, `maven.install.skip`).
 
 The samples that need closed sources are `@Disabled`, each with its reason: Maskinporten, business certificates, or
 access to Skatteetaten, Altinn, Toll or MoveIt. Some read credentials from an `application-override.properties` that is
-not in the repository. The `writeTargetConsumerSpec` methods of the closed sources are generators: run one by hand to
-write its sample's specification to `examples/specs`. The brreg samples are live tests (see above), and they load the
-Enhetsregisteret specifications from `examples/specs`, the same files the golden runs replay (below). The ones in the default build run
+not in the repository. The brreg samples are live tests (see above), and they read the Enhetsregisteret
+specifications from `examples/specs` into their models, the same files the golden runs replay (below). The ones in the default build run
 locally: `SimpleEnhetregisterUpdatesTest` (except its live test), `SimpleFregKomplettUttrekkTest.match404ErrorMessage`,
 `ValidateSiriusDataTest.testDbRepository`, and `ExpressionFunctionsTest`, which registers expression functions on the
 class path as a deployment does.
@@ -249,7 +248,7 @@ text. A sole proprietorship (organisasjonsform ENK, or a foreign one) is named a
 where the recording ends; the count adds one for each page and one for each entry, so with pages of 20 entries,
 `21 * k` publishes k pages.
 
-**`page-test.json`** (`PageTestGoldenRunTest`), the example task the server ships in `worker.config`, runs against the
+**`page-test.dc`** (`PageTestGoldenRunTest`), the example task the server ships in `worker.config`, runs against the
 synthetic feed of `/api/events`, with its `PORT` placeholder filled by a fixed origin that the host mapping sends to
 the test server. Only its entry stream has a golden file: a page's content holds the feed's "next" link, which names
 the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retryWhile` on its
@@ -259,14 +258,15 @@ own (a GET that gets 404 twice waits after each and then goes on), since the sim
 (data-collector-api) prints a built specification as text: one line per node and per property, every property also
 when it is empty, in a fixed order, with text quoted and escaped. It reads the nodes' accessors only, not the JSON
 writer and not the nodes' `equals` or `toString`, so it stays the same while the model's classes change.
-`ModelDumpTest` compares the dump of each of the 14 `examples/specs` files and of `page-test.json` with
-`data-collector-api/src/test/resources/model/<file name>.txt`, and the dump of a specification built in Java that
-holds every node kind and property the examples leave out with `model/hand-built.txt`. A missing file is written and
-the test fails once; `-Dgolden.update=true` rewrites them.
+`ModelDumpTest` compares the dump of a specification built in Java that holds every node kind and property the
+examples leave out with `data-collector-api/src/test/resources/model/hand-built.txt`, and `ExampleLoweringTest`
+(data-collector-core) the dump of each of the 15 examples, read and lowered, with
+`data-collector-core/src/test/resources/lowering/<name>.txt`. A missing file is written and the test fails once;
+`-Dgolden.update=true` rewrites them.
 
 **Syntax trees and mistakes** of the text language (data-collector-dsl) have golden files too. `DocumentsTest`
-parses the 15 documents of the language's design (`src/test/resources/documents/<name>.dc`), which must have no
-mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
+parses the 15 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
+which must have no mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
 `mistakes/<name>.dc` with `mistakes/<name>.txt`, one per line with its line, column, offsets, code and message.
 `CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
 `FormatterTest` checks that each document formats to itself, byte for byte, and compares the formatted text of each
@@ -280,7 +280,7 @@ to a text that reads back to the same tree, with every comment, and formats to i
 file is written and the test fails once; `-Dgolden.update=true` rewrites them.
 
 **Models read from the text** (data-collector-dsl-model) have golden files as well. `DocumentsTest` reads the 15
-documents where data-collector-dsl keeps them, which must give no diagnostic, and compares the
+example specifications, which must give no diagnostic, and compares the
 `SpecificationDump` of each model with `src/test/resources/model/<name>.txt`; the dumps of
 `enhetsregisteret-test-spec` and `altinn3-test-spec` must also equal, byte for byte, the models built by hand in
 `data-collector-api/src/test/resources/page-model`. `DiagnosticsTest` compares the diagnostics of each
@@ -304,16 +304,13 @@ writers; `PrintSecretsTest` and `PrintLimitsTest` check that no message shows a 
 the printer takes; `ResultsTest` checks that a print result and a read result hold their contracts. In
 data-collector-dsl, `TokensTest` checks the escapes of each kind of token.
 
-**Text and JSON give the same run.** Every golden run of data-collector-core is a parameterized test that runs twice,
-once for each `SpecificationSource`: `JSON` reads the example from `examples/specs` (or the server's
-`page-test.json`), and `TEXT` reads the example's document from data-collector-dsl, reads it into the model and
-lowers it to the engine's nodes (`Lowering`, `io.descoped.dc.core.lower`). Both must give the same golden files. A
-run from text that gives a different file is a defect of the lowering, the reader or the document, never a reason
-to change the golden file. `ExampleLoweringTest` lowers each of the 15 documents and compares the `ModelDump` of the
-nodes with the dump of its JSON example in `data-collector-api/src/test/resources/model`. Two things are made alike on
-both sides first, each with its reason in the test: the `failed` list of a status validation, which the model does
-not have, and the order of the success codes, which means nothing to the engine. `LoweringDiagnosticsTest` has a
-test for each code of `LoweringCodes`.
+**The golden runs run from the text.** Every golden run of data-collector-core takes its example from
+`SpecificationSource`: the text in `examples/specs` (or the server's `page-test.dc`), read into the model and
+lowered to the engine's nodes (`Lowering`, `io.descoped.dc.core.lower`), with no diagnostic. A run that gives a
+different file is a defect of the lowering, the reader or the example, never a reason to change the golden file.
+`ExampleLoweringTest` lowers each of the 15 examples and compares the `ModelDump` of the nodes with its golden file
+in `src/test/resources/lowering`, and `SpecificationCheckTest` checks that the model of each example checks with no
+diagnostic (`SpecificationCheck`). `LoweringDiagnosticsTest` has a test for each code of `LoweringCodes`.
 
 `BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
@@ -547,6 +544,7 @@ public class Collect {
 | Method | Effect |
 |---|---|
 | `specification(Specification)` | Runs a built specification. It is immutable, so one `Specification` can be given to many workers, also running at once. `specification(SpecificationBuilder)` builds it with `end()` first. |
+| `specification(io.descoped.dc.api.model.Specification)` | Runs the model of a specification, as `SpecificationReader.read(file, text)` (data-collector-dsl-model) reads it from the [specification language](specification-language.md). `build()` checks the model, lowers it to the nodes the engine runs and compiles them. |
 | `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. The value is sent as written, never evaluated. |
 | `variable(name, value)` | A variable of the run. It is a value: used as it is and never evaluated, also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run, which is then not evaluated. |
 | `globalState(key, value)`, `state(key, value)` | Initial context values. |
@@ -565,9 +563,12 @@ public class Collect {
 
 `build()` refuses a specification that does not compile with a `PlanException`, which carries the diagnostics, and one
 that names a processor or a certificate bundle the worker does not have with an `UnresolvedNameException`, whose
-`code()` names which. To check a specification without building a worker, as the server's
-`POST /specifications/validate` does, call `SpecificationCheck.of(specification)`: its `diagnostics()` are those
-`build()` would refuse it with, and `hasErrors()` says whether it would. The server turns each refusal into a `400`
+`code()` names which. To check a specification without building a worker, call `SpecificationCheck.of(specification)`:
+its `diagnostics()` are those `build()` would refuse it with, and `hasErrors()` says whether it would.
+`SpecificationCheck.of(model)` checks a model as the server's `POST /specifications/validate` does: first the checks
+on the model and its lowering, whose diagnostics (`modelDiagnostics()`) have addresses in the model's terms, which
+the reader's `SourceMap` finds in the text, then the compile of the nodes, whose diagnostics (`compileDiagnostics()`)
+have addresses in the terms of the nodes. The server turns each refusal into a `400`
 answer that lists the diagnostics ([REST API](rest-api.md#put-tasks)). The server image checks specification files the
 same way, with the main class `io.descoped.dc.server.CheckSpecifications`
 ([Administration: checking a specification file](administration.md#checking-a-specification-file)).

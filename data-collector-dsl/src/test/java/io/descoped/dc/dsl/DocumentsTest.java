@@ -15,9 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
- * The 15 documents of the language's design (14 examples and {@code page-test}), copied as written into
- * {@code src/test/resources/documents}, but for three calls with one argument, which the formatter's layout puts on
- * one line: each parses with no mistake, and its tree is the golden file
+ * The 15 documents of the language's design, the example specifications: the 14 in {@code examples/specs} and the
+ * server's {@code page-test.dc}. Each parses with no mistake, and its tree is the golden file
  * {@code src/test/resources/syntax/<name>.txt} ({@link SyntaxDump}).
  */
 class DocumentsTest {
@@ -25,7 +24,7 @@ class DocumentsTest {
     private static final Path SYNTAX = Texts.RESOURCES.resolve("syntax");
 
     static List<Path> documents() {
-        return Texts.files(Texts.DOCUMENTS, ".dc");
+        return Texts.documents();
     }
 
     @Test
@@ -43,7 +42,7 @@ class DocumentsTest {
 
     @Test
     void theFunctionsOfADocumentAreInTheirOrder() {
-        Specification specification = Texts.valid(Texts.read(Texts.DOCUMENTS.resolve("page-test.dc"))).tree()
+        Specification specification = Texts.valid(Texts.read(Texts.PAGE_TEST)).tree()
                 .specification();
         assertEquals("TEST", specification.id().text());
         assertEquals("page-loop", assertInstanceOf(Paginate.class, specification.functions().get(0)).name().text());

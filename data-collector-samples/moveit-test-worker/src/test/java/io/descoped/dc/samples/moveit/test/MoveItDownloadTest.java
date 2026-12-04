@@ -4,16 +4,13 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.bodyPublisher;
@@ -161,19 +158,4 @@ class MoveItDownloadTest {
         SpecificationBuilder expectedSpecificationBuilder = Specification.deserialize(serialized);
         assertEquals(actualSpecificationBuilder.end(), expectedSpecificationBuilder.end());
     }
-
-    @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")
-    @Test
-    void writeTargetConsumerSpec() throws IOException {
-        Path currentPath = CommonUtils.currentPath().getParent().getParent();
-        Path targetPath = currentPath.resolve("examples");
-
-        boolean targetProjectExists = targetPath.toFile().exists();
-        if (!targetProjectExists) {
-            throw new RuntimeException(String.format("Couldn't locate '%s' under currentPath: %s%n", targetPath.toFile().getName(), currentPath.toAbsolutePath().toString()));
-        }
-
-        Files.writeString(targetPath.resolve("specs").resolve("moveit-test-spec.json"), createSpecification(configuration.find("spec.moveIt.server.url").orElse(null)).serialize());
-    }
-
 }

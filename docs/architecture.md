@@ -131,10 +131,12 @@ with one cursor, and the steps of a page (`Items` with one split and one key, `S
 `ProcessStep`, `Console`), as records in sealed families that depend on nothing but the JDK.
 `SpecificationDump` prints a model as text. The engine runs the nodes of `io.descoped.dc.api.node`, not the model.
 
-A specification takes one of two paths to the engine. As JSON or YAML, `Specification.deserialize` reads it into
-builders and `end()` builds the nodes; this is the path the server and the builders take. As text,
-`SpecificationReader` (`data-collector-dsl-model`) reads it into the model, and `Lowering.lower` (core,
-`io.descoped.dc.core.lower`, not exported) turns the model into the same nodes. The lowering is a function of the
+A specification takes one of two paths to the engine. Built in Java, `end()` builds the nodes. As text, the path
+the server takes, `SpecificationReader` (`data-collector-dsl-model`) reads it into the model, and `Lowering.lower`
+(core, `io.descoped.dc.core.lower`, not exported) turns the model into the same nodes. Core's public entries for a
+model are `SpecificationCheck.of(model)`, which checks, lowers and compiles it without building a worker, and
+`Worker.WorkerBuilder.specification(model)`, whose `build()` runs the same check; core does not depend on the text
+modules. The lowering is a function of the
 model alone. It runs `ModelChecks.check` (data-collector-api, `io.descoped.dc.api.plan`) first: whether the records
 of the model fit together, as far as its structure decides it (the start function and the target of each call are
 functions of the specification, no cycle of calls, a signed body names an identity of the specification, at most one
@@ -153,8 +155,8 @@ model's terms so that the source map can point into the text: a query language o
 a jq or XPath query with an input, a regular expression without one or with bindings, a body on a `get` or `delete`,
 a retry on a request that is not a `get`, an accepted range with no status code the nodes know, an unknown charset,
 a retry time that does not fit one time unit, and a name the nodes use for something else. The tests lower each of
-the 15 example texts and compare the dump of the nodes with the dump of its JSON example, and run every golden run
-from both. The server still takes JSON only.
+the 15 example texts and compare the dump of the nodes with its golden file, and run every golden run from the
+text.
 
 The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
 global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the
@@ -719,17 +721,20 @@ The server registers these classes in `META-INF/services`:
 | Controller | `RecoveryController` | `/recovery` |
 | Controller | `SpecificationController` | `/specifications` |
 
-Tasks: `TaskController` reads a specification from the body of `PUT /tasks` (`SpecificationBody`, package
-`io.descoped.dc.server.specification`) and calls `WorkerService.createOrRejectTask`, on a worker thread: Undertow
+Tasks: `TaskController` takes the body of `PUT /tasks`, the text of a specification, on a worker thread: Undertow
 hands over a body that was not all there at the first read on the connection's I/O thread, and the controller then
-dispatches, because parsing, compiling and building the worker may block. Only one worker may run per specification
-id; a second is rejected with 409. A specification that is refused, because the body is not a readable specification
-(`specification.unreadable`), because `build()` refuses it (`PlanException`, `UnresolvedNameException`), or because it
-has no id or no topic, reaches the controller as a `RefusedSpecificationException` with its diagnostics, and
-`DiagnosticsAnswer` writes them as the JSON of the `400` answer ([REST API](rest-api.md#put-tasks)). Neither the
-answer nor the log holds what the reader threw: a message of the YAML parser quotes the body, which may hold a
-credential. `SpecificationController` serves `POST /specifications/validate`: it reads the body the same way, runs
-`SpecificationCheck` and answers with the same diagnostic objects; it builds no worker.
+dispatches, because reading, compiling and building the worker may block. `SpecificationBody.check` (package
+`io.descoped.dc.server.specification`) reads the text into the model (`SpecificationReader`) and stops at the
+reader's mistakes; otherwise it runs `SpecificationCheck.of(model)` and gives each diagnostic of the check its place
+in the text (`DiagnosticPlaces`, through the reader's `SourceMap`), as its origin. A text with an error is refused
+with every diagnostic, warnings too; otherwise the controller calls `WorkerService.createOrRejectTask` with the model.
+Only one worker may run per specification id; a second is rejected with 409. A processor or a certificate bundle the
+server does not have makes `build()` refuse it (`UnresolvedNameException`). Each refusal reaches the controller as a
+`RefusedSpecificationException` with its diagnostics, and `DiagnosticsAnswer` writes them as the JSON of the `400`
+answer ([REST API](rest-api.md#put-tasks)). No message of the reader or the checks shows a string, a raw literal or
+an expression of the text, which may hold a credential; the answer and the log show the messages and codes only.
+`SpecificationController` serves `POST /specifications/validate`: it checks the body the same way and answers with
+the same diagnostic objects; it builds no worker.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a

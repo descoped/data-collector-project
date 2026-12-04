@@ -433,23 +433,26 @@ command is `java` with `/opt/dc/check.args` and the paths of the files in the co
 variants, the distroless one too, which has no shell:
 
 ```sh
-docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java \
-  descoped/data-collector:MAJOR.MINOR.PATCH @/opt/dc/check.args /spec.json
+docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java \
+  descoped/data-collector:MAJOR.MINOR.PATCH @/opt/dc/check.args /spec.dc
 ```
 
-It prints one line on standard output for each diagnostic, the file's path first, or one line that says the file is
-valid when it has none. A line break in a diagnostic's message is written as `\n`, so each diagnostic is one line.
-Several files are checked in the order given.
+It prints one line on standard output for each diagnostic, the file's path first, and after the address, the field
+and the range, where the diagnostic is in the file (`at <path>:<line>:<column>`) when that is known, as the answer of
+`POST /specifications/validate` gives it (see [the diagnostic object](rest-api.md#the-diagnostic-object)); or one line
+that says the file is valid when it has none. A line break in a diagnostic's message is written as `\n`, so each
+diagnostic is one line. Several files are checked in the order given.
 
 ```text
-/spec.json: valid
-/wrong.json: ERROR expression.syntax list (url) [27-30]: The expression ${} is empty
+/spec.dc: valid
+/wrong.dc: WARNING check.unreachable-function unused at /wrong.dc:10:3: No call path from the start function enheter-page reaches the function unused, so it never runs
+/wrong.dc: ERROR expression.syntax enheter-page (url) [64-65] at /wrong.dc:4:3: The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression
 ```
 
 | Exit status | When |
 |---|---|
 | `0` | No file has an error (a file with warnings only prints them). |
-| `1` | A file has an error diagnostic, also one that is not a readable specification (`specification.unreadable`). |
+| `1` | A file has an error diagnostic, also a mistake of its text (`syntax.*`, `model.*`) or an empty file (`specification.empty`). |
 | `2` | A wrong call: no file named, or a file that does not exist, is not a file or cannot be read. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
 | `3` | The check itself failed on a file, which is a defect of dc and not of the file. One line on standard error names the file and the kind of failure; the files after it are not checked. |
 
