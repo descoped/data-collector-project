@@ -444,12 +444,21 @@ The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.b
 the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
 `EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest`, `JwtGrantPinTest`,
 `WorkerHealthPinTest`, `WorkerHealthEventsTest`, `EngineEventsPinTest`, `EngineObserverMetricsTest`,
-`IterationLimitPinsTest` and `CommittedPositionsPinsTest` are written this way, and so are the pins of what the engine
-does with the stream: `StorePinsTest`, `PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and
-`NestedCallPinsTest`. A test of an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
+`IterationLimitPinsTest`, `CommittedPositionsPinsTest`, `GetTest`, `PostTest`, `MockDataTest`,
+`RunStartVariablesTest`, `TemplateNullTest`, `SharedSpecificationTest`, `ExpressionCallSitePinsTest` and
+`WorkerPageTopicTest` are written this way (`GetTest`, `PostTest` and `RecordedSourceTest` keep a few unit tests of
+today's classes beside them), and so are the pins of what the engine does with the stream: `StorePinsTest`,
+`PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, and of what unit
+tests of today's engine show a caller: `RunPinsTest`, `RunHealthPinsTest`, `StatusPinsTest`, `MaskingPinsTest` and
+`TextQueryPinsTest`. A test of an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
 `@Tag("odd")`. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items` reached
-from inside another, an identity without `ttl`) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest`
-and goes with the old engine.
+from inside another, an identity without `ttl`, a position template with text around its expression, a state name that
+is an expression) has no text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
+
+`start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
+`start(text, beforeStart)` gives the run's worker id to the test before the run starts, so the test can listen for
+the run's events by that id, as the server's health does. A case whose requests go to a recording instead of the
+scripted source sets `data.collector.http.hostMapping` on its settings (`RecordedSourceTest.recordedCase`).
 
 What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
 processors, a directory of certificate bundles, observers (`EngineCase.Observer`), more configuration, more origins

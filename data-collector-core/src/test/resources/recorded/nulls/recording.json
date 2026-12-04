@@ -1,5 +1,0 @@
-[
-  {"method": "GET", "target": "/start", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
-  {"method": "POST", "target": "/start", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"},
-  {"method": "GET", "target": "/items", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "items.json"}
-]

@@ -1,17 +1,13 @@
 package io.descoped.dc.core.handler;
 
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.node.JsonToken;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
@@ -26,18 +22,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.jsonToken;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/*
+ * The JSON item stream: its parser, and a gzip page streamed to a file. The runs that read a page with json-items are
+ * written as text in RunPinsTest.
+ */
 @ExtendWith(TestServerExtension.class)
 class JsonTokenTest {
 
@@ -92,60 +83,5 @@ class JsonTokenTest {
             throw new IllegalStateException("Expected 200 OK");
         }
         return response;
-    }
-
-    @Test
-    void jsonTokenSequentialParser() {
-        ExecutionContext output = Worker.newBuilder()
-                .specification(Specification.start("test", "getPage", "page")
-                        .function(get("page")
-                                .url(server.testURL("/api/events?gzip=true&position=${fromPosition}&pageSize=10"))
-                                .pipe(sequence(jsonToken())
-                                        .expected(jqpath(".id"))
-                                )
-                                //.pipe(console())
-                                .pipe(parallel(jsonToken())
-                                        .variable("position", jqpath(".id"))
-                                        .pipe(addContent("${position}", "entry"))
-                                        .pipe(publish("${position}"))
-                                )
-                        )
-                )
-                .configuration(Map.of("content.stream.connector", "discarding"))
-                .header("Accept", "application/json")
-                .variable("fromPosition", 1)
-                .build()
-                .run();
-
-        assertNotNull(output);
-    }
-
-    @Tag("live")
-    @Test
-    void brregJsonTokenSequentialParser() {
-        ExecutionContext output = Worker.newBuilder()
-                .specification(Specification.start("test", "getPage", "page")
-                        .function(get("page")
-                                .url("https://data.brreg.no/enhetsregisteret/api/enheter/lastned")
-                                .pipe(sequence(jsonToken())
-                                        .expected(jqpath(".organisasjonsnummer"))
-                                )
-                                .pipe(parallel(jsonToken())
-                                        .variable("position", jqpath(".organisasjonsnummer"))
-                                        .pipe(addContent("${position}", "entry"))
-                                        .pipe(publish("${position}"))
-                                )
-                        )
-                )
-                .configuration(Map.of(
-                                "content.stream.connector", "discarding",
-                                "data.collector.http.client.timeout.seconds", "3600",
-                                "data.collector.http.request.timeout.seconds", "3600"
-                        )
-                )
-                .build()
-                .run();
-
-        assertNotNull(output);
     }
 }

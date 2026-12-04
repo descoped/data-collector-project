@@ -881,7 +881,8 @@ event is published as one position with two documents, `entry` and `event-doc`.
 
 ### Java
 
-From `GetTest.thatPaginateHandlePages` in `data-collector-core` (static imports from `io.descoped.dc.api.Builders`):
+Built with the Java builders (static imports from `io.descoped.dc.api.Builders`); `GetTest` in `data-collector-core`
+runs the same specification written as text:
 
 ```java
 SpecificationBuilder specificationBuilder = Specification.start("test", "getPage", "page-loop")

@@ -1,18 +1,15 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.ModelDump;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.SpecificationDump;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.EngineCase.Run;
+import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,28 +19,19 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.forEach;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * A built specification is immutable data (plan row 1.2): one specification object runs twice in a row, and in two
- * workers at once, also with a query bound to a variable each worker gives, each run gives the whole stream of the
- * golden run of RecordedSourceTest, and the object's model dump is the same after the runs as before. And the worker refuses what would make a run fail:
- * an execute of a function the specification does not have, and functions that execute each other in a cycle.
+ * A specification is immutable data (plan row 1.2): one model of a text runs twice in a row, and in two workers at
+ * once, also with a query bound to a variable each worker gives, each run gives the whole stream of the golden run of
+ * RecordedSourceTest, and the model's dump is the same after the runs as before. And the worker refuses what would
+ * make a run fail: a call of a function the specification does not have, and functions that call each other in a
+ * cycle. The runs are on EngineCase, against the recording of RecordedSourceTest.
  */
 @ExtendWith(TestServerExtension.class)
 class SharedSpecificationTest {
@@ -51,125 +39,97 @@ class SharedSpecificationTest {
     static final String GOLDEN_TOPIC = "sample-items";
     static final String FIRST_PAGE = "GET /api/items?page=0&size=2";
     static final List<String> REQUESTS = List.of(FIRST_PAGE, "GET /api/items?page=1&size=2", "GET /api/items?page=2&size=2");
-    static final String ORIGIN = "https://api.example.test";
 
     @Inject
     TestServer testServer;
 
-    Map<String, String> configuration() {
-        return Map.of(
-                "content.stream.connector", "rawdata",
-                "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, ORIGIN, RecordedSourceTest.RECORDING));
-    }
-
-    ContentStore store() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
-    }
-
-    Worker worker(Specification specification, ContentStore contentStore, String topic) {
-        return worker(specification, contentStore, topic, Map.of());
-    }
-
-    Worker worker(Specification specification, ContentStore contentStore, String topic, Map<String, Object> variables) {
-        Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(specification)
-                .configuration(configuration())
-                .contentStore(contentStore)
-                .keepContentStoreOpenOnWorkerCompletion(true)
-                .topic(topic);
-        variables.forEach(builder::variable);
-        return builder.build();
-    }
-
     // what a run published to its topic and page topic is what the golden run published to sample-items: the topic
     // name in the manifests is the only difference
-    static void assertGoldenStream(ContentStore contentStore, String topic) throws InterruptedException, IOException {
+    static void assertGoldenStream(EngineCase engineCase, String topic) throws InterruptedException, IOException {
         assertEquals(Files.readString(Path.of("src/test/resources/golden/sample-items/stream.txt")),
-                StreamSnapshot.read(contentStore, topic).replace(topic, GOLDEN_TOPIC), topic);
+                StreamSnapshot.read(engineCase.store(), topic).replace(topic, GOLDEN_TOPIC), topic);
         assertEquals(Files.readString(Path.of("src/test/resources/golden/sample-items/pages.txt")),
-                StreamSnapshot.read(contentStore, topic + "-pages").replace(topic, GOLDEN_TOPIC), topic + "-pages");
+                StreamSnapshot.read(engineCase.store(), topic + "-pages").replace(topic, GOLDEN_TOPIC), topic + "-pages");
     }
 
     @Test
-    @Timeout(60)
+    @Timeout(120)
     void thatOneSpecificationRunsTwiceInARowAndGivesTheSameStream() throws Exception {
-        Specification specification = RecordedSourceTest.specification().end();
-        String dump = ModelDump.dump(specification);
+        Specification specification = EngineCase.read(RecordedSourceTest.text());
+        String dump = SpecificationDump.dump(specification);
 
         for (String topic : List.of("shared-first", "shared-second")) {
-            RecordedSource.reset(RecordedSourceTest.RECORDING);
-            try (ContentStore contentStore = store()) {
-                worker(specification, contentStore, topic).run();
+            try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
+                engineCase.settings().topic(topic);
+                assertEquals(Status.COMPLETED, engineCase.start(specification).awaitEnd().status());
 
                 assertEquals(REQUESTS, RecordedSource.requests(RecordedSourceTest.RECORDING), topic);
-                assertGoldenStream(contentStore, topic);
+                assertGoldenStream(engineCase, topic);
             }
         }
 
-        assertEquals(dump, ModelDump.dump(specification), "the runs wrote nothing into the specification");
+        assertEquals(dump, SpecificationDump.dump(specification), "the runs wrote nothing into the specification");
     }
 
     // the first page is held until both workers have asked for it, so both runs are in flight at once
     @Test
-    @Timeout(60)
+    @Timeout(120)
     void thatTwoWorkersRunAtOnceFromOneSpecificationAndBothGiveTheWholeStream() throws Exception {
-        Specification specification = RecordedSourceTest.specification().end();
-        String dump = ModelDump.dump(specification);
-        RecordedSource.reset(RecordedSourceTest.RECORDING);
-        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+        Specification specification = EngineCase.read(RecordedSourceTest.text());
+        String dump = SpecificationDump.dump(specification);
 
-        try (ContentStore contentStore = store()) {
-            runAtOnce(worker(specification, contentStore, "shared-one", Map.of()),
-                    worker(specification, contentStore, "shared-two", Map.of()));
-            assertGoldenStream(contentStore, "shared-one");
-            assertGoldenStream(contentStore, "shared-two");
+        try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
+            runAtOnce(engineCase, () -> engineCase.start(specification), "shared-one", "shared-two");
+            assertGoldenStream(engineCase, "shared-one");
+            assertGoldenStream(engineCase, "shared-two");
         }
 
-        assertEquals(dump, ModelDump.dump(specification), "the runs wrote nothing into the specification");
+        assertEquals(dump, SpecificationDump.dump(specification), "the runs wrote nothing into the specification");
     }
 
-    // the entries of a page are split by a query that binds a variable given to each worker, a text to one and a
-    // number to the other; each run reads its own value from the one compiled query, and both keep every entry
+    // the items of a page are split by a query that binds a variable given to each worker, a text to one and a number
+    // to the other; each run reads its own value from the one compiled query, and both keep every item
     @Test
-    @Timeout(60)
+    @Timeout(120)
     void thatTwoWorkersEvaluateABoundQueryAtOnce() throws Exception {
-        Specification specification = RecordedSourceTest.specification(
-                jqpath(".items[] | select(.name != $skipped)").bind("skipped", "skippedName")).end();
-        RecordedSource.reset(RecordedSourceTest.RECORDING);
-        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+        Specification specification = EngineCase.read(RecordedSourceTest.text(
+                "jq '.items[] | select(.name != $skipped)' with { skipped = skippedName }"));
 
-        try (ContentStore contentStore = store()) {
-            runAtOnce(worker(specification, contentStore, "bound-text", Map.<String, Object>of("skippedName", "none")),
-                    worker(specification, contentStore, "bound-number", Map.<String, Object>of("skippedName", 0L)));
-            assertGoldenStream(contentStore, "bound-text");
-            assertGoldenStream(contentStore, "bound-number");
+        try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
+            Iterator<Object> values = List.<Object>of("none", 0L).iterator();
+            runAtOnce(engineCase, () -> {
+                engineCase.settings().variable("skippedName", values.next());
+                return engineCase.start(specification);
+            }, "bound-text", "bound-number");
+            assertGoldenStream(engineCase, "bound-text");
+            assertGoldenStream(engineCase, "bound-number");
         }
     }
 
-    // runs two workers at once: the held first page is released when both have asked for it; each asks once
-    static void runAtOnce(Worker first, Worker second) throws Exception {
-        CompletableFuture<?> firstRun = first.runAsync();
-        CompletableFuture<?> secondRun = second.runAsync();
+    // a run started for a topic
+    interface Starter {
+        Run start();
+    }
+
+    // runs two workers at once, one for each topic: the held first page is released when both have asked for it; each
+    // asks for each page once
+    static void runAtOnce(EngineCase engineCase, Starter starter, String firstTopic, String secondTopic) throws Exception {
+        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+        Run first;
+        Run second;
         try {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-            while (Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) < 2) {
-                assertTrue(System.nanoTime() < deadline, () -> "both workers ask for the first page: " + RecordedSource.requests(RecordedSourceTest.RECORDING));
-                assertFalse(firstRun.isDone() || secondRun.isDone(), "no run ends before both have asked");
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
-            }
-            RecordedSource.release(RecordedSourceTest.RECORDING);
-            CompletableFuture.allOf(firstRun, secondRun).get(30, TimeUnit.SECONDS);
+            engineCase.settings().topic(firstTopic);
+            first = starter.start();
+            engineCase.settings().topic(secondTopic);
+            second = starter.start();
+            EngineCase.await(() -> Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) == 2,
+                    "both workers ask for the first page");
+            assertFalse(first.hasEnded() || second.hasEnded(), "no run ends before both have asked");
         } finally {
-            // a failed wait leaves no run going against the store the test closes
             RecordedSource.release(RecordedSourceTest.RECORDING);
-            if (!firstRun.isDone()) {
-                first.terminate();
-            }
-            if (!secondRun.isDone()) {
-                second.terminate();
-            }
         }
+        assertEquals(Status.COMPLETED, first.awaitEnd().status());
+        assertEquals(Status.COMPLETED, second.awaitEnd().status());
 
         List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
         for (String request : REQUESTS) {
@@ -177,53 +137,73 @@ class SharedSpecificationTest {
         }
     }
 
-    @Test
-    void thatAnExecuteOfAnUnknownFunctionIsRefused() {
-        SpecificationBuilder builder = Specification.start("UNKNOWN", "an unknown function", "list")
-                .function(get("list")
-                        .url(ORIGIN + "/list")
-                        .pipe(execute("missing")));
-        Worker.WorkerBuilder worker = Worker.newBuilder().specification(builder.end());
-
-        PlanException refusal = assertThrows(PlanException.class, worker::build);
-        assertEquals(List.of("execute.unknown-function list#0 (executeId)"), codes(refusal));
+    // the refusal of the worker for a text
+    static PlanException refusal(EngineCase engineCase, String text) {
+        return assertThrows(PlanException.class, () -> engineCase.start(text));
     }
 
-    // each diagnostic's code, address and field
-    static List<String> codes(PlanException refusal) {
-        return refusal.diagnostics().stream()
-                .map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " (" + diagnostic.field() + ")")
-                .toList();
+    @Test
+    @Timeout(120)
+    void thatACallOfAnUnknownFunctionIsRefused() {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            PlanException refusal = refusal(engineCase, """
+                    specification UNKNOWN "an unknown function" {
+                      topic "unknown"
+
+                      get list "https://source.test/list" {
+                        call missing()
+                      }
+                    }
+                    """);
+
+            assertEquals(List.of("check.unknown-function list#0 (target)"), refusal.diagnostics().stream()
+                    .map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " (" + diagnostic.field() + ")")
+                    .toList());
+            assertEquals(List.of(), engineCase.source().lines());
+        }
     }
 
-    // a cycle under a ForEach too, whose children the traversal does not see (A4)
+    // a cycle under an each too, whose children the traversal of the nodes did not see (A4)
     @Test
-    void thatFunctionsThatExecuteEachOtherInACycleAreRefused() {
-        SpecificationBuilder cycle = Specification.start("CYCLE", "a cycle", "start")
-                .function(get("start")
-                        .url(ORIGIN + "/start")
-                        .pipe(execute("loop")))
-                .function(paginate("loop")
-                        .iterate(execute("page"))
-                        .until(whenVariableIsNull("next")))
-                .function(get("page")
-                        .url(ORIGIN + "/page")
-                        .pipe(forEach(jqpath(".items[]"))
-                                .pipe(execute("loop"))));
+    @Timeout(120)
+    void thatFunctionsThatCallEachOtherInACycleAreRefused() {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            PlanException cycle = refusal(engineCase, """
+                    specification CYCLE "a cycle" {
+                      topic "cycle"
+                      var first = "1"
 
-        Worker.WorkerBuilder worker = Worker.newBuilder().specification(cycle.end());
+                      get start "https://source.test/start" {
+                        call loop()
+                      }
 
-        PlanException refusal = assertThrows(PlanException.class, worker::build);
-        assertEquals(List.of("The functions execute each other in a cycle: loop -> page -> loop"), messages(refusal));
+                      paginate loop {
+                        cursor position = first
+                        until next is null
+                        call page()
+                      }
 
-        SpecificationBuilder itself = Specification.start("ITSELF", "a function that executes itself", "self")
-                .function(get("self")
-                        .url(ORIGIN + "/self")
-                        .pipe(execute("self")));
-        Worker.WorkerBuilder selfWorker = Worker.newBuilder().specification(itself.end());
+                      get page "https://source.test/page" {
+                        each jq '.items[]' {
+                          call loop()
+                        }
+                      }
+                    }
+                    """);
+            assertEquals(List.of("The functions call each other in a cycle: loop -> page -> loop"), messages(cycle));
 
-        PlanException selfRefusal = assertThrows(PlanException.class, selfWorker::build);
-        assertEquals(List.of("The functions execute each other in a cycle: self -> self"), messages(selfRefusal));
+            PlanException itself = refusal(engineCase, """
+                    specification ITSELF "a function that calls itself" {
+                      topic "itself"
+
+                      get self "https://source.test/self" {
+                        call self()
+                      }
+                    }
+                    """);
+            assertEquals(List.of("The functions call each other in a cycle: self -> self"), messages(itself));
+            assertEquals(List.of(), engineCase.source().lines());
+        }
     }
 
     static List<String> messages(PlanException refusal) {

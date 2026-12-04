@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -191,6 +192,50 @@ final class EngineCase implements AutoCloseable {
      */
     Ending run(String text, ContentStore store) throws InterruptedException {
         return start(text, store).awaitEnd();
+    }
+
+    /**
+     * Starts a run of a model on its own thread, on the case's store: one model the test keeps can run more than once,
+     * and in more than one run at once.
+     *
+     * @param model the model of a specification, such as {@link #read(String)} gives
+     * @return the run
+     */
+    Run start(Specification model) {
+        return begin(model, worker -> {
+        });
+    }
+
+    /**
+     * Starts a run of a specification on its own thread, on the case's store, and gives the run's worker id to the
+     * test first, before the run starts: so the test can listen for the run's events by that id, as the server's
+     * health does.
+     *
+     * @param text        the text of the specification
+     * @param beforeStart given the worker id before the run starts
+     * @return the run
+     */
+    Run start(String text, Consumer<UUID> beforeStart) {
+        return begin(read(text), beforeStart);
+    }
+
+    // a run of a model on the case's store, the worker id given to beforeStart before the run's thread starts
+    private Run begin(Specification model, Consumer<UUID> beforeStart) {
+        AtomicReference<Status> status = new AtomicReference<>();
+        Worker worker = worker(model, settings.configuration(configuration), store, status, settings);
+        beforeStart.accept(worker.getWorkerId());
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread thread = new Thread(() -> {
+            try {
+                worker.run();
+            } catch (RuntimeException | Error e) {
+                failure.set(e);
+            }
+        }, "engine-case-run");
+        Run run = new Run(worker, thread, status, failure);
+        runs.add(run);
+        thread.start();
+        return run;
     }
 
     /**

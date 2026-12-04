@@ -1,10 +1,8 @@
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.TerminationException;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;
@@ -20,22 +18,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.regex;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/*
+ * The work manager runs workers built from the text of a specification, read into its model as the server reads the
+ * body of PUT /tasks, against the test server's feed.
+ */
 @ExtendWith(TestServerExtension.class)
 class WorkManagerTest {
 
@@ -44,29 +34,30 @@ class WorkManagerTest {
 
     // pages through the mock feed to stopAt; -1 never stops
     Worker.WorkerBuilder worker(String specificationId, int stopAt) {
-        SpecificationBuilder specification = Specification.start(specificationId, "pages", "loop")
-                .configure(context()
-                        .topic(specificationId)
-                        .header("accept", "application/xml")
-                        .variable("nextPosition", "1"))
-                .function(paginate("loop")
-                        .variable("fromPosition", "${nextPosition}")
-                        .iterate(execute("page"))
-                        .prefetchThreshold(5)
-                        .until(whenVariableIsNull("nextPosition")))
-                .function(get("page")
-                        .url(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + stopAt))
-                        .pipe(sequence(xpath("/feed/entry"))
-                                .expected(xpath("/entry/id")))
-                        .pipe(nextPage()
-                                .output("nextPosition", regex(xpath("/feed/link[@rel=\"next\"]/@href"), "(?<=[?&]position=)[^&]*")))
-                        .pipe(parallel(xpath("/feed/entry"))
-                                .variable("position", xpath("/entry/id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}")))
-                        .returnVariables("nextPosition"));
+        String text = """
+                specification %s "pages" {
+                  topic "%s"
+                  header accept = "application/xml"
+
+                  var nextPosition = "1"
+
+                  paginate loop {
+                    cursor fromPosition = nextPosition
+                    until nextPosition is null
+                    read-ahead 5
+                    call page()
+                  }
+
+                  get page "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                    items xpath '/feed/entry' key xpath '/entry/id' {
+                      store entry
+                    }
+                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                  }
+                }
+                """.formatted(specificationId, specificationId, testServer.testURL("/api/events"), stopAt);
         return Worker.newBuilder()
-                .specification(specification)
+                .specification(SpecificationTexts.read(text))
                 .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"));
     }
 
@@ -76,7 +67,7 @@ class WorkManagerTest {
         WorkManager workManager = new WorkManager();
         WorkManager.JobId jobId = workManager.run(worker("work-manager-success", 20));
 
-        ExecutionContext output = workManager.future(jobId).get(30, TimeUnit.SECONDS);
+        Object output = workManager.future(jobId).get(30, TimeUnit.SECONDS);
 
         assertNotNull(output);
     }
@@ -86,7 +77,7 @@ class WorkManagerTest {
     void thatCancelStopsTheRunningWorkers() {
         WorkManager workManager = new WorkManager();
         WorkManager.JobId jobId = workManager.run(worker("work-manager-cancel", -1));
-        CompletableFuture<ExecutionContext> future = workManager.future(jobId);
+        CompletableFuture<?> future = workManager.future(jobId);
         assertThrows(TimeoutException.class, () -> future.get(1, TimeUnit.SECONDS), "the worker pages without end");
 
         workManager.cancel(Duration.ofSeconds(30));
