@@ -186,13 +186,14 @@ class PaginationPinsTest {
 
     // C12: the page function has an each after its items that asks for a link, held. Page 0's items are published,
     // so read-ahead 10 would ask for page 1, but the next page is chained on the page's steps: it is asked for only
-    // once the link is answered
+    // once the link is answered. Four threads: the page's thread waits on the link, and its two items need threads of
+    // their own to be published meanwhile. The items send no request, and the page's thread sends the rest in order
     @Test
     @Timeout(120)
     void thatTheNextPageIsAskedForOnlyWhenThePageStepsAreDone() throws Exception {
         AtomicBoolean linkReleased = new AtomicBoolean();
         Map<String, Boolean> releasedAtRequest = new ConcurrentHashMap<>();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "4")) {
             engineCase.source().script(request -> {
                 releasedAtRequest.putIfAbsent(request.target(), linkReleased.get());
                 return switch (request.target()) {
@@ -357,12 +358,14 @@ class PaginationPinsTest {
     // C20, X11: a call after the items replaces the page's record of its items with the called function's: the items
     // are not awaited, and the run fails after page 0 with a NullPointerException while they are in flight. Their
     // documents are held, so none finishes first; the pool waits 5 s for them and interrupts them, so nothing is
-    // published
+    // published. Five threads: the page's and one for each of the three items, so all three ask for their documents
+    // while the page's thread sends /other (on fewer, an item queued behind a held one never runs). The items and
+    // the page send at once, so the requests are compared sorted
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatACallAfterTheItemsFailsThePageWhileItsItemsRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "5")) {
             engineCase.source().script(request -> ITEMS.equals(request.path())
                     ? Answer.json(page(Integer.parseInt(request.query(PAGE)), 3))
                     : Answer.json(DOC));

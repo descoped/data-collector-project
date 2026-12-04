@@ -33,6 +33,7 @@ class NestedCallPinsTest {
     static final String ENTITIES = "/entities?page=0";
     static final String DOCUMENT_E1 = "/documents/e1";
     static final String DOCUMENT_E2 = "/documents/e2";
+    static final String THREADS = "data.collector.worker.threads";
 
     // the owner's case: page 0 of entities, each entity stores itself and fetches its document, which stores itself
     // and fetches the referral it points to, which stores itself
@@ -92,24 +93,21 @@ class NestedCallPinsTest {
                 {"referral": "%s"}""".formatted(path));
     }
 
-    static List<String> sorted(EngineCase engineCase) {
-        return new ArrayList<>(engineCase.source().lines().stream().sorted().toList());
-    }
-
     // X13, H2b, the owner's case as written: the referral's argument is read from the entity, not from the document
     // the function just fetched. The entity has no referral, so the argument is null, the URL that reads it fails,
-    // and so does the run; no referral is asked for
+    // and so does the run; no referral is asked for. One thread, so the items run one after the other: e1 fails
+    // first, and e2, which starts after the failure, runs no step (D7)
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAReferralInAFetchedDocumentIsNotFollowed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
             engineCase.source().script(request -> entities(request, """
                     [{"id": "e1"}, {"id": "e2"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
 
             assertEquals(Status.FAILED, ending.status());
-            assertEquals(get(DOCUMENT_E1, DOCUMENT_E2, ENTITIES), sorted(engineCase));
+            assertEquals(get(ENTITIES, DOCUMENT_E1), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of("CompletionException", "EvaluationException"), ending.kinds());
             assertEquals("EvaluationException: The expression ${ref} in url is null: a null cannot be written into a text",
@@ -118,19 +116,20 @@ class NestedCallPinsTest {
     }
 
     // X13, H2b: when the entity has a referral of its own, that one is fetched, not the document's; every part is
-    // stored at the entity's position
+    // stored at the entity's position. One thread, so the order of the requests is fixed: each entity's fetches, in
+    // turn, and the next page once both entities are published (read-ahead 1)
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAnArgumentTwoCallsBelowAnItemIsReadFromTheItem() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
             engineCase.source().script(request -> entities(request, """
                     [{"id": "e1", "referral": "e1-in-entity"}, {"id": "e2", "referral": "e2-in-entity"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(DOCUMENT_E1, DOCUMENT_E2, ENTITIES, "/entities?page=1", "/referrals/e1-in-entity", "/referrals/e2-in-entity"),
-                    sorted(engineCase));
+            assertEquals(get(ENTITIES, DOCUMENT_E1, "/referrals/e1-in-entity", DOCUMENT_E2, "/referrals/e2-in-entity", "/entities?page=1"),
+                    engineCase.source().lines());
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("e1", "e2"), messages.stream().map(Message::position).toList());
             assertEquals(List.of("entity", "document", "referral", "manifest.json"), new ArrayList<>(messages.getFirst().contents().keySet()));

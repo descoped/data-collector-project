@@ -124,7 +124,8 @@ class ErrorPinsTest {
     }
 
     // D8: 1001's document is held until 1002 is refused three times and 1003 has its document. 1001 is published
-    // although its page has failed; 1003, which finished first, is not; the page is not kept
+    // although its page has failed; 1003, which finished first, is not; the page is not kept. Four threads: the page
+    // and its three items at once, so 1003 runs while 1001 is held
     @Test
     @Timeout(120)
     void thatAnItemBeforeTheFailedOneThatFinishesAfterTheFailureIsPublished() throws Exception {
@@ -147,8 +148,8 @@ class ErrorPinsTest {
         }
     }
 
-    // D7: one thread runs the five items of a page one after the other; 1002 fails, and the items after it run no
-    // step: they ask for no document
+    // D7: one thread runs the page and then its five items one after the other, so the order of the requests is
+    // fixed; 1002 fails, and the items after it run no step: they ask for no document
     @Test
     @Timeout(120)
     void thatTheItemsAfterAFailedOneRunNoStepOnOneThread() throws Exception {
@@ -164,8 +165,8 @@ class ErrorPinsTest {
         }
     }
 
-    // D9, X23: two threads, read-ahead 10. 1001's document is held, 1002 fails, 1003 is skipped, and the read-ahead
-    // page 1 is fetched and its items queued; 2001's document is held too. When 1001 is released, its page has failed
+    // D9, X23: two threads, read-ahead 10, so that what is queued is certain: one thread holds 1001 while the other
+    // runs 1002 (which fails), skips 1003, fetches the read-ahead page 1, queues its items and holds 2001. When 1001 is released, its page has failed
     // and the run fails, but the pool still runs what is queued: 2002 and 2003 ask for their documents and page 2 is
     // fetched, after the release (three requests). Nothing after 1001 is published. 2001 is never released: the pool
     // waits 5 s for it, then interrupts it, so the run ends at least 5 s after the release.
@@ -189,9 +190,12 @@ class ErrorPinsTest {
             Duration ended = Duration.between(released, Instant.now());
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
-            assertEquals(get(PAGE_0, DOC_1001, DOC_1002, DOC_1002, DOC_1002, PAGE_1, DOC_2001),
-                    engineCase.source().requests().stream().filter(request -> request.at().isBefore(released)).map(Received::line).toList(),
+            List<String> before = engineCase.source().requests().stream().filter(request -> request.at().isBefore(released)).map(Received::line).toList();
+            assertEquals(get(DOC_1001, DOC_1002, DOC_1002, DOC_1002, DOC_2001, PAGE_0, PAGE_1), before.stream().sorted().toList(),
                     "before the release: 1003 runs no step, the read-ahead page is fetched and 2001 asks for its document");
+            assertEquals(get(PAGE_0, DOC_1002, DOC_1002, DOC_1002, PAGE_1, DOC_2001),
+                    before.stream().filter(line -> !line.endsWith(DOC_1001)).toList(),
+                    "the thread that does not hold 1001 sends its requests in this order");
             assertEquals(get("/doc/2002", "/doc/2003", PAGE_2),
                     engineCase.source().requests().stream().filter(request -> !request.at().isBefore(released)).map(Received::line).sorted().toList(),
                     "after the release, the queued tasks still send their requests");
@@ -202,7 +206,8 @@ class ErrorPinsTest {
         }
     }
 
-    // I3: one part of an item is refused (404): the each fails the item, and the item the run
+    // I3: one part of an item is refused (404): the each fails the item, and the item fails the run. The item is
+    // one, and it walks its parts in order on its thread, so the order of the requests is fixed
     @Test
     @Timeout(120)
     void thatAFailedStepInAnEachFailsTheRun() throws Exception {
@@ -264,7 +269,7 @@ class ErrorPinsTest {
     // Each attempt fails on the parse, is retried, and the run fails with the parse error as the cause
     @Test
     @Timeout(120)
-    void thatABodyAnAcceptWhenCannotParseFailsEachAttempt() throws Exception {
+    void thatAnAcceptWhenThatCannotParseTheBodyFailsEachAttempt() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.text(404, ""));
             Ending ending = engineCase.run("""
@@ -311,7 +316,8 @@ class ErrorPinsTest {
         }
     }
 
-    // D18: a name that is set to null is present, so the require passes; the null then fails the URL that reads it
+    // D18: a name that is set to null is present, so the require passes: the called function runs (its URL does not
+    // read the name) and the run completes
     @Test
     @Timeout(120)
     void thatARequireOfANameSetToNullPasses() throws Exception {

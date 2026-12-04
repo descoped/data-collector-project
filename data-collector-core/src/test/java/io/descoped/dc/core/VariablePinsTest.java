@@ -30,6 +30,7 @@ class VariablePinsTest {
     static final String START = "/start";
 
     static final String LIST = "/list";
+
     @Inject
     TestServer testServer;
 
@@ -79,7 +80,7 @@ class VariablePinsTest {
     @Timeout(120)
     void thatItemsAfterACallSplitTheCalledFunctionsResponse() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
+            engineCase.source().script(request -> Answer.json(LIST.equals(request.path()) ? """
                     {"items": [{"id": "1"}, {"id": "2"}]}""" : """
                     {"items": [{"id": "8"}, {"id": "9"}]}"""));
             Ending ending = engineCase.run("""

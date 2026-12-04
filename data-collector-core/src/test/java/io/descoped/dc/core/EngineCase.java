@@ -62,6 +62,8 @@ final class EngineCase implements AutoCloseable {
     private static final String NODE_ENGINE = "nodes";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
+    // how long close waits for a run once it has interrupted the run's thread
+    private static final long INTERRUPTED_SECONDS = 10;
 
     /**
      * How a run ended, as its observers hear it.
@@ -276,7 +278,9 @@ final class EngineCase implements AutoCloseable {
 
     /**
      * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
-     * the store. An interrupt ends the wait, and is kept.
+     * the store. A run that a stop does not end within its wait (a paginate that waits for a page nobody asks for)
+     * has its thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An
+     * interrupt of the closing thread ends the wait, and is kept.
      */
     @Override
     public void close() {
@@ -286,6 +290,10 @@ final class EngineCase implements AutoCloseable {
                 if (run.thread().isAlive()) {
                     run.stop();
                     run.thread().join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
+                }
+                if (run.thread().isAlive()) {
+                    run.thread().interrupt();
+                    run.thread().join(TimeUnit.SECONDS.toMillis(INTERRUPTED_SECONDS));
                 }
             }
             source().reset();

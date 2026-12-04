@@ -292,11 +292,12 @@ class StorePinsTest {
     }
 
     // B9: a kept page whose items are read with json-items is kept with an empty body: the streamed response has
-    // none. The page has no next, so the paginate ends after it (C6)
+    // none. The page has no next, so the paginate ends after it (C6). Four threads: with json-items the page's thread
+    // waits for its items and each item holds two threads (F21), so too few threads would hang the run
     @Test
     @Timeout(120)
     void thatAKeptPageReadWithJsonItemsHasAnEmptyBody() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.worker.threads", "4")) {
             engineCase.source().script(request -> Answer.json("""
                     [{"id": "1"}, {"id": "2"}]"""));
             Ending ending = engineCase.run("""

@@ -443,8 +443,7 @@ written this way, and so are the pins of what the engine does with the stream: `
 `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`. A test of an odd behaviour of today's
 engine (a defect or an accident it is pinned with) carries `@Tag("odd")`. A shape the text cannot say (two `items` in
 one request, a paginate with two calls, an `items` reached from inside another, an identity without `ttl`) has no
-text test; its pin stays node-built in
-`OldEngineOnlyPinsTest` and goes with the old engine.
+text test; its pin stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
 
 What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
 processors, a directory of certificate bundles, observers (`EngineCase.Observer`), more configuration, more origins

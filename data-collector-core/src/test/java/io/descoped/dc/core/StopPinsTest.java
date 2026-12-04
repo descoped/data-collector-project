@@ -33,6 +33,7 @@ class StopPinsTest {
     static final String TOPIC = "stop";
     static final String PAGES_TOPIC = TOPIC + "-pages";
     static final String GET = "GET";
+    static final String THREADS = "data.collector.worker.threads";
     static final String SLOW = "/slow";
     static final String POLL = "/poll";
     static final String PAGE_0 = "/items?page=0";
@@ -92,11 +93,14 @@ class StopPinsTest {
     }
 
     // E5, W4: items outside a paginate do see a stop, at their start and after each step: 2's document is held, 1 is
-    // published and 3 has its document; after the stop, 2 and 3 store nothing, and the run is canceled
+    // published and 3 has asked for its document; after the stop, 2 stores nothing, so nothing after 1 is published,
+    // and the run is canceled. Four threads: the three items run at once (the list's own request runs on the run's
+    // thread), so 3 asks for its document while 2 is held
     @Test
     @Timeout(120)
     void thatItemsOutsideAPaginateSeeAStop() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure(THREADS, "4");
             engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
                     {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}""" : DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
@@ -134,6 +138,7 @@ class StopPinsTest {
     // E6: a stop does not stop a request's retries: the source never answers, each attempt times out after 1 s and
     // is tried again, three attempts in all; the run without a paginate then fails
     @Test
+    @Tag("odd")
     @Timeout(120)
     void thatAStopDoesNotStopTheRetriesOfARequest() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.http.request.timeout.seconds", "1")) {
@@ -308,11 +313,13 @@ class StopPinsTest {
     // ---- E10, question 9: is a stop ever wrapped twice ----
 
     // E10: a stop while an item read with json-items is held (an item there is a task that joins the item's own
-    // task): the run is canceled, the stop wrapped once
+    // task): the run is canceled, the stop wrapped once. Five threads: the page's thread waits for its items and each
+    // item holds two threads (F21), so too few threads would hang the run
     @Test
     @Timeout(120)
     void thatAStopOfAStreamedItemIsCanceled() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure(THREADS, "5");
             engineCase.source().script(request -> "/items".equals(request.path())
                     ? Answer.json("""
                     [{"id": "1"}, {"id": "2"}]""")
