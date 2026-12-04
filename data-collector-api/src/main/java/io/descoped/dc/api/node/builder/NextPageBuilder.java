@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.NextPage;
 import io.descoped.dc.api.node.Query;
@@ -13,17 +11,14 @@ import java.util.Map;
  * Builds a {@link NextPage} node, which reads the variables of the next page from a page's response, one query per
  * variable.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class NextPageBuilder extends NodeBuilder {
 
-    @JsonProperty("outputs")
     Map<String, QueryBuilder> outputMap = new LinkedHashMap<>();
 
     /**
      * Creates the builder without outputs.
      */
     public NextPageBuilder() {
-        super(BuilderType.NextPage);
     }
 
     /**

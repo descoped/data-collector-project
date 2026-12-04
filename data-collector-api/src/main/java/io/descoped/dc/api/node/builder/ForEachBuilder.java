@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.ForEach;
 import io.descoped.dc.api.node.Node;
@@ -14,12 +12,9 @@ import java.util.List;
  * Builds a {@link ForEach} node, which splits a document into items with a query and runs its steps, the pipes, for
  * each item.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ForEachBuilder extends NodeBuilder {
 
-    @JsonProperty("splitQuery")
     QueryBuilder splitBuilder;
-    @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
 
     /**
@@ -28,7 +23,6 @@ public class ForEachBuilder extends NodeBuilder {
      * @param splitBuilder the query that splits the document into items
      */
     public ForEachBuilder(QueryBuilder splitBuilder) {
-        super(BuilderType.ForEach);
         this.splitBuilder = splitBuilder;
     }
 

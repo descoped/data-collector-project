@@ -1,8 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Delete;
@@ -20,21 +17,13 @@ import static io.descoped.dc.api.Builders.status;
  * Builds a {@link Delete} operation: an HTTP DELETE request with headers, response validators, and steps, the
  * pipes, that run on the response. Without a validator, the response must have status 200.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class DeleteBuilder extends OperationBuilder {
 
-    @JsonUnwrapped(prefix = "request")
     Headers requestHeaders = new Headers();
-    @JsonProperty("responseValidators")
     List<LeafNodeBuilder> validators = new ArrayList<>();
-    @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
-    @JsonProperty
     List<String> returnVariables = new ArrayList<>();
 
-    DeleteBuilder() {
-        super(BuilderType.Delete);
-    }
 
     /**
      * Creates the builder.
@@ -42,7 +31,6 @@ public class DeleteBuilder extends OperationBuilder {
      * @param id the operation's id, by which the specification refers to it as a function
      */
     public DeleteBuilder(String id) {
-        super(BuilderType.Delete);
         setId(id);
     }
 

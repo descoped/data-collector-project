@@ -1,8 +1,8 @@
 # Architecture
 
 This document describes how Data Collector (dc) 3.0 is built: its modules, how a specification runs, the server, and
-the metrics it exports. For the specification format see [Specification DSL](specification-dsl.md), and for the
-text language [Specification language](specification-language.md). For running the
+the metrics it exports. For the nodes the engine runs see [Specification DSL](specification-dsl.md), and for the
+text language of a specification [Specification language](specification-language.md). For running the
 server see [Getting started](getting-started.md), [REST API](rest-api.md) and [Administration](administration.md). For
 building, testing and extending dc see the [Developer guide](developer-guide.md).
 
@@ -118,8 +118,8 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 ### Specifications and nodes
 
-A specification is built with the DSL in `io.descoped.dc.api.Builders` and `io.descoped.dc.api.Specification`, or
-deserialized from JSON or YAML with `Specification.deserialize(String)`. `SpecificationBuilder.end()` builds a
+A specification is built with the DSL in `io.descoped.dc.api.Builders` and `io.descoped.dc.api.Specification`.
+`SpecificationBuilder.end()` builds a
 `Specification`: an id, a name, the context (`flowContext()`), the security (`security()`), the functions by id in
 the order they were declared (`functions()`) and the id of the function it starts at (`startFunctionId()`). Every node
 is a record of `io.descoped.dc.api.node` (`Get`, `Paginate`, `Sequence`, and so on). A built
@@ -175,8 +175,8 @@ every kind.
 
 A new node kind is a record in `io.descoped.dc.api.node`, named in the `permits` list of its family. The compiler
 then asks for its case in `ModelDump`, in the expansion of `Plans` and, for a flow node, in `NodeWalker`. Its handler
-goes in the table of `Handlers` (core); its builder in `io.descoped.dc.api.node.builder`, with a `BuilderType` and a
-factory in `Builders`; and its JSON form in `NodeBuilderDeserializer`.
+goes in the table of `Handlers` (core); and its builder in `io.descoped.dc.api.node.builder`, with a factory in
+`Builders`.
 
 `io.descoped.dc.api.node.NodeWalker` visits the nodes a function reaches through the specification's
 function table: depth first, in pre-order, it goes into the steps of a `Get`, `Post`, `Put`, `Delete`, `Parallel` and
@@ -1146,21 +1146,16 @@ by `executeId()`; the plan expands the call, so the function is the child step o
 ### DSL builders
 
 The builders in `io.descoped.dc.api.node.builder`. `SpecificationBuilder` collects the functions by id and builds them.
-`NodeBuilderDeserializer` reads them from JSON. A builder is a mutable tool, not a value: it has no `equals`,
-`hashCode` or `toString` of its own, so it compares by identity and prints none of its settings (which hold URLs,
-header values and bodies). What a builder builds is the value: two specifications are compared by the records they
-build, or by the JSON they write.
+A builder is a mutable tool, not a value: it has no `equals`, `hashCode` or `toString` of its own, so it compares by
+identity and prints none of its settings (which hold URLs, header values and bodies). What a builder builds is the
+value: two specifications are compared by the records they build.
 
 ```mermaid
 classDiagram
     direction BT
-    class AbstractBuilder
-    <<abstract>> AbstractBuilder
     class LeafNodeBuilder
     <<abstract>> LeafNodeBuilder
-    class NodeBuilder {
-        serializeAsYaml()
-    }
+    class NodeBuilder
     <<abstract>> NodeBuilder
     class NodeWithIdBuilder
     <<abstract>> NodeWithIdBuilder
@@ -1176,8 +1171,6 @@ classDiagram
         configure()
         function()
         end()
-        serialize()
-        serializeAsYaml()
     }
     class GetBuilder
     class PostBuilder
@@ -1219,9 +1212,6 @@ classDiagram
         identity()
     }
 
-    LeafNodeBuilder --|> AbstractBuilder
-    NodeBuilder --|> AbstractBuilder
-    SpecificationBuilder --|> AbstractBuilder
     NodeWithIdBuilder --|> NodeBuilder
     OperationBuilder --|> NodeWithIdBuilder
     PaginateBuilder --|> NodeWithIdBuilder

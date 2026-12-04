@@ -205,7 +205,7 @@ class AltinnStagingWorkerTest {
         TestServer testServer = TestServer.create(configuration);
         TestClient testClient = TestClient.create(testServer);
         testServer.start();
-        testClient.put("/tasks", specificationBuilder.serialize());
+        testClient.put("/tasks", AltinnSpecification.text());
         while (true) {
             ResponseHelper<String> response = testClient.get("/tasks");
             ArrayNode list = JsonParser.createJsonParser().fromJson(response.body(), ArrayNode.class);

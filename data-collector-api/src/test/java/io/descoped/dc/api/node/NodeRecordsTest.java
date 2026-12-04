@@ -118,14 +118,6 @@ class NodeRecordsTest {
         };
     }
 
-    static String serialize(Object builder) {
-        return switch (builder) {
-            case LeafNodeBuilder leaf -> leaf.serialize();
-            case NodeBuilder node -> node.serialize();
-            default -> throw new IllegalArgumentException(builder.getClass().getName());
-        };
-    }
-
     @Test
     void thatEqualBuildersBuildEqualRecordsOfTheKind() {
         for (Kind kind : kinds()) {
@@ -164,11 +156,10 @@ class NodeRecordsTest {
     void thatBuildingTwiceGivesEqualRecordsAndLeavesTheBuilderAsItWas() {
         for (Kind kind : kinds()) {
             Object builder = kind.builder().get();
-            String before = serialize(builder);
             Object first = build(builder);
             Object second = build(builder);
             assertEquals(first, second, kind.name());
-            assertEquals(before, serialize(builder), kind.name());
+            assertEquals(build(kind.builder().get()), second, kind.name());
         }
     }
 
@@ -356,11 +347,9 @@ class NodeRecordsTest {
     void thatBuildingAFlowNodeTwiceGivesEqualRecordsAndLeavesTheBuilderAsItWas() {
         for (FlowKind kind : flowKinds()) {
             NodeBuilder builder = kind.builder().get();
-            String before = builder.serialize();
             Node first = buildFlow(builder);
             Node second = buildFlow(builder);
             assertEquals(first, second, kind.name());
-            assertEquals(before, builder.serialize(), kind.name());
             assertEquals(buildFlow(kind.builder().get()), second, kind.name());
         }
     }
@@ -370,7 +359,9 @@ class NodeRecordsTest {
         GetBuilder builder = get("default").url(URL);
         Get node = buildFlow(builder, Get.class);
         assertEquals(List.of(status().success(200).build()), node.responseValidators());
-        assertFalse(builder.serialize().contains("responseValidators"), builder.serialize());
+        // the default is not added to the builder: a validator added after the build is the only one
+        builder.validate(status().success(204));
+        assertEquals(List.of(status().success(204).build()), buildFlow(builder, Get.class).responseValidators());
     }
 
     @Test

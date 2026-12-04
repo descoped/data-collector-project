@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.util.Objects;
 
 /**
@@ -9,11 +7,9 @@ import java.util.Objects;
  */
 public abstract class NodeWithIdBuilder extends NodeBuilder {
 
-    @JsonProperty
     String id;
 
-    NodeWithIdBuilder(BuilderType type) {
-        super(type);
+    NodeWithIdBuilder() {
     }
 
     String getId() {

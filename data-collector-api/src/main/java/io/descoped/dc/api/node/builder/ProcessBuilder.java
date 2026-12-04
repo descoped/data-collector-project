@@ -1,8 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.node.Base;
@@ -16,16 +13,11 @@ import java.util.Set;
  * Builds a {@link Process} node, which runs a {@link Processor} on the current response and returns the variables it
  * outputs.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ProcessBuilder extends NodeBuilder {
 
-    // a class from the Java DSL, or the name of a ProcessorProvider; a specification only ever names a provider, and
-    // the built node holds a name only
-    @JsonIgnore
+    // a class from the Java DSL, or the name of a ProcessorProvider; the built node holds a name only
     Class<? extends Processor> processorClass;
-    @JsonIgnore
     String processor;
-    @JsonProperty
     Set<String> requiredOutputs = new LinkedHashSet<>();
 
     /**
@@ -35,7 +27,6 @@ public class ProcessBuilder extends NodeBuilder {
      * @throws NullPointerException if {@code processorClass} is {@code null}
      */
     public ProcessBuilder(Class<? extends Processor> processorClass) {
-        super(BuilderType.Process);
         this.processorClass = Objects.requireNonNull(processorClass, "processorClass");
     }
 
@@ -46,7 +37,6 @@ public class ProcessBuilder extends NodeBuilder {
      * @throws NullPointerException if {@code processor} is {@code null}
      */
     public ProcessBuilder(String processor) {
-        super(BuilderType.Process);
         this.processor = Objects.requireNonNull(processor, "processor");
     }
 
@@ -59,21 +49,6 @@ public class ProcessBuilder extends NodeBuilder {
     public ProcessBuilder output(String variable) {
         requiredOutputs.add(variable);
         return this;
-    }
-
-    /**
-     * The provider's name, as a specification gives it.
-     *
-     * @return the name
-     * @throws IllegalStateException if the builder has a class that no {@link ProcessorProvider} registers
-     */
-    @JsonProperty("processor")
-    String processorName() {
-        if (processor != null) {
-            return processor;
-        }
-        return ProcessorProvider.nameOf(processorClass).orElseThrow(() -> new IllegalStateException(
-                "A specification names a processor by its provider; no ProcessorProvider registers " + processorClass.getName()));
     }
 
     @SuppressWarnings("unchecked")

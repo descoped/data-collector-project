@@ -7,7 +7,6 @@ import io.descoped.dc.api.node.OperationPublisher;
  */
 public abstract class OperationPublisherBuilder extends LeafNodeBuilder {
 
-    OperationPublisherBuilder(BuilderType type) {
-        super(type);
+    OperationPublisherBuilder() {
     }
 }

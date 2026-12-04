@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.AddContent;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Expression;
@@ -14,16 +12,12 @@ import java.util.Map;
  * Builds an {@link AddContent} node, which buffers content in the content store under a position and a content key,
  * to be published later by a {@code Publish} node.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class AddContentBuilder extends NodeBuilder {
 
-    @JsonProperty
     String positionVariableExpression;
 
-    @JsonProperty
     String contentKey;
 
-    @JsonProperty
     Map<String, Object> state = new LinkedHashMap<>();
 
     /**
@@ -33,7 +27,6 @@ public class AddContentBuilder extends NodeBuilder {
      * @param contentKey                 the content key; may be an expression
      */
     public AddContentBuilder(String positionVariableExpression, String contentKey) {
-        super(BuilderType.AddContent);
         this.positionVariableExpression = positionVariableExpression;
         this.contentKey = contentKey;
     }

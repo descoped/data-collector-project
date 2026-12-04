@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Execute;
 import io.descoped.dc.api.node.Query;
@@ -16,14 +14,10 @@ import java.util.stream.Collectors;
  * Builds an {@link Execute} node, which runs another function of the specification, by its id, with input variables
  * read by queries from the current page entry or response.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ExecuteBuilder extends NodeBuilder {
 
-    @JsonProperty
     String executeId;
-    @JsonProperty
     List<String> requiredInputs = new ArrayList<>();
-    @JsonProperty
     Map<String, QueryBuilder> inputVariables = new LinkedHashMap<>();
 
     /**
@@ -32,7 +26,6 @@ public class ExecuteBuilder extends NodeBuilder {
      * @param executeId the id of the function to run; building fails if the specification has no such function
      */
     public ExecuteBuilder(String executeId) {
-        super(BuilderType.Execute);
         this.executeId = executeId;
     }
 

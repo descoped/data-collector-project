@@ -1,8 +1,9 @@
 # Developer guide
 
 How to build and test Data Collector (dc), use it as a library, and extend it with a content store connector or a
-server controller. For how dc is put together, read [Architecture](architecture.md) first. The specification format is
-in [Specification DSL](specification-dsl.md).
+server controller. For how dc is put together, read [Architecture](architecture.md) first. A specification is written
+in the [specification language](specification-language.md); the nodes the engine runs and their Java builders are in
+[Specification DSL](specification-dsl.md).
 
 - [Building](#building)
 - [Testing](#testing)

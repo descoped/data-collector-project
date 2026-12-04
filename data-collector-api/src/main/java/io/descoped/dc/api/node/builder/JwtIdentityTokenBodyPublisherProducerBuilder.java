@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Identity;
 import io.descoped.dc.api.node.JwtTokenBodyPublisherProducer;
@@ -14,21 +12,16 @@ import java.util.Optional;
  * creates the token from a JWT identity of the security configuration, binds it to a variable and evaluates the
  * token expression into the body.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class JwtIdentityTokenBodyPublisherProducerBuilder extends IdentityTokenBodyPublisherProducerBuilder {
 
-    @JsonProperty
     String identityId;
-    @JsonProperty
     String bindTo;
-    @JsonProperty
     String token;
 
     /**
      * Creates the builder; set the identity, variable and token with the builder methods.
      */
     public JwtIdentityTokenBodyPublisherProducerBuilder() {
-        super(BuilderType.JwtIdentityTokenBodyPublisherProducer);
     }
 
     /**

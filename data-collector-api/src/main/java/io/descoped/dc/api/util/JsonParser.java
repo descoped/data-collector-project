@@ -3,12 +3,11 @@ package io.descoped.dc.api.util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 import java.io.InputStream;
 
 /**
- * A Jackson object mapper for JSON or YAML, with helpers that throw unchecked exceptions.
+ * A Jackson object mapper for JSON, with helpers that throw unchecked exceptions.
  */
 public interface JsonParser {
 
@@ -90,35 +89,6 @@ public interface JsonParser {
      */
     static JsonParser createJsonParser(ObjectMapper objectMapper) {
         return new JsonParserImpl(objectMapper);
-    }
-
-    /**
-     * A YAML parser on a shared object mapper.
-     *
-     * @return the parser
-     */
-    static JsonParser createYamlParser() {
-        return new YamlParserImpl();
-    }
-
-    /**
-     * A YAML parser on a new object mapper of a YAML factory.
-     *
-     * @param yamlFactory the YAML factory
-     * @return the parser
-     */
-    static JsonParser createYamlParser(YAMLFactory yamlFactory) {
-        return new YamlParserImpl(yamlFactory);
-    }
-
-    /**
-     * A parser on an object mapper, used as given.
-     *
-     * @param objectMapper the object mapper
-     * @return the parser
-     */
-    static JsonParser createYamlParser(ObjectMapper objectMapper) {
-        return new YamlParserImpl(objectMapper);
     }
 
 }

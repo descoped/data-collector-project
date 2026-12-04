@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -13,7 +11,7 @@ import java.util.Objects;
  *
  * @param headerClaims the settings by name, in the order they were set
  */
-public record JwtHeaderClaims(@JsonProperty Map<String, String> headerClaims) {
+public record JwtHeaderClaims(Map<String, String> headerClaims) {
 
     private static final String ALG = "alg";
     private static final String SSL_BUNDLE_NAME = "sslBundleName";

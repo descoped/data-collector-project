@@ -1,13 +1,14 @@
 # Specification DSL
 
-The server takes a specification as the text language of [Specification language](specification-language.md); this
-document describes the nodes the engine runs and their Java builders.
+This document describes the nodes the engine runs (`io.descoped.dc.api.node`) and their Java builders
+(`io.descoped.dc.api.Builders`), which tests and a worker embedded in Java use. A specification for the server is
+written in the text language of [Specification language](specification-language.md), which the engine runs as these
+nodes.
 
 A specification tells Data Collector (dc) how to page through an HTTP API and what to write to the content stream. It
 is a tree of nodes: functions that make HTTP requests, steps that split and query the responses, and nodes that store
-and publish content. A specification is written in JSON or YAML, or built in Java with the builders in
-`io.descoped.dc.api.Builders`. This document is the reference for every node type, the expression language and position
-handling, as the 3.0 code implements them.
+and publish content. This document is the reference for every node type, the expression language and position
+handling. A field in its tables is a component of the node's record, which the builder's method sets.
 
 Related documents: [architecture](architecture.md) (engine and content stream), [developer guide](developer-guide.md)
 (embedding the engine, the HTTP client, content store connectors, extending the server),
@@ -17,7 +18,6 @@ and [administration](administration.md) (configuration keys, certificate bundles
 ## Contents
 
 - [Specification](#specification)
-- [Serialization](#serialization)
 - [How a specification runs](#how-a-specification-runs)
 - [Node reference](#node-reference)
   - [Configuration nodes](#configuration-nodes)
@@ -35,28 +35,9 @@ and [administration](administration.md) (configuration keys, certificate bundles
 
 ## Specification
 
-A specification has an id, a name, the id of the function to start with, a list of configuration nodes and a map of
-functions.
-
-```json
-{
-  "type": "Specification",
-  "id": "TEST",
-  "name": "paging",
-  "startFunctionId": "page-loop",
-  "configure": [ { "type": "SpecificationContext" } ],
-  "functions": { "page-loop": { "type": "Paginate", "id": "page-loop" } }
-}
-```
-
-| Field | Required | Description |
-|---|---|---|
-| `type` | yes | `Specification`. |
-| `id` | yes | Specification id. The server allows one running task per specification id. |
-| `name` | yes | Display name. |
-| `startFunctionId` | yes | Id of the function the worker runs first. If no function has this id, building the worker fails with a `PlanException` whose diagnostic has the code `specification.no-start-function`. |
-| `configure` | no | List of configuration nodes: `SpecificationContext` and `Security`. |
-| `functions` | yes | Map of function nodes (`Paginate`, `Get`, `Post`, `Put`, `Delete`). The node's `id` field is what identifies it; the map key is not read (`NodeBuilderDeserializer`). Use the id as the key. |
+A specification has an id, a name, the id of the function to start with, its context and security, and its functions
+by id. The server allows one running task per specification id. If no function has the start function's id, building
+the worker fails with a `PlanException` whose diagnostic has the code `specification.no-start-function`.
 
 In Java, `Specification.start(id, name, startFunctionId)` returns a `SpecificationBuilder`:
 
@@ -66,45 +47,11 @@ In Java, `Specification.start(id, name, startFunctionId)` returns a `Specificati
 | `function(NodeWithIdBuilder)` | Adds a function, keyed by its id. |
 | `end()` | Builds the `Specification`: configuration nodes first, then every function. An `Execute` that points to an id not in `functions`, and functions that execute each other in a cycle, are built as written; the compile refuses them when the start function reaches them (`execute.unknown-function`, `execute.cycle`, see [the plan](architecture.md#the-plan)). The built `Specification` is immutable: a run never writes to it, so one object can be run many times, also by several workers at once. |
 | `get(String id)` | Returns the builder of a function. |
-| `serialize()` / `serializeAsYaml()` | See [Serialization](#serialization). |
 
 When a specification has no `SpecificationContext`, `end()` adds one with topic `topic`, and adds an empty
 `Security`. When a `SpecificationContext` is present but sets no topic, and the worker sets none either
 (`Worker.WorkerBuilder.topic`), building the worker fails with `Topic is NOT configured!`. A topic given to the worker
 replaces the specification's for the whole run: the run reads its resume marks from it and publishes to it.
-
-## Serialization
-
-| Direction | Entry point | Format |
-|---|---|---|
-| Read | `Specification.deserialize(String source)` returns a `SpecificationBuilder` | JSON or YAML. The source is read with a Jackson YAML mapper and `NodeBuilderDeserializer`. |
-| Read | `Specification.deserialize(String source, Class<R> builderClass)` | Same, for another builder class. |
-| Write | `SpecificationBuilder.serialize()` | Pretty-printed JSON. |
-| Write | `SpecificationBuilder.serializeAsYaml()` | YAML. |
-| Write | `NodeBuilder.serialize()`, `LeafNodeBuilder.serialize()` | Pretty-printed JSON of a single node. |
-| Write | `NodeBuilder.serializeAsYaml()` | YAML of a single node. |
-
-The server does not read this form: the body of `PUT /tasks` and of `POST /specifications/validate` is the text of
-the [specification language](specification-language.md) ([REST API](rest-api.md#put-tasks)).
-
-Rules of the reader (`NodeBuilderDeserializer`):
-
-- Every node has a `type`. The value is matched against `BuilderType` without regard to case. A missing `type` fails
-  with `Error resolving node: <path>`; an unknown `type` fails with a `NullPointerException`.
-- Only the fields listed in this document are read. Other fields are ignored.
-- Values in `SpecificationContext.variables` may be integers, booleans, strings or `null`. Other JSON types (for
-  example a decimal number or an integer too large for `int`) fail with `The context variable type is not supported`.
-- Values in `SpecificationContext.globalState`, `Paginate.variables`, `JwtIdentity.headerClaims` and
-  `JwtIdentity.claims` must be strings; any other value is read as `null`.
-- Values in `AddContent.state` may be integers, booleans or strings.
-- Header values in `requestHeaders` may be integers, booleans or strings; they are sent as text.
-
-The JSON `type` names are: `Specification`, `SpecificationContext`, `Security`, `JwtIdentity`,
-`JwtIdentityTokenBodyPublisherProducer`, `Paginate`, `ForEach`, `Sequence`, `NextPage`, `Parallel`, `Execute`,
-`Process`, `QueryBody`, `QueryEval`, `QueryXPath`, `QueryJsonToken`, `QueryXmlToken`, `QueryJqPath`, `QueryRegEx`,
-`ConditionWhenVariableIsNull`, `ConditionWhenExpressionIsTrue`, `AddContent`, `Publish`, `Get`, `Post`, `Put`,
-`Delete`, `HttpStatusRetryWhile`, `HttpStatusValidation`, `BodyPublisher`, `StringBodyPublisherProducer`,
-`HttpResponseBodyContains` and `Console`.
 
 ## How a specification runs
 
@@ -132,7 +79,7 @@ Flow node handlers (`AbstractNodeHandler`) first lay the `SpecificationContext` 
 added, and values already in the input win. Its headers are not laid: each HTTP request fills them
 ([Get](#get)). The specification itself is not written to.
 
-An HTTP function (`Get`, `Post`, `Put`, `Delete`) makes one request, validates the response, then runs its `pipes` in
+An HTTP function (`Get`, `Post`, `Put`, `Delete`) makes one request, validates the response, then runs its `steps` in
 order on the response. Each step sees the variables produced by the steps before it. If a step throws, the function
 fails there and the remaining steps are not run; an end of stream raised by `Sequence` is not a failure: it ends the
 steps and marks the page as the last one (`OperationHandler.handleResponse`). The function returns every variable its steps
@@ -156,86 +103,74 @@ Paginate                      loops over pages
 
 The table lists every node type, its Java builder and where it may appear.
 
-| JSON `type` | Java builder (`Builders.*` unless noted) | May appear in | Handler |
+| Node | Java builder (`Builders.*` unless noted) | May appear in | Handler |
 |---|---|---|---|
 | `Specification` | `Specification.start(id, name, startFunctionId)` | root | `Worker` |
-| `SpecificationContext` | `context()` | `configure` | none (configuration) |
-| `Security` | `security()` | `configure` | none (configuration) |
+| `FlowContext` | `context()` | `configure(...)` | none (configuration) |
+| `Security` | `security()` | `configure(...)` | none (configuration) |
 | `JwtIdentity` | `jwt(id, headerClaims(), claims())` | `Security.identities` | none (read by `JwtTokenBodyPublisherProducerHandler`) |
 | `Paginate` | `paginate(id)` | `functions` | `PaginateHandler` |
 | `Get` | `get(id)` | `functions` | `GetHandler` |
 | `Post` | `post(id)` | `functions` | `PostHandler` |
 | `Put` | `put(id)` | `functions` | `PutHandler` |
 | `Delete` | `delete(id)` | `functions` | `DeleteHandler` |
-| `Execute` | `execute(functionId)` | `Paginate.iterate`, `pipes` | `ExecuteHandler` |
-| `Sequence` | `sequence(splitQuery).expected(query)` | `pipes` of an HTTP function | `SequenceHandler` |
-| `NextPage` | `nextPage()` | `pipes` of an HTTP function | `NextPageHandler` |
-| `Parallel` | `parallel(splitQuery)` | `pipes` | `ParallelHandler` |
-| `ForEach` | `forEach(splitQuery)` | `pipes` | `ForEachHandler` |
-| `Process` | `process(String)`, `process(Class)` | `pipes` | `ProcessHandler` |
-| `Console` | `console()` | `pipes` | `ConsoleHandler` |
-| `AddContent` | `addContent(positionExpression, contentKey)` | `pipes` | `AddContentHandler` |
-| `Publish` | `publish(positionExpression)` | `pipes` | `PublishHandler` |
-| `ConditionWhenVariableIsNull` | `whenVariableIsNull(name)` | `Paginate.until` | `WhenVariableIsNullHandler` |
-| `ConditionWhenExpressionIsTrue` | `whenExpressionIsTrue(expression)` | `Paginate.until` | `WhenExpressionIsNotTrueHandler` |
+| `Execute` | `execute(functionId)` | `Paginate.targets`, `steps` | `ExecuteHandler` |
+| `Sequence` | `sequence(query).expected(query)` | `steps` of an HTTP function | `SequenceHandler` |
+| `NextPage` | `nextPage()` | `steps` of an HTTP function | `NextPageHandler` |
+| `Parallel` | `parallel(query)` | `steps` | `ParallelHandler` |
+| `ForEach` | `forEach(query)` | `steps` | `ForEachHandler` |
+| `Process` | `process(String)`, `process(Class)` | `steps` | `ProcessHandler` |
+| `Console` | `console()` | `steps` | `ConsoleHandler` |
+| `AddContent` | `addContent(positionExpression, contentKey)` | `steps` | `AddContentHandler` |
+| `Publish` | `publish(positionExpression)` | `steps` | `PublishHandler` |
+| `WhenVariableIsNull` | `whenVariableIsNull(name)` | `Paginate.condition` | `WhenVariableIsNullHandler` |
+| `WhenExpressionIsTrue` | `whenExpressionIsTrue(expression)` | `Paginate.condition` | `WhenExpressionIsNotTrueHandler` |
 | `HttpStatusValidation` | `status()` | `responseValidators` | `HttpStatusValidationHandler` |
-| `HttpResponseBodyContains` | `bodyContains(query, literal)` | `HttpStatusValidation.success` | `BodyContainsHandler` |
+| `BodyContains` | `bodyContains(query, literal)` | `HttpStatusValidation.success` | `BodyContainsHandler` |
 | `HttpStatusRetryWhile` | `statusCode().is(code, unit, amount)` | `Get.retryWhile` | `HttpStatusRetryWhileHandler` |
 | `BodyPublisher` | `bodyPublisher()` | `Post.bodyPublisher`, `Put.bodyPublisher` | `BodyPublisherHandler` |
 | `StringBodyPublisherProducer` | `bodyPublisher().plainText(String)` or `.urlEncoded(String)` | `BodyPublisher` | `StringBodyPublisherProducerHandler` |
-| `JwtIdentityTokenBodyPublisherProducer` | `jwtToken()` | `BodyPublisher` | `JwtTokenBodyPublisherProducerHandler` |
-| `QueryXPath` | `xpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `XPathHandler` |
-| `QueryJqPath` | `jqpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `JqPathHandler` |
-| `QueryRegEx` | `regex(query, expression)` | query positions | `RegExHandler` |
-| `QueryEval` | `eval(expression)`, `eval(query, bindTo, expression)` | query positions | `EvalHandler` |
-| `QueryBody` | `body()` | query positions | `BodyHandler` |
-| `QueryJsonToken` | `jsonToken()` | `Sequence.splitQuery`, `Parallel.splitQuery` | `JsonTokenHandler` |
-| `QueryXmlToken` | `new XmlTokenBuilder()` (no `Builders` method) | `Sequence.splitQuery`, `Parallel.splitQuery` | `XmlTokenHandler` |
+| `JwtTokenBodyPublisherProducer` | `jwtToken()` | `BodyPublisher` | `JwtTokenBodyPublisherProducerHandler` |
+| `XPath` | `xpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `XPathHandler` |
+| `JqPath` | `jqpath(expression)`, `.bind(name)`, `.bind(name, variable)` | query positions | `JqPathHandler` |
+| `RegEx` | `regex(query, expression)` | query positions | `RegExHandler` |
+| `Eval` | `eval(expression)`, `eval(query, bindTo, expression)` | query positions | `EvalHandler` |
+| `Body` | `body()` | query positions | `BodyHandler` |
+| `JsonToken` | `jsonToken()` | `Sequence.splitToListQuery`, `Parallel.splitQuery` | `JsonTokenHandler` |
+| `XmlToken` | `new XmlTokenBuilder()` (no `Builders` method) | `Sequence.splitToListQuery`, `Parallel.splitQuery` | `XmlTokenHandler` |
 
-There is no JSONPath node; JSON is queried with jq expressions (`QueryJqPath`).
+There is no JSONPath node; JSON is queried with jq expressions (`JqPath`).
 
 ### Configuration nodes
 
 #### SpecificationContext
 
-Global values for the whole specification (`SpecificationContextBuilder`).
+Global values for the whole specification (`SpecificationContextBuilder`, which builds a `FlowContext`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `variables` | `variable(name, value)` | Variables available to every node. String values that contain `${...}` are evaluated once, when the run starts, in the written order (see [How a specification runs](#how-a-specification-runs) and [Expression language](#expression-language)). A variable given to the worker of the same name wins and is not evaluated. |
 | `globalState` | `globalState(key, value)` | Global state. The engine reads one key: `global.topic`, the name of the content stream topic. |
 | (in `globalState`) | `topic(name)` | Sets `global.topic`. |
-| `headers` | `header(name, value)` | Map of header name to a list of values. Sent with every HTTP request, before the function's own `requestHeaders`. Each value is a template, filled at each request in the request's scope, as a value of `requestHeaders` is. |
-
-```json
-{
-  "type": "SpecificationContext",
-  "variables": {
-    "baseURL": "https://data.brreg.no/enhetsregisteret/api",
-    "nextPosition": "${contentStream.lastOrInitialPosition(1)}"
-  },
-  "globalState": { "global.topic": "enhetsregister" },
-  "headers": { "accept": [ "application/json" ] }
-}
-```
+| `headers` | `header(name, value)` | Map of header name to a list of values. Sent with every HTTP request, before the function's own `headers`. Each value is a template, filled at each request in the request's scope, as a value of `requestHeaders` is. |
 
 #### Security
 
 Client certificate and identities (`SecurityBuilder`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
-| `bundleName` | `sslBundleName(name)` | Name of the certificate bundle used for TLS client authentication (business certificate). The worker sets the HTTP client's SSL context and trust manager from this bundle. An unknown name fails with `Unable to resolve certificate bundle`. Bundles are loaded from directories that contain a `secret.properties` file, named after the directory, or from the business SSL resource; see [administration](administration.md). |
+| `sslBundleName` | `sslBundleName(name)` | Name of the certificate bundle used for TLS client authentication (business certificate). The worker sets the HTTP client's SSL context and trust manager from this bundle. An unknown name fails with `Unable to resolve certificate bundle`. Bundles are loaded from directories that contain a `secret.properties` file, named after the directory, or from the business SSL resource; see [administration](administration.md). |
 | `identities` | `identity(IdentityBuilder)` | List of identities. The only identity type is `JwtIdentity`. |
 
 #### JwtIdentity
 
-A JWT signing identity, used by `JwtIdentityTokenBodyPublisherProducer` to build a JWT grant, for example for
+A JWT signing identity, used by `JwtTokenBodyPublisherProducer` to build a JWT grant, for example for
 Maskinporten (`JwtIdentityBuilder`, `JwtHeaderClaims`, `JwtClaims`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
-| `id` | first argument of `jwt(...)` | Id that `JwtIdentityTokenBodyPublisherProducer.identityId` refers to. |
+| `id` | first argument of `jwt(...)` | Id that `JwtTokenBodyPublisherProducer.identity` refers to. |
 | `headerClaims.alg` | `headerClaims().alg("RS256")` | Written to the JWT header `alg`. |
 | `headerClaims.sslBundleName` | `headerClaims().x509CertChain(bundleName)` | Certificate bundle that holds the signing key. |
 | `claims.issuer` | `claims().issuer(...)` | JWT `iss`. Expressions are evaluated. |
@@ -256,23 +191,6 @@ What `JwtTokenBodyPublisherProducerHandler` does:
   until the run gives it another (a response, an `Execute` input, a `Paginate`), and a variable given to the worker is
   its value as given.
 
-```json
-{
-  "type": "Security",
-  "identities": [ {
-    "type": "JwtIdentity",
-    "id": "maskinporten",
-    "headerClaims": { "alg": "RS256", "sslBundleName": "ssb-test-certs" },
-    "claims": {
-      "audience": "https://ver2.maskinporten.no/",
-      "issuer": "${clientId}",
-      "scope": "altinn:serviceowner/instances.read",
-      "timeToLiveInSeconds": "${jwtGrantTimeToLiveInSeconds}"
-    }
-  } ]
-}
-```
-
 ### Function nodes
 
 Functions are the nodes in `functions`. They have an `id` and are the targets of `Execute`.
@@ -282,13 +200,13 @@ Functions are the nodes in `functions`. They have an `id` and are the targets of
 Fetches pages until a condition holds, prefetching the next page while the current one is processed
 (`PaginateHandler`, `PaginationLifecycle`, `PrefetchAlgorithm`).
 
-| JSON field | Java method | Required | Description |
+| Field | Java method | Required | Description |
 |---|---|---|---|
 | `id` | `paginate(id)` | yes | Function id. |
 | `variables` | `variable(name, expression)` | yes (may be `{}`) | Variables set on each page's input. See below. |
-| `iterate` | `iterate(execute(...))` | yes | List of `Execute` nodes, run in order for each page. |
+| `targets` | `iterate(execute(...))` | yes | List of `Execute` nodes, run in order for each page. |
 | `threshold` | `prefetchThreshold(int)` | yes | Prefetch threshold, in positions. See [Prefetch](#prefetch). |
-| `until` | `until(condition)` | yes | Condition that ends the loop. |
+| `condition` | `until(condition)` | yes | Condition that ends the loop. |
 | `addPageContent` | `addPageContent(positionVariable)` | no | When `true`, the whole response of each page request is written to the topic `<topic>-pages`. |
 | `positionVariable` | (argument of `addPageContent`) | with `addPageContent` | Variable whose value is the position of the page document. |
 
@@ -296,22 +214,22 @@ At start, `PaginateHandler` does not evaluate the specification's variables, whi
 started. It fetches the first page and keeps fetching
 pages until one of these happens:
 
-- the `until` condition is true after a page;
+- the `condition` is true after a page;
 - a `Sequence` finds no entries on a page (end of stream);
 - the task is cancelled, or the worker's iteration limit (`Worker.WorkerBuilder.stopAtNumberOfIterations`) is reached.
 
-For each page and each `iterate` target, the handler copies the input and, for each entry of `variables`:
+For each page and each of the `targets`, the handler copies the input and, for each entry of `variables`:
 
 - if the variable is not already set, sets it to the text of the entry;
 - if the entry has the form `${name}` and `name` is a variable in the input, sets it to the value of `name`.
 
-`Paginate` variables are therefore aliases, such as `"fromPosition": "${nextPosition}"`. A longer expression in this map
+`Paginate` variables are therefore aliases, such as `variable("fromPosition", "${nextPosition}")`. A longer expression in this map
 is not evaluated here.
 
 The next page starts from the output of the previous page, which holds the variables that the page's `NextPage`
 produced.
 
-With `addPageContent`, the response body of the first request made by each `iterate` target is the page's document.
+With `addPageContent`, the response body of the first request made by each of the `targets` is the page's document.
 It is written to `<topic>-pages`, with content key `page`, at the position given by the value of `positionVariable`,
 when the page is complete: every entry of it, and of every page before it, is published. A page that fails, has no
 entries or is still in flight when the run stops is not written. If the variable has no value, the request fails with
@@ -321,27 +239,27 @@ entries or is still in flight when the run stops is not written. If the variable
 
 Makes an HTTP GET request (`GetBuilder`, `GetHandler`, `OperationHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `id` | `get(id)` | Function id. |
 | `url` | `url(String)` | Request URL. Expressions are evaluated. Required. |
-| `requestHeaders` | `header(name, value)` | Map of header name to a list of values. Expressions in the values are evaluated. |
+| `headers` | `header(name, value)` | Map of header name to a list of values. Expressions in the values are evaluated. |
 | `retryWhile` | `retryWhile(statusCode().is(...))` | List of `HttpStatusRetryWhile`. Only the first entry is used. |
 | `responseValidators` | `validate(status()...)` | List of `HttpStatusValidation`. When the list is empty, the builder adds `status().success(200)`. |
-| `pipes` | `pipe(NodeBuilder)` | Steps run on the response, in order. |
+| `steps` | `pipe(NodeBuilder)` | Steps run on the response, in order. |
 | `returnVariables` | `returnVariables(String...)` | Names of the variables a page hands back to `Paginate`. See below. |
 
-`returnVariables` names the variables that `PaginationLifecycle` uses to check the `until` condition after a page. Their
+`returnVariables` names the variables that `PaginationLifecycle` uses to check the `condition` after a page. Their
 values are taken from the page's `NextPage` outputs. The list does not filter the function's output: all variables
 produced by the steps are returned.
 
-When a `Sequence` in `pipes` splits with `QueryJsonToken` or `QueryXmlToken`, `GetHandler` writes the response body to a
+When a `Sequence` in `steps` splits with `JsonToken` or `XmlToken`, `GetHandler` writes the response body to a
 temporary file (`TempFileBodyHandler`) so that `Sequence` and `Parallel` can stream it. The file belongs to that
 request: a request in its steps (an `Execute` from a `Parallel` entry) reads its own response.
 
 Request handling, common to all HTTP functions (`OperationHandler`):
 
-- The headers of the `SpecificationContext` are added first, then the function's `requestHeaders`. A header that both
+- The headers of the `SpecificationContext` are added first, then the function's `headers`. A header that both
   have is sent with both values, the specification's first. When the specification has no headers, the headers given
   to the worker (`Worker.WorkerBuilder.header`) are added instead: they are values, sent as written, and the two sets
   are not merged.
@@ -357,27 +275,27 @@ Request handling, common to all HTTP functions (`OperationHandler`):
 Make an HTTP POST or PUT request (`PostBuilder`/`PutBuilder`, `PostHandler`/`PutHandler`). Fields as `Get`, without
 `retryWhile`, plus:
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `bodyPublisher` | `data(bodyPublisher()...)` | Request body. Without it, the request has no body. See [Request bodies](#request-bodies). |
 
-`requestHeaders` are read and sent for `Post`, `Put` and `Delete` as they are for `Get`, after the headers from the
+The `headers` of a `Post`, a `Put` and a `Delete` are sent as they are for `Get`, after the headers from the
 `SpecificationContext`.
 
 #### Delete
 
-Makes an HTTP DELETE request (`DeleteBuilder`, `DeleteHandler`). Fields: `id`, `url`, `responseValidators`, `pipes`,
-`returnVariables`. Java also has `header(name, value)`, with the same limit as `Post`.
+Makes an HTTP DELETE request (`DeleteBuilder`, `DeleteHandler`). Fields: `id`, `url`, `headers`, `responseValidators`, `steps`,
+`returnVariables`.
 
 ### Step nodes
 
-Steps appear in `pipes` (and `Execute` also in `Paginate.iterate`).
+Steps appear in `steps` (and `Execute` also in `Paginate.targets`).
 
 #### Execute
 
 Runs another function (`ExecuteBuilder`, `ExecuteHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `executeId` | `execute(functionId)` | Id of the function to run. Required. |
 | `inputVariables` | `inputVariable(name, query)` | Variables computed with a query before the call. |
@@ -392,9 +310,9 @@ output of `Execute`.
 
 Lists the positions on a page (`SequenceBuilder`, `SequenceHandler`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
-| `splitQuery` | `sequence(query)` | Query that splits the response into entries. Required. |
+| `splitToListQuery` | `sequence(query)` | Query that splits the response into entries. Required. |
 | `expectedQuery` | `.expected(query)` | Query run on each entry; its string result is the entry's position. Required. |
 
 The positions, in document order, are registered as expected positions with the worker's `BufferedReordering`, and
@@ -405,29 +323,29 @@ page is the last one.
 
 Computes the variables for the next page (`NextPageBuilder`, `NextPageHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `outputs` | `output(name, query)` | Map of variable name to a query. Each query is evaluated as a string on the response body. Required. |
 
-Each output becomes a variable in the function's output and a next-position value for `Paginate`. A `QueryJqPath` or
-`QueryRegEx` that finds nothing gives `null`; a `QueryXPath` that matches nothing fails the step.
+Each output becomes a variable in the function's output and a next-position value for `Paginate`. A `JqPath` or
+`RegEx` that finds nothing gives `null`; an `XPath` that matches nothing fails the step.
 
 #### Parallel
 
 Runs steps for each entry of the response, concurrently (`ParallelBuilder`, `ParallelHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
-| `splitQuery` | `parallel(query)` | Query that splits the response into entries. Required. Must be `QueryXPath`, `QueryJqPath`, `QueryJsonToken` or `QueryXmlToken`. |
+| `splitQuery` | `parallel(query)` | Query that splits the response into entries. Required. Must be `XPath`, `JqPath`, `JsonToken` or `XmlToken`. |
 | `variables` | `variable(name, query)` | Variables computed with a query on each entry, as strings. Required (may be `{}`). |
-| `pipes` | `pipe(NodeBuilder)` | Steps run for each entry, in order. |
+| `steps` | `pipe(NodeBuilder)` | Steps run for each entry, in order. |
 
-For each entry the handler evaluates `variables`, then runs `pipes` as one task on the worker thread pool. Steps of one
+For each entry the handler evaluates `variables`, then runs `steps` as one task on the worker thread pool. Steps of one
 entry run in order and see the variables produced by earlier steps. Different entries run concurrently. When an entry
 fails, the page is marked as failed, entries that start after that do nothing, and the failure ends the run.
 
 With `data.collector.parallel.queueBuffer.threshold` set to N, the handler waits for every N scheduled entries to
-complete before it schedules more. With `QueryJsonToken` it streams entries from the temporary file and waits after
+complete before it schedules more. With `JsonToken` it streams entries from the temporary file and waits after
 every 1000 entries.
 
 #### ForEach
@@ -435,12 +353,12 @@ every 1000 entries.
 Runs steps for each item of a list inside the current entry or response, one item at a time (`ForEachBuilder`,
 `ForEachHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
-| `splitQuery` | `forEach(query)` | Query that splits the current entry (inside `Parallel`) or the response body into items. Required. |
-| `pipes` | `pipe(NodeBuilder)` | Steps run for each item, in order. |
+| `splitToListQuery` | `forEach(query)` | Query that splits the current entry (inside `Parallel`) or the response body into items. Required. |
+| `steps` | `pipe(NodeBuilder)` | Steps run for each item, in order. |
 
-`ForEachHandler` treats the items as JSON nodes, so the split query must be `QueryJqPath`. The split query is evaluated
+`ForEachHandler` treats the items as JSON nodes, so the split query must be `JqPath`. The split query is evaluated
 without the current variables, so a binding on it, or on a query under it, refuses the specification
 (`query.binding-out-of-scope`, see [A wrong query](#a-wrong-query)). Steps run on the calling thread, and their output
 is discarded: `ForEach` returns no variables.
@@ -449,18 +367,16 @@ is discarded: `ForEach` returns no variables.
 
 Runs a Java `io.descoped.dc.api.Processor` (`ProcessBuilder`, `ProcessHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
 | `processor` | `process(String)`, `process(Class)` | The name of an `io.descoped.dc.api.ProcessorProvider`; in Java, from a class no provider registers, the class's qualified name. |
 | `requiredOutputs` | `output(name)` | Variables the processor is expected to return. |
 
-A `Process` node names its processor and holds no class: the reader refuses `processorClass`, and no class is
-loaded by a name from a specification. A provider is a service (`provides io.descoped.dc.api.ProcessorProvider with
+A `Process` node names its processor and holds no class, and no class is loaded by a name from a specification. A provider is a service (`provides io.descoped.dc.api.ProcessorProvider with
 ...` in its `module-info.java`, and `META-INF/services`) whose `name()` and `processorClass()` register a processor on
 the server's module path or class path. In Java, `process(Class)` builds a node that names the class's provider when
 a provider registers the class, and else the class's qualified name; a run finds that name only when the class is
-registered on the worker with `WorkerBuilder.processor(Class)`. Such a specification is written as JSON only when a
-provider registers the class. The worker resolves the name of every `Process` its start function reaches once, when
+registered on the worker with `WorkerBuilder.processor(Class)`. The worker resolves the name of every `Process` its start function reaches once, when
 it is built, among the providers and the registered classes; a name that is neither fails the build
 (`No processor is named '...': ...`, an `UnresolvedNameException` with the code `process.unknown-processor`, which the
 server answers with that diagnostic). `ProcessHandler` creates the processor with
@@ -478,7 +394,7 @@ current body (the entry inside `Parallel`, else the response body).
 
 Buffers content in the content store under a position (`AddContentBuilder`, `AddContentHandler`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
 | `positionVariableExpression` | first argument of `addContent(...)` | Expression for the position, for example `${position}`. Evaluated as a single expression; the result must be a string. |
 | `contentKey` | second argument of `addContent(...)` | Name of the content under the position, for example `entry`. Expressions are evaluated. |
@@ -486,9 +402,9 @@ Buffers content in the content store under a position (`AddContentBuilder`, `Add
 
 What is stored depends on where the step runs:
 
-- Directly in `Parallel.pipes`: the current page entry, with its `state` (`bufferPaginationEntryDocument`).
-- In the `pipes` of a function reached through an `Execute` in `Parallel`, or in `ForEach.pipes`: the body of the
-  current response (`bufferDocument`); directly in `ForEach.pipes` that is the whole response, not the item. `state`
+- Directly in `Parallel.steps`: the current page entry, with its `state` (`bufferPaginationEntryDocument`).
+- In the `steps` of a function reached through an `Execute` in `Parallel`, or in `ForEach.steps`: the body of the
+  current response (`bufferDocument`); directly in `ForEach.steps` that is the whole response, not the item. `state`
   is not stored.
 
 `AddContent` needs one of these: outside them there is no entry to store and the step fails.
@@ -497,7 +413,7 @@ What is stored depends on where the step runs:
 
 Publishes a position to the content stream (`PublishBuilder`, `PublishHandler`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
 | `positionVariableExpression` | `publish(positionExpression)` | Expression for the position. Evaluated as a single expression; the result must be a string. |
 
@@ -510,22 +426,14 @@ position, `Publish` does nothing.
 Conditions end a `Paginate` loop. They are evaluated after each page, on the page's output, and again by
 `PaginationLifecycle` with only the page's `returnVariables` set, each with its value from `NextPage`.
 
-| JSON `type` | Java | Field | True when |
+| Node | Java | Field | True when |
 |---|---|---|---|
-| `ConditionWhenVariableIsNull` | `whenVariableIsNull(name)` | `identifier`: a variable name | The variable is not set or is `null`. |
-| `ConditionWhenExpressionIsTrue` | `whenExpressionIsTrue(expression)` | `identifier`: an expression | The expression evaluates to `true`. It must contain `${...}` and return a boolean. |
+| `WhenVariableIsNull` | `whenVariableIsNull(name)` | `identifier`: a variable name | The variable is not set or is `null`. |
+| `WhenExpressionIsTrue` | `whenExpressionIsTrue(expression)` | `expression` | The expression evaluates to `true`. It must contain `${...}` and return a boolean. |
 
 Because of the second check, the variable a condition reads must be listed in the page function's `returnVariables`
-and set by its `NextPage`. If it is not listed, `ConditionWhenVariableIsNull` is true after the first page and the loop
+and set by its `NextPage`. If it is not listed, `WhenVariableIsNull` is true after the first page and the loop
 stops.
-
-```json
-"until": { "type": "ConditionWhenVariableIsNull", "identifier": "nextPosition" }
-```
-
-```json
-"until": { "type": "ConditionWhenExpressionIsTrue", "identifier": "${nextPage > totalPages}" }
-```
 
 ### Response validators and retry
 
@@ -533,9 +441,9 @@ stops.
 
 Decides whether a response is accepted (`HttpStatusValidationBuilder`, `HttpStatusValidationHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
-| `success` | `success(Integer...)`, `success(from, to)`, `success(code, predicate)` | Object keyed by status code. Each value is a list of response predicates (`HttpResponseBodyContains`), usually empty: `{"200": []}`. Required. |
+| `success` | `success(Integer...)`, `success(from, to)`, `success(code, predicate)` | Map keyed by status code. Each value is a list of response predicates (`BodyContains`), usually empty. Required. |
 | `failed` | `fail(Integer...)`, `fail(from, to)` | List of status codes. |
 
 A response whose status is a key of `success` is accepted. Any other status fails with `HttpErrorException`, whether or
@@ -554,28 +462,13 @@ code is not accepted, and is reported with its number as any refused response is
 In Java, `success(...)` and `fail(...)` are always lists of codes. A range has its own name: `successRange(200, 299)`
 accepts every known code from 200 to 299, and `failRange(300, 599)` names every known code from 300 to 599.
 
-```json
-"responseValidators": [ {
-  "type": "HttpStatusValidation",
-  "success": {
-    "200": [],
-    "404": [ {
-      "type": "HttpResponseBodyContains",
-      "queryBuilder": { "type": "QueryXPath", "expression": "/feil/kode" },
-      "equalToStringLiteral": "SM-001"
-    } ]
-  },
-  "failed": [ 400, 500 ]
-} ]
-```
-
-#### HttpResponseBodyContains
+#### BodyContains
 
 A response predicate (`BodyContainsBuilder`, `BodyContainsHandler`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
-| `queryBuilder` | first argument of `bodyContains(query, literal)` | Query evaluated as a string on the response body. |
+| `query` | first argument of `bodyContains(query, literal)` | Query evaluated as a string on the response body. |
 | `equalToStringLiteral` | second argument | The predicate is true when the query result equals this text. |
 
 #### HttpStatusRetryWhile
@@ -583,7 +476,7 @@ A response predicate (`BodyContainsBuilder`, `BodyContainsHandler`).
 Waits and repeats a `Get` while the response has a given status (`HttpStatusRetryWhileBuilder`,
 `HttpStatusRetryWhileHandler`).
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
 | `statusCode` | `statusCode().is(code, unit, amount)` | Status that triggers a retry. |
 | `duration` | `unit` | A `java.util.concurrent.TimeUnit` name, for example `SECONDS`. |
@@ -592,106 +485,74 @@ Waits and repeats a `Get` while the response has a given status (`HttpStatusRetr
 While the response has `statusCode`, the handler waits `amount` `duration` and repeats the request. There is no upper
 limit on the number of repeats. Validators run after the last response. Only the first entry of `retryWhile` is used.
 
-```json
-"retryWhile": [ { "type": "HttpStatusRetryWhile", "statusCode": 404, "duration": "SECONDS", "amount": 15 } ]
-```
-
 ### Request bodies
 
 #### BodyPublisher
 
 The body of a `Post` or `Put` (`BodyPublisherBuilder`, `BodyPublisherHandler`). Set one of the three forms.
 
-| JSON field | Java method | Content-Type set by the handler |
+| Field | Java method | Content-Type set by the handler |
 |---|---|---|
-| `plainTextData` | `plainText(String)`, `plainText(producer)` | none |
+| `plainText` | `plainText(String)`, `plainText(producer)` | none |
 | `urlEncodedData` | `urlEncoded(String)`, `urlEncoded(producer)` | `application/x-www-form-urlencoded` |
-| `partsData` | `textPart(name, value)`, `formPart(name, filename, value)` | `multipart/form-data;boundary=...` |
+| `parts` | `textPart(name, value)`, `formPart(name, filename, value)` | `multipart/form-data;boundary=...` |
 
-`plainTextData` and `urlEncodedData` hold a producer: `StringBodyPublisherProducer` or
-`JwtIdentityTokenBodyPublisherProducer`. `partsData` is a list of parts with `name`, `value` and, for a form part,
-`filename`. Parts are not evaluated as expressions. The reader also reads `charset` on a part, but does not apply it.
+`plainText` and `urlEncodedData` hold a producer: `StringBodyPublisherProducer` or
+`JwtTokenBodyPublisherProducer`. `parts` is a list of parts with `name`, `value` and, for a form part,
+`filename`. Parts are not evaluated as expressions. A part's `charset` is UTF-8, and is not applied.
 
 #### StringBodyPublisherProducer
 
-| JSON field | Java | Description |
+| Field | Java | Description |
 |---|---|---|
-| `data` | `bodyPublisher().plainText(String)` or `.urlEncoded(String)` | Body text. Expressions are evaluated. |
+| `text` | `bodyPublisher().plainText(String)` or `.urlEncoded(String)` | Body text. Expressions are evaluated. |
 
-```json
-"bodyPublisher": {
-  "type": "BodyPublisher",
-  "plainTextData": {
-    "type": "StringBodyPublisherProducer",
-    "data": "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
-  }
-}
-```
-
-#### JwtIdentityTokenBodyPublisherProducer
+#### JwtTokenBodyPublisherProducer
 
 Builds a signed JWT from a `JwtIdentity` and places it in a body template (`JwtIdentityTokenBodyPublisherProducerBuilder`,
 `JwtTokenBodyPublisherProducerHandler`).
 
-| JSON field | Java method | Description |
+| Field | Java method | Description |
 |---|---|---|
-| `identityId` | `identityId(id)` | Id of a `JwtIdentity` in `Security.identities`. An unknown id fails the build with `Incorrect identity reference!`. |
+| `identity` | `identityId(id)` | The `JwtIdentity` with this id in `Security.identities`. An unknown id fails the build with `Incorrect identity reference!`. |
 | `bindTo` | `bindTo(name)` | Variable that holds the signed JWT while `token` is evaluated. |
 | `token` | `token(template)` | Body template. Expressions are evaluated. |
-
-```json
-"bodyPublisher": {
-  "type": "BodyPublisher",
-  "urlEncodedData": {
-    "type": "JwtIdentityTokenBodyPublisherProducer",
-    "identityId": "maskinporten",
-    "bindTo": "JWT_GRANT",
-    "token": "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-  }
-}
-```
 
 ### Queries
 
 A query reads a value or a list from a document. It is used in three ways:
 
-- **split**: returns a list of entries (`Sequence.splitQuery`, `Parallel.splitQuery`, `ForEach.splitQuery`);
+- **split**: returns a list of entries (`Sequence.splitToListQuery`, `Parallel.splitQuery`, `ForEach.splitToListQuery`);
 - **string**: returns one string (`Sequence.expectedQuery`, `NextPage.outputs`, `Parallel.variables`,
-  `Execute.inputVariables`, `HttpResponseBodyContains.queryBuilder`, the inner query of `QueryRegEx` and `QueryEval`);
+  `Execute.inputVariables`, `BodyContains.query`, the inner query of `RegEx` and `Eval`);
 - **object**: returns one node (part of the query API; no node of the DSL uses it).
 
-| JSON `type` | Fields | Split | String |
+| Node | Fields | Split | String |
 |---|---|---|---|
-| `QueryXPath` | `expression`, optional `bindings` | yes | yes |
-| `QueryJqPath` | `expression`, optional `bindings` | yes | yes |
-| `QueryRegEx` | `query`, `expression` | no | yes |
-| `QueryEval` | `expression`, optional `query` and `bindToVariable` | no | yes |
-| `QueryBody` | none | no | yes |
-| `QueryJsonToken` | none | streaming, in `Sequence` and `Parallel` | no |
-| `QueryXmlToken` | none | streaming, in `Sequence` and `Parallel` | no |
+| `XPath` | `expression`, optional `bindings` | yes | yes |
+| `JqPath` | `expression`, optional `bindings` | yes | yes |
+| `RegEx` | `query`, `expression` | no | yes |
+| `Eval` | `expression`, optional `query` and `bind` | no | yes |
+| `Body` | none | no | yes |
+| `JsonToken` | none | streaming, in `Sequence` and `Parallel` | no |
+| `XmlToken` | none | streaming, in `Sequence` and `Parallel` | no |
 
-A query's text is the query as it is written: it is not a template, and a `${` in the text of a `QueryXPath` or a
-`QueryJqPath` refuses the specification (`query.template`, see [A wrong query](#a-wrong-query)). A value of the run
-reaches a query through a binding. A `QueryJqPath` and a `QueryRegEx` are compiled once per run, when the worker is
-built; a `QueryXPath` is checked then and compiled each time it is evaluated, since its prefixes are those of the
+A query's text is the query as it is written: it is not a template, and a `${` in the text of an `XPath` or a
+`JqPath` refuses the specification (`query.template`, see [A wrong query](#a-wrong-query)). A value of the run
+reaches a query through a binding. A `JqPath` and a `RegEx` are compiled once per run, when the worker is
+built; an `XPath` is checked then and compiled each time it is evaluated, since its prefixes are those of the
 document it reads. A query that does not compile refuses the specification (`query.syntax`).
 
 #### Bindings
 
-`bindings` of a `QueryXPath` or a `QueryJqPath` maps a name in the query to the name of a variable of the run: the
+`bindings` of an `XPath` or a `JqPath` maps a name in the query to the name of a variable of the run: the
 query reads the variable's value as `$name`. `bind(name)` binds the variable of the same name, `bind(name, variable)`
-one of another name; the bindings keep the order they are given in, and a query without bindings writes none. In
+one of another name; the bindings keep the order they are given in, and a query without bindings has none. In
 moveit's specification the folder to download from is a variable of the specification, and the query that finds its id
 binds it:
 
 ```java
 execute("loop").inputVariable("folderId", jqpath(".items[] | select(.path == $rootFolder) | .id").bind("rootFolder"))
-```
-
-```json
-{ "type": "QueryJqPath",
-  "expression": ".items[] | select(.path == $rootFolder) | .id",
-  "bindings": { "rootFolder": "rootFolder" } }
 ```
 
 A bound value keeps its type. In jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
@@ -700,7 +561,7 @@ XPath has no `null`. Any other value is its text in both. A query whose bound va
 XPath one whose bound variable is `null`, fails the step with a `QueryException` that names the binding and the
 variable, never a value.
 
-#### QueryXPath
+#### XPath
 
 XPath over XML (`XPathHandler`, `XPathParser`). XML is parsed with
 namespace awareness off, and documents with a DOCTYPE declaration are rejected. In split mode each matching node becomes
@@ -708,55 +569,43 @@ a document of its own, so a query on an entry starts at the entry's root element
 mode an element gives its text content, an attribute or text node its value; other node types fail, and so does a
 query that matches nothing.
 
-#### QueryJqPath
+#### JqPath
 
-jq over JSON (`JqPathHandler`, jackson-jq with the jq 1.6 function set). A document given as bytes or text must be a JSON object: a top-level array fails. Use `QueryJsonToken` to split a
+jq over JSON (`JqPathHandler`, jackson-jq with the jq 1.6 function set). A document given as bytes or text must be a JSON object: a top-level array fails. Use `JsonToken` to split a
 top-level array. In split mode every result is an entry; an empty object gives no entries. In string mode the first
 result is used: a number or string gives its text, `null` gives `null`, and any other type logs an error and gives
 `null`.
 
-#### QueryRegEx
+#### RegEx
 
 Applies a Java regular expression to the string result of `query` (`RegExHandler`). Returns the whole first match, or
 `null` when nothing matches. The `expression` is not evaluated as an expression, and is compiled once per run.
 
-```json
-{ "type": "QueryRegEx", "expression": "(?<=[?&]position=)[^&]*",
-  "query": { "type": "QueryXPath", "expression": "/feed/link[@rel=\"next\"]/@href" } }
-```
-
-#### QueryEval
+#### Eval
 
 Evaluates an expression (`EvalHandler`). When `query` is set, its string result is first bound to the variable named
-`bindToVariable`. The `expression` is then evaluated as a single expression and the result converted to text.
+`bind`. The `expression` is then evaluated as a single expression and the result converted to text.
 
-```json
-{ "type": "QueryEval",
-  "query": { "type": "QueryJqPath", "expression": "._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid" },
-  "bindToVariable": "lastUpdateId",
-  "expression": "${cast.toLong(lastUpdateId) + 1L}" }
-```
-
-#### QueryBody
+#### Body
 
 Returns the body of the current response as UTF-8 text (`BodyHandler`). It ignores the entry it is given, so inside
 `Parallel` it still returns the whole response. It is used to pass a whole response on, for example a token:
-`"inputVariables": {"accessToken": {"type": "QueryBody"}}`.
+`inputVariable("accessToken", body())`.
 
-#### QueryJsonToken and QueryXmlToken
+#### JsonToken and XmlToken
 
-Split a large response without loading it into memory. They work only as `splitQuery` of a `Sequence` and a `Parallel`
+Split a large response without loading it into memory. They work only as the split query of a `Sequence` and a `Parallel`
 in the same `Get`: when `GetHandler` finds a `Sequence` with one of them, it streams the body to a temporary file, and
 both nodes read it from there.
 
-- `QueryJsonToken` (`JsonTokenParser`) reads a top-level JSON array and gives each object in it as an entry. Query the
-  entries with `QueryJqPath`.
-- `QueryXmlToken` (`XmlTokenParser`) reads the document with StAX and gives each child element of the root as an
-  entry: a document of its own whose root is that element, read without namespaces as `QueryXPath` reads a body. Query
-  the entries with `QueryXPath` from their own root: `<hendelser><hendelse>...</hendelse></hendelser>` gives each
+- `JsonToken` (`JsonTokenParser`) reads a top-level JSON array and gives each object in it as an entry. Query the
+  entries with `JqPath`.
+- `XmlToken` (`XmlTokenParser`) reads the document with StAX and gives each child element of the root as an
+  entry: a document of its own whose root is that element, read without namespaces as `XPath` reads a body. Query
+  the entries with `XPath` from their own root: `<hendelser><hendelse>...</hendelse></hendelser>` gives each
   `hendelse`, queried as `/hendelse/sekvensnummer`. Each entry carries the namespace declarations (`xmlns`,
   `xmlns:*`) of the root, so a prefixed entry serializes as a document of its own. A DOCTYPE fails, as with
-  `QueryXPath`.
+  `XPath`.
 
 ## Expression language
 
@@ -810,15 +659,15 @@ A text *holds an expression* when it has a `${...}`. Each field is evaluated in 
 | `SpecificationContext.headers` values | template, in the scope of the request | each request, once before its retries |
 | `Paginate.variables` | the text as written, set only when the target's input lacks the variable or holds `null`; then an alias: when the text holds an expression and its first `${...}` is the name of a variable of the page's input, the value of that variable with its type | each page, for each target |
 | `Get`/`Post`/`Put`/`Delete` `url` | template; a request without a URL fails with `NullPointerException` | each request, once before its retries |
-| `requestHeaders` values | template | each request, once before its retries |
+| `Get`/`Post`/`Put`/`Delete` `headers` values | template | each request, once before its retries |
 | `AddContent.positionVariableExpression` | position | each `AddContent` |
 | `AddContent.contentKey` | template | each `AddContent` |
 | `AddContent.state` | keys that hold an expression: position; text values: template; other keys and values as written | each `AddContent` that stores an entry (not a response body) |
 | `Publish.positionVariableExpression` | position | each `Publish` |
-| `ConditionWhenExpressionIsTrue.identifier` | condition | each page: when it is fetched, before the next one is prefetched, and when it completes |
-| `QueryEval.expression` | text of a value, with the query's result bound to `bindToVariable` | each evaluation of the query |
-| `StringBodyPublisherProducer.data` | template | each request, once before its retries |
-| `JwtIdentityTokenBodyPublisherProducer.token` | template, over the context's variables and the signed token bound to `bindTo` | each grant request |
+| `WhenExpressionIsTrue.expression` | condition | each page: when it is fetched, before the next one is prefetched, and when it completes |
+| `Eval.expression` | text of a value, with the query's result bound to `bind` | each evaluation of the query |
+| `StringBodyPublisherProducer.text` | template | each request, once before its retries |
+| `JwtTokenBodyPublisherProducer.token` | template, over the context's variables and the signed token bound to `bindTo` | each grant request |
 | `JwtIdentity` claims `issuer`, `timeToLiveInSeconds` | template, over the context's variables as they are; an identity without a time to live fails with `IllegalStateException` | each grant request |
 | other `JwtIdentity` claims, `audience` | not evaluated | |
 
@@ -830,7 +679,7 @@ A query's text is not in the table: it is never evaluated as an expression, and 
 Each text is compiled once per run: `WorkerBuilder.build()` parses every expression of every text a step of the plan
 evaluates and of the specification's headers and text variables into a table that the threads of the run share. No
 value a run gives a variable, and no variable or header given to the worker, is ever compiled. Every text of a step run without a worker,
-and a text a step evaluates in a context without the run's table (the until condition a `Paginate` checks before it
+and a text a step evaluates in a context without the run's table (the condition a `Paginate` checks before it
 fetches the next page), is compiled when it is evaluated and not kept; a wrong
 expression in a step run without a worker fails there, with an `ExpressionSyntaxException`.
 
@@ -843,7 +692,7 @@ does a specification whose plan does not compile ([architecture](architecture.md
 text the plan's steps evaluate and of the specification's headers and text variables is checked, also those after
 the first in a field that uses only the first; a variable or a header given to the worker is a value, and its text is
 not looked at. A text
-without `${...}` is checked only where it is evaluated as JEXL itself: a position and `QueryEval.expression`. Each wrong expression is one `Diagnostic`, with
+without `${...}` is checked only where it is evaluated as JEXL itself: a position and `Eval.expression`. Each wrong expression is one `Diagnostic`, with
 
 - the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
   for one JEXL does not parse;
@@ -873,11 +722,11 @@ a variable given to the worker.
 `WorkerBuilder.build()` refuses a specification with a wrong query in the same way, with a `Diagnostic` for each, at
 the query's step and the field `expression` (or `bindings`):
 
-- `query.syntax`: a `QueryJqPath`, a `QueryXPath` or a `QueryRegEx` whose text does not compile. The message names the
+- `query.syntax`: a `JqPath`, an `XPath` or a `RegEx` whose text does not compile. The message names the
   language and shows the query's text, which is the specification's, and the library's problem. The offsets are those
   of the character the library names (the end of the text when the text ended too soon); XPath does not say where, and
   its diagnostic has none.
-- `query.template`: a `${` in the text of a `QueryJqPath` or a `QueryXPath`, with the offsets of the `${...}`. A query's
+- `query.template`: a `${` in the text of a `JqPath` or an `XPath`, with the offsets of the `${...}`. A query's
   text is not a template; the text is not compiled, and a value is given to the query with a binding
   ([Bindings](#bindings)). The rule has no exception: a `${` inside a string of the query is refused too.
 - `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
@@ -1094,160 +943,10 @@ worker2.resetMaxNumberOfIterations();
 ExecutionContext output2 = worker2.run();
 ```
 
-### JSON
-
 [`data-collector-server/src/main/resources/worker.config/page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc)
 is the same specification in the specification language, with id `TEST` and name `paging`, which the server ships as
 its example task. `baseURL` holds the placeholder `PORT`, which `DockerServerTest` replaces before it sends the file to
-`PUT /tasks`. Below is the specification written by `serialize()`. The range
-`successRange(200, 299)` is written as the known codes 200 to 206, and `failRange(300, 599)` as the known codes from 300 to 505.
-The `event-doc` function has no `responseValidators`; when it is built, it gets `status().success(200)`.
-
-```json
-{
-  "type" : "Specification",
-  "name" : "paging",
-  "startFunctionId" : "page-loop",
-  "id" : "TEST",
-  "configure" : [ {
-    "type" : "SpecificationContext",
-    "variables" : {
-      "baseURL" : "http://0.0.0.0:PORT",
-      "nextPosition" : "${contentStream.lastOrInitialPosition(1)}"
-    },
-    "globalState" : {
-      "global.topic" : "topic"
-    },
-    "headers" : {
-      "accept" : [ "application/xml" ]
-    }
-  } ],
-  "functions" : {
-    "page-loop" : {
-      "type" : "Paginate",
-      "id" : "page-loop",
-      "variables" : {
-        "fromPosition" : "${nextPosition}"
-      },
-      "threshold" : 5,
-      "addPageContent" : true,
-      "positionVariable" : "fromPosition",
-      "iterate" : [ {
-        "type" : "Execute",
-        "executeId" : "page"
-      } ],
-      "until" : {
-        "type" : "ConditionWhenVariableIsNull",
-        "identifier" : "nextPosition"
-      }
-    },
-    "page" : {
-      "type" : "Get",
-      "id" : "page",
-      "url" : "${baseURL}/api/events?position=${fromPosition}&pageSize=10",
-      "requestHeaders" : { },
-      "returnVariables" : [ "nextPosition" ],
-      "responseValidators" : [ {
-        "type" : "HttpStatusValidation",
-        "success" : {
-          "200" : [ ],
-          "201" : [ ],
-          "202" : [ ],
-          "203" : [ ],
-          "204" : [ ],
-          "205" : [ ],
-          "206" : [ ]
-        },
-        "failed" : [ 300, 301, 302, 303, 304, 305, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 500, 501, 502, 503, 504, 505 ]
-      } ],
-      "pipes" : [ {
-        "type" : "Sequence",
-        "splitQuery" : {
-          "type" : "QueryXPath",
-          "expression" : "/feed/entry"
-        },
-        "expectedQuery" : {
-          "type" : "QueryXPath",
-          "expression" : "/entry/id"
-        }
-      }, {
-        "type" : "NextPage",
-        "outputs" : {
-          "nextPosition" : {
-            "type" : "QueryRegEx",
-            "expression" : "(?<=[?&]position=)[^&]*",
-            "query" : {
-              "type" : "QueryXPath",
-              "expression" : "/feed/link[@rel=\"next\"]/@href"
-            }
-          }
-        }
-      }, {
-        "type" : "Parallel",
-        "variables" : {
-          "position" : {
-            "type" : "QueryXPath",
-            "expression" : "/entry/id"
-          }
-        },
-        "splitQuery" : {
-          "type" : "QueryXPath",
-          "expression" : "/feed/entry"
-        },
-        "pipes" : [ {
-          "type" : "AddContent",
-          "positionVariableExpression" : "${position}",
-          "contentKey" : "entry"
-        }, {
-          "type" : "Execute",
-          "executeId" : "event-doc",
-          "inputVariables" : {
-            "eventId" : {
-              "type" : "QueryXPath",
-              "expression" : "/entry/event-id"
-            }
-          }
-        }, {
-          "type" : "Publish",
-          "positionVariableExpression" : "${position}"
-        } ]
-      } ]
-    },
-    "event-doc" : {
-      "type" : "Get",
-      "id" : "event-doc",
-      "url" : "${baseURL}/api/events/${eventId}?type=event",
-      "requestHeaders" : { },
-      "pipes" : [ {
-        "type" : "AddContent",
-        "positionVariableExpression" : "${position}",
-        "contentKey" : "event-doc"
-      } ]
-    }
-  }
-}
-```
-
-### YAML
-
-`Specification.deserialize` reads the same structure written as YAML. The `page-loop` function, for example:
-
-```yaml
-page-loop:
-  type: "Paginate"
-  id: "page-loop"
-  variables:
-    fromPosition: "${nextPosition}"
-  threshold: 5
-  addPageContent: true
-  positionVariable: "fromPosition"
-  iterate:
-  - type: "Execute"
-    executeId: "page"
-  until:
-    type: "ConditionWhenVariableIsNull"
-    identifier: "nextPosition"
-```
+`PUT /tasks`. The `event-doc` function has no `responseValidators`; when it is built, it gets `status().success(200)`.
 
 ### What happens
 
@@ -1261,7 +960,7 @@ page-loop:
 5. `NextPage` takes the `href` of `<link rel="next">` and extracts its `position` parameter into `nextPosition`. The
    test server ends the feed with a page that has no entries and no such link. On that page `Sequence` raises end of
    stream, which ends the loop; the XPath in `NextPage` matches nothing there and fails, but the end of stream came
-   first and wins (`OperationHandler.handleResponse`), so the `until` condition is not what stops this example.
+   first and wins (`OperationHandler.handleResponse`), so the `condition` is not what stops this example.
 6. `Parallel` runs for each entry concurrently. It sets `position` to `/entry/id`, buffers the entry as `entry`, runs
    `event-doc` with `eventId` from `/entry/event-id`, which buffers the event document as `event-doc` under the same
    position, and then publishes the position.
@@ -1277,12 +976,12 @@ read, lowered to these nodes and run by the tests of data-collector-core.
 
 | File | Shows |
 |---|---|
-| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | JSON API paged with `QueryJqPath`, `QueryEval` for the next position |
-| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `Get` start function that computes inputs with `QueryEval` and executes a `Paginate`; `Console` |
-| [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `QueryJsonToken` |
-| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | Maskinporten JWT grant with `Post`, `JwtIdentity`, `QueryBody`, `ForEach`, `AddContent.state`, `Authorization` header |
-| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | `Post` with a plain-text body built from `ENV` values, `ConditionWhenExpressionIsTrue` |
-| [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | XML feed with a business certificate (`Security.bundleName`), several documents per position |
+| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | JSON API paged with `JqPath`, `Eval` for the next position |
+| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `Get` start function that computes inputs with `Eval` and executes a `Paginate`; `Console` |
+| [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `JsonToken` |
+| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | Maskinporten JWT grant with `Post`, `JwtIdentity`, `Body`, `ForEach`, `AddContent.state`, `Authorization` header |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | `Post` with a plain-text body built from `ENV` values, `WhenExpressionIsTrue` |
+| [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | XML feed with a business certificate (`Security.sslBundleName`), several documents per position |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `HttpStatusRetryWhile` |
-| [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `HttpStatusValidation` with `HttpResponseBodyContains` |
+| [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `HttpStatusValidation` with `BodyContains` |
 | [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | Maskinporten JWT grant and an XML feed |

@@ -7,7 +7,6 @@ import io.descoped.dc.api.node.Configuration;
  */
 public abstract class ConfigurationBuilder extends LeafNodeBuilder {
 
-    ConfigurationBuilder(BuilderType type) {
-        super(type);
+    ConfigurationBuilder() {
     }
 }

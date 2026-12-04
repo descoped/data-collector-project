@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Condition;
 import io.descoped.dc.api.node.Execute;
@@ -16,25 +14,15 @@ import java.util.Map;
  * Builds a {@link Paginate} node, which pages through an API: for each page it runs its execute targets with its
  * variables, prefetches the next page when few positions are pending, and stops when its condition holds.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class PaginateBuilder extends NodeWithIdBuilder {
 
-    @JsonProperty
     Map<String, String> variables = new LinkedHashMap<>();
-    @JsonProperty("iterate")
     List<ExecuteBuilder> children = new ArrayList<>();
-    @JsonProperty
     int threshold;
-    @JsonProperty("until")
     ConditionBuilder conditionBuilder;
-    @JsonProperty
     boolean addPageContent;
-    @JsonProperty
     String positionVariable;
 
-    PaginateBuilder() {
-        super(BuilderType.Paginate);
-    }
 
     /**
      * Creates the builder.
@@ -42,7 +30,6 @@ public class PaginateBuilder extends NodeWithIdBuilder {
      * @param id the paginate's id, by which the specification refers to it as a function
      */
     public PaginateBuilder(String id) {
-        super(BuilderType.Paginate);
         setId(id);
     }
 

@@ -239,9 +239,7 @@ public class Builders {
     /**
      * A processor given by its class, for specifications built in Java. The node names the class's
      * {@link ProcessorProvider} when a provider registers the class, and else the class's qualified name; a run finds
-     * that name only when the class is registered on the worker ({@code WorkerBuilder.processor(Class)}). Written as
-     * JSON, the specification names the class's provider, so it is read back as {@link #process(String)}, which
-     * builds an equal node.
+     * that name only when the class is registered on the worker ({@code WorkerBuilder.processor(Class)}).
      *
      * @param processorClass the processor's class
      * @return the builder

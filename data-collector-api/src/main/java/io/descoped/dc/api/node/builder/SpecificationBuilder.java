@@ -1,13 +1,10 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.Configuration;
 import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.util.JsonParser;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,21 +14,15 @@ import java.util.Optional;
 
 /**
  * Builds a {@link Specification}: its id, name, configuration and functions (the nodes with ids), and the function
- * the execution starts at. It serializes to JSON or YAML and is read back with {@link NodeBuilderDeserializer}.
+ * the execution starts at.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
-public class SpecificationBuilder extends AbstractBuilder {
+public class SpecificationBuilder {
 
-    @JsonProperty("id")
     final String specificationId;
-    @JsonProperty
     final String name;
-    @JsonProperty
     final String startFunctionId;
 
-    @JsonProperty("configure")
     List<ConfigurationBuilder> configurationBuilders = new ArrayList<>();
-    @JsonProperty("functions")
     Map<String, NodeBuilder> nodeBuilderById = new LinkedHashMap<>();
 
     /**
@@ -42,7 +33,6 @@ public class SpecificationBuilder extends AbstractBuilder {
      * @param startFunctionId the id of the function the execution starts at
      */
     public SpecificationBuilder(String specificationId, String name, String startFunctionId) {
-        super(BuilderType.Specification);
         this.specificationId = specificationId;
         this.name = name;
         this.startFunctionId = startFunctionId;
@@ -131,23 +121,5 @@ public class SpecificationBuilder extends AbstractBuilder {
      */
     public NodeBuilder get(String nodeId) {
         return Optional.ofNullable(nodeBuilderById.get(nodeId)).orElseThrow();
-    }
-
-    /**
-     * Serializes this builder to pretty-printed JSON.
-     *
-     * @return the JSON
-     */
-    public String serialize() {
-        return JsonParser.createJsonParser().toPrettyJSON(this);
-    }
-
-    /**
-     * Serializes this builder to YAML.
-     *
-     * @return the YAML
-     */
-    public String serializeAsYaml() {
-        return JsonParser.createYamlParser().toPrettyJSON(this);
     }
 }

@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.RegEx;
@@ -9,12 +7,9 @@ import io.descoped.dc.api.node.RegEx;
 /**
  * Builds a {@link RegEx} query, which applies a regular expression to the string another query gives.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class RegExBuilder extends QueryBuilder {
 
-    @JsonProperty("query")
     QueryBuilder queryBuilder;
-    @JsonProperty
     String expression;
 
     /**
@@ -24,7 +19,6 @@ public class RegExBuilder extends QueryBuilder {
      * @param expression   the regular expression
      */
     public RegExBuilder(QueryBuilder queryBuilder, String expression) {
-        super(BuilderType.QueryRegEx);
         this.queryBuilder = queryBuilder;
         this.expression = expression;
     }

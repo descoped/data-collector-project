@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Query;
 import io.descoped.dc.api.node.Sequence;
@@ -10,12 +8,9 @@ import io.descoped.dc.api.node.Sequence;
  * Builds a {@link Sequence} node, which determines a page's expected positions: one query splits the page into
  * entries and another reads each entry's position.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class SequenceBuilder extends NodeBuilder {
 
-    @JsonProperty("splitQuery")
     QueryBuilder splitBuilder;
-    @JsonProperty("expectedQuery")
     QueryBuilder expectedBuilder;
 
     /**
@@ -24,7 +19,6 @@ public class SequenceBuilder extends NodeBuilder {
      * @param splitBuilder the query that splits the page into entries
      */
     public SequenceBuilder(QueryBuilder splitBuilder) {
-        super(BuilderType.Sequence);
         this.splitBuilder = splitBuilder;
     }
 

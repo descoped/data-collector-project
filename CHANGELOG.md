@@ -48,7 +48,7 @@ may change. Every such change is listed here.
   See [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
 - **The engine can run a specification written as text.** `Lowering.lower(model)` (`data-collector-core`, package
   `io.descoped.dc.core.lower`, not exported) turns the model of a specification into the nodes the engine runs, the
-  same nodes the JSON form gives, or gives what the nodes cannot hold as `Diagnostic`s with `lower.` codes, addressed
+  same nodes the Java builders give, or gives what the nodes cannot hold as `Diagnostic`s with `lower.` codes, addressed
   so that the source map can point into the text. The tests read each of the 15 example texts and lower it, and
   every golden run runs from the text. See [Architecture](docs/architecture.md#specifications-and-nodes).
 - **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
@@ -213,7 +213,7 @@ may change. Every such change is listed here.
   among them.
 - **Building an operation does not change its builder.** A `Get`, `Post`, `Put` or `Delete` built without a validator
   gets the default one (status 200) in the node it builds; before, `build` also added it to the builder, so the
-  builder, and the JSON it wrote, held it after the first build.
+  builder held it after the first build.
 - **`Specification` is a record** (`id`, `name`, `flowContext`, `security`, `startFunctionId`, `functions`), created
   with its constructor. Its `toString` prints its id, name and function ids, never a node.
 - **Accessors renamed:** `BodyContains.getQuery()` and `getEqualToStringLiteral()` are `query()` and
@@ -234,8 +234,6 @@ may change. Every such change is listed here.
   `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
 - **The handler of a node is found by its class**, since every node is a record. Metric labels and the health field
   of the start function are unchanged.
-- A specification that cannot be read fails with `Error resolving node:` and the path of types and ids only. Before,
-  the message held the JSON of a node, which can hold a body text, a token or a header value.
 - **Expressions are compiled once per run, by one compiler.** The JEXL engine and its sandbox are in
   data-collector-core (`io.descoped.dc.core.el`), which exports the package to JEXL only; data-collector-api keeps the
   service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
@@ -286,8 +284,7 @@ may change. Every such change is listed here.
   `bindings`: each maps a name in the query to a variable of the run, and the query reads the variable's value as
   `$name`, with its type (in jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
   `null` is `null`; in XPath a text, a number or a boolean, and no `null`). In Java it is `jqpath(text).bind(name)` or
-  `.bind(name, variable)`, the same for `xpath`; in JSON and YAML it is the property `bindings`, written only when a
-  query has one. A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message
+  `.bind(name, variable)`, the same for `xpath`. A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message
   that names the binding and the variable. A `${` in the text of a jq or an XPath query refuses the specification when
   the worker is built (`query.template`), and so does a binding on the split query of a `ForEach`, or on a query under
   it, which is evaluated without the run's variables (`query.binding-out-of-scope`), and a binding whose name a
@@ -314,7 +311,7 @@ may change. Every such change is listed here.
   missing time to live: it is a text that is not a number. A log line that fills a template, the one a `Paginate`
   writes when its condition holds, still shows a `null` as `null`.
 - **The specification's request headers are templates.** Each value of a header of the `SpecificationContext` is
-  filled at each request, in the request's scope, as a value of the request's own `requestHeaders` is: a variable
+  filled at each request, in the request's scope, as a value of the request's own headers is: a variable
   that changes gives each request its value, a header without `${...}` is sent as written, a `null` stops the step,
   and a secret header is masked as before. A wrong expression in one refuses the specification when the worker is
   built, with a diagnostic without an address and the field `headers[name]`. A header both the specification and the
@@ -371,6 +368,11 @@ may change. Every such change is listed here.
   (`io.descoped.dc.api.content`): they are part of the engine, in core.
 - `AbstractQueryHandler.evaluateExpression(String)`, which filled a query's text as a template, and the cache of
   regular expressions of `RegExHandler`.
+- The JSON and YAML form of a specification: a specification is no longer read or written as JSON or YAML.
+  `Specification.deserialize`, the builders' `serialize()` and `serializeAsYaml()`, `NodeBuilderDeserializer`,
+  `BuilderType`, `AbstractBuilder`, the Jackson annotations of the builders, `BodyPart` and `Headers`,
+  `SpecificationContextBuilder.headerMap()`, `JsonParser.createYamlParser(...)` and the dependency on
+  jackson-dataformat-yaml are gone.
 
 ### Fixed
 
@@ -383,9 +385,6 @@ may change. Every such change is listed here.
   and the others) and publishes on that topic. Before, everything a run read before its first node ran used the
   specification's topic, so a specification that starts with a paginate read its resume mark from the
   specification's empty topic, started over, and published every position again on the worker's topic.
-- **A `globalState` value that is not text is refused when the specification is read**, with a message that names
-  the key. Before, a number (`"MAX_NUMBER_OF_ITERATIONS": 499`) was read as nothing and the build failed with a
-  `NullPointerException`.
 - **A paginate reached through a `ForEach` has its page topic opened** before the run and closed when it ends, as a
   paginate reached any other way has. Before, the worker's traversal did not go into the steps of a `ForEach`: the
   producer of `<topic>-pages` was opened only when the store wrote the first page, after the run had read what was
