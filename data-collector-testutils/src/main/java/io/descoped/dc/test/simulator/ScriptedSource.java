@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -57,8 +58,8 @@ public final class ScriptedSource implements SimulatedSource {
     private final List<Received> requests = new ArrayList<>();
     private final Map<String, Integer> repeats = new HashMap<>();
     private final List<Hold> holds = new CopyOnWriteArrayList<>();
-    private volatile Function<Received, Answer> script = NOTHING_SCRIPTED;
-    private volatile Function<Received, Map<String, String>> answerHeaders = NO_HEADERS;
+    private final AtomicReference<Function<Received, Answer>> script = new AtomicReference<>(NOTHING_SCRIPTED);
+    private final AtomicReference<Function<Received, Map<String, String>>> answerHeaders = new AtomicReference<>(NO_HEADERS);
     private int inFlight;
     private int maxInFlight;
 
@@ -71,8 +72,8 @@ public final class ScriptedSource implements SimulatedSource {
     public void reset() {
         holds.forEach(Hold::release);
         holds.clear();
-        script = NOTHING_SCRIPTED;
-        answerHeaders = NO_HEADERS;
+        script.set(NOTHING_SCRIPTED);
+        answerHeaders.set(NO_HEADERS);
         synchronized (lock) {
             requests.clear();
             repeats.clear();
@@ -86,7 +87,7 @@ public final class ScriptedSource implements SimulatedSource {
      * @param script the answer to a request
      */
     public void script(Function<Received, Answer> script) {
-        this.script = Objects.requireNonNull(script);
+        this.script.set(Objects.requireNonNull(script));
     }
 
     /**
@@ -173,7 +174,7 @@ public final class ScriptedSource implements SimulatedSource {
      * @param headers the headers of the answer to a request
      */
     public void answerHeaders(Function<Received, Map<String, String>> headers) {
-        this.answerHeaders = Objects.requireNonNull(headers);
+        this.answerHeaders.set(Objects.requireNonNull(headers));
     }
 
     @Override
@@ -203,7 +204,7 @@ public final class ScriptedSource implements SimulatedSource {
         if (answer.contentType() != null) {
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, answer.contentType());
         }
-        answerHeaders.apply(request).forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
+        answerHeaders.get().apply(request).forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
         exchange.getResponseSender().send(ByteBuffer.wrap(answer.body()));
     }
 
@@ -221,7 +222,7 @@ public final class ScriptedSource implements SimulatedSource {
 
     private Answer answer(Received request) {
         try {
-            return Objects.requireNonNull(script.apply(request), "the script gave no answer");
+            return Objects.requireNonNull(script.get().apply(request), "the script gave no answer");
         } catch (RuntimeException e) {
             LOG.error("The script of the scripted source failed on {}", request.line(), e);
             return Answer.text(500, "The script failed");
