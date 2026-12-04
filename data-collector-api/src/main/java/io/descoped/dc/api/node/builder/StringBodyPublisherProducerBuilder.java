@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.StringBodyPublisherProducer;
 import io.descoped.dc.api.node.Template;
@@ -9,10 +7,8 @@ import io.descoped.dc.api.node.Template;
 /**
  * Builds a {@link StringBodyPublisherProducer}, which gives a request body a fixed text.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class StringBodyPublisherProducerBuilder extends BodyPublisherProducerBuilder {
 
-    @JsonProperty
     String data;
 
     /**
@@ -21,7 +17,6 @@ public class StringBodyPublisherProducerBuilder extends BodyPublisherProducerBui
      * @param data the text of the request body
      */
     public StringBodyPublisherProducerBuilder(String data) {
-        super(BuilderType.StringBodyPublisherProducer);
         this.data = data;
     }
 

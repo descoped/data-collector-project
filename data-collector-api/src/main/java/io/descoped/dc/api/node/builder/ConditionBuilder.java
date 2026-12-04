@@ -7,7 +7,6 @@ import io.descoped.dc.api.node.Condition;
  */
 public abstract class ConditionBuilder extends NodeBuilder {
 
-    ConditionBuilder(BuilderType type) {
-        super(type);
+    ConditionBuilder() {
     }
 }

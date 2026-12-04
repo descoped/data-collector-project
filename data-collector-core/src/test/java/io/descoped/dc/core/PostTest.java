@@ -16,8 +16,6 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import java.util.Map;
@@ -39,8 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @ExtendWith(TestServerExtension.class)
 public class PostTest {
-
-    private static final Logger LOG = LoggerFactory.getLogger(PostTest.class);
 
     @Inject
     TestServer testServer;
@@ -64,8 +60,6 @@ public class PostTest {
         BodyPublisher bodyPublisher = bodyPublisherBuilder.build(buildContext);
 
         assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
-
-        LOG.trace("serialized: {}", bodyPublisherBuilder.serialize());
     }
 
     @Test

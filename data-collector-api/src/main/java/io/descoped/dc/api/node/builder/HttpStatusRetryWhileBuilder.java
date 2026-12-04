@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.HttpStatusRetryWhile;
@@ -12,30 +10,25 @@ import java.util.concurrent.TimeUnit;
  * Builds an {@link HttpStatusRetryWhile}: when an operation's response has the given status code, the engine waits
  * for the given time and sends the request again.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class HttpStatusRetryWhileBuilder extends LeafNodeBuilder {
 
     /**
      * The status code that makes the request be sent again.
      */
-    @JsonProperty("statusCode")
     public Integer statusCode;
     /**
      * The unit of the time to wait before the request is sent again.
      */
-    @JsonProperty("duration")
     public TimeUnit duration;
     /**
      * The time to wait before the request is sent again, in {@link #duration} units.
      */
-    @JsonProperty("amount")
     public Integer amount;
 
     /**
      * Creates the builder; set the status code and time with an {@code is} method.
      */
     public HttpStatusRetryWhileBuilder() {
-        super(BuilderType.HttpStatusRetryWhile);
     }
 
     /**

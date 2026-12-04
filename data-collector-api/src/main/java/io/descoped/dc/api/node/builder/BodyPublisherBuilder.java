@@ -1,8 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.BodyPart;
 import io.descoped.dc.api.node.BodyPublisher;
@@ -17,23 +14,17 @@ import java.util.List;
  * Builds a {@link BodyPublisher}, the request body of a post or put: plain text, URL-encoded form data or multipart
  * form data. Each method sets the body's encoding; the last one called decides it.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class BodyPublisherBuilder extends OperationPublisherBuilder {
 
-    @JsonIgnore
     FormEncoding encoding;
-    @JsonProperty("plainTextData")
     BodyPublisherProducerBuilder plainText;
-    @JsonProperty("urlEncodedData")
     BodyPublisherProducerBuilder urlEncodedData;
-    @JsonProperty("partsData")
     List<BodyPart> parts = new ArrayList<>();
 
     /**
      * Creates the builder of an empty body.
      */
     public BodyPublisherBuilder() {
-        super(BuilderType.BodyPublisher);
     }
 
     /**

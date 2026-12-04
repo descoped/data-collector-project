@@ -45,7 +45,7 @@ make stop-filesystem-dev
 | Guide | Contents |
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
-| [Specification DSL](docs/specification-dsl.md) | Writing specifications: nodes, queries, expressions, security |
+| [Specification DSL](docs/specification-dsl.md) | The nodes the engine runs and their Java builders: queries, expressions, security |
 | [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar and the mistakes the parser reports |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |

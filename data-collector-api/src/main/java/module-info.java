@@ -9,11 +9,6 @@ module io.descoped.dc.api {
 
     requires org.slf4j;
     requires com.fasterxml.jackson.annotation;
-    requires transitive com.fasterxml.jackson.dataformat.yaml;
-
-    //opens io.descoped.dc.api.node.builder to com.fasterxml.jackson.databind;
-    opens io.descoped.dc.api.node.builder;
-    opens io.descoped.dc.api.http to com.fasterxml.jackson.databind;
 
     uses io.descoped.dc.api.ProcessorProvider;
     uses io.descoped.dc.api.http.Client.Builder;

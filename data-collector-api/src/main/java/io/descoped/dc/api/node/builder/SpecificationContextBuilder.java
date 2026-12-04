@@ -1,43 +1,26 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.FlowContext;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
  * Builds a specification's {@link FlowContext}: the request headers, variables and global state every function of
  * the specification starts with, among them the topic the content is published to.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class SpecificationContextBuilder extends ConfigurationBuilder {
 
     Headers headers = new Headers();
-    @JsonProperty
     Map<String, Object> variables = new LinkedHashMap<>();
-    @JsonProperty
     Map<Object, Object> globalState = new LinkedHashMap<>();
 
     /**
      * Creates the builder without headers, variables or global state.
      */
     public SpecificationContextBuilder() {
-        super(BuilderType.SpecificationContext);
-    }
-
-    /**
-     * The request headers, serialized as the {@code headers} property.
-     *
-     * @return the headers by name
-     */
-    @JsonProperty("headers")
-    public Map<String, List<String>> headerMap() {
-        return headers.asMap();
     }
 
     /**

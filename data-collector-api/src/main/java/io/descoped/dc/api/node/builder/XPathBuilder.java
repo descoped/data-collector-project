@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.XPath;
 
@@ -13,12 +11,9 @@ import java.util.Objects;
  * Builds an {@link XPath} query, which reads values from an XML document with an XPath expression; a value of the run
  * reaches the query through a binding ({@link #bind(String, String)}).
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class XPathBuilder extends QueryBuilder {
 
-    @JsonProperty
     String expression;
-    @JsonProperty
     final Map<String, String> bindings = new LinkedHashMap<>();
 
     /**
@@ -27,7 +22,6 @@ public class XPathBuilder extends QueryBuilder {
      * @param expression the XPath expression
      */
     public XPathBuilder(String expression) {
-        super(BuilderType.QueryXPath);
         this.expression = expression;
     }
 

@@ -154,9 +154,6 @@ class AltinnProdWorkerTest {
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")
     @Test
     void collect() {
-        specificationBuilder.serialize();
-        //LOG.trace("{}", serialized);
-
         Worker.newBuilder()
                 .configuration(configuration.asMap())
                 .specification(specificationBuilder)
@@ -200,7 +197,7 @@ class AltinnProdWorkerTest {
         TestServer testServer = TestServer.create(configuration);
         TestClient testClient = TestClient.create(testServer);
         testServer.start();
-        testClient.put("/tasks", specificationBuilder.serialize());
+        testClient.put("/tasks", AltinnSpecification.text());
         while (true) {
             ResponseHelper<String> response = testClient.get("/tasks");
             ArrayNode list = JsonParser.createJsonParser().fromJson(response.body(), ArrayNode.class);

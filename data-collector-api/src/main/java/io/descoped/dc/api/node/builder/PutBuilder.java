@@ -1,8 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.BodyPublisher;
@@ -21,23 +18,14 @@ import static io.descoped.dc.api.Builders.status;
  * Builds a {@link Put} operation: an HTTP PUT request with headers and a body, response validators, and steps, the
  * pipes, that run on the response. Without a validator, the response must have status 200.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class PutBuilder extends OperationBuilder {
 
-    @JsonUnwrapped(prefix = "request")
     Headers requestHeaders = new Headers();
-    @JsonProperty("bodyPublisher")
     BodyPublisherBuilder bodyPublisherBuilder;
-    @JsonProperty("responseValidators")
     List<LeafNodeBuilder> validators = new ArrayList<>();
-    @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
-    @JsonProperty
     List<String> returnVariables = new ArrayList<>();
 
-    PutBuilder() {
-        super(BuilderType.Put);
-    }
 
     /**
      * Creates the builder.
@@ -45,7 +33,6 @@ public class PutBuilder extends OperationBuilder {
      * @param id the operation's id, by which the specification refers to it as a function
      */
     public PutBuilder(String id) {
-        super(BuilderType.Put);
         setId(id);
     }
 

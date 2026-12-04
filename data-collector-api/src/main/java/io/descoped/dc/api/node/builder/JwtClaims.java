@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -13,7 +11,7 @@ import java.util.Objects;
  *
  * @param claims all claims, including issuer, audience and time to live, in the order they were set
  */
-public record JwtClaims(@JsonProperty Map<String, String> claims) {
+public record JwtClaims(Map<String, String> claims) {
 
     private static final String ISSUER = "issuer";
     private static final String AUDIENCE = "audience";

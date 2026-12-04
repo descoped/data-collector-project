@@ -9,7 +9,7 @@ and knows nothing of dc's model, plan or engine. The module `data-collector-dsl-
 `io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with the mistakes and a source
 map, and prints a model as text. Core lowers that model to the nodes the engine runs (`Lowering`, see
 [Architecture](architecture.md#specifications-and-nodes)), and its tests run every example from its text; the server
-still takes a specification as JSON (see [Specification DSL](specification-dsl.md)).
+takes a specification as text ([REST API](rest-api.md#put-tasks)).
 
 - [An example](#an-example)
 - [Lexical rules](#lexical-rules)

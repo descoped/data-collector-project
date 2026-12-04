@@ -65,14 +65,6 @@ public class ModelDumpTest {
         assertGolden(ModelDump.dump(handBuilt().end()), GOLDEN.resolve("hand-built.txt"));
     }
 
-    // pins a defect: JSON holds a binary form part as base64 text, and the reader takes that text for the part's value
-    @Test
-    void theHandBuiltSpecificationDumpsTheSameAfterARoundTripButForItsBinaryPart() {
-        String serialized = handBuilt().serialize();
-        String expected = ModelDump.dump(handBuilt().end()).replace("value bytes \"AAEC/w==\"", "value \"AAEC/w==\"");
-        assertEquals(expected, ModelDump.dump(Specification.deserialize(serialized).end()));
-    }
-
     @Test
     void textIsQuotedAndEscaped() {
         String dump = ModelDump.dump(handBuilt().end());

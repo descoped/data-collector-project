@@ -1,27 +1,14 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.util.JsonParser;
 
 /**
  * Base for the builders of leaf nodes: nodes without children, such as configuration, identities, request bodies
  * and response predicates.
  */
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-public abstract class LeafNodeBuilder extends AbstractBuilder {
+public abstract class LeafNodeBuilder {
 
-    LeafNodeBuilder(BuilderType type) {
-        super(type);
-    }
-
-    /**
-     * Serializes this builder to pretty-printed JSON.
-     *
-     * @return the JSON
-     */
-    public String serialize() {
-        return JsonParser.createJsonParser().toPrettyJSON(this);
+    LeafNodeBuilder() {
     }
 
     /**

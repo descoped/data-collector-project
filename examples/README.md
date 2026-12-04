@@ -9,8 +9,8 @@ it. The `Makefile` drives both: it starts a setup, submits a specification, and 
 - [Specifications](#specifications)
 - [Make targets](#make-targets)
 
-For how the server is configured, see [Administration](../docs/administration.md). For the specification format, see
-[Specification DSL](../docs/specification-dsl.md).
+For how the server is configured, see [Administration](../docs/administration.md). For the text of a specification, see
+[Specification language](../docs/specification-language.md).
 
 ## Requirements
 

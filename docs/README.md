@@ -3,7 +3,7 @@
 | Guide | Read it to |
 |---|---|
 | [Getting started](getting-started.md) | Run the server and a first specification, end to end |
-| [Specification DSL](specification-dsl.md) | Write specifications: structure, every node, queries, expressions, security |
+| [Specification DSL](specification-dsl.md) | Know the nodes the engine runs and their Java builders: every node, queries, expressions, security |
 | [Specification language](specification-language.md) | Read the text language of specifications: its rules, its grammar, the syntax tree, the mistakes the parser reports, and how a text is read into the model |
 | [Architecture](architecture.md) | Understand the modules, how a specification runs, content streams and the server |
 | [REST API](rest-api.md) | Call the server: tasks, integrity check, recovery, health, metrics |

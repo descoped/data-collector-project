@@ -68,8 +68,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * A built {@link Specification} as canonical text, so two models can be compared without the JSON writer and without
- * the nodes' {@code equals} or {@code toString}. It reads the nodes' accessors only.
+ * A built {@link Specification} as canonical text, so two models can be compared without the nodes'
+ * {@code equals} or {@code toString}. It reads the nodes' accessors only.
  * <p>
  * The text has one line per node and per property, indented two spaces per level. A node's line is its kind, the
  * simple name of its node type ({@code Get}, {@code Paginate}, {@code JqPath}, ...), and its properties follow
@@ -222,7 +222,7 @@ public final class ModelDump {
             }
             case WhenExpressionIsTrue(Expression expression) -> {
                 line(depth, "WhenExpressionIsTrue");
-                // the dump keeps the JSON form's name of the property
+                // the property has the name its builder gives it
                 property(depth + 1, IDENTIFIER, text(expression));
             }
             case HttpStatusValidation validation -> httpStatusValidation(depth, validation);

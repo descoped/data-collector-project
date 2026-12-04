@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.JqPath;
 
@@ -13,12 +11,9 @@ import java.util.Objects;
  * Builds a {@link JqPath} query, which reads values from a JSON document with a jq expression; a value of the run
  * reaches the query through a binding ({@link #bind(String, String)}).
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class JqPathBuilder extends QueryBuilder {
 
-    @JsonProperty
     String expression;
-    @JsonProperty
     final Map<String, String> bindings = new LinkedHashMap<>();
 
     /**
@@ -27,7 +22,6 @@ public class JqPathBuilder extends QueryBuilder {
      * @param expression the jq expression
      */
     public JqPathBuilder(String expression) {
-        super(BuilderType.QueryJqPath);
         this.expression = expression;
     }
 

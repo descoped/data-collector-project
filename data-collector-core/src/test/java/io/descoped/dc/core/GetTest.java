@@ -246,10 +246,6 @@ class GetTest {
                                 .pipe(publish("${position}"))
                         ));
 
-        String json = JsonParser.createJsonParser().toPrettyJSON(specification);
-        SpecificationBuilder deserializedSpecification = Specification.deserialize(json);
-        assertEquals(specification.end(), deserializedSpecification.end());
-
         ExecutionContext output = Worker.newBuilder()
                 .specification(specification
                 )

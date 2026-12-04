@@ -27,7 +27,6 @@ import static io.descoped.dc.api.Builders.publish;
 import static io.descoped.dc.api.Builders.sequence;
 import static io.descoped.dc.api.Builders.status;
 import static io.descoped.dc.api.Builders.whenExpressionIsTrue;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * This test cases demonstrates a generic way to collect files from MoveIt Automation Server.
@@ -149,13 +148,5 @@ class MoveItDownloadTest {
                 .specification(createSpecification(configuration.find("spec.moveIt.server.url").orElse(null)))
                 .build()
                 .run();
-    }
-
-    @Test
-    void validateDeserializer() {
-        SpecificationBuilder actualSpecificationBuilder = createSpecification(configuration.find("spec.moveIt.server.url").orElse(null));
-        String serialized = actualSpecificationBuilder.serialize();
-        SpecificationBuilder expectedSpecificationBuilder = Specification.deserialize(serialized);
-        assertEquals(actualSpecificationBuilder.end(), expectedSpecificationBuilder.end());
     }
 }

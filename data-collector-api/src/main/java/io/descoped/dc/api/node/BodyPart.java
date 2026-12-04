@@ -1,7 +1,6 @@
 package io.descoped.dc.api.node;
 
 import io.descoped.dc.api.security.Masking;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.nio.charset.Charset;
 
@@ -31,7 +30,6 @@ public record BodyPart(String name, String filename, Object value, Charset chars
      *
      * @return {@code true} for a text part
      */
-    @JsonIgnore
     public boolean isTextPart() {
         return filename == null;
     }
@@ -41,7 +39,6 @@ public record BodyPart(String name, String filename, Object value, Charset chars
      *
      * @return {@code true} for a form part
      */
-    @JsonIgnore
     public boolean isFormPart() {
         return filename != null;
     }

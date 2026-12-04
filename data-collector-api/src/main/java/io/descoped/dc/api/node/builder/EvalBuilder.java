@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Eval;
 import io.descoped.dc.api.node.Expression;
@@ -11,14 +9,10 @@ import io.descoped.dc.api.node.Query;
  * Builds an {@link Eval} query, which evaluates an expression of the expression language. When it has a query, the
  * query's result is first bound to a variable that the expression can use.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class EvalBuilder extends QueryBuilder {
 
-    @JsonProperty("query")
     QueryBuilder queryBuilder;
-    @JsonProperty("bindToVariable")
     String bindToVariable;
-    @JsonProperty("expression")
     String elExpression;
 
     /**
@@ -27,7 +21,6 @@ public class EvalBuilder extends QueryBuilder {
      * @param elExpression the expression
      */
     public EvalBuilder(String elExpression) {
-        super(BuilderType.QueryEval);
         this.elExpression = elExpression;
     }
 
@@ -39,7 +32,6 @@ public class EvalBuilder extends QueryBuilder {
      * @param elExpression   the expression
      */
     public EvalBuilder(QueryBuilder queryBuilder, String bindToVariable, String elExpression) {
-        super(BuilderType.QueryEval);
         this.queryBuilder = queryBuilder;
         this.bindToVariable = bindToVariable;
         this.elExpression = elExpression;

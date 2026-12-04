@@ -1,35 +1,13 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.util.JsonParser;
 
 /**
  * Base for the builders of flow nodes: the nodes of a specification's execution tree, which can have children.
  */
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-public abstract class NodeBuilder extends AbstractBuilder {
+public abstract class NodeBuilder {
 
-    NodeBuilder(BuilderType type) {
-        super(type);
-    }
-
-    /**
-     * Serializes this builder to pretty-printed JSON.
-     *
-     * @return the JSON
-     */
-    public String serialize() {
-        return JsonParser.createJsonParser().toPrettyJSON(this);
-    }
-
-    /**
-     * Serializes this builder to YAML.
-     *
-     * @return the YAML
-     */
-    public String serializeAsYaml() {
-        return JsonParser.createYamlParser().toPrettyJSON(this);
+    NodeBuilder() {
     }
 
     /**

@@ -1,8 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Get;
@@ -21,23 +18,14 @@ import static io.descoped.dc.api.Builders.status;
  * Builds a {@link Get} operation: an HTTP GET request with headers, retries on status codes, response validators,
  * and steps, the pipes, that run on the response. Without a validator, the response must have status 200.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class GetBuilder extends OperationBuilder {
 
-    @JsonUnwrapped(prefix = "request")
     Headers requestHeaders = new Headers();
-    @JsonProperty("retryWhile")
     List<LeafNodeBuilder> retryWhileList = new ArrayList<>();
-    @JsonProperty("responseValidators")
     List<LeafNodeBuilder> validators = new ArrayList<>();
-    @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
-    @JsonProperty
     List<String> returnVariables = new ArrayList<>();
 
-    GetBuilder() {
-        super(BuilderType.Get);
-    }
 
     /**
      * Creates the builder.
@@ -45,7 +33,6 @@ public class GetBuilder extends OperationBuilder {
      * @param id the operation's id, by which the specification refers to it as a function
      */
     public GetBuilder(String id) {
-        super(BuilderType.Get);
         setId(id);
     }
 

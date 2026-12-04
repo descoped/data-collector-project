@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Parallel;
@@ -16,14 +14,10 @@ import java.util.Map;
  * Builds a {@link Parallel} node, which splits a page into entries with a query and, for each entry concurrently,
  * sets its variables and runs its steps, the pipes. A publish step goes among the pipes.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class ParallelBuilder extends NodeBuilder {
 
-    @JsonProperty("splitQuery")
     QueryBuilder splitBuilder;
-    @JsonProperty
     Map<String, QueryBuilder> variables = new LinkedHashMap<>();
-    @JsonProperty("pipes")
     List<NodeBuilder> pipes = new ArrayList<>();
     /**
      * Creates the builder without variables or steps.
@@ -31,7 +25,6 @@ public class ParallelBuilder extends NodeBuilder {
      * @param splitBuilder the query that splits the page into entries
      */
     public ParallelBuilder(QueryBuilder splitBuilder) {
-        super(BuilderType.Parallel);
         this.splitBuilder = splitBuilder;
     }
 

@@ -1,7 +1,5 @@
 package io.descoped.dc.api.node.builder;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.HttpStatusValidation;
@@ -16,19 +14,15 @@ import java.util.Map;
  * Builds an {@link HttpStatusValidation}, which validates an operation's response status code: a code listed as
  * success passes, if it has response predicates only when one of them holds; any other code fails the operation.
  */
-@JsonDeserialize(using = NodeBuilderDeserializer.class)
 public class HttpStatusValidationBuilder extends LeafNodeBuilder {
 
-    @JsonProperty
     Map<Integer, List<ResponsePredicateBuilder>> success = new LinkedHashMap<>();
-    @JsonProperty
     List<Integer> failed = new ArrayList<>();
 
     /**
      * Creates the builder without status codes.
      */
     public HttpStatusValidationBuilder() {
-        super(BuilderType.HttpStatusValidation);
     }
 
     /**

@@ -105,8 +105,6 @@ class TvinnTestWorkerTest {
     @Disabled("Needs Toll's Maskinporten client and the business certificate bundle")
     @Test
     void testCollectTvinn() {
-        String serialized = specificationBuilder.serialize();
-        SpecificationBuilder spec = Specification.deserialize(serialized);
         Worker.newBuilder()
                 .configuration(DynamicConfiguration.builder()
                         .value("content.stream.connector", "rawdata")
@@ -125,7 +123,7 @@ class TvinnTestWorkerTest {
                 .buildCertificateFactory(Paths.get("/Volumes/SSB BusinessSSL/certs"))
                 //.stopAtNumberOfIterations(5)
                 .printConfiguration()
-                .specification(spec)
+                .specification(specificationBuilder)
                 .build()
                 .run();
     }

@@ -1,16 +1,10 @@
 package io.descoped.dc.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
 import io.descoped.dc.api.node.FlowContext;
 import io.descoped.dc.api.node.Node;
 import io.descoped.dc.api.node.Security;
-import io.descoped.dc.api.node.builder.AbstractBuilder;
-import io.descoped.dc.api.node.builder.NodeBuilderDeserializer;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.api.util.JsonParser;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -57,34 +51,6 @@ public record Specification(String id, String name, FlowContext flowContext, Sec
     }
 
     /**
-     * Reads a specification builder from JSON or YAML.
-     *
-     * @param source the JSON or YAML
-     * @return the builder
-     * @throws RuntimeException if the source cannot be read
-     */
-    public static SpecificationBuilder deserialize(String source) {
-        return deserialize(source, SpecificationBuilder.class);
-    }
-
-    /**
-     * Reads a builder of a given type from JSON or YAML.
-     *
-     * @param source       the JSON or YAML
-     * @param builderClass the builder type
-     * @param <R>          the builder type
-     * @return the builder
-     * @throws RuntimeException if the source cannot be read
-     */
-    public static <R extends AbstractBuilder> R deserialize(String source, Class<R> builderClass) {
-        try {
-            return BuilderMapper.MAPPER.readValue(source, builderClass);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    /**
      * The function the specification starts at.
      *
      * @return the function, or {@code null} if the specification has no function with the start function's id
@@ -103,12 +69,5 @@ public record Specification(String id, String name, FlowContext flowContext, Sec
     public String toString() {
         return "Specification[id=" + id + ", name=" + name + ", startFunctionId=" + startFunctionId
                 + ", functions=" + functions.keySet() + "]";
-    }
-
-    // the mapper that reads builders: a copy of the YAML mapper with the builder deserializer, made once. The shared
-    // mapper is not touched, so reading a specification registers nothing on it
-    private static final class BuilderMapper {
-        static final ObjectMapper MAPPER = JsonParser.createYamlParser().mapper().copy()
-                .registerModule(new SimpleModule().addDeserializer(AbstractBuilder.class, new NodeBuilderDeserializer()));
     }
 }
