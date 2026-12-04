@@ -1,0 +1,1 @@
+7:5 [143-148] syntax.expected: expected bundle, issuer, audience, scope, ttl, claim or '}', found 'isuer'

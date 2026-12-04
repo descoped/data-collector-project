@@ -20,6 +20,7 @@
     <modules>
         <module>data-collector-bom</module>
         <module>data-collector-api</module>
+        <module>data-collector-dsl</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
         <module>data-collector-connector-content-stream-discarding</module>

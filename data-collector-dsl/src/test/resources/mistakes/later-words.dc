@@ -1,0 +1,51 @@
+specification MISTAKE "Mistakes" {
+  topic "mistakes"
+  var baseURL = "https://example.org/api"
+  use common
+  param size = "10"
+
+  identity grant jwt {
+    bundle "certs"
+    issuer "me"
+    auth bearer
+  }
+
+  paginate loop {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead 5
+    delay 1s
+    backoff 2s
+    call page()
+  }
+
+  get page "${baseURL}/items?page=${fromPage}" {
+    header Authorization = "Bearer ${accessToken}"
+    retry while 404 every 15s
+    poll while 404 every 1s
+    items jq '.items[]' key jq '.id' {
+      var name = jq '.name'
+      if ${name} {
+        console
+      }
+      else {
+        console
+      }
+      store entry with {
+        name = ${name}
+      }
+      call detail(id = jq '.id')
+    }
+    next nextPage = jq '.page' as p | ${cast.toLong(p) + 1}
+  }
+
+  get detail "${baseURL}/items/${id}" {
+    accept 200, 404
+    fragment common
+    store detail
+  }
+
+  fetch other "u" {}
+
+  crawl site {}
+}

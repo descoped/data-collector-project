@@ -1,0 +1,24 @@
+specification TOLL-TVINN "Collect Tvinn" {
+  topic "tvinn-test"
+  header Content-Type = "application/xml"
+  certificate "toll-test-certs"
+
+  var TestURL       = "https://api-test.toll.no"
+  var ProduksjonURL = "https://mp-sit.toll.no"
+  var nextMarker    = ${contentStream.lastOrInitialPosition("last")}
+
+  paginate loop {
+    cursor fromMarker = nextMarker
+    until nextMarker is null
+    read-ahead 150
+    keep-pages
+    call event-list()
+  }
+
+  get event-list "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=25&direction=forward" {
+    items xpath '/feed/entry' key xpath '/entry/id' {
+      store entry
+    }
+    next nextMarker = xpath '/feed/link[@rel="previous"]/@href' | regex '(?<=[?&]marker=)[^&]*'
+  }
+}

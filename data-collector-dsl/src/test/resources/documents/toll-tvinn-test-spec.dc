@@ -1,0 +1,39 @@
+specification TOLL-TVINN-TEST "Collect Tvinn Test" {
+  topic "tvinn-test"
+
+  var TestURL                     = "https://api-test.toll.no"
+  var clientId                    = "30ccfd37-84dd-4448-9c48-23d58432a6b1"
+  var jwtGrantTimeToLiveInSeconds = "30"
+  var nextMarker                  = ${contentStream.hasLastPosition() ? contentStream.lastPosition() : "last"}
+
+  identity maskinporten jwt {
+    bundle   "ssb-test-certs"
+    issuer   "30ccfd37-84dd-4448-9c48-23d58432a6b1"
+    audience "https://ver2.maskinporten.no/"
+    scope    "toll:declaration/clearance/feed.read"
+    ttl      "30"
+  }
+
+  post maskinporten-jwt-grant "https://ver2.maskinporten.no/token/v1/token" {
+    body form sign maskinporten as JWT_GRANT
+      "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+    call loop(accessToken = jq '.access_token')
+  }
+
+  paginate loop {
+    cursor fromMarker = nextMarker
+    until nextMarker is null
+    read-ahead 150
+    keep-pages
+    call event-list() require accessToken
+  }
+
+  get event-list "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=10&direction=forward" {
+    header Content-Type = "application/xml"
+    header Authorization = "Bearer ${accessToken}"
+    items xpath '/feed/entry' key xpath '/entry/id' {
+      store entry
+    }
+    next nextMarker = xpath '/feed/link[@rel="previous"]/@href' | regex '(?<=[?&]marker=)[^&]*'
+  }
+}

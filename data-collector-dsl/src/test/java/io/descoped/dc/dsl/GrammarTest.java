@@ -1,0 +1,586 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.syntax.Accept;
+import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Binding;
+import io.descoped.dc.dsl.syntax.Body;
+import io.descoped.dc.dsl.syntax.BodyEncoding;
+import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.Bundle;
+import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.Code;
+import io.descoped.dc.dsl.syntax.Console;
+import io.descoped.dc.dsl.syntax.Cursor;
+import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.Issuer;
+import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.JsonItemsTerm;
+import io.descoped.dc.dsl.syntax.KeepPages;
+import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.Limit;
+import io.descoped.dc.dsl.syntax.Method;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.Paginate;
+import io.descoped.dc.dsl.syntax.Part;
+import io.descoped.dc.dsl.syntax.Process;
+import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.ReadAhead;
+import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestLine;
+import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Store;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.Term;
+import io.descoped.dc.dsl.syntax.TimeToLive;
+import io.descoped.dc.dsl.syntax.Topic;
+import io.descoped.dc.dsl.syntax.UntilExpression;
+import io.descoped.dc.dsl.syntax.UntilNull;
+import io.descoped.dc.dsl.syntax.Value;
+import io.descoped.dc.dsl.syntax.Var;
+import io.descoped.dc.dsl.syntax.XmlItemsTerm;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Every production of the grammar has a test named for it, with its smallest valid form, each optional part and each
+ * alternative. {@link #everyProductionOfTheGrammarHasATest()} reads the grammar from
+ * {@code docs/specification-language.md} and checks that none is missing:
+ *
+ * <table>
+ *     <caption>Productions and their tests</caption>
+ *     <tr><th>Production</th><th>Test</th><th>Production</th><th>Test</th></tr>
+ *     <tr><td>file</td><td>{@link #file()}</td><td>step</td><td>{@link #step()}</td></tr>
+ *     <tr><td>header</td><td>{@link #header()}</td><td>call</td><td>{@link #call()}</td></tr>
+ *     <tr><td>identity</td><td>{@link #identity()}</td><td>argument</td><td>{@link #argument()}</td></tr>
+ *     <tr><td>jwt-line</td><td>{@link #jwtLine()}</td><td>items</td><td>{@link #items()}</td></tr>
+ *     <tr><td>function</td><td>{@link #function()}</td><td>each</td><td>{@link #each()}</td></tr>
+ *     <tr><td>request</td><td>{@link #request()}</td><td>store</td><td>{@link #store()}</td></tr>
+ *     <tr><td>method</td><td>{@link #method()}</td><td>next</td><td>{@link #next()}</td></tr>
+ *     <tr><td>request-line</td><td>{@link #requestLine()}</td><td>process</td><td>{@link #process()}</td></tr>
+ *     <tr><td>codes</td><td>{@link #codes()}</td><td>query</td><td>{@link #query()}</td></tr>
+ *     <tr><td>code</td><td>{@link #code()}</td><td>term</td><td>{@link #term()}</td></tr>
+ *     <tr><td>paginate</td><td>{@link #paginate()}</td><td>binding</td><td>{@link #binding()}</td></tr>
+ *     <tr><td>paginate-line</td><td>{@link #paginateLine()}</td><td>value</td><td>{@link #value()}</td></tr>
+ * </table>
+ */
+class GrammarTest {
+
+    private static final String URL = "\"u\"";
+
+    // ---- the productions
+
+    @Test
+    void file() {
+        Specification smallest = specification("specification S \"s\" { get f \"u\" {} }");
+        assertEquals("S", smallest.id().text());
+        assertEquals("\"s\"", smallest.name().written());
+        assertEquals(List.of(), smallest.headers());
+        assertEquals(1, smallest.functions().size());
+
+        Specification full = specification("""
+                specification S "s" {
+                  topic "t"
+                  var a
+                  get f "u" {}
+                  paginate p { call f() }
+                }""");
+        assertEquals(2, full.headers().size());
+        assertEquals(2, full.functions().size());
+        assertEquals(0, full.span().start());
+    }
+
+    @Test
+    void header() {
+        Specification specification = specification(wrap("""
+                topic "t"
+                limit 5 entries
+                certificate "b"
+                header accept = "application/json"
+                var a = "1"
+                var b
+                identity id jwt {}"""));
+        var headers = specification.headers();
+        assertEquals("\"t\"", assertInstanceOf(Topic.class, headers.get(0)).topic().written());
+        assertEquals(5, assertInstanceOf(Limit.class, headers.get(1)).entries().value());
+        assertEquals("\"b\"", assertInstanceOf(Certificate.class, headers.get(2)).bundle().written());
+        HeaderLine header = assertInstanceOf(HeaderLine.class, headers.get(3));
+        assertEquals("accept", header.name().text());
+        assertEquals("\"application/json\"", written(header.value()));
+        Var withValue = assertInstanceOf(Var.class, headers.get(4));
+        assertEquals("a", withValue.name().text());
+        assertEquals("\"1\"", written(withValue.value()));
+        assertNull(assertInstanceOf(Var.class, headers.get(5)).value());
+        assertInstanceOf(Identity.class, headers.get(6));
+    }
+
+    @Test
+    void identity() {
+        Identity smallest = (Identity) specification(wrap("identity id jwt {}")).headers().getFirst();
+        assertEquals("id", smallest.name().text());
+        assertEquals(List.of(), smallest.lines());
+
+        Identity full = (Identity) specification(wrap("identity id jwt {\n bundle \"b\"\n claim c = \"v\"\n}"))
+                .headers().getFirst();
+        assertEquals(2, full.lines().size());
+    }
+
+    @Test
+    void jwtLine() {
+        Identity identity = (Identity) specification(wrap("""
+                identity id jwt {
+                 bundle "b"
+                 issuer ${i}
+                 audience "a"
+                 scope "s"
+                 ttl "30"
+                 claim resource = "r"
+                 issuer "i"
+                }""")).headers().getFirst();
+        var lines = identity.lines();
+        assertEquals("\"b\"", assertInstanceOf(Bundle.class, lines.get(0)).bundle().written());
+        assertEquals("${i}", written(assertInstanceOf(Issuer.class, lines.get(1)).value()));
+        assertEquals("\"a\"", written(assertInstanceOf(Audience.class, lines.get(2)).value()));
+        assertEquals("\"s\"", written(assertInstanceOf(Scope.class, lines.get(3)).value()));
+        assertEquals("\"30\"", written(assertInstanceOf(TimeToLive.class, lines.get(4)).value()));
+        Claim claim = assertInstanceOf(Claim.class, lines.get(5));
+        assertEquals("resource", claim.name().text());
+        assertEquals("\"r\"", written(claim.value()));
+        assertInstanceOf(StringLiteral.class, assertInstanceOf(Issuer.class, lines.get(6)).value());
+    }
+
+    @Test
+    void function() {
+        var functions = specification(wrap("get f \"u\" {}\npaginate p { call f() }")).functions();
+        assertInstanceOf(Request.class, functions.get(0));
+        assertInstanceOf(Paginate.class, functions.get(1));
+    }
+
+    @Test
+    void request() {
+        Request smallest = request("");
+        assertEquals("f", smallest.name().text());
+        assertEquals(URL, written(smallest.url()));
+        assertEquals(List.of(), smallest.lines());
+        assertEquals(List.of(), smallest.steps());
+
+        Request expressionUrl = (Request) specification(wrap("get f ${url} {}")).functions().getFirst();
+        assertEquals("${url}", written(expressionUrl.url()));
+
+        Request full = request("header a = \"b\"\nretry while 404 every 1s\nconsole\nstore x");
+        assertEquals(2, full.lines().size());
+        assertEquals(2, full.steps().size());
+    }
+
+    @Test
+    void method() {
+        var functions = specification(wrap("get a \"u\" {}\npost b \"u\" {}\nput c \"u\" {}\ndelete d \"u\" {}"))
+                .functions();
+        List<Method> methods = functions.stream().map(function -> ((Request) function).method()).toList();
+        assertEquals(List.of(Method.GET, Method.POST, Method.PUT, Method.DELETE), methods);
+    }
+
+    @Test
+    void requestLine() {
+        List<RequestLine> lines = request("""
+                header a = ${b}
+                body form "f"
+                body text ${t}
+                body form sign id as JWT "x"
+                part p = "v"
+                part q file "f.txt" = ${v} charset "UTF-8"
+                retry while 404 every 15s
+                accept 200""").lines();
+        assertEquals("a", assertInstanceOf(HeaderLine.class, lines.get(0)).name().text());
+        Body form = assertInstanceOf(Body.class, lines.get(1));
+        assertEquals(BodyEncoding.FORM, form.encoding());
+        assertNull(form.sign());
+        assertEquals(BodyEncoding.TEXT, assertInstanceOf(Body.class, lines.get(2)).encoding());
+        Body signed = assertInstanceOf(Body.class, lines.get(3));
+        assertEquals("id", signed.sign().identity().text());
+        assertEquals("JWT", signed.sign().variable().text());
+        Part smallest = assertInstanceOf(Part.class, lines.get(4));
+        assertNull(smallest.file());
+        assertNull(smallest.charset());
+        Part full = assertInstanceOf(Part.class, lines.get(5));
+        assertEquals("\"f.txt\"", written(full.file()));
+        assertEquals("${v}", written(full.value()));
+        assertEquals("\"UTF-8\"", full.charset().written());
+        Retry retry = assertInstanceOf(Retry.class, lines.get(6));
+        assertEquals(404, retry.status().value());
+        assertEquals(15, retry.every().amount());
+        assertEquals("s", retry.every().unit());
+        assertInstanceOf(Accept.class, lines.get(7));
+    }
+
+    @Test
+    void codes() {
+        List<RequestLine> lines = request("""
+                accept 200
+                accept 200, 404, 500
+                accept 404 when xpath '/e' is "A"
+                accept 410, 412 when jq '.c' is "B", "C", "D\"""").lines();
+        Accept one = (Accept) lines.get(0);
+        assertEquals(1, one.codes().size());
+        assertNull(one.when());
+        assertEquals(List.of(), one.values());
+        assertEquals(3, ((Accept) lines.get(1)).codes().size());
+        Accept when = (Accept) lines.get(2);
+        assertNotNull(when.when());
+        assertEquals(List.of("\"A\""), when.values().stream().map(StringLiteral::written).toList());
+        assertEquals(3, ((Accept) lines.get(3)).values().size());
+    }
+
+    @Test
+    void code() {
+        List<Code> codes = ((Accept) request("accept 200, 200..206").lines().getFirst()).codes();
+        assertEquals(200, codes.get(0).from().value());
+        assertNull(codes.get(0).to());
+        assertEquals(200, codes.get(1).from().value());
+        assertEquals(206, codes.get(1).to().value());
+    }
+
+    @Test
+    void paginate() {
+        Paginate smallest = (Paginate) specification(wrap("paginate p { call f() }")).functions().getFirst();
+        assertEquals("p", smallest.name().text());
+        assertEquals(List.of(), smallest.lines());
+        assertEquals("f", smallest.call().function().text());
+
+        Paginate full = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor a = b
+                 until b is null
+                 read-ahead 3
+                 keep-pages
+                 call f() require a
+                }""")).functions().getFirst();
+        assertEquals(4, full.lines().size());
+        assertEquals(1, full.call().require().size());
+    }
+
+    @Test
+    void paginateLine() {
+        Paginate paginate = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor fromPage = nextPage
+                 until nextPage is null
+                 until ${a > b}
+                 read-ahead 30
+                 keep-pages
+                 call f()
+                }""")).functions().getFirst();
+        var lines = paginate.lines();
+        Cursor cursor = assertInstanceOf(Cursor.class, lines.get(0));
+        assertEquals("fromPage", cursor.name().text());
+        assertEquals("nextPage", cursor.variable().text());
+        assertEquals("nextPage", assertInstanceOf(UntilNull.class, lines.get(1)).variable().text());
+        assertEquals("a > b", assertInstanceOf(UntilExpression.class, lines.get(2)).condition().source());
+        assertEquals(30, assertInstanceOf(ReadAhead.class, lines.get(3)).positions().value());
+        assertInstanceOf(KeepPages.class, lines.get(4));
+    }
+
+    @Test
+    void step() {
+        List<Step> steps = steps("""
+                call f()
+                items body key body {}
+                each jq '.a' {}
+                store x
+                next n = body
+                console
+                process "p\"""");
+        assertInstanceOf(Call.class, steps.get(0));
+        assertInstanceOf(Items.class, steps.get(1));
+        assertInstanceOf(Each.class, steps.get(2));
+        assertInstanceOf(Store.class, steps.get(3));
+        assertInstanceOf(Next.class, steps.get(4));
+        assertInstanceOf(Console.class, steps.get(5));
+        assertInstanceOf(Process.class, steps.get(6));
+    }
+
+    @Test
+    void call() {
+        List<Step> steps = steps("""
+                call f()
+                call g(a = body)
+                call h(a = body, b = jq '.b', c = ${c})
+                call i() require x
+                call j(a = body) require x, y, z""");
+        Call smallest = (Call) steps.get(0);
+        assertEquals("f", smallest.function().text());
+        assertEquals(List.of(), smallest.arguments());
+        assertEquals(List.of(), smallest.require());
+        assertEquals(1, ((Call) steps.get(1)).arguments().size());
+        assertEquals(3, ((Call) steps.get(2)).arguments().size());
+        assertEquals(List.of("x"), names(((Call) steps.get(3)).require()));
+        assertEquals(List.of("x", "y", "z"), names(((Call) steps.get(4)).require()));
+    }
+
+    @Test
+    void argument() {
+        Call call = (Call) steps("call f(accessToken = jq '.access_token')").getFirst();
+        var argument = call.arguments().getFirst();
+        assertEquals("accessToken", argument.name().text());
+        assertEquals(1, argument.query().terms().size());
+    }
+
+    @Test
+    void items() {
+        Items smallest = (Items) steps("items json-items key jq '.id' {}").getFirst();
+        assertInstanceOf(JsonItemsTerm.class, smallest.split().terms().getFirst());
+        assertInstanceOf(LanguageTerm.class, smallest.key().terms().getFirst());
+        assertEquals(List.of(), smallest.variables());
+        assertEquals(List.of(), smallest.steps());
+
+        Items full = (Items) steps("""
+                items jq '.a[]' key jq '.id' | regex '[0-9]+' {
+                 var a = jq '.a'
+                 var b = body
+                 store entry
+                }""").getFirst();
+        assertEquals(2, full.key().terms().size());
+        assertEquals(List.of("a", "b"), full.variables().stream().map(variable -> variable.name().text()).toList());
+        assertEquals(1, full.steps().size());
+    }
+
+    @Test
+    void each() {
+        Each smallest = (Each) steps("each jq '.data[]' {}").getFirst();
+        assertEquals(List.of(), smallest.steps());
+        Each full = (Each) steps("each jq '.data[]' {\n console\n call f()\n}").getFirst();
+        assertEquals(2, full.steps().size());
+    }
+
+    @Test
+    void store() {
+        List<Step> steps = steps("""
+                store entry
+                store "file-${id}"
+                store ${key}
+                store entry with {}
+                store entry with {
+                 a = ${a}
+                 b = "b"
+                }""");
+        Store name = (Store) steps.get(0);
+        assertEquals("entry", name.name().text());
+        assertNull(name.value());
+        assertNull(name.state());
+        Store string = (Store) steps.get(1);
+        assertNull(string.name());
+        assertEquals("\"file-${id}\"", written(string.value()));
+        assertEquals("${key}", written(((Store) steps.get(2)).value()));
+        assertEquals(List.of(), ((Store) steps.get(3)).state().entries());
+        var entries = ((Store) steps.get(4)).state().entries();
+        assertEquals(List.of("a", "b"), entries.stream().map(entry -> entry.name().text()).toList());
+        assertEquals("${a}", written(entries.getFirst().value()));
+    }
+
+    @Test
+    void next() {
+        Next next = (Next) steps("next nextPage = jq '.page' as p | ${p + 1}").getFirst();
+        assertEquals("nextPage", next.name().text());
+        assertEquals(2, next.query().terms().size());
+    }
+
+    @Test
+    void process() {
+        List<Step> steps = steps("process \"p\"\nprocess \"q\" yields a\nprocess \"r\" yields a, b");
+        assertEquals("\"p\"", ((Process) steps.get(0)).processor().written());
+        assertEquals(List.of(), ((Process) steps.get(0)).yields());
+        assertEquals(List.of("a"), names(((Process) steps.get(1)).yields()));
+        assertEquals(List.of("a", "b"), names(((Process) steps.get(2)).yields()));
+    }
+
+    @Test
+    void query() {
+        Query one = nextQuery("jq '.a'");
+        assertEquals(1, one.terms().size());
+        Query three = nextQuery("xpath '/a' | regex '[0-9]+' | ${x}");
+        assertEquals(3, three.terms().size());
+        assertInstanceOf(ExpressionTerm.class, three.terms().get(2));
+    }
+
+    @Test
+    void term() {
+        Query query = nextQuery("jq '.a' | jq '.b' with { b } as c | body | json-items as j | xml-items"
+                + " | ${e} as f | body as g");
+        List<Term> terms = query.terms();
+        LanguageTerm language = assertInstanceOf(LanguageTerm.class, terms.get(0));
+        assertEquals("jq", language.language().text());
+        assertEquals(".a", language.text().text());
+        assertEquals(List.of(), language.bindings());
+        assertNull(language.as());
+        LanguageTerm bound = assertInstanceOf(LanguageTerm.class, terms.get(1));
+        assertEquals(1, bound.bindings().size());
+        assertEquals("c", bound.as().text());
+        assertInstanceOf(BodyTerm.class, terms.get(2));
+        assertEquals("j", assertInstanceOf(JsonItemsTerm.class, terms.get(3)).as().text());
+        assertInstanceOf(XmlItemsTerm.class, terms.get(4));
+        ExpressionTerm expression = assertInstanceOf(ExpressionTerm.class, terms.get(5));
+        assertEquals("e", expression.expression().source());
+        assertEquals("f", expression.as().text());
+        assertEquals("g", terms.get(6).as().text());
+    }
+
+    @Test
+    void binding() {
+        LanguageTerm term = (LanguageTerm) nextQuery("jq '.[$a, $b]' with { a, b = other }").terms().getFirst();
+        List<Binding> bindings = term.bindings();
+        assertEquals("a", bindings.get(0).name().text());
+        assertNull(bindings.get(0).variable());
+        assertEquals("b", bindings.get(1).name().text());
+        assertEquals("other", bindings.get(1).variable().text());
+    }
+
+    @Test
+    void value() {
+        List<Var> vars = specification(wrap("var a = \"text ${x} \\\" end\"\nvar b = ${x + 1}")).headers().stream()
+                .map(Var.class::cast).toList();
+        StringLiteral string = assertInstanceOf(StringLiteral.class, vars.get(0).value());
+        assertEquals(3, string.parts().size());
+        Expression expression = assertInstanceOf(Expression.class, vars.get(1).value());
+        assertEquals("x + 1", expression.source());
+    }
+
+    // ---- what the grammar leaves to the checks
+
+    @Test
+    void theGrammarDoesNotMakeALineOrABlockUnique() {
+        Request request = request("""
+                retry while 404 every 1s
+                retry while 500 every 2s
+                items body key body {}
+                items body key body {}""");
+        assertEquals(2, request.lines().size());
+        assertEquals(2, request.steps().size());
+        Paginate paginate = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor a = b
+                 cursor c = d
+                 until b is null
+                 until d is null
+                 call f()
+                }""")).functions().getFirst();
+        assertEquals(4, paginate.lines().size());
+    }
+
+    // ---- no production is missing
+
+    @Test
+    void everyProductionOfTheGrammarHasATest() throws Exception {
+        Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
+        assertEquals(24, productions.size(), productions::toString);
+        Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
+                .map(java.lang.reflect.Method::getName)
+                .collect(Collectors.toCollection(TreeSet::new));
+        Set<String> missing = new TreeSet<>(productions);
+        missing.removeAll(tests);
+        assertTrue(missing.isEmpty(), () -> "productions without a test: " + missing);
+    }
+
+    /** The production names of the grammar in the document, in camel case: {@code jwt-line} is {@code jwtLine}. */
+    private static Set<String> productions(String document) {
+        String grammar = document.split("## Grammar", 2)[1].split("```", 3)[1];
+        Matcher matcher = Pattern.compile("(?m)^([a-z][a-z-]*)\\s*(=|$)").matcher(grammar);
+        Set<String> productions = new TreeSet<>();
+        while (matcher.find()) {
+            productions.add(camelCase(matcher.group(1)));
+        }
+        return productions;
+    }
+
+    private static String camelCase(String name) {
+        StringBuilder out = new StringBuilder();
+        boolean upper = false;
+        for (char c : name.toCharArray()) {
+            if (c == '-') {
+                upper = true;
+            } else {
+                out.append(upper ? Character.toUpperCase(c) : c);
+                upper = false;
+            }
+        }
+        return out.toString();
+    }
+
+    private static Path repository() {
+        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (Files.isRegularFile(dir.resolve("docs/specification-language.md"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException("docs/specification-language.md not found above "
+                + Path.of("").toAbsolutePath());
+    }
+
+    // ---- helpers
+
+    private static String wrap(String body) {
+        StringBuilder text = new StringBuilder("specification S \"s\" {\n");
+        body.lines().forEach(line -> text.append("  ").append(line).append('\n'));
+        if (!body.contains("get ") && !body.contains("paginate ")) {
+            text.append("  get f \"u\" {}\n");
+        }
+        return text.append("}\n").toString();
+    }
+
+    private static Specification specification(String text) {
+        return Texts.valid(text).tree().specification();
+    }
+
+    private static Request request(String lines) {
+        StringBuilder body = new StringBuilder("get f \"u\" {\n");
+        lines.lines().forEach(line -> body.append("  ").append(line).append('\n'));
+        return (Request) specification(wrap(body.append("}").toString())).functions().getFirst();
+    }
+
+    private static List<Step> steps(String lines) {
+        return request(lines).steps();
+    }
+
+    private static Query nextQuery(String query) {
+        return ((Next) steps("next n = " + query).getFirst()).query();
+    }
+
+    private static String written(Value value) {
+        return switch (value) {
+            case StringLiteral string -> string.written();
+            case Expression expression -> expression.written();
+        };
+    }
+
+    private static List<String> names(List<Name> names) {
+        List<String> texts = new ArrayList<>();
+        names.forEach(name -> texts.add(name.text()));
+        return texts;
+    }
+}

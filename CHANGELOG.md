@@ -12,6 +12,15 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The text language of specifications can be read.** The new module `data-collector-dsl`
+  (`io.descoped.dc.dsl`) has a hand-written lexer and parser: `SpecificationParser.parse(file, text)` gives the
+  syntax tree of a text (`io.descoped.dc.dsl.syntax`) and its mistakes, as `SyntaxDiagnostic`s with codes that
+  start with `syntax.`, each with the file, the line, the column and the offsets. The module stands alone: it depends
+  on nothing but the JDK, and a caller that needs dc's `Diagnostic` maps a `SyntaxDiagnostic` to it. The tree keeps
+  every comment and the blank lines between statements. The parser never throws for a mistake in the text, reports
+  each mistake once and goes on, never shows the text of a string, a query or an expression in a message, nests
+  blocks at most 64 deep and reports at most 100 mistakes. Nothing uses it yet: the server still takes a specification as JSON. See
+  [Specification language](docs/specification-language.md).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or

@@ -1,0 +1,38 @@
+specification SKE-FREG-PLAYGROUND "Collect FREG" {
+  topic "freg-playground"
+  header accept = "application/xml"
+  certificate "ske-test-certs"
+
+  var ProdusentTestURL = "https://folkeregisteret-api-ekstern.sits.no"
+  var KonsumentTestURL = "https://folkeregisteret-api-konsument.sits.no"
+  var ProduksjonURL    = "https://folkeregisteret.api.skatteetaten.no"
+  var PlaygroundURL    = "https://folkeregisteret-api-konsument-playground.sits.no"
+  var nextSequence     = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+
+  paginate loop {
+    cursor fromSequence = nextSequence
+    until nextSequence is null
+    read-ahead 1500
+    keep-pages
+    call event-list()
+  }
+
+  get event-list "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${fromSequence}" {
+    items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
+      store entry
+      call event-document(eventId = xpath '/entry/content/lagretHendelse/hendelse/hendelsesdokument')
+      call person-document(
+        personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'
+      )
+    }
+    next nextSequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+  }
+
+  get event-document "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}" {
+    store event
+  }
+
+  get person-document "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}" {
+    store person
+  }
+}

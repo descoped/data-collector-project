@@ -1,0 +1,378 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.Token.Kind;
+import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.DurationLiteral;
+import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.StringPart;
+import io.descoped.dc.dsl.syntax.SyntaxNode;
+import io.descoped.dc.dsl.syntax.TextPart;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The modal lexer: it gives one token at a time, when the parser asks for it. The modes are scanning methods: the
+ * outer language ({@link #next()}), a string ({@link #string}), which calls the expression mode for each
+ * <code>${</code> in it, an expression ({@link #expression}), which counts its braces in a loop and skips its quoted
+ * strings, and a raw literal ({@link #raw}). No token spans a line end: a string, raw literal or expression that is
+ * not closed on its line is reported at its start and ends at the line end, so the next line is read as it is. A line
+ * ends at <code>\n</code> or <code>\r\n</code>. Comments and blank lines are given to the tokens they stand before
+ * or after.
+ */
+final class Lexer {
+
+    private static final Set<String> UNITS = Set.of("ms", "s", "m", "h");
+    private static final String MISSING_BEFORE_LINE_END = " started here is missing before the end of the line";
+
+    private final String text;
+    private final Reporter reporter;
+    private int pos;
+    private int line = 1;
+    private int lineStart;
+    // the line of the last token, comment or rubbish, for the blank lines; 0 before the first
+    private int lastLine;
+    // the line of the last token, for firstOnLine; 0 before the first
+    private int tokenLine;
+    // the leaf the last scan made
+    private SyntaxNode value;
+
+    Lexer(String text, Reporter reporter) {
+        this.text = text;
+        this.reporter = reporter;
+    }
+
+    /** The next token; at the end of the text, a token of kind END, again on each call. */
+    Token next() {
+        // a mistake in the token, or in rubbish right before it, makes the token broken
+        int mark = reporter.attempts();
+        List<Comment> comments = new ArrayList<>(0);
+        skipTrivia(comments);
+        int blankLines = Math.max(0, line - lastLine - 1);
+        Leading leading = comments.isEmpty() && blankLines == 0 ? Leading.NONE : new Leading(comments, blankLines);
+        int start = pos;
+        int column = start - lineStart + 1;
+        boolean firstOnLine = tokenLine != line;
+        value = null;
+        Kind kind = pos < text.length() ? scan(start, column) : Kind.END;
+        int end = pos;
+        tokenLine = line;
+        lastLine = line;
+        Comment trailing = kind == Kind.END ? null : trailingComment();
+        return new Token(kind, start, end, line, column, text.substring(start, end), firstOnLine,
+                reporter.attempts() > mark, leading, trailing, value);
+    }
+
+    private Kind scan(int start, int column) {
+        char c = text.charAt(pos);
+        if (isNameStart(c)) {
+            scanName();
+            return Kind.WORD;
+        }
+        if (isDigit(c)) {
+            value = number(start, column);
+            return value instanceof DurationLiteral ? Kind.DURATION : Kind.NUMBER;
+        }
+        switch (c) {
+            case '"' -> {
+                value = string(start, column);
+                return Kind.STRING;
+            }
+            case '\'' -> {
+                value = raw(start, column);
+                return Kind.RAW;
+            }
+            case '$' -> {
+                value = expression(start, column);
+                return Kind.EXPRESSION;
+            }
+            case '.' -> {
+                // startsToken lets a '.' through only when a second '.' follows it
+                pos += 2;
+                return Kind.RANGE;
+            }
+            default -> {
+                pos++;
+                return sign(c);
+            }
+        }
+    }
+
+    private static Kind sign(char c) {
+        return switch (c) {
+            case '{' -> Kind.OPEN_BRACE;
+            case '}' -> Kind.CLOSE_BRACE;
+            case '(' -> Kind.OPEN_PAREN;
+            case ')' -> Kind.CLOSE_PAREN;
+            case '=' -> Kind.EQUALS;
+            case ',' -> Kind.COMMA;
+            default -> Kind.PIPE;
+        };
+    }
+
+    // ---- white space, comments and rubbish
+
+    private void skipTrivia(List<Comment> comments) {
+        while (pos < text.length()) {
+            char c = text.charAt(pos);
+            if (c == ' ' || c == '\t' || c == '\r') {
+                pos++;
+            } else if (c == '\n') {
+                pos++;
+                line++;
+                lineStart = pos;
+            } else if (startsComment(pos)) {
+                comments.add(comment(Math.max(0, line - lastLine - 1)));
+                lastLine = line;
+            } else if (startsToken(pos)) {
+                return;
+            } else {
+                rubbish();
+            }
+        }
+    }
+
+    private Comment trailingComment() {
+        int p = pos;
+        while (p < text.length() && (text.charAt(p) == ' ' || text.charAt(p) == '\t')) {
+            p++;
+        }
+        if (!startsComment(p)) {
+            return null;
+        }
+        pos = p;
+        return comment(0);
+    }
+
+    private Comment comment(int blankLinesBefore) {
+        int start = pos;
+        while (!atLineEnd(pos)) {
+            pos++;
+        }
+        return new Comment(span(start), text.substring(start, pos), blankLinesBefore);
+    }
+
+    /** Characters that start no token, up to white space or a token: reported once, by the first of them. */
+    private void rubbish() {
+        int start = pos;
+        int first = text.codePointAt(pos);
+        do {
+            pos += Character.charCount(text.codePointAt(pos));
+        } while (pos < text.length() && !isSpace(text.charAt(pos)) && !startsComment(pos) && !startsToken(pos));
+        String shown = Reporter.character(first);
+        report(SyntaxCodes.UNEXPECTED_CHARACTER, start, shown.length() == Character.charCount(first)
+                ? "unexpected character '" + shown + "'" : "unexpected character " + shown);
+        lastLine = line;
+    }
+
+    private boolean startsComment(int i) {
+        return at(i, '/') && at(i + 1, '/');
+    }
+
+    private boolean startsToken(int i) {
+        char c = text.charAt(i);
+        return isNameStart(c) || isDigit(c) || "\"'{}()=,|".indexOf(c) >= 0
+                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.'));
+    }
+
+    // ---- words and numbers
+
+    private void scanName() {
+        while (pos < text.length() && isNamePart(text.charAt(pos))) {
+            pos++;
+        }
+    }
+
+    private SyntaxNode number(int start, int column) {
+        long amount = 0;
+        boolean tooLarge = false;
+        while (pos < text.length() && isDigit(text.charAt(pos))) {
+            int digit = text.charAt(pos) - '0';
+            if (amount > (Long.MAX_VALUE - digit) / 10) {
+                tooLarge = true;
+            } else {
+                amount = amount * 10 + digit;
+            }
+            pos++;
+        }
+        if (tooLarge) {
+            report(SyntaxCodes.NUMBER_TOO_LARGE, start, "the number " + Reporter.shown(text.substring(start, pos))
+                    + " is too large");
+            amount = 0;
+        }
+        if (pos < text.length() && isNameStart(text.charAt(pos))) {
+            int unitStart = pos;
+            scanName();
+            String unit = text.substring(unitStart, pos);
+            if (!UNITS.contains(unit)) {
+                report(SyntaxCodes.UNKNOWN_UNIT, unitStart, "unknown unit '" + Reporter.shown(unit)
+                        + "' of a duration: the units are ms, s, m and h");
+            }
+            return new DurationLiteral(new Span(start, pos, line, column), text.substring(start, pos), amount, unit);
+        }
+        return new IntegerLiteral(new Span(start, pos, line, column), text.substring(start, pos), amount);
+    }
+
+    // ---- the string mode: text, the escapes \" \\ \$, and expressions
+
+    private StringLiteral string(int start, int column) {
+        pos++;
+        List<StringPart> parts = new ArrayList<>();
+        StringBuilder cooked = new StringBuilder();
+        int textStart = pos;
+        boolean closed = false;
+        while (!atLineEnd(pos)) {
+            char c = text.charAt(pos);
+            if (c == '"') {
+                closed = true;
+                break;
+            }
+            if (c == '\\') {
+                escape(cooked);
+            } else if (c == '$' && at(pos + 1, '{')) {
+                addText(parts, textStart, cooked);
+                int mark = reporter.attempts();
+                parts.add(expression(pos, pos - lineStart + 1));
+                textStart = pos;
+                if (reporter.attempts() > mark) {
+                    // the expression ran to the line end and is reported; the string is not reported too
+                    return new StringLiteral(new Span(start, pos, line, column), text.substring(start, pos), parts);
+                }
+            } else {
+                cooked.append(c);
+                pos++;
+            }
+        }
+        addText(parts, textStart, cooked);
+        if (closed) {
+            pos++;
+        } else {
+            report(SyntaxCodes.UNCLOSED_STRING, start, "unclosed string: the \" that ends the string"
+                    + MISSING_BEFORE_LINE_END);
+        }
+        return new StringLiteral(new Span(start, pos, line, column), text.substring(start, pos), parts);
+    }
+
+    private void escape(StringBuilder cooked) {
+        char escaped = pos + 1 < text.length() ? text.charAt(pos + 1) : ' ';
+        if (escaped == '"' || escaped == '\\' || escaped == '$') {
+            cooked.append(escaped);
+            pos += 2;
+            return;
+        }
+        int end = atLineEnd(pos + 1) ? pos + 1 : pos + 1 + Character.charCount(text.codePointAt(pos + 1));
+        reporter.error(SyntaxCodes.UNKNOWN_ESCAPE, pos, end, line, pos - lineStart + 1,
+                "unknown escape in a string: the escapes are \\\", \\\\ and \\$");
+        cooked.append('\\');
+        pos++;
+    }
+
+    private void addText(List<StringPart> parts, int textStart, StringBuilder cooked) {
+        if (pos > textStart) {
+            parts.add(new TextPart(span(textStart), text.substring(textStart, pos), cooked.toString()));
+            cooked.setLength(0);
+        }
+    }
+
+    // ---- the expression mode: balanced braces, counted in a loop; ' " ` quote, and hide braces
+
+    private Expression expression(int start, int column) {
+        pos += 2;
+        int depth = 1;
+        while (!atLineEnd(pos)) {
+            char c = text.charAt(pos);
+            if (c == '"' || c == '\'' || c == '`') {
+                skipQuoted(c);
+                continue;
+            }
+            pos++;
+            if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return new Expression(new Span(start, pos, line, column), text.substring(start, pos),
+                        text.substring(start + 2, pos - 1));
+            }
+        }
+        report(SyntaxCodes.UNCLOSED_EXPRESSION, start, "unclosed ${: the } that ends the expression"
+                + MISSING_BEFORE_LINE_END);
+        return new Expression(new Span(start, pos, line, column), text.substring(start, pos),
+                text.substring(start + 2, pos));
+    }
+
+    /** A quoted string in an expression: a backslash escapes the next character; it ends at its quote or line end. */
+    private void skipQuoted(char quote) {
+        pos++;
+        while (!atLineEnd(pos) && text.charAt(pos) != quote) {
+            pos += text.charAt(pos) == '\\' && !atLineEnd(pos + 1) ? 2 : 1;
+        }
+        if (!atLineEnd(pos)) {
+            pos++;
+        }
+    }
+
+    // ---- the raw mode: nothing is an escape but '' for a quote
+
+    private RawLiteral raw(int start, int column) {
+        pos++;
+        StringBuilder cooked = new StringBuilder();
+        while (true) {
+            if (atLineEnd(pos)) {
+                report(SyntaxCodes.UNCLOSED_LITERAL, start, "unclosed query literal: the ' that ends the literal"
+                        + MISSING_BEFORE_LINE_END);
+                break;
+            }
+            char c = text.charAt(pos);
+            if (c == '\'' && !at(pos + 1, '\'')) {
+                pos++;
+                break;
+            }
+            cooked.append(c);
+            pos += c == '\'' ? 2 : 1;
+        }
+        return new RawLiteral(new Span(start, pos, line, column), text.substring(start, pos), cooked.toString());
+    }
+
+    // ---- helpers
+
+    private void report(String code, int start, String message) {
+        reporter.error(code, start, pos, line, start - lineStart + 1, message);
+    }
+
+    private Span span(int start) {
+        return new Span(start, pos, line, start - lineStart + 1);
+    }
+
+    private boolean at(int i, char c) {
+        return i < text.length() && text.charAt(i) == c;
+    }
+
+    private boolean atLineEnd(int i) {
+        return i >= text.length() || text.charAt(i) == '\n' || (text.charAt(i) == '\r' && at(i + 1, '\n'));
+    }
+
+    private static boolean isSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    }
+
+    private static boolean isLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isNameStart(char c) {
+        return isLetter(c) || c == '_';
+    }
+
+    private static boolean isNamePart(char c) {
+        return isLetter(c) || isDigit(c) || c == '_' || c == '-';
+    }
+}

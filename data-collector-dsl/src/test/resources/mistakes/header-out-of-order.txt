@@ -1,0 +1,1 @@
+35:3 [715-718] syntax.out-of-order: 'var' belongs before the first function

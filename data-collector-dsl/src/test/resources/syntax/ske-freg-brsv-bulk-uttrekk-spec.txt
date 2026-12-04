@@ -1,0 +1,222 @@
+SpecificationFile 0-1954 1:1
+  specification Specification 0-1953 1:1
+    id Name 14-41 1:15 text="SKE-FREG-BRSV-UTTREKK-BATCH"
+    name StringLiteral 42-74 1:43 written="\"Collect FREG BRSV Bulk Uttrekk\""
+      parts
+        TextPart 43-73 1:44 written="Collect FREG BRSV Bulk Uttrekk" text="Collect FREG BRSV Bulk Uttrekk"
+    headers
+      Topic 79-113 2:3
+        topic StringLiteral 85-113 2:9 written="\"freg-brsv-uttrekk-komplett\""
+          parts
+            TextPart 86-112 2:10 written="freg-brsv-uttrekk-komplett" text="freg-brsv-uttrekk-komplett"
+      Var 117-186 4:3
+        trivia blankLines=1
+        name Name 121-129 4:7 text="clientId"
+        value Expression 151-186 4:37 written="${ENV.'ssb.ske.freg.prod.clientId'}" source="ENV.'ssb.ske.freg.prod.clientId'"
+      Var 189-255 5:3
+        name Name 193-220 5:7 text="jwtGrantTimeToLiveInSeconds"
+        value Expression 223-255 5:37 written="${ENV.'ssb.jwtGrant.expiration'}" source="ENV.'ssb.jwtGrant.expiration'"
+      Var 258-353 6:3
+        name Name 262-275 6:7 text="ProduksjonURL"
+        value StringLiteral 292-353 6:37 written="\"https://folkeregisteret.api.skatteetaten.no/folkeregisteret\""
+          parts
+            TextPart 293-352 6:38 written="https://folkeregisteret.api.skatteetaten.no/folkeregisteret" text="https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
+      Var 356-393 7:3
+        name Name 360-376 7:7 text="fromFeedSequence"
+        value StringLiteral 390-393 7:37 written="\"0\""
+          parts
+            TextPart 391-392 7:38 written="0" text="0"
+      Var 396-433 8:3
+        name Name 400-409 8:7 text="nextBatch"
+        value StringLiteral 430-433 8:37 written="\"0\""
+          parts
+            TextPart 431-432 8:38 written="0" text="0"
+      Identity 437-700 10:3
+        trivia blankLines=1
+        name Name 446-458 10:12 text="maskinporten"
+        lines
+          Bundle 469-493 11:5
+            bundle StringLiteral 478-493 11:14 written="\"ske-p12-certs\""
+              parts
+                TextPart 479-492 11:15 written="ske-p12-certs" text="ske-p12-certs"
+          Issuer 498-518 12:5
+            value Expression 507-518 12:14 written="${clientId}" source="clientId"
+          Audience 523-558 13:5
+            value StringLiteral 532-558 13:14 written="\"https://maskinporten.no/\""
+              parts
+                TextPart 533-557 13:15 written="https://maskinporten.no/" text="https://maskinporten.no/"
+          Scope 563-652 14:5
+            value StringLiteral 572-652 14:14 written="\"folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel\""
+              parts
+                TextPart 573-651 14:15 written="folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel" text="folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+          TimeToLive 657-696 15:5
+            value Expression 666-696 15:14 written="${jwtGrantTimeToLiveInSeconds}" source="jwtGrantTimeToLiveInSeconds"
+    functions
+      Request 704-963 18:3 method=POST
+        trivia blankLines=1
+        name Name 709-731 18:8 text="maskinporten-jwt-grant"
+        url StringLiteral 732-772 18:31 written="\"https://maskinporten.no/token/v1/token\""
+          parts
+            TextPart 733-771 18:32 written="https://maskinporten.no/token/v1/token" text="https://maskinporten.no/token/v1/token"
+        lines
+          Body 779-905 19:5 encoding=FORM
+            sign Sign 789-819 19:15
+              identity Name 794-806 19:20 text="maskinporten"
+              variable Name 810-819 19:36 text="JWT_GRANT"
+            value StringLiteral 826-905 20:7 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
+              parts
+                TextPart 827-892 20:8 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
+                Expression 892-904 20:73 written="${JWT_GRANT}" source="JWT_GRANT"
+        steps
+          Call 910-959 21:5
+            function Name 915-925 21:10 text="create-job"
+            arguments
+              Argument 926-958 21:21
+                name Name 926-937 21:21 text="accessToken"
+                query Query 940-958 21:35
+                  terms
+                    LanguageTerm 940-958 21:35
+                      language Name 940-942 21:35 text="jq"
+                      text RawLiteral 943-958 21:38 written="'.access_token'" text=".access_token"
+                      bindings []
+                      as null
+            require []
+      Request 967-1195 24:3 method=GET
+        trivia blankLines=1
+        name Name 971-981 24:7 text="create-job"
+        url StringLiteral 982-1063 24:18 written="\"${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}\""
+          parts
+            Expression 983-999 24:19 written="${ProduksjonURL}" source="ProduksjonURL"
+            TextPart 999-1043 24:35 written="/api/brsv/v1/uttrekk/komplett?feedsekvensnr=" text="/api/brsv/v1/uttrekk/komplett?feedsekvensnr="
+            Expression 1043-1062 24:79 written="${fromFeedSequence}" source="fromFeedSequence"
+        lines
+          HeaderLine 1070-1116 25:5
+            name Name 1077-1090 25:12 text="Authorization"
+            value StringLiteral 1093-1116 25:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 1094-1101 25:29 written="Bearer " text="Bearer "
+                Expression 1101-1115 25:36 written="${accessToken}" source="accessToken"
+        steps
+          Console 1121-1128 26:5
+          Call 1133-1191 27:5
+            function Name 1138-1142 27:10 text="loop"
+            arguments
+              Argument 1143-1163 27:15
+                name Name 1143-1148 27:15 text="jobId"
+                query Query 1151-1163 27:23
+                  terms
+                    LanguageTerm 1151-1163 27:23
+                      language Name 1151-1153 27:23 text="jq"
+                      text RawLiteral 1154-1163 27:26 written="'.jobbId'" text=".jobbId"
+                      bindings []
+                      as null
+            require
+              Name 1173-1184 27:45 text="accessToken"
+              Name 1186-1191 27:58 text="jobId"
+      Paginate 1199-1361 30:3
+        trivia blankLines=1
+        name Name 1208-1212 30:12 text="loop"
+        lines
+          Cursor 1219-1247 31:5
+            name Name 1226-1235 31:12 text="fromBatch"
+            variable Name 1238-1247 31:24 text="nextBatch"
+          UntilNull 1252-1275 32:5
+            variable Name 1258-1267 32:11 text="nextBatch"
+          ReadAhead 1280-1297 33:5
+            positions IntegerLiteral 1291-1297 33:16 written="100000" value=100000
+        call Call 1302-1357 34:5
+          function Name 1307-1317 34:10 text="batch-list"
+          arguments []
+          require
+            Name 1328-1339 34:31 text="accessToken"
+            Name 1341-1346 34:44 text="jobId"
+            Name 1348-1357 34:51 text="fromBatch"
+      Request 1365-1735 37:3 method=GET
+        trivia blankLines=1
+        name Name 1369-1379 37:7 text="batch-list"
+        url StringLiteral 1380-1446 37:18 written="\"${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}\""
+          parts
+            Expression 1381-1397 37:19 written="${ProduksjonURL}" source="ProduksjonURL"
+            TextPart 1397-1418 37:35 written="/api/brsv/v1/uttrekk/" text="/api/brsv/v1/uttrekk/"
+            Expression 1418-1426 37:56 written="${jobId}" source="jobId"
+            TextPart 1426-1433 37:64 written="/batch/" text="/batch/"
+            Expression 1433-1445 37:71 written="${fromBatch}" source="fromBatch"
+        lines
+          HeaderLine 1453-1499 38:5
+            name Name 1460-1473 38:12 text="Authorization"
+            value StringLiteral 1476-1499 38:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 1477-1484 38:29 written="Bearer " text="Bearer "
+                Expression 1484-1498 38:36 written="${accessToken}" source="accessToken"
+          Retry 1504-1529 39:5
+            status IntegerLiteral 1516-1519 39:17 written="404" value=404
+            every DurationLiteral 1526-1529 39:27 written="15s" amount=15 unit="s"
+        steps
+          Items 1534-1680 40:5
+            split Query 1540-1569 40:11
+              terms
+                LanguageTerm 1540-1569 40:11
+                  language Name 1540-1542 40:11 text="jq"
+                  text RawLiteral 1543-1569 40:14 written="'.dokumentidentifikator[]'" text=".dokumentidentifikator[]"
+                  bindings []
+                  as null
+            key Query 1574-1580 40:45
+              terms
+                LanguageTerm 1574-1580 40:45
+                  language Name 1574-1576 40:45 text="jq"
+                  text RawLiteral 1577-1580 40:48 written="'.'" text="."
+                  bindings []
+                  as null
+            variables []
+            steps
+              Store 1589-1600 41:7
+                name Name 1595-1600 41:13 text="entry"
+                value null
+                state null
+              Call 1607-1674 42:7
+                function Name 1612-1627 42:12 text="person-document"
+                arguments
+                  Argument 1628-1653 42:28
+                    name Name 1628-1644 42:28 text="personDocumentId"
+                    query Query 1647-1653 42:47
+                      terms
+                        LanguageTerm 1647-1653 42:47
+                          language Name 1647-1649 42:47 text="jq"
+                          text RawLiteral 1650-1653 42:50 written="'.'" text="."
+                          bindings []
+                          as null
+                require
+                  Name 1663-1674 42:63 text="accessToken"
+          Next 1685-1731 44:5
+            name Name 1690-1699 44:10 text="nextBatch"
+            query Query 1702-1731 44:22
+              terms
+                ExpressionTerm 1702-1731 44:22
+                  expression Expression 1702-1731 44:22 written="${cast.toLong(fromBatch) + 1}" source="cast.toLong(fromBatch) + 1"
+                  as null
+      Request 1739-1951 47:3 method=GET
+        trivia blankLines=1
+        name Name 1743-1758 47:7 text="person-document"
+        url StringLiteral 1759-1839 47:23 written="\"${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk\""
+          parts
+            Expression 1760-1776 47:24 written="${ProduksjonURL}" source="ProduksjonURL"
+            TextPart 1776-1804 47:40 written="/api/brsv/v1/personer/arkiv/" text="/api/brsv/v1/personer/arkiv/"
+            Expression 1804-1823 47:68 written="${personDocumentId}" source="personDocumentId"
+            TextPart 1823-1838 47:87 written="?part=historikk" text="?part=historikk"
+        lines
+          HeaderLine 1846-1892 48:5
+            name Name 1853-1866 48:12 text="Authorization"
+            value StringLiteral 1869-1892 48:28 written="\"Bearer ${accessToken}\""
+              parts
+                TextPart 1870-1877 48:29 written="Bearer " text="Bearer "
+                Expression 1877-1891 48:36 written="${accessToken}" source="accessToken"
+          HeaderLine 1897-1930 49:5
+            name Name 1904-1910 49:12 text="Accept"
+            value StringLiteral 1913-1930 49:21 written="\"application/xml\""
+              parts
+                TextPart 1914-1929 49:22 written="application/xml" text="application/xml"
+        steps
+          Store 1935-1947 50:5
+            name Name 1941-1947 50:11 text="person"
+            value null
+            state null

@@ -1,0 +1,1 @@
+1:23 [22-23] syntax.expected: expected the name of the specification (a string) after its id, found '{'

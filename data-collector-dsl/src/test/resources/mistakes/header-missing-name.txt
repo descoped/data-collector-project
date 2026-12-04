@@ -1,0 +1,1 @@
+3:7 [60-61] syntax.expected: expected the name of the variable after 'var', found '='

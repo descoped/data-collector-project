@@ -1,0 +1,24 @@
+specification Enhetsregisteret "Collect enhetsregiseret" {
+  topic "enhetsregister"
+  limit 499 entries
+  header accept = "application/json"
+
+  var baseURL  = "https://data.brreg.no/enhetsregisteret/api"
+  var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
+  var pageSize = "20"
+
+  paginate loop-pages-until-done {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead 30
+    keep-pages
+    call enheter-page()
+  }
+
+  get enheter-page "${baseURL}/enheter/?page=${fromPage}&size=${pageSize}" {
+    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
+      store enhet
+    }
+    next nextPage = jq '.page.number' as currentPageNumber | ${cast.toLong(currentPageNumber) + 1}
+  }
+}
