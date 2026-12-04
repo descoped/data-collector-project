@@ -131,7 +131,8 @@ owner's notes; the work goes PR by PR.
 ## Testing
 
 - Tests are JUnit 6, compiled into their module (patch mode); test compilation relaxes only `-Xlint:exports` and
-  `missing-explicit-ctor`, because test classes are not API.
+  `missing-explicit-ctor`, because test classes are not API, and in data-collector-core `-Xlint:preview`, because
+  javac warns, past any annotation, where a test names `TaskGroup`, whose class file uses a preview API.
 - Most tests run against embedded servers from data-collector-testutils on localhost. The samples that need closed
   sources (Maskinporten, business certificates, SKE, Altinn, Toll, MoveIt) are disabled.
 - An engine test is written against the text of a specification and what a caller can see (the stream and its pages,

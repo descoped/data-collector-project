@@ -32,7 +32,7 @@ import java.util.function.Consumer;
  * limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
  * file twice, once to count and once to start the items, so its items are never all in memory; the items it started
  * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
- * failed, no item starts any more.
+ * failed, or the entry limit has ended the stream, no item starts any more and the rest of the response is not read.
  */
 final class ItemFanOut {
 
@@ -122,12 +122,26 @@ final class ItemFanOut {
         nexts.run();
         limit.itemsStep();
         Starter starter = new Starter(items, frame, group, page, parser, slots, itemSteps, streamed ? STREAM_BATCH : batch);
-        if (streamed) {
-            each(items.split(), frame, parser, true, starter);
-        } else {
-            parts.forEach(starter);
+        try {
+            if (streamed) {
+                each(items.split(), frame, parser, true, starter);
+            } else {
+                parts.forEach(starter);
+            }
+        } catch (NoMoreItems _) {
+            // the limit ended the stream, or an item failed: the rest of the response is not read
         }
         return true;
+    }
+
+    // ends the walk over the items once no more of them start, so an item stream is not read to its end for nothing;
+    // it never leaves this class
+    private static final class NoMoreItems extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        NoMoreItems() {
+            super(null, null, false, false);
+        }
     }
 
     // the parts of the response, by its split query or from its item stream
@@ -160,7 +174,6 @@ final class ItemFanOut {
         private volatile boolean failed;
         private int next;
         private int started;
-        private boolean stopped;
 
         Starter(Items items, Frame frame, TaskGroup group, Page page, DocumentParserFeature parser, List<Slot> slots,
                 ItemSteps itemSteps, int every) {
@@ -176,16 +189,14 @@ final class ItemFanOut {
 
         @Override
         public void accept(Object part) {
-            if (stopped || failed) {
-                stopped = true;
-                return;
+            if (failed) {
+                throw new NoMoreItems();
             }
             if (limit.isReached()) {
-                stopped = true;
                 if (page != null) {
                     page.cut();
                 }
-                return;
+                throw new NoMoreItems();
             }
             Slot slot = slots.get(next++);
             Doc item = new Doc(part, parser.serialize(part));
@@ -194,10 +205,11 @@ final class ItemFanOut {
             // an item that failed gave its place back after it said so: a place taken then starts nothing
             if (failed) {
                 places.give();
-                stopped = true;
-                return;
+                throw new NoMoreItems();
             }
             limit.itemStarted();
+            // a fork into a group that an item's failure has just cancelled starts nothing, and the place taken for
+            // it is not given back: the run is failing then, and its places end with it
             group.fork(() -> runItem(frame.item(variables, item, slot), slot));
             if (every > 0 && ++started % every == 0) {
                 awaitStarted();
