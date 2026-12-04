@@ -100,7 +100,7 @@ class SpecificationCheckTest {
 
     @Test
     void aCheckOfNodesHasNoDiagnosticOfAModel() {
-        SpecificationCheck check = SpecificationCheck.of(SpecificationSource.pageTest());
+        SpecificationCheck check = SpecificationCheck.of(SpecificationSource.lowered(SpecificationSource.PAGE_TEST));
 
         assertFalse(check.hasErrors());
         assertEquals(List.of(), check.modelDiagnostics());

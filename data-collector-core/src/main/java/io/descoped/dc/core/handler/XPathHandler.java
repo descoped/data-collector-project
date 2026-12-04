@@ -4,6 +4,7 @@ import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.core.query.QueryBindings;
+import io.descoped.dc.core.document.XPathParser;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;

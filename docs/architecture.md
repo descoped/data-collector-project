@@ -365,7 +365,7 @@ added to the table; `HandlersTest` fails when a handler class of the package is 
 | Table | Key | Classes |
 |---|---|---|
 | Handlers | The node type | `GetHandler`, `PostHandler`, `PutHandler`, `DeleteHandler`, `PaginateHandler`, `SequenceHandler`, `NextPageHandler`, `ParallelHandler`, `ForEachHandler`, `ExecuteHandler`, `ProcessHandler`, `AddContentHandler`, `PublishHandler`, `ConsoleHandler`, the query, condition, validator and body publisher handlers (29 in all) |
-| Support handlers | The node type and a feature | `JqPathParser`, `JsonTokenParser`, `XPathParser`, `XmlTokenParser` (all `DocumentParserFeature`) |
+| Support handlers | The node type and a feature | `JqPathParser`, `JsonTokenParser`, `XPathParser`, `XmlTokenParser` (all `DocumentParserFeature`, in `io.descoped.dc.core.document`, which both engines use) |
 
 Query nodes (`jqpath`, `xpath`, `regex`, `eval`, `body`, `jsonToken`, `xmlToken`) are evaluated through
 `io.descoped.dc.core.handler.Queries`: `Queries.from(context, step)`, given the plan step of a query, returns a
@@ -1386,7 +1386,8 @@ classDiagram
     Response --> Headers
 ```
 
-`FileBodyHandler` and `TempFileBodyHandler` are in `io.descoped.dc.core.handler`.
+`FileBodyHandler` and `TempFileBodyHandler` are in `io.descoped.dc.core.document`, with the document parsers; both
+engines use them. `HttpErrorException` is in `io.descoped.dc.core.http`.
 
 ### Content store
 

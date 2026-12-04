@@ -1,4 +1,4 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.util.CompressUtils;
@@ -167,7 +167,7 @@ public class FileBodyHandler implements BodyHandler<Path> {
      *
      * @return true for the first claim, false when a request already has it
      */
-    boolean claim() {
+    public boolean claim() {
         return claimed.compareAndSet(false, true);
     }
 
@@ -177,7 +177,7 @@ public class FileBodyHandler implements BodyHandler<Path> {
      *
      * @return the new handler, of the same file
      */
-    FileBodyHandler restart() {
+    public FileBodyHandler restart() {
         stopped.set(true);
         Flow.Subscription current = subscription.get();
         if (current != null) {

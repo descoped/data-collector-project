@@ -21,6 +21,7 @@ import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.observer.EngineObservers;
+import io.descoped.dc.core.document.FileBodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

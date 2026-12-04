@@ -38,6 +38,10 @@ import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.plan.Plans;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.core.document.JqPathParser;
+import io.descoped.dc.core.document.JsonTokenParser;
+import io.descoped.dc.core.document.XPathParser;
+import io.descoped.dc.core.document.XmlTokenParser;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

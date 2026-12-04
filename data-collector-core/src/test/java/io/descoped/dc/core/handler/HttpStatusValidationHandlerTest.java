@@ -10,6 +10,7 @@ import io.descoped.dc.api.node.builder.BodyContainsBuilder;
 import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
 import io.descoped.dc.api.node.builder.ResponsePredicateBuilder;
 import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.core.http.HttpErrorException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;

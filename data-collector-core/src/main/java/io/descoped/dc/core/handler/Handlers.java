@@ -32,6 +32,10 @@ import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.node.XmlToken;
 import io.descoped.dc.api.plan.PlanStep;
+import io.descoped.dc.core.document.JqPathParser;
+import io.descoped.dc.core.document.JsonTokenParser;
+import io.descoped.dc.core.document.XPathParser;
+import io.descoped.dc.core.document.XmlTokenParser;
 
 import java.util.HashMap;
 import java.util.Map;
