@@ -1,0 +1,81 @@
+on the thread that runs the worker:
+  workerStarted EVENTS events
+  worker observer start
+  node Paginate loop
+  pageCompleted Paginate loop
+  addingPage events
+  node WhenVariableIsNull
+  pageCompleted Paginate loop
+  addingPage events
+  node WhenVariableIsNull
+  pageCompleted Paginate loop
+  worker observer finish COMPLETED
+  workerFinished EVENTS COMPLETED
+on the other threads (the worker's pool; a line of the HTTP client's threads starts with [client]):
+  node Execute
+  node Get page
+  request https://api.example.test
+  node HttpStatusValidation
+  node Sequence
+  node JqPath
+  node JqPath
+  node JqPath
+  node NextPage
+  node Eval
+  node JqPath
+  node Parallel
+  node JqPath
+  node JqPath
+  entryFannedOut Parallel
+  node JqPath
+  entryFannedOut Parallel
+  node WhenVariableIsNull
+  node AddContent
+  entryBuffered events
+  node Publish
+  publishing events 1
+  node AddContent
+  entryBuffered events
+  node Publish
+  publishing events 1
+  node WhenVariableIsNull
+  node Execute
+  node Get page
+  request https://api.example.test
+  node HttpStatusValidation
+  node Sequence
+  node JqPath
+  node JqPath
+  node JqPath
+  node NextPage
+  node Eval
+  node JqPath
+  node Parallel
+  node JqPath
+  node JqPath
+  entryFannedOut Parallel
+  node JqPath
+  entryFannedOut Parallel
+  node WhenVariableIsNull
+  node AddContent
+  entryBuffered events
+  node Publish
+  publishing events 1
+  node AddContent
+  entryBuffered events
+  node Publish
+  publishing events 1
+  node WhenVariableIsNull
+  node Execute
+  node Get page
+  request https://api.example.test
+  node HttpStatusValidation
+  node Sequence
+  node JqPath
+  node failed Sequence: EndOfStreamException
+  node WhenVariableIsNull
+requests ended, counted:
+  responded 200
+  responded 200
+  responded 200
+the run's failure, and its causes:
