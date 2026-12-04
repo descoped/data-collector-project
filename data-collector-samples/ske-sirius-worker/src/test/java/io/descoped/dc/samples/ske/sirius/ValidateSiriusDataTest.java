@@ -1,10 +1,9 @@
 package io.descoped.dc.samples.ske.sirius;
 
-import io.descoped.dc.api.Builders;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.core.handler.Queries;
-import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.api.util.JsonParser;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataConsumer;
@@ -177,9 +176,10 @@ public class ValidateSiriusDataTest {
 
                 String manifestJson = new String(manifestContent);
 
-                String position = Queries.from(PlanSteps.of(Builders.jqpath(".metadata.position").build())).evaluateStringLiteral(manifestJson);
-                String url = Queries.from(PlanSteps.of(Builders.jqpath(".metadata.url").build())).evaluateStringLiteral(manifestJson);
-                String statusCode = Queries.from(PlanSteps.of(Builders.jqpath(".\"http-info\".statusCode").build())).evaluateStringLiteral(manifestJson);
+                JsonNode manifestNode = JsonParser.createJsonParser().fromJson(manifestJson, JsonNode.class);
+                String position = manifestNode.path("metadata").path("position").asText();
+                String url = manifestNode.path("metadata").path("url").asText();
+                String statusCode = manifestNode.path("http-info").path("statusCode").asText();
 
                 Hendelse hendelse = hendelseListe.get(position);
                 Manifest manifest = new Manifest(position, url, Integer.parseInt(statusCode));

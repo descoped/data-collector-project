@@ -204,13 +204,19 @@ A module's tests can add controllers, services and components of their own: list
 `altinn3-test-worker`, `enhetsregisteret-worker`, `moveit-test-worker`, `ske-sirius-worker` and `toll-tvinn-worker`.
 The module is not published (`maven.deploy.skip`, `maven.install.skip`).
 
+A sample runs the text of a specification, never one built in Java: the example of its source in `examples/specs`,
+the same file the golden runs replay (below), so that the example and the sample cannot drift apart, or, for what no
+example shows (the MoveIt purge and upload), a text of its own in the module's test resources or in the test. Each
+module has the same small helper, `io.descoped.dc.samples.ExampleSpecifications`, which finds `examples/specs` from the
+working directory and reads a text into its model with `SpecificationReader`; a text with a diagnostic fails the test.
+
 The samples that need closed sources are `@Disabled`, each with its reason: Maskinporten, business certificates, or
 access to Skatteetaten, Altinn, Toll or MoveIt. Some read credentials from an `application-override.properties` that is
-not in the repository. The brreg samples are live tests (see above), and they read the Enhetsregisteret
-specifications from `examples/specs` into their models, the same files the golden runs replay (below). The ones in the default build run
-locally: `SimpleEnhetregisterUpdatesTest` (except its live test), `SimpleFregKomplettUttrekkTest.match404ErrorMessage`,
-`ValidateSiriusDataTest.testDbRepository`, and `ExpressionFunctionsTest`, which registers expression functions on the
-class path as a deployment does.
+not in the repository. The brreg samples are live tests (see above). The ones in the default build run locally:
+`SimpleFregKomplettUttrekkTest.match404ErrorMessage`, `ValidateSiriusDataTest.testDbRepository`, and the two engine
+pins of `enhetsregisteret-worker` that need its class path, written as text: `ExpressionFunctionsTest`, which registers
+expression functions on the class path as a deployment does, and `RunEndMadeStorePinTest`, which registers a content
+store provider.
 
 The other disabled tests in `data-collector-core`, `data-collector-server` and `data-collector-testutils` need
 certificate bundles, are developer tools, or name a known defect in their reason.

@@ -85,6 +85,7 @@ flowchart BT
     server -.->|test| testutils
     samples -.->|test| testutils
     samples -.->|test| discarding
+    samples -.->|test| dslmodel
 ```
 
 `data-collector-dsl` stands alone: it requires no module but `java.base`. `data-collector-dsl-model` joins it to the

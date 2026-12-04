@@ -1,17 +1,13 @@
 package io.descoped.dc.samples.ske.sirius;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.content.MetadataContent;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
-import io.descoped.dc.core.executor.FixedThreadPool;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import org.junit.jupiter.api.AfterAll;
@@ -60,6 +56,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -139,7 +137,7 @@ class SimpleSiriusFeedTest {
     void getHendelseListe(Hendelse hendelse) {
         Client client = Client.newClientBuilder().sslContext(getBusinessSSLContext()).build();
 
-        FixedThreadPool threadPool = FixedThreadPool.newInstance(20);
+        ExecutorService threadPool = Executors.newFixedThreadPool(20);
         List<CompletableFuture<Void>> futures = new ArrayList<>();
 
         LOG.trace("BEGIN");
@@ -184,7 +182,7 @@ class SimpleSiriusFeedTest {
 
                                         LOG.trace("Write: {} - duration: {} millis", sekvensnummer, duration2);
                                         HttpRequestInfo httpRequestInfo = new HttpRequestInfo(
-                                                CorrelationIds.create(ExecutionContext.empty()),
+                                                null, // no correlation ids: the requests are sent without a worker
                                                 response.url(),
                                                 response.statusCode(),
                                                 requestAndResponse.request.headers(),
@@ -199,13 +197,14 @@ class SimpleSiriusFeedTest {
                                     return null;
                                 }).join();
                         return null;
-                    }, threadPool.getExecutor());
+                    }, threadPool);
 
             futures.add(requestFuture);
         }
 
         CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
                 .join();
+        threadPool.shutdown();
 
         writtenFiles.addAll(fileWriter.positionAndFilenameMap.values());
 
@@ -346,7 +345,7 @@ class SimpleSiriusFeedTest {
             } catch (RuntimeException | Error e) {
                 throw e;
             } catch (Exception e) {
-                throw new QueryException(e);
+                throw new IllegalStateException(e);
             }
         }
 
@@ -365,7 +364,7 @@ class SimpleSiriusFeedTest {
                     return doc;
                 }
             } catch (SAXException | IOException | ParserConfigurationException e) {
-                throw new QueryException(new String(source), e);
+                throw new IllegalStateException(new String(source), e);
             }
         }
 

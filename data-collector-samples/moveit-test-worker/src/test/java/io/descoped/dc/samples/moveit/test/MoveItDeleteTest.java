@@ -1,52 +1,33 @@
 package io.descoped.dc.samples.moveit.test;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.Builders;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.handler.QueryFeature;
 import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.node.JqPath;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.handler.Queries;
-import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.bodyPublisher;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.delete;
-import static io.descoped.dc.api.Builders.eval;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.post;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.whenExpressionIsTrue;
-
 /**
- * This is a file population test case
+ * This is a file population test case: it deletes the files of the MoveIt test folder with
+ * {@code src/test/resources/specs/moveit-purge-spec.dc}, then uploads the files of {@code src/test/resources/tempFiles}
+ * with {@link #UPLOAD}, one run for each file.
  * <p>
  * Pre-requisite:
  * <p>
@@ -66,6 +47,36 @@ public class MoveItDeleteTest {
             .value("data.collector.http.followRedirects", Client.Redirect.ALWAYS.name())
             .build();
 
+    /**
+     * One file uploaded to the MoveIt test folder: an access token, the folder's id, then the file as a multipart form
+     * part. The blanks are the file's name and its content, each written as a string: a part is sent as written, its
+     * expressions are not filled.
+     */
+    static final String UPLOAD = """
+            specification MOVEIT-UPLOAD-FILE "MoveIt upload file" {
+              topic "moveit-test-upload"
+
+              var baseURL    = ${ENV.'moveIt.server.url'}
+              var rootFolder = "/Home/moveitapi"
+
+              post authorize "${baseURL}/api/v1/token" {
+                body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+                call find-root-folder(accessToken = jq '.access_token')
+              }
+
+              get find-root-folder "${baseURL}/api/v1/folders" {
+                header Authorization = "Bearer ${accessToken}"
+                call upload-file(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder }) require accessToken
+              }
+
+              post upload-file "${baseURL}/api/v1/folders/${folderId}/files" {
+                header Authorization = "Bearer ${accessToken}"
+                part "file" file %s = %s
+                accept 201
+              }
+            }
+            """;
+
     @Disabled("Needs a MoveIt account (moveIt.server.url, username and password in application-override.properties); deletes files on the server")
     @Test
     void purgeAndUploadMoveItFiles() throws IOException {
@@ -76,91 +87,12 @@ public class MoveItDeleteTest {
     void purgeMoveItFiles() {
         Worker.newBuilder()
                 .configuration(configuration.asMap())
-                .specification(Specification.start("MOVEIT-PURGE-TEST", "MoveIt PURGE Test", "authorize")
-                        // global configuration
-                        .configure(context()
-                                .topic("moveit-test-delete")
-                                .variable("baseURL", configuration.find("spec.moveIt.server.url").orElse(null))
-                                .variable("rootFolder", "/Home/moveitapi")
-                                .variable("pageSize", "5")
-                                .variable("nextPage", "${cast.toLong(contentStream.lastOrInitialPagePosition(1))}") // resume page position
-                        )
-                        // authenticate and get access token
-                        .function(post("authorize")
-                                .url("${baseURL}/api/v1/token")
-                                .data(bodyPublisher()
-                                        .plainText("grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}")
-                                )
-                                .validate(status().success(200))
-                                .pipe(execute("find-root-folder")
-                                        .inputVariable("accessToken", jqpath(".access_token"))
-                                )
-                        )
-                        // resolve root folderId
-                        .function(get("find-root-folder")
-                                .header("Authorization", "Bearer ${accessToken}")
-                                .url("${baseURL}/api/v1/folders")
-                                .validate(status().success(200))
-                                .pipe(execute("loop")
-                                        .requiredInput("accessToken")
-                                        .inputVariable("folderId", jqpath(".items[] | select(.path == $rootFolder) | .id").bind("rootFolder"))
-                                )
-                        )
-                        // pagination loop
-                        .function(paginate("loop")
-                                .variable("fromPage", "${nextPage}") // page position cursor
-                                .addPageContent("fromPage") // persist page position
-                                .iterate(execute("page")
-                                        .requiredInput("accessToken")
-                                        .requiredInput("folderId")
-                                )
-                                .prefetchThreshold(8)
-                                .until(whenExpressionIsTrue("${totalPages == 0}")) // completion condition
-                        )
-                        // get page
-                        .function(get("page")
-                                .header("Authorization", "Bearer ${accessToken}")
-                                .url("${baseURL}/api/v1/folders/${folderId}/files?page=1&perPage=${pageSize}&sortDirection=desc&sortField=uploadStamp")
-                                .validate(status().success(200))
-                                .pipe(sequence(jqpath(".items[]"))
-                                        .expected(jqpath(".id"))
-                                )
-                                .pipe(nextPage()
-                                        .output("nextPage",
-                                                eval(jqpath(".paging.page"), "lastPage", "${cast.toLong(lastPage) + 1}") // evaluate next page position
-                                        )
-                                        .output("page", eval(jqpath(".paging.page"), "testPage", "${empty testPage ? 1 : testPage}"))
-                                        .output("totalItems", jqpath(".paging.totalItems"))
-                                        .output("totalPages", jqpath(".paging.totalPages"))
-                                )
-                                .pipe(parallel(jqpath(".items[]"))
-                                        .variable("position", jqpath(".id"))
-                                        .pipe(addContent("${position}", "entry"))
-                                        .pipe(execute("delete-file"))
-                                        .pipe(publish("${position}")) // publish buffered data to rawdata storage
-                                )
-                                .returnVariables("nextPage", "page", "totalItems", "totalPages") // return next page position cursor
-                        )
-                        // download file
-                        .function(delete("delete-file")
-                                .header("Authorization", "Bearer ${accessToken}")
-                                .url("${baseURL}/api/v1/files/${position}")
-                                .validate(status().success(204, 404)) // 404 is a hack to suppress page tail errors. The iteration should be reversed.
-                                .pipe(addContent("${position}", "receipt"))
-                        ))
+                .specification(ExampleSpecifications.read("moveit-purge-spec.dc", resource("/specs/moveit-purge-spec.dc")))
                 .build()
                 .run();
     }
 
-
     void uploadMoveItFiles() throws IOException {
-        Map<String, String> configMap = new LinkedHashMap<>(configuration.asMap());
-        String accessToken = authorizeAndGetAccessToken();
-        configMap.put("spec.accessToken", accessToken);
-
-        String folderId = getFolderId(configMap);
-        configMap.put("spec.folderId", folderId);
-
         Path testDataPath = CommonUtils.currentPath().resolve("src/test/resources/tempFiles");
         if (!testDataPath.toFile().exists()) {
             LOG.trace("p: {}", testDataPath);
@@ -170,7 +102,7 @@ public class MoveItDeleteTest {
         Set<Path> uploadFiles = new TreeSet<>();
         Files.walkFileTree(testDataPath, new SimpleFileVisitor<>() {
             @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                 uploadFiles.add(file);
                 return FileVisitResult.CONTINUE;
             }
@@ -178,59 +110,31 @@ public class MoveItDeleteTest {
 
         for (Path file : uploadFiles) {
             LOG.trace("{}", file);
-            byte[] content = Files.readAllBytes(file);
-            Worker worker = createUploadWorker(configMap, "file", file.getFileName().toString(), content);
-            worker.run();
+            String content = Files.readString(file, StandardCharsets.UTF_8);
+            createUploadWorker(file.getFileName().toString(), content).run();
         }
     }
 
-    private String authorizeAndGetAccessToken() {
-        ExecutionContext authorizeContext = Worker.newBuilder()
-                .specification(Specification.start("MOVEIT-AUTHORIZE", "MoveIt authorize", "authorize")
-                        .function(post("authorize")
-                                .url("${ENV.'moveIt.server.url'}/api/v1/token")
-                                .data(bodyPublisher()
-                                        .plainText("grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}")
-                                )
-                                .validate(status().success(200))
-                        ))
-                .configuration(configuration.asMap())
-                .build()
-                .run();
-
-        JqPath jqPathAccessToken = Builders.jqpath(".access_token").build();
-        QueryFeature queryAccessToken = Queries.from(PlanSteps.of(jqPathAccessToken));
-        return queryAccessToken.evaluateStringLiteral(authorizeContext.state(Response.class).body());
-    }
-
-    private String getFolderId(Map<String, String> configMap) {
-        ExecutionContext rootContext = Worker.newBuilder()
-                .specification(Specification.start("MOVEIT-FIND-ROOT-FOLDER", "MoveIt find root folder", "find-root-folder")
-                        .function(get("find-root-folder")
-                                .header("Authorization", "Bearer ${ENV.accessToken}")
-                                .url("${ENV.'moveIt.server.url'}/api/v1/folders")
-                                .validate(status().success(200))
-                        ))
-                .configuration(configMap)
-                .build()
-                .run();
-
-        JqPath jqPathItems = Builders.jqpath(".items[] | select(.path == \"/Home/moveitapi\") | .id").build();
-        QueryFeature queryItems = Queries.from(PlanSteps.of(jqPathItems));
-        return queryItems.evaluateStringLiteral(rootContext.state(Response.class).body());
-    }
-
-    Worker createUploadWorker(Map<String, String> configMap, String name, String filename, byte[] data) {
+    Worker createUploadWorker(String filename, String content) {
         return Worker.newBuilder()
-                .specification(Specification.start("MOVEIT-UPLOAD-FILE", "MoveIt upload file", "upload-file")
-                        .function(post("upload-file")
-                                .header("Authorization", "Bearer ${ENV.accessToken}")
-                                .url("${ENV.'moveIt.server.url'}/api/v1/folders/${ENV.folderId}/files")
-                                .data(bodyPublisher().formPart(name, filename, data))
-                                .validate(status().success(201))
-                        ))
-                .configuration(configMap)
+                .specification(ExampleSpecifications.read("moveit-upload.dc", UPLOAD.formatted(string(filename), string(content))))
+                .configuration(configuration.asMap())
                 .build();
+    }
 
+    // a text written as a string of the language
+    static String string(String text) {
+        return Tokens.string(text).map(StringLiteral::written).orElseThrow();
+    }
+
+    static String resource(String name) {
+        try (InputStream in = MoveItDeleteTest.class.getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IllegalStateException(name + " not found");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

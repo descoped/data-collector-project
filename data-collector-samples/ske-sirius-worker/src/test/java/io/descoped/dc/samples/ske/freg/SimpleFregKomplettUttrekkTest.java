@@ -5,6 +5,7 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
+import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
 import org.junit.jupiter.api.Disabled;
@@ -13,7 +14,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.net.ssl.SSLContext;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
@@ -54,8 +57,7 @@ public class SimpleFregKomplettUttrekkTest {
         assertNotNull(prevPersonDocumentIdList);
         assertFalse(prevPersonDocumentIdList.isEmpty());
 
-        String lastPersonDocumentId = JqHelper.queryStringLiteral(prevPersonDocumentIdList.get(prevPersonDocumentIdList.size() - 1), ".");
-//        String lastPersonDocumentId = prevPersonDocumentIdList.get(prevPersonDocumentIdList.size()-1).asText();
+        String lastPersonDocumentId = prevPersonDocumentIdList.get(prevPersonDocumentIdList.size() - 1).asText();
         LOG.trace("{}", lastPersonDocumentId);
 
         Response personDocument = getPersonDocument(lastPersonDocumentId);
@@ -71,7 +73,7 @@ public class SimpleFregKomplettUttrekkTest {
     String createJobIdForUttrekkKomplett() {
         Response response = doRequest("https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1/uttrekk/komplett?feedsekvensnr=0");
         assertEquals(200, response.statusCode(), new String(response.body()));
-        String jobId = JqHelper.queryStringLiteral(response.body(), ".jobbId");
+        String jobId = json(response).path("jobbId").asText();
         LOG.debug("jobId: {}", jobId);
         return jobId;
     }
@@ -83,7 +85,13 @@ public class SimpleFregKomplettUttrekkTest {
             Thread.sleep(15 * 1000);
         }
         assertEquals(200, response.statusCode(), new String(response.body()));
-        return JqHelper.queryList(response.body(), ".dokumentidentifikator[]");
+        List<JsonNode> personDocumentIds = new ArrayList<>();
+        json(response).path("dokumentidentifikator").forEach(personDocumentIds::add);
+        return personDocumentIds;
+    }
+
+    static JsonNode json(Response response) {
+        return JsonParser.createJsonParser().fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
     }
 
     Response getPersonDocument(String personDocumentId) {
