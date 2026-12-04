@@ -93,6 +93,7 @@ final class Lexer {
                 return Kind.EXPRESSION;
             }
             case '.' -> {
+                // startsToken lets a '.' through only when a second '.' follows it
                 pos += 2;
                 return Kind.RANGE;
             }

@@ -198,7 +198,8 @@ final class Parser {
     private Token ahead;
     private Token previous;
     private long consumed;
-    // the braces and parentheses taken and not yet closed
+    // the braces taken and not yet closed. Parentheses are not counted: a '(' that a statement leaves open must not
+    // make the recovery take the '}' of the block around it
     private int unclosed;
     private int nesting;
     private int lastReported = -1;
@@ -245,9 +246,9 @@ final class Parser {
         sinks.element().take(token, withLeading);
         previous = token;
         consumed++;
-        if (token.is(Kind.OPEN_BRACE) || token.is(Kind.OPEN_PAREN)) {
+        if (token.is(Kind.OPEN_BRACE)) {
             unclosed++;
-        } else if (token.is(Kind.CLOSE_BRACE) || token.is(Kind.CLOSE_PAREN)) {
+        } else if (token.is(Kind.CLOSE_BRACE)) {
             unclosed--;
         }
         current = ahead != null ? ahead : lexer.next();
@@ -390,7 +391,8 @@ final class Parser {
     }
 
     /**
-     * Skips the rest of a statement that failed: depth is the braces and parentheses it opened and did not close.
+     * Skips the rest of a statement that failed: opened is the braces it opened and did not close. A parenthesis is
+     * skipped like any other token, so a missing ')' ends at the '}' of the block the statement is in.
      */
     private void synchronize(long start, int opened, Predicate<Token> starts) {
         if (consumed == start) {
@@ -403,9 +405,9 @@ final class Parser {
                     || (token.firstOnLine() && token.is(Kind.WORD) && starts.test(token)))) {
                 return;
             }
-            if (token.is(Kind.OPEN_BRACE) || token.is(Kind.OPEN_PAREN)) {
+            if (token.is(Kind.OPEN_BRACE)) {
                 depth++;
-            } else if ((token.is(Kind.CLOSE_BRACE) || token.is(Kind.CLOSE_PAREN)) && depth > 0) {
+            } else if (token.is(Kind.CLOSE_BRACE)) {
                 depth--;
             }
             advance();
