@@ -273,9 +273,11 @@ public class Worker {
      * (unless the content store is kept open) and shuts the thread pool down. Before that it tells the engine
      * observers the outcome ({@link WorkerStatus#CANCELED} when terminated, {@link WorkerStatus#FAILED} on another
      * failure); last it tells the observers, in reverse order, that it finished. A failure is rethrown, a checked exception wrapped in a
-     * {@link WorkerException}.
+     * {@link WorkerException}. A worker built from a model runs on the engine that runs the model when the development
+     * switch {@code dc.engine} is {@code model}: that engine evaluates the variables and runs the start function in
+     * place of the start node and its tasks.
      *
-     * @return the output context of the start node
+     * @return the output context of the start node; empty on the engine that runs the model
      */
     public ExecutionContext run() {
         // the observers whose start returned: each is told once that the run ended, also when a later one threw
@@ -544,7 +546,9 @@ public class Worker {
          * Sets the model of the specification to run. {@link #build()} checks it and lowers it to the engine's nodes
          * ({@link SpecificationCheck#of(io.descoped.dc.api.model.Specification)}) before it compiles them, and refuses
          * a model the checks or the lowering find an error in as it refuses nodes that do not compile. A model cannot
-         * be changed, so one model can be given to any number of workers, also at once.
+         * be changed, so one model can be given to any number of workers, also at once. The worker runs it on today's
+         * engine, or on the engine that runs the model when the development switch {@code dc.engine} is {@code model};
+         * a worker built from nodes always runs today's engine.
          *
          * @param model the model of the specification
          * @return this builder
