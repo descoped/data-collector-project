@@ -55,9 +55,10 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `master`, release tags, pull requests to `master`, and by hand. It builds
-on JDK 27 (Temurin) with `./mvnw --batch-mode --no-transfer-progress verify javadoc:javadoc`. For pushes and for pull
-requests from this repository, it adds the `coverage` profile and a SonarCloud analysis (project
-`descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build. It also builds the three
+on JDK 27 (Temurin) with `./mvnw --batch-mode --no-transfer-progress verify javadoc:javadoc`. For pushes to `master`
+and release tags, it adds the `coverage` profile and a SonarCloud analysis (project
+`descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
+analysed. It also builds the three
 server images (regular, distroless, debug), checks in each a valid example and the wrong specification
 `data-collector-server/src/test/resources/check/wrong-expression.json` with the image's check command, and starts each
 until it is ready; it pushes none. Nothing in this repository publishes to Maven Central.
