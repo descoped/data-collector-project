@@ -15,6 +15,7 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -111,6 +112,9 @@ class EngineEdgePinsTest {
     }
 
     // a run on its own thread, with the status its observer heard (null until the run ends) and the failure it threw
+    // the runs this test started on a thread of their own
+    private final List<Running> started = new ArrayList<>();
+
     record Running(Worker worker, Thread thread, AtomicReference<WorkerStatus> status, AtomicReference<Throwable> failure) {
     }
 
@@ -137,7 +141,22 @@ class EngineEdgePinsTest {
             }
         }, "edge-pin-run");
         thread.start();
-        return new Running(worker, thread, status, failure);
+        Running running = new Running(worker, thread, status, failure);
+        started.add(running);
+        return running;
+    }
+
+    // a run that a failed test left behind is stopped and has ended before the next test resets the source, so that
+    // a failure stays in its own test
+    @AfterEach
+    void endTheRunsOfTheTest() throws InterruptedException {
+        RecordedSource.release(RECORDING);
+        for (Running running : started) {
+            if (running.thread().isAlive()) {
+                running.worker().terminate();
+                running.thread().join(TimeUnit.SECONDS.toMillis(30));
+            }
+        }
     }
 
     // a run on the calling thread; the status it ends with

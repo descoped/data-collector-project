@@ -55,7 +55,7 @@ class RunEndMadeStorePinTest {
             worker(source, "/items", false).run();
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC,
-                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish COMPLETED"), RecordingContentStoreInitializer.CALLS);
+                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish COMPLETED"), RecordingContentStoreInitializer.calls());
     }
 
     @Test
@@ -66,7 +66,7 @@ class RunEndMadeStorePinTest {
             assertThrows(RuntimeException.class, worker::run);
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC,
-                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish FAILED"), RecordingContentStoreInitializer.CALLS);
+                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish FAILED"), RecordingContentStoreInitializer.calls());
     }
 
     @Test
@@ -76,6 +76,6 @@ class RunEndMadeStorePinTest {
             worker(source, "/items", true).run();
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC, "finish COMPLETED"),
-                RecordingContentStoreInitializer.CALLS);
+                RecordingContentStoreInitializer.calls());
     }
 }

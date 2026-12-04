@@ -102,8 +102,8 @@ class EngineEventsPinTest {
                     .configuration(configuration)
                     .contentStore(contentStore)
                     .workerObserver(new WorkerObserver(
-                            observable -> RecordingEngineObserver.record("worker observer start"),
-                            (observable, status) -> RecordingEngineObserver.record("worker observer finish " + status)))
+                            observable -> RecordingEngineObserver.note("worker observer start"),
+                            (observable, status) -> RecordingEngineObserver.note("worker observer finish " + status)))
                     .build();
             try {
                 worker.run();
@@ -117,7 +117,7 @@ class EngineEventsPinTest {
         StringBuilder text = new StringBuilder();
         text.append("on the thread that runs the worker:\n");
         RecordingEngineObserver.run().forEach(line -> text.append("  ").append(line).append('\n'));
-        text.append("on the worker's pool:\n");
+        text.append("on the other threads (the worker's pool; a line of the HTTP client's threads starts with [client]):\n");
         RecordingEngineObserver.other().forEach(line -> text.append("  ").append(line).append('\n'));
         text.append("requests ended, counted:\n");
         RecordingEngineObserver.responses().stream().sorted().forEach(line -> text.append("  ").append(line).append('\n'));
@@ -139,7 +139,7 @@ class EngineEventsPinTest {
 
     static long requestsStarted() {
         return Stream.concat(RecordingEngineObserver.run().stream(), RecordingEngineObserver.other().stream())
-                .filter(line -> line.startsWith("request "))
+                .filter(line -> line.startsWith("request ") || line.startsWith("[client] request "))
                 .count();
     }
 

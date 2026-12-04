@@ -93,7 +93,7 @@ class RunEndPinsTest {
         return configuration;
     }
 
-    // the run's threads, each given ten seconds to end: the threads other than the caller's that called the store (the
+    // the run's threads, given ten seconds together to end: the threads other than the caller's that called the store (the
     // pool's), and the HTTP client's, started since the snapshot. Ended when there were threads of both kinds (so the
     // check is not empty) and each has ended
     static String threadsOfTheRun(Set<Thread> storeCallers, Set<Thread> before) {
@@ -106,9 +106,10 @@ class RunEndPinsTest {
             }
         }
         List<String> alive = new ArrayList<>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         for (Thread thread : Stream.concat(pool.stream(), client.stream()).toList()) {
             try {
-                thread.join(TimeUnit.SECONDS.toMillis(10));
+                thread.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -240,16 +241,28 @@ class RunEndPinsTest {
     // ---- temporary files ----
 
     // the files in the temporary directory, named as Files.createTempFile names them, that hold the text
-    static long tempFilesHolding(String text) {
+    static List<Path> tempFilesHolding(String text) {
         Path directory = Path.of(System.getProperty("java.io.tmpdir"));
         try (Stream<Path> files = Files.list(directory)) {
             return files
                     .filter(file -> TEMP_FILE.matcher(file.getFileName().toString()).matches())
                     .filter(file -> holds(file, text))
-                    .count();
+                    .toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // the test does not add to what it pins: the files the runs left are deleted when it has counted them
+    static int countAndDelete(List<Path> files) {
+        for (Path file : files) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return files.size();
     }
 
     static boolean holds(Path file, String text) {
@@ -291,15 +304,15 @@ class RunEndPinsTest {
         CaptureController.reset();
         String completed = UUID.randomUUID().toString();
         downloadWorker(completed, 0).run();
-        assertEquals(1, tempFilesHolding(completed), "a completed run leaves its file");
+        assertEquals(1, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
 
         String retried = UUID.randomUUID().toString();
         downloadWorker(retried, 1).run();
-        assertEquals(1, tempFilesHolding(retried), "a retry writes the same file again, and leaves it");
+        assertEquals(1, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
 
         String failed = UUID.randomUUID().toString();
         Worker failing = downloadWorker(failed, 3);
         assertThrows(RuntimeException.class, failing::run);
-        assertEquals(1, tempFilesHolding(failed), "a run whose request is refused on every attempt leaves its file");
+        assertEquals(1, countAndDelete(tempFilesHolding(failed)), "a run whose request is refused on every attempt leaves its file");
     }
 }

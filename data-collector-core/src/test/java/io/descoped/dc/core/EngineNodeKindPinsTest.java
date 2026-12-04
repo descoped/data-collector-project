@@ -150,7 +150,7 @@ class EngineNodeKindPinsTest {
 
         assertEquals(List.of(
                 "body {\"method\": \"GET\", \"target\": \"/start\"}",
-                "variables [name]"), Recorder.SEEN);
+                "variables [name]"), Recorder.seen());
         assertEquals(List.of(
                 "GET /start | content-type: null | x-pin: null | body: ",
                 "GET /after?seen=processed&method=GET | content-type: null | x-pin: null | body: "), CaptureController.requests());
@@ -163,6 +163,11 @@ class EngineNodeKindPinsTest {
     public static class Recorder implements Processor {
 
         static final List<String> SEEN = new CopyOnWriteArrayList<>();
+
+        // what the processor was given, in the order it was called
+        static List<String> seen() {
+            return List.copyOf(SEEN);
+        }
 
         @Override
         public ExecutionContext process(ExecutionContext input) {

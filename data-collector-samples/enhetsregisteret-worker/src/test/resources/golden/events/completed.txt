@@ -11,7 +11,7 @@ on the thread that runs the worker:
   pageCompleted Paginate loop
   worker observer finish COMPLETED
   workerFinished EVENTS COMPLETED
-on the worker's pool:
+on the other threads (the worker's pool; a line of the HTTP client's threads starts with [client]):
   node Execute
   node Get page
   request https://api.example.test

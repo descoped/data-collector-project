@@ -74,12 +74,19 @@ public final class RecordingEngineObserver implements EngineObserver {
         }
     }
 
-    static void record(String line) {
+    static void note(String line) {
         synchronized (LOCK) {
             if (runThread == null) {
                 return;
             }
-            (Thread.currentThread() == runThread ? RUN : OTHER).add(line);
+            Thread thread = Thread.currentThread();
+            if (thread == runThread) {
+                RUN.add(line);
+            } else {
+                // a line from a thread of the HTTP client is marked, so that an engine that moves work there shows
+                // as that, not as a new order
+                OTHER.add(thread.getName().startsWith("HttpClient-") ? "[client] " + line : line);
+            }
         }
     }
 
@@ -89,28 +96,28 @@ public final class RecordingEngineObserver implements EngineObserver {
 
     @Override
     public void workerStarted(WorkerEvent worker) {
-        record("workerStarted " + worker.specificationId() + " " + worker.name());
+        note("workerStarted " + worker.specificationId() + " " + worker.name());
     }
 
     @Override
     public void workerFinished(WorkerEvent worker, String status) {
-        record("workerFinished " + worker.specificationId() + " " + status);
+        note("workerFinished " + worker.specificationId() + " " + status);
     }
 
     @Override
     public Observation nodeStarted(NodeEvent node) {
-        record("node " + node(node));
+        note("node " + node(node));
         return new Observation() {
             @Override
             public void failed(Throwable failure) {
-                record("node failed " + node(node) + ": " + failure.getClass().getSimpleName());
+                note("node failed " + node(node) + ": " + failure.getClass().getSimpleName());
             }
         };
     }
 
     @Override
     public RequestObservation requestStarted(RequestEvent request) {
-        record("request " + request.location());
+        note("request " + request.location());
         return new RequestObservation() {
             @Override
             public void responded(int statusCode, boolean emptyResponse) {
@@ -125,43 +132,43 @@ public final class RecordingEngineObserver implements EngineObserver {
 
     @Override
     public void requestRetried(RequestEvent request, int attempt) {
-        record("requestRetried " + request.location() + " " + attempt);
+        note("requestRetried " + request.location() + " " + attempt);
     }
 
     @Override
     public void operationFailed(RequestEvent request, Throwable failure) {
-        record("operationFailed " + request.location() + ": " + failure.getClass().getSimpleName());
+        note("operationFailed " + request.location() + ": " + failure.getClass().getSimpleName());
     }
 
     @Override
     public void pageCompleted(NodeEvent paginate) {
-        record("pageCompleted " + node(paginate));
+        note("pageCompleted " + node(paginate));
     }
 
     @Override
     public void entryFannedOut(NodeEvent parallel) {
-        record("entryFannedOut " + node(parallel));
+        note("entryFannedOut " + node(parallel));
     }
 
     @Override
     public Observation addingPage(ContentEvent content) {
-        record("addingPage " + content.topic());
+        note("addingPage " + content.topic());
         return Observation.NONE;
     }
 
     @Override
     public void entryBuffered(ContentEvent content) {
-        record("entryBuffered " + content.topic());
+        note("entryBuffered " + content.topic());
     }
 
     @Override
     public void documentBuffered(ContentEvent content) {
-        record("documentBuffered " + content.topic());
+        note("documentBuffered " + content.topic());
     }
 
     @Override
     public Observation publishing(ContentEvent content, int positions) {
-        record("publishing " + content.topic() + " " + positions);
+        note("publishing " + content.topic() + " " + positions);
         return Observation.NONE;
     }
 }

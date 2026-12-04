@@ -26,6 +26,11 @@ public class RecordingContentStoreInitializer implements ContentStoreInitializer
 
     static final List<String> CALLS = new CopyOnWriteArrayList<>();
 
+    // the calls written down so far, in order
+    static List<String> calls() {
+        return List.copyOf(CALLS);
+    }
+
     /**
      * Creates the initializer; the service loader calls it.
      */
