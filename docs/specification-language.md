@@ -357,11 +357,9 @@ grammar allows but the model cannot hold, in the same way. A model is given only
 reader never throws for anything in the text, and its messages follow the parser's rule: they never show the text of
 a string, a raw literal or an expression.
 
-The reader checks one function at a time and only what the model holds. Whether the functions fit together is not
-checked here: the lowering in core reports what the engine's nodes cannot hold (a call of a function the
-specification does not have, a `store` outside `items`), and the rest (more than one `items` in a function, a
-variable that nothing writes) is checked when the model is compiled. So is a header written twice with names that
-differ only in upper and lower case (`Accept` and `accept`): the reader keeps each name as written.
+The reader checks one function at a time and only what the model holds. It keeps each header name as written, also
+two names that differ only in upper and lower case (`Accept` and `accept`). Whether the records of the model fit
+together is checked on the model, after the reading: see [Checks on the model](#checks-on-the-model).
 
 ### What the text means in the model
 
@@ -438,6 +436,8 @@ itself as a diagnostic's `origin()` and `range()`.
   text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part, `cursor`, `until`) is
   that line. The input of a query is under its `input`, the raw literal of a language query under `text`, and the
   expression of an `Eval` and its name under `expression` and `bind`.
+- An address with a call path, which a check on the model gives (`list#1/document#0`), is found in the last function
+  on the path: `find` gives the place of the step in that function.
 
 ## Printing a model
 
@@ -506,3 +506,46 @@ never shows the text of a template, an expression or a query: it names the field
 
 The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
 is no deeper than the items and each blocks of the model nest.
+
+## Checks on the model
+
+`ModelChecks.check(model)` (`io.descoped.dc.api.plan`, data-collector-api) checks whether the records of a model fit
+together, as far as the structure of the model decides it: it parses no expression and compiles no query. It gives a
+list of `Diagnostic`s with the codes of `ModelCheckCodes`, ordered by address, the findings about the whole
+specification first; an empty list when the records fit together. `Lowering.lower` in core runs it first (see
+[Architecture](architecture.md#specifications-and-nodes)).
+
+A finding is an error when a specification that has it cannot do what it says, and a warning when it is legal and
+probably a mistake.
+
+| Code | Severity | What is wrong |
+|---|---|---|
+| `check.no-start-function` | error | The start of the specification is not one of its functions. No address; the field is `start`. |
+| `check.unknown-function` | error | A call, a step or the page of a paginate, names a function the specification does not have. The field is `target`. |
+| `check.cycle` | error | Functions call each other in a cycle. Reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`); the cycle is not followed. |
+| `check.unknown-identity` | error | A `body ... sign` names an identity the specification does not have. The address is the request's `body`, the field `sign`. |
+| `check.more-than-one-items` | error | A request has more than one `items` step directly in it; each one after the first is reported. |
+| `check.nested-items` | error | An `items` step is inside another `items` or an `each`, in its function or through the calls that reach it. |
+| `check.nested-next` | error | A `next` step is inside `items` or `each`, and not directly in its function. |
+| `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. |
+| `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request: a key, a variable, an argument, an `each`, a `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
+| `check.unreachable-function` | warning | No call path from the start function reaches a function, so it never runs. |
+| `check.header-case` | warning | Two headers of one request, or of the specification, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |
+| `check.too-large` | error | The model is larger than the checks follow: more than 100 000 steps along its call paths, or an address more than 1 000 segments deep. |
+
+The address of a finding is in the model's terms, as the source map reads it: the function's id, then the index path
+of the step through the `steps` of the function and of the `items` and `each` steps it is in; the call of a paginate
+is its `page`, index 0. A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside
+`items` through a call) has the address from the start function, through each call on the path
+(`list#1/document#0`), and is reported once, at the first path that reaches it so. Every other finding has its
+address in its function alone and is found in every function, reached or not. The field is the model record's
+component at fault, or none for the whole step. A message names ids and names only, never the text of a template,
+an expression or a query.
+
+The checks never throw for a model the records allow, and they are bounded: a cycle is not followed, the checks walk
+the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
+are reached. The 15 example documents give no diagnostic.
+
+What the checks do not look at: an expression, a template or a query (a variable nothing writes, `require`, an `until`
+that is not a boolean), and what today's engine nodes cannot hold, which the lowering reports with its `lower.`
+codes.

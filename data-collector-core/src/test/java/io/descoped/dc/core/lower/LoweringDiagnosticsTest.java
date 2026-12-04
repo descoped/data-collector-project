@@ -1,24 +1,17 @@
 package io.descoped.dc.core.lower;
 
 import io.descoped.dc.api.model.Accept;
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Cursor;
-import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Step;
@@ -51,11 +44,8 @@ class LoweringDiagnosticsTest {
     private static final String INPUT = "input";
     private static final String KEY = "key";
     private static final String BODY = "body";
-    private static final String NEXT = "next";
-    private static final String DOCUMENT = "document";
     private static final String ID = ".id";
     private static final StepAddress FIRST_STEP = StepAddress.of(PAGE).step(STEPS, 0);
-    private static final StepAddress FIRST_ITEM_STEP = FIRST_STEP.step(STEPS, 0);
 
     static LanguageQuery jq(String text) {
         return new LanguageQuery("jq", text, null, Map.of());
@@ -111,41 +101,6 @@ class LoweringDiagnosticsTest {
         assertEquals(address, diagnostic.address());
         assertEquals(field, diagnostic.field());
         assertTrue(diagnostic.isError());
-    }
-
-    @Test
-    void aCallOfAFunctionTheSpecificationDoesNotHave() {
-        Call call = new Call("missing", Map.of(), List.of());
-        assertDiagnostic(LoweringCodes.UNKNOWN_FUNCTION, FIRST_ITEM_STEP, "target",
-                only(specification(get(items(call)))));
-        Paginate paginate = new Paginate("loop", new Cursor("from", NEXT), new IsNull(NEXT), 0, false, call);
-        assertDiagnostic(LoweringCodes.UNKNOWN_FUNCTION, StepAddress.of("loop").step(PAGE, 0), "target",
-                only(specification(paginate)));
-        assertDiagnostic(LoweringCodes.UNKNOWN_FUNCTION, null, "start",
-                only(specification(List.of(), "missing", get())));
-    }
-
-    @Test
-    void aBodySignedByAnIdentityTheSpecificationDoesNotHave() {
-        Form body = new Form(new Template("assertion=${GRANT}"), new Sign("nobody", "GRANT"));
-        Request post = request("grant", Method.POST, body, null, List.of());
-        assertDiagnostic(LoweringCodes.UNKNOWN_IDENTITY, StepAddress.of("grant").part(BODY), "sign",
-                only(specification(post)));
-    }
-
-    @Test
-    void aStoreOutsideItems() {
-        assertDiagnostic(LoweringCodes.STORE_OUTSIDE_ITEMS, FIRST_STEP, null, only(specification(get(store()))));
-        // a function that only a step outside items calls stores outside items too
-        Request document = request(DOCUMENT, Method.GET, null, null, List.of(), store());
-        Diagnostic diagnostic = only(specification(get(new Call(DOCUMENT, Map.of(), List.of())), document));
-        assertDiagnostic(LoweringCodes.STORE_OUTSIDE_ITEMS, StepAddress.of(DOCUMENT).step(STEPS, 0), null, diagnostic);
-    }
-
-    @Test
-    void aNextInsideItems() {
-        assertDiagnostic(LoweringCodes.NESTED_NEXT, FIRST_ITEM_STEP, null,
-                only(specification(get(items(new Next(NEXT, jq(".next")))))));
     }
 
     @Test

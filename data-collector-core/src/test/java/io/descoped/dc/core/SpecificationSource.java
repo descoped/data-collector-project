@@ -82,14 +82,15 @@ public enum SpecificationSource {
     }
 
     /**
-     * A document read into the model and lowered; the test fails when the reading or the lowering has a diagnostic.
+     * A document read into the model and lowered; the test fails when the reading, the checks on the model or the
+     * lowering give a diagnostic, an error or a warning.
      *
      * @param document the document
      * @return the specification
      */
     public static Specification lowered(Path document) {
         LoweredSpecification lowered = Lowering.lower(model(document));
-        if (lowered.hasErrors()) {
+        if (!lowered.diagnostics().isEmpty()) {
             fail("the lowering has diagnostics:\n" + lowered.diagnostics().stream().map(String::valueOf)
                     .collect(Collectors.joining("\n")));
         }

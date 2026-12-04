@@ -8,10 +8,11 @@ import java.util.List;
 
 /**
  * The result of {@link Lowering#lower(io.descoped.dc.api.model.Specification)}: the specification as today's nodes,
- * or the diagnostics of what in the model they cannot hold.
+ * with the warnings of the checks on the model, or the errors that stop the lowering.
  *
- * @param specification the specification, or {@code null} when there is a diagnostic
- * @param diagnostics   the diagnostics, in the order the lowering found them; empty when there is a specification
+ * @param specification the specification, or {@code null} when there is an error
+ * @param diagnostics   the diagnostics: the checks' in their order, then the lowering's in the order it found them;
+ *                      only warnings when there is a specification
  */
 public record LoweredSpecification(Specification specification, List<Diagnostic> diagnostics) {
 
@@ -20,19 +21,20 @@ public record LoweredSpecification(Specification specification, List<Diagnostic>
      *
      * @param specification the specification, or {@code null}
      * @param diagnostics   the diagnostics
-     * @throws IllegalArgumentException if there is both a specification and a diagnostic, or neither
+     * @throws IllegalArgumentException if there is both a specification and an error, or neither
      */
     public LoweredSpecification {
         diagnostics = List.copyOf(diagnostics);
-        if ((specification == null) == diagnostics.isEmpty()) {
-            throw new IllegalArgumentException("A lowering gives a specification, or diagnostics");
+        boolean hasError = diagnostics.stream().anyMatch(Diagnostic::isError);
+        if ((specification == null) != hasError) {
+            throw new IllegalArgumentException("A lowering gives a specification, or errors");
         }
     }
 
     /**
-     * Whether the lowering found something today's nodes cannot hold.
+     * Whether the checks or the lowering found an error.
      *
-     * @return {@code true} when it did, and there is no specification
+     * @return {@code true} when they did, and there is no specification
      */
     public boolean hasErrors() {
         return specification == null;
@@ -42,7 +44,7 @@ public record LoweredSpecification(Specification specification, List<Diagnostic>
      * The specification.
      *
      * @return the specification
-     * @throws PlanException with the diagnostics, when there is no specification
+     * @throws PlanException with the diagnostics, when there is an error
      */
     public Specification orElseThrow() {
         if (specification == null) {

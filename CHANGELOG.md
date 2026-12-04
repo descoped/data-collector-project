@@ -57,6 +57,16 @@ may change. Every such change is listed here.
   and then there is no text. A message never shows the text of a template, an expression or a query. `Tokens`
   (`data-collector-dsl`) writes a text as a name, a string, an expression or a raw literal, as the lexer reads it
   back. Nothing uses the printer yet. See [Specification language](docs/specification-language.md#printing-a-model).
+- **The model of a specification is checked before it is lowered.** `ModelChecks.check(model)`
+  (`data-collector-api`, package `io.descoped.dc.api.plan`) finds where the records of a model do not fit together,
+  from the model's structure alone: a start or a call that names no function, a cycle of calls, a body signed by an
+  identity the specification does not have, more than one `items` in a function, an `items` inside `items` or `each`,
+  a `next` that is not directly in its function, a `store` that a call path reaches outside `items`, and `json-items`
+  or `xml-items` anywhere but as the split of `items` directly in a request. Each is an error, a `Diagnostic` with a
+  `check.` code at the step's address, with the call path where the finding depends on it. A function nothing reaches
+  and two header names that differ only in case are warnings. `Lowering.lower` runs the checks first and lowers
+  nothing when they give an error. The 15 example texts give no diagnostic. See
+  [Specification language](docs/specification-language.md#checks-on-the-model).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or

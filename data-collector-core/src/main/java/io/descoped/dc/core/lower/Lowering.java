@@ -18,6 +18,8 @@ import io.descoped.dc.api.node.WhenExpressionIsTrue;
 import io.descoped.dc.api.node.WhenVariableIsNull;
 import io.descoped.dc.api.node.builder.JwtClaims;
 import io.descoped.dc.api.node.builder.JwtHeaderClaims;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 
 import java.util.ArrayList;
@@ -49,6 +51,12 @@ import java.util.TreeMap;
  *   <li>a request: its operation, accepts, retry and body as {@code RequestLowering} says, its steps as
  *       {@code StepLowering} says and its queries as {@code QueryLowering} says.</li>
  * </ul>
+ * The lowering runs {@link ModelChecks} first, and lowers only a model whose records fit together: when the checks give
+ * an error, the result is their diagnostics and nothing is lowered. Their warnings do not stop it: they are the
+ * diagnostics of a lowered specification, and come first among the diagnostics of a lowering that fails. The rest
+ * of the lowering relies on a checked model: every call names a function of the specification, every signed body an
+ * identity of it, every store is inside items on every call path, and every next step is directly in its function.
+ * <p>
  * What today's nodes cannot hold is a diagnostic, with a code of {@link LoweringCodes}, never an exception. A
  * diagnostic's address is in the model's terms, as the source map of a text reads it: the function's id, then the
  * index path of the step through the {@code steps} of the function and of the items and each blocks it is in (the
@@ -75,7 +83,8 @@ public final class Lowering {
      * Lowers a model to today's nodes.
      *
      * @param model the model
-     * @return the specification, or the diagnostics of what today's nodes cannot hold
+     * @return the specification with the warnings of the checks, or the errors of the checks, or the diagnostics of
+     * what today's nodes cannot hold
      * @throws NullPointerException if the model is {@code null}
      */
     public static LoweredSpecification lower(Specification model) {
@@ -84,14 +93,14 @@ public final class Lowering {
     }
 
     private LoweredSpecification lower() {
-        if (!model.functions().containsKey(model.start())) {
-            findings.error(LoweringCodes.UNKNOWN_FUNCTION, null, "start",
-                    "The specification starts at a function it does not have: " + model.start());
+        List<Diagnostic> checks = ModelChecks.check(model);
+        if (checks.stream().anyMatch(Diagnostic::isError)) {
+            return new LoweredSpecification(null, checks);
         }
         Map<String, JwtIdentity> identities = new LinkedHashMap<>();
         model.identities().forEach(identity -> identities.put(identity.id(), identity(identity)));
         QueryLowering queries = new QueryLowering(findings);
-        StepLowering steps = new StepLowering(model.functions().keySet(), ItemsReach.of(model), queries, findings);
+        StepLowering steps = new StepLowering(queries, findings);
         RequestLowering requests = new RequestLowering(identities, steps, queries, findings);
         Map<String, Node> functions = new LinkedHashMap<>();
         for (Function function : model.functions().values()) {
@@ -101,11 +110,13 @@ public final class Lowering {
             });
         }
         if (!findings.diagnostics().isEmpty()) {
-            return new LoweredSpecification(null, findings.diagnostics());
+            List<Diagnostic> diagnostics = new ArrayList<>(checks);
+            diagnostics.addAll(findings.diagnostics());
+            return new LoweredSpecification(null, diagnostics);
         }
         Security security = new Security(model.certificate(), new ArrayList<Identity>(identities.values()));
         return new LoweredSpecification(new io.descoped.dc.api.Specification(model.id(), model.name(), flowContext(),
-                security, model.start(), functions), List.of());
+                security, model.start(), functions), checks);
     }
 
     private FlowContext flowContext() {
