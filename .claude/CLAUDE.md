@@ -16,7 +16,7 @@ specifications as tasks over HTTP. One Maven reactor, group `io.descoped.dc`, ow
 | `data-collector-api` | `io.descoped.dc.api` | the nodes the engine runs and their Java builders (`node`, `node.builder`, `Builders`), which tests and a worker embedded in Java use, the model of a specification as an author writes it (`model`: records in sealed families, standing on the JDK alone, with `SpecificationDump`; data-collector-dsl-model reads a text into it, core lowers it to the nodes), the plan (`plan`: a specification compiled into addressed steps, diagnostics, and the checks of whether the records of a model fit together, `ModelChecks` with `check.*` codes), and the service interfaces for HTTP, content stores (`ContentStoreInitializer`), expression functions and health |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | the text language of specifications (`docs/specification-language.md`), standing alone: it depends on nothing but the JDK and knows nothing of dc's model or engine. A hand-written lexer and recursive descent parser (`SpecificationParser`), the syntax tree that keeps comments and blank lines (`syntax`), the mistakes as `SyntaxDiagnostic` (`syntax.*` codes), and the formatter (`SpecificationFormatter`), which prints a text in one fixed layout, and `Tokens`, which writes a text as a name, a string, an expression or a raw literal that the lexer reads back; data-collector-dsl-model uses it |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | the text of a specification read into the model, and a model printed as text: `SpecificationReader.read(file, text)` parses it with data-collector-dsl, turns the syntax tree into the records of `io.descoped.dc.api.model` (the start function is the first function), reports what the model cannot hold as `Diagnostic`s (`model.*` codes in `ModelCodes`; the parser's `syntax.*` pass through) with their places in the file, and gives a `SourceMap` from the model's functions, steps and fields (by `StepAddress`) to the text; `SpecificationPrinter.print(model)` builds the syntax tree and formats it, the text reading back to the same model (start function first), or reports what the text cannot say (`print.*` codes in `PrintCodes`); the server reads the body of `PUT /tasks` and `POST /specifications/validate` with the reader, and gives each diagnostic its place through the `SourceMap` |
-| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the compile of a plan into what a run needs, with its diagnostics (`compile`), the lowering of the model of a specification to the nodes the engine runs, with its diagnostics (`lower`: `Lowering`, which runs `ModelChecks` first, `lower.*` codes in `LoweringCodes`; not exported: `SpecificationCheck.of(model)` and `WorkerBuilder.specification(model)` are the public entries for a model), the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
+| `data-collector-core` | `io.descoped.dc.core` | the engine: `Worker`, the node handlers, the compile of a plan into what a run needs, with its diagnostics (`compile`), the lowering of the model of a specification to the nodes the engine runs, with its diagnostics (`lower`: `Lowering`, which runs `ModelChecks` first, `lower.*` codes in `LoweringCodes`; not exported: `SpecificationCheck.of(model)` and `WorkerBuilder.specification(model)` are the public entries for a model), the engine that runs the model directly (`engine`, not exported: `ModelEngine`, which `Worker` runs for a worker built from a model when the development switch `dc.engine` is `model`; structured concurrency on virtual threads, one writer of the stream; it names nothing of today's nodes, contexts or handlers, which `EngineBoundaryTest` holds; every difference from today's engine that a caller can see is in `docs/new-engine.md`), the document parsers and file bodies both engines use (`document`), the expression language (JEXL in its sandbox, `el`), the `java.net.http` client, client certificates (BusinessSSL), Maskinporten JWT, metrics |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | content store provider `discarding`: behaves as `rawdata` does and drops the content |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | content store provider `rawdata`: content to rawdata-client topics, optionally encrypted |
 | `data-collector-server-base` | `io.descoped.dc.application` | the Undertow application: service discovery, routing, CORS, health, Prometheus metrics |
@@ -44,9 +44,12 @@ owner's notes; the work goes PR by PR.
 ## Invariants (never violate)
 
 - **JDK 27 baseline** (`maven.compiler.release` 27; owner's decision, 2026-11-26): dc is built for, tested on and runs
-  on JDK 27 only (`ci.yml`, the image). JDK 17 and JDK 28 are out of scope. Preview features are off until the first
-  pull request that uses structured concurrency turns `--enable-preview` on everywhere (javac, javadoc, Surefire, the
-  image); then they are used only for `StructuredTaskScope`, each use with `@SuppressWarnings("preview")`.
+  on JDK 27 only (`ci.yml`, the image). JDK 17 and JDK 28 are out of scope. Its preview features are on everywhere
+  (`--enable-preview`: javac, Javadoc, every Surefire `argLine` after `@{argLine}` as `${preview.argLine}`, the
+  server's `java.args` and `check.args`, `build-and-run.sh`, `sonar.java.enablePreview`), for the structured
+  concurrency of the engine that runs the model. They are used only for `StructuredTaskScope` and its types, each use
+  with `@SuppressWarnings("preview")`, and only in `io.descoped.dc.core.engine.TaskGroup`, which names the API by
+  its full name (an import of a preview API cannot carry the suppression).
 - **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the
   modernisation is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message
   per position, in the source's order, each position once, also after a resume; nothing after a refused publish; a
@@ -134,9 +137,13 @@ owner's notes; the work goes PR by PR.
 - An engine test is written against the text of a specification and what a caller can see (the stream and its pages,
   the requests the source got, how the run ended), never against today's nodes, builders or engine classes:
   `EngineCase` (data-collector-core's tests) runs a text against the scripted source of data-collector-testutils
-  (`Simulator.scripted()`), and its one method `worker` builds every worker, the place that will choose the engine
-  (`dc.engine`). A shape the text cannot say keeps its node-built pin in `OldEngineOnlyPinsTest`, which goes with
-  today's engine.
+  (`Simulator.scripted()`), and its one method `worker` builds every worker from the model, so every case runs on
+  the engine the development switch picks: `-Ddc.engine=model` runs the tests on the engine that runs the model,
+  the default (`nodes`) on today's. A test of a behaviour in which the engines differ on purpose asserts each
+  engine's own outcome with `EngineCase.onTheModelEngine()`, never a weaker assertion that both pass, and the
+  difference is in the table of `docs/new-engine.md`; a difference that is not there is a defect of the new engine.
+  CI runs the classes that must pass on the new engine in a step of its own (`MODEL_ENGINE_TESTS` in `ci.yml`). A
+  shape the text cannot say keeps its node-built pin in `OldEngineOnlyPinsTest`, which goes with today's engine.
 - An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine
   does not fix (two requests that two threads send at the same time: assert them sorted, or as a set and a count), and
   a test whose outcome depends on how many threads are free sets `data.collector.worker.threads` itself, because the

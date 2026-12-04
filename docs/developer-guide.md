@@ -17,6 +17,8 @@ in the [specification language](specification-language.md); the nodes the engine
 ### Requirements
 
 - JDK 27. The build compiles with `release 27`, and the enforcer plugin fails the build on a Java older than 27.
+  JDK 27's preview features are on: the build gives `--enable-preview` to javac, Javadoc and every test JVM
+  (`preview.argLine` in the root POM). dc uses them only for structured concurrency (`StructuredTaskScope`).
 - Maven comes with the Maven Wrapper, `./mvnw`. The enforcer plugin requires Maven 3.6.3 or later and below 4.
 - Docker with Compose v2, only to build and run the server image. See [Getting started](getting-started.md).
 
@@ -587,6 +589,9 @@ with the version of the root POM's `rawdata-client.version` property.
 On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). `io.descoped.dc.api`
 does not declare `uses` for `ContentStoreInitializer`, so a connector module is resolved only when a module requires it
 or it is added with `--add-modules`. The server's start script uses `--add-modules ALL-MODULE-PATH`.
+
+dc is compiled with JDK 27's preview features on (structured concurrency): start the JVM that runs it with
+`--enable-preview`, as the server's `java.args` does.
 
 ### Running a specification
 

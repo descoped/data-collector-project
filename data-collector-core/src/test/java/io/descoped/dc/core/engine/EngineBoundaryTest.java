@@ -28,7 +28,7 @@ class EngineBoundaryTest {
                     + "|io\\.descoped\\.dc\\.api\\.context\\b"
                     + "|io\\.descoped\\.dc\\.core\\.handler\\b"
                     + "|io\\.descoped\\.dc\\.core\\.lower\\b"
-                    + "|\\b(ExecutionContext|PageContext|Executor|WorkerTasks|FixedThreadPool|PaginationLifecycle)\\b");
+                    + "|\\b(Builders|ExecutionContext|PageContext|Executor|WorkerTasks|FixedThreadPool|PaginationLifecycle)\\b");
 
     @Test
     void theEngineNamesNothingOfTodaysEngine() throws IOException {
@@ -58,6 +58,7 @@ class EngineBoundaryTest {
                 "import io.descoped.dc.api.node.builder.GetBuilder;",
                 "import io.descoped.dc.api.context.ExecutionContext;",
                 "PageContext page;",
+                "Builders.get(\"page\");",
                 "import io.descoped.dc.core.handler.Handlers;",
                 "import io.descoped.dc.core.lower.Lowering;",
                 "Executor.execute(node, context);",

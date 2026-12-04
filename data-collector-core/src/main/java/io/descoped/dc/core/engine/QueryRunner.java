@@ -112,7 +112,9 @@ final class QueryRunner {
             case LanguageQuery language when XPATH.equals(language.language()) -> new XPathParser();
             case StreamItems items when items.format() == StreamFormat.JSON -> new JsonTokenParser();
             case StreamItems _ -> new XmlTokenParser();
-            default -> throw new IllegalStateException("No document parser for the query " + split);
+            // the query is named by its kind only: its text may hold a secret
+            default -> throw new IllegalStateException("No document parser for a split of the kind "
+                    + (split instanceof LanguageQuery language ? language.language() : split.getClass().getSimpleName()));
         };
     }
 
