@@ -1,0 +1,167 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.Token.Kind;
+import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.StringPart;
+import io.descoped.dc.dsl.syntax.TextPart;
+
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Texts written as tokens of the language: whether a text is a name, and a text written as a string, an expression
+ * or a raw literal. It is for a syntax tree built to be printed ({@link SpecificationFormatter#format(
+ * io.descoped.dc.dsl.syntax.SpecificationFile)}), whose leaves are written as the parser keeps them.
+ * <p>
+ * Each method writes the token and reads it back with the lexer, and gives the token as the lexer reads it only when
+ * that gives back exactly the text it was given. A text that no token of the kind can hold gives nothing: a text with
+ * a line end (<code>\n</code>, so also <code>\r\n</code>), which no token spans, and an expression whose braces do not
+ * balance or that leaves a quote open. The spans of a token are those of the token written alone. Each method takes
+ * time linear in the length of the text.
+ */
+public final class Tokens {
+
+    private static final String FILE = "token";
+    private static final String EXPRESSION_START = "${";
+    private static final String QUOTE = "'";
+
+    private Tokens() {
+    }
+
+    /**
+     * Whether a text is a name: an ASCII letter or <code>_</code>, then ASCII letters, digits, <code>_</code> and
+     * <code>-</code>. Every word of the grammar is a name too.
+     *
+     * @param text the text
+     * @return {@code true} when the lexer reads the text as one name
+     * @throws NullPointerException if the text is {@code null}
+     */
+    public static boolean isName(String text) {
+        Token token = token(Objects.requireNonNull(text, "text"));
+        return token != null && token.is(Kind.WORD);
+    }
+
+    /**
+     * A text written as a string that holds no expression: a <code>"</code> and a backslash are escaped, and so is a
+     * <code>$</code> right before <code>{</code>, which would start an expression.
+     *
+     * @param text the text the string gives
+     * @return the string, whose parts are text only, or nothing when the text holds a line end
+     * @throws NullPointerException if the text is {@code null}
+     */
+    public static Optional<StringLiteral> string(String text) {
+        Objects.requireNonNull(text, "text");
+        StringBuilder written = new StringBuilder(text.length() + 2).append('"');
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '"' || c == '\\' || (c == '$' && i + 1 < text.length() && text.charAt(i + 1) == '{')) {
+                written.append('\\');
+            }
+            written.append(c);
+        }
+        return stringToken(written.append('"').toString())
+                .filter(string -> string.parts().stream().allMatch(TextPart.class::isInstance))
+                .filter(string -> text.equals(joined(string)));
+    }
+
+    /**
+     * A template written as a string: text with expressions in it, each written <code>${...}</code>. Each
+     * <code>${</code> of the template starts an expression, which runs to its closing brace as the lexer reads one
+     * in a string, and is written as it is; in the text between them, a <code>"</code> and a backslash are escaped.
+     *
+     * @param template the template
+     * @return the string, whose parts joined, each expression as <code>${source}</code>, are the template; nothing
+     *         when the template holds a line end or a <code>${</code> whose expression does not close
+     * @throws NullPointerException if the template is {@code null}
+     */
+    public static Optional<StringLiteral> template(String template) {
+        Objects.requireNonNull(template, "template");
+        Reporter reporter = new Reporter(FILE);
+        Lexer lexer = new Lexer(template, reporter);
+        StringBuilder written = new StringBuilder(template.length() + 2).append('"');
+        int i = 0;
+        while (i < template.length()) {
+            char c = template.charAt(i);
+            if (template.startsWith(EXPRESSION_START, i)) {
+                int end = lexer.expressionAt(i).span().end();
+                if (reporter.attempts() > 0) {
+                    return Optional.empty();
+                }
+                written.append(template, i, end);
+                i = end;
+                continue;
+            }
+            if (c == '"' || c == '\\') {
+                written.append('\\');
+            }
+            written.append(c);
+            i++;
+        }
+        return stringToken(written.append('"').toString())
+                .filter(string -> string.parts().stream()
+                        .noneMatch(part -> part instanceof TextPart text && text.text().contains(EXPRESSION_START)))
+                .filter(string -> template.equals(joined(string)));
+    }
+
+    /**
+     * An expression written <code>${source}</code>.
+     *
+     * @param source the expression, as written between <code>${</code> and <code>}</code>
+     * @return the expression, or nothing when the lexer would not read the source as one expression: its braces do
+     *         not balance, a quote in it is not closed, or it holds a line end
+     * @throws NullPointerException if the source is {@code null}
+     */
+    public static Optional<Expression> expression(String source) {
+        Objects.requireNonNull(source, "source");
+        Token token = token(EXPRESSION_START + source + "}");
+        if (token == null || !token.is(Kind.EXPRESSION)) {
+            return Optional.empty();
+        }
+        Expression expression = (Expression) token.value();
+        return source.equals(expression.source()) ? Optional.of(expression) : Optional.empty();
+    }
+
+    /**
+     * A query written as a raw literal, <code>'...'</code>, each <code>'</code> in it written <code>''</code>.
+     *
+     * @param query the query
+     * @return the raw literal, or nothing when the query holds a line end
+     * @throws NullPointerException if the query is {@code null}
+     */
+    public static Optional<RawLiteral> raw(String query) {
+        Objects.requireNonNull(query, "query");
+        Token token = token(QUOTE + query.replace(QUOTE, QUOTE + QUOTE) + QUOTE);
+        if (token == null || !token.is(Kind.RAW)) {
+            return Optional.empty();
+        }
+        RawLiteral raw = (RawLiteral) token.value();
+        return query.equals(raw.text()) ? Optional.of(raw) : Optional.empty();
+    }
+
+    private static Optional<StringLiteral> stringToken(String written) {
+        Token token = token(written);
+        return token != null && token.is(Kind.STRING) ? Optional.of((StringLiteral) token.value()) : Optional.empty();
+    }
+
+    // the one token the text is, read with no mistake; null when the text is not exactly one token
+    private static Token token(String text) {
+        Reporter reporter = new Reporter(FILE);
+        Token token = new Lexer(text, reporter).next();
+        boolean whole = token.start() == 0 && token.end() == text.length() && token.trailing() == null;
+        return whole && reporter.attempts() == 0 ? token : null;
+    }
+
+    // the text of a string's parts, each expression as ${source}
+    private static String joined(StringLiteral string) {
+        StringBuilder text = new StringBuilder();
+        for (StringPart part : string.parts()) {
+            switch (part) {
+                case TextPart textPart -> text.append(textPart.text());
+                case Expression expression -> text.append(EXPRESSION_START).append(expression.source()).append('}');
+            }
+        }
+        return text.toString();
+    }
+}
