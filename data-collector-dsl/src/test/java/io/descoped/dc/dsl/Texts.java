@@ -6,6 +6,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -14,18 +16,44 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * What the tests share: the test files, a parse that must succeed, the diagnostics as text, and the golden files. A
- * missing golden file is written and the test fails once, so a new file is read before it is committed; run with
- * {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and read their diff.
+ * What the tests share: the test files and the example specifications, a parse that must succeed, the diagnostics as
+ * text, and the golden files. A missing golden file is written and the test fails once, so a new file is read before
+ * it is committed; run with {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and
+ * read their diff.
  */
 final class Texts {
 
     static final Path RESOURCES = Path.of("src/test/resources");
-    static final Path DOCUMENTS = RESOURCES.resolve("documents");
     static final Path MISTAKES = RESOURCES.resolve("mistakes");
+    /** The repository root: the nearest directory above the working directory that has {@code examples/specs}. */
+    static final Path REPOSITORY = repository();
+    /** The specification the server ships as its example task. */
+    static final Path PAGE_TEST =
+            REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.dc");
     private static final String UPDATE_PROPERTY = "golden.update";
+    private static final String DC = ".dc";
 
     private Texts() {
+    }
+
+    private static Path repository() {
+        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
+    }
+
+    /**
+     * The 15 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
+     * by file name.
+     */
+    static List<Path> documents() {
+        List<Path> documents = new ArrayList<>(files(REPOSITORY.resolve("examples").resolve("specs"), DC));
+        documents.add(PAGE_TEST);
+        documents.sort(Comparator.comparing(path -> path.getFileName().toString()));
+        return List.copyOf(documents);
     }
 
     /** The files of a directory with the extension, sorted. */

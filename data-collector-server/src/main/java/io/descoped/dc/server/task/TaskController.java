@@ -4,6 +4,7 @@ import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.server.specification.CheckedSpecification;
 import io.descoped.dc.server.specification.DiagnosticsAnswer;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.specification.SpecificationBody;
@@ -71,16 +72,26 @@ public class TaskController implements Controller {
         SpecificationBody.receive(exchange, this::createWorkerTask);
     }
 
-    // a specification that is refused creates no task: the answer lists why
+    // a specification that is refused creates no task: the answer lists why, with the warnings of the check
     private void createWorkerTask(HttpServerExchange exchange, String body) {
+        CheckedSpecification checked = SpecificationBody.check(SpecificationBody.BODY, body);
+        if (checked.hasErrors()) {
+            refuse(exchange, new RefusedSpecificationException(checked.diagnostics()));
+            return;
+        }
         try {
-            String workerId = workerService.createOrRejectTask(SpecificationBody.read(body));
+            String workerId = workerService.createOrRejectTask(checked.model());
             int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
             exchange.setStatusCode(statusCode);
         } catch (RefusedSpecificationException e) {
-            LOG.info("{}", e.getMessage());
-            DiagnosticsAnswer.refused(exchange, e.diagnostics());
+            refuse(exchange, e);
         }
+    }
+
+    // the log names the codes, never what the body holds
+    private static void refuse(HttpServerExchange exchange, RefusedSpecificationException refused) {
+        LOG.info("{}", refused.getMessage());
+        DiagnosticsAnswer.refused(exchange, refused.diagnostics());
     }
 
 

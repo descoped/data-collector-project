@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The 15 documents of the language's design, read where data-collector-dsl keeps them: each reads with no
+ * The 15 documents of the language's design, the example specifications, read where they are: each reads with no
  * diagnostic, and the dump of its model ({@link SpecificationDump}) is the golden file
  * {@code src/test/resources/model/<name>.txt}. The models of two of them were built by hand in data-collector-api, line
  * by line from the same documents; the reader gives exactly those.
@@ -40,7 +40,7 @@ class DocumentsTest {
     Stream<DynamicTest> theModelsBuiltByHandAreTheModelsRead() {
         return Stream.of("enhetsregisteret-test-spec", "altinn3-test-spec").map(name ->
                 DynamicTest.dynamicTest(name, () -> {
-                    ReadResult result = Texts.valid(Texts.read(Texts.DOCUMENTS.resolve(name + ".dc")));
+                    ReadResult result = Texts.valid(Texts.read(Texts.EXAMPLES.resolve(name + ".dc")));
                     assertEquals(Texts.read(Texts.PAGE_MODEL.resolve(name + TXT)),
                             SpecificationDump.dump(result.specification()));
                 }));

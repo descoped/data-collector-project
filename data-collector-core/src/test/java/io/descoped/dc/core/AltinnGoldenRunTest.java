@@ -13,11 +13,10 @@ import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.io.IOException;
@@ -33,8 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * instances, one attachment gone and one failing, which the specification accepts) and the simulated Maskinporten.
  * The certificate bundle the specification names is made by TestCertificates.
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -77,13 +75,12 @@ class AltinnGoldenRunTest {
 
     // the token grant, the exchange, the one page of instances, and each instance's data elements: a form each, and
     // an attachment for every third, of which one is gone (404) and one fails (500)
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void altinn3Test(SpecificationSource source) throws Exception {
+    void altinn3Test() throws Exception {
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
             Worker.newBuilder()
-                    .specification(source.example("altinn3-test"))
+                    .specification(SpecificationSource.example("altinn3-test"))
                     .configuration(configuration())
                     .buildCertificateFactory(scanDir)
                     .contentStore(contentStore)

@@ -270,47 +270,47 @@ remove-filesystem-dev: ## remove filesystem
 
 .PHONY: collect-freg-playground
 collect-freg-playground: ## Collect freg playground
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/ske-freg-playground-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-playground-spec.dc
 
 .PHONY: collect-freg-konsument-test
 collect-freg-konsument-test: ## Collect konsument test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/ske-freg-konsument-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-konsument-test-spec.dc
 
 .PHONY: collect-freg-bulk-uttrekk-prod
 collect-freg-bulk-uttrekk-prod: ## Collect freg bulk uttrekk
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/ske-freg-bulk-uttrekk-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-bulk-uttrekk-spec.dc
 
 .PHONY: collect-sirius-person-utkast
 collect-sirius-person-utkast: ## Collect sirius person utkast
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/ske-sirius-person-utkast-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-utkast-spec.dc
 
 .PHONY: collect-sirius-person-fastsatt
 collect-sirius-person-fastsatt: ## Collect sirius person fastsatt
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/ske-sirius-person-fastsatt-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-fastsatt-spec.dc
 
 .PHONY: collect-tvinn-test
 collect-tvinn-test: ## Collect tvinn Test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/toll-tvinn-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-test-spec.dc
 
 .PHONY: collect-tvinn-api-test
 collect-tvinn-api-test: ## Collect tvinn API-test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/toll-tvinn-api-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-api-test-spec.dc
 
 .PHONY: collect-altinn-test
 collect-altinn-test: ## Collect Altinn 3 Test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/altinn3-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/altinn3-test-spec.dc
 
 .PHONY: collect-moveit-test
 collect-moveit-test: ## Collect MoveIt Test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/moveit-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/moveit-test-spec.dc
 
 .PHONY: collect-enheter-test
 collect-enheter-test: ## Collect enheter test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/enhetsregisteret-test-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
 
 .PHONY: collect-enheter-download
 collect-enheter-download: ## Collect enheter download (huge file)
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: application/json' -d @specs/enhetsregisteret-download-spec.json
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-download-spec.dc
 
 .PHONY: list-tasks
 list-tasks: ## List running tasks

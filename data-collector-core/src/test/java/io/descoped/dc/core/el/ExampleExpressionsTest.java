@@ -10,15 +10,14 @@ import io.descoped.dc.api.node.XPath;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.PlanStep;
 import io.descoped.dc.api.plan.Plans;
+import io.descoped.dc.core.SpecificationSource;
 import io.descoped.dc.core.compile.CompiledPlan;
 import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.JexlInfo;
 import org.apache.commons.jexl3.JexlScript;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.lang.reflect.RecordComponent;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +26,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Every expression the example specifications use, read through the model, parses with the sandbox's engine and
+ * Every expression the example specifications use, read and lowered to the nodes, parses with the sandbox's engine and
  * features, and core's compile of each example finds nothing wrong; JEXL gives the variables each one reads, and the
  * line and the column of the error of one that does not parse. The count of distinct expressions makes a new example, or a changed one, show up here.
  * <p>
@@ -48,32 +46,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ExampleExpressionsTest {
 
-    static final Path REPOSITORY = repository();
-
-    private static Path repository() {
-        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
-                return dir;
-            }
-        }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
-    }
-
-    // every examples/specs/*.json, sorted, then the server's page-test.json
-    static List<Path> documents() throws IOException {
-        List<Path> specifications;
-        try (Stream<Path> files = Files.list(REPOSITORY.resolve("examples").resolve("specs"))) {
-            specifications = files.filter(path -> path.toString().endsWith(".json")).sorted().toList();
-        }
-        Path pageTest = REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.json");
-        return Stream.concat(specifications.stream(), Stream.of(pageTest)).toList();
-    }
-
     // the JEXL texts of every example, each with the parsed expression the compiler made of it
-    static Map<String, ParsedExpression> exampleExpressions() throws IOException {
+    static Map<String, ParsedExpression> exampleExpressions() {
         Map<String, ParsedExpression> found = new TreeMap<>();
-        for (Path document : documents()) {
-            Specification specification = Specification.deserialize(Files.readString(document)).end();
+        for (Path document : SpecificationSource.documents()) {
+            Specification specification = SpecificationSource.lowered(document);
             Texts texts = new Texts();
             NodeWalker.walk(specification, texts::read);
             texts.read(specification.flowContext().variables());
@@ -92,7 +69,7 @@ class ExampleExpressionsTest {
     static final int DISTINCT_EXPRESSIONS = 62;
 
     @Test
-    void thatEveryExampleExpressionParses() throws IOException {
+    void thatEveryExampleExpressionParses() {
         Map<String, ParsedExpression> expressions = exampleExpressions();
         // a text whose expression does not parse would not have compiled
         expressions.forEach((text, parsed) -> assertNotNull(parsed.parsed(), text));
@@ -101,7 +78,7 @@ class ExampleExpressionsTest {
 
     // a method call ends a path (cast.toLong(...) reads cast), and a quoted key is a segment (ENV.'a.b' reads ENV and a.b)
     @Test
-    void thatJexlGivesTheVariablesAnExpressionReads() throws IOException {
+    void thatJexlGivesTheVariablesAnExpressionReads() {
         Map<String, ParsedExpression> expressions = exampleExpressions();
         expressions.forEach((text, parsed) -> assertFalse(variables(parsed).isEmpty(), text));
         assertEquals(Set.of("position"), variables(expressions.get("position")));
@@ -138,9 +115,9 @@ class ExampleExpressionsTest {
     // core's compile of each example's plan finds nothing wrong: every text of every step, every query, and every
     // variable; the table holds each jq query and each regular expression of the plan once
     @Test
-    void thatEveryExampleCompilesWithNoDiagnostic() throws IOException {
-        for (Path document : documents()) {
-            Specification specification = Specification.deserialize(Files.readString(document)).end();
+    void thatEveryExampleCompilesWithNoDiagnostic() {
+        for (Path document : SpecificationSource.documents()) {
+            Specification specification = SpecificationSource.lowered(document);
             Plan plan = Plans.compile(specification).orElseThrow();
             CompiledPlan compiled = CompiledPlan.compile(plan);
             String name = document.getFileName().toString();

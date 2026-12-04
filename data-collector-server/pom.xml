@@ -17,7 +17,7 @@
 
     <properties>
         <!-- requires: Tika, Undertow and lmdbjava are automatic modules, so javac warns on every requires
-             of them. opens: worker.config is a package of resources only (worker.config/page-test.json), which
+             of them. opens: worker.config is a package of resources only (worker.config/page-test.dc), which
              javac does not see. Neither can be changed in this module. -->
         <lint.exclusions>,-opens,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
     </properties>
@@ -39,6 +39,11 @@
                     <artifactId>commons-logging</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl-model</artifactId>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>

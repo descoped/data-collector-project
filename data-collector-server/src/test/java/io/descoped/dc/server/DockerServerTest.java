@@ -56,7 +56,7 @@ class DockerServerTest {
 
     @Test
     void testPutTask() throws InterruptedException {
-        String spec = CommonUtils.readFileOrClasspathResource("worker.config/page-test.json").replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
+        String spec = CommonUtils.readFileOrClasspathResource("worker.config/page-test.dc").replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
         client.put("/tasks", spec).expect201Created();
         LOG.trace("list: {}", client.get("/tasks").expect200Ok().body());
         client.put("/tasks", spec).expectAnyOf(HttpStatus.HTTP_CONFLICT.code());

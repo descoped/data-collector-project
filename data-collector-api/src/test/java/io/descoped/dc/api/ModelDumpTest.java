@@ -3,22 +3,14 @@ package io.descoped.dc.api;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.api.node.builder.XmlTokenBuilder;
 import io.descoped.dc.api.security.Masking;
-import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static io.descoped.dc.api.Builders.addContent;
 import static io.descoped.dc.api.Builders.body;
@@ -57,8 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The canonical model dump ({@link ModelDump}) of every example document and of a specification built in Java that
- * holds what the examples do not, each against a golden file in {@code src/test/resources/model}. A missing golden
+ * The canonical model dump ({@link ModelDump}) of a specification built in Java that holds every node kind and
+ * property the example specifications do not, against a golden file in {@code src/test/resources/model}; the dumps of
+ * the examples, lowered from their text, are core's. A missing golden
  * file is written and the test fails once, so a new file is read before it is committed; run with
  * {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -66,59 +59,10 @@ public class ModelDumpTest {
 
     private static final String UPDATE_PROPERTY = "golden.update";
     private static final Path GOLDEN = Path.of("src/test/resources/model");
-    private static final Pattern NODE_LINE = Pattern.compile(" *([A-Z][A-Za-z]*)");
-
-    // every node interface that has a handler in core or is a configuration, the root, and a multipart body's part
-    private static final Set<String> KINDS = new TreeSet<>(List.of(
-            "Specification", "FlowContext", "Security", "JwtIdentity",
-            "Paginate", "Get", "Post", "Put", "Delete",
-            "Execute", "Sequence", "NextPage", "Parallel", "ForEach", "Process", "Console", "AddContent", "Publish",
-            "WhenVariableIsNull", "WhenExpressionIsTrue",
-            "HttpStatusValidation", "HttpStatusRetryWhile", "BodyContains",
-            "BodyPublisher", "BodyPart", "StringBodyPublisherProducer", "JwtTokenBodyPublisherProducer",
-            "Body", "Eval", "XPath", "JqPath", "RegEx", "JsonToken", "XmlToken"));
-
-    @TestFactory
-    Stream<DynamicTest> everyExampleDumpsAsItsGoldenFile() throws IOException {
-        return ExampleSpecificationsTest.documents().stream()
-                .map(document -> DynamicTest.dynamicTest(ExampleSpecificationsTest.name(document),
-                        () -> assertGolden(dump(document), GOLDEN.resolve(goldenName(document)))));
-    }
 
     @Test
     void theHandBuiltSpecificationDumpsAsItsGoldenFile() {
         assertGolden(ModelDump.dump(handBuilt().end()), GOLDEN.resolve("hand-built.txt"));
-    }
-
-    @Test
-    void theDumpsHoldEveryNodeKind() throws IOException {
-        Set<String> seen = new TreeSet<>();
-        for (Path document : ExampleSpecificationsTest.documents()) {
-            seen.addAll(kinds(dump(document)));
-        }
-        seen.addAll(kinds(ModelDump.dump(handBuilt().end())));
-        assertEquals(KINDS, seen);
-    }
-
-    @Test
-    void aDocumentReadTwentyTimesDumpsTheSameWithItsInputVariablesInOrder() throws IOException {
-        Path document = ExampleSpecificationsTest.documents().stream()
-                .filter(path -> path.getFileName().toString().equals("enhetsregisteret-updates-spec.json"))
-                .findFirst().orElseThrow();
-        String first = dump(document);
-        for (int i = 1; i < 20; i++) {
-            assertEquals(first, dump(document), "read " + (i + 1));
-        }
-        assertEquals(List.of("\"fromStartPosition\"", "\"nextPosition\""), inputVariables(first, "loop-pages-until-done"));
-    }
-
-    @TestFactory
-    Stream<DynamicTest> everyExampleDumpsTheSameAfterARoundTrip() throws IOException {
-        return ExampleSpecificationsTest.documents().stream()
-                .map(document -> DynamicTest.dynamicTest(ExampleSpecificationsTest.name(document), () -> {
-                    String serialized = Specification.deserialize(Files.readString(document)).serialize();
-                    assertEquals(dump(document), ModelDump.dump(Specification.deserialize(serialized).end()));
-                }));
     }
 
     // pins a defect: JSON holds a binary form part as base64 text, and the reader takes that text for the part's value
@@ -212,52 +156,6 @@ public class ModelDumpTest {
                         .url("${baseURL}/retry")
                         .retryWhile(statusCode().is(404, TimeUnit.SECONDS, 5))
                         .validate(status().success(200)));
-    }
-
-    private static String dump(Path document) throws IOException {
-        return ModelDump.dump(Specification.deserialize(Files.readString(document)).end());
-    }
-
-    private static String goldenName(Path document) {
-        String fileName = document.getFileName().toString();
-        return fileName.substring(0, fileName.length() - ".json".length()) + ".txt";
-    }
-
-    private static Set<String> kinds(String dump) {
-        Set<String> kinds = new TreeSet<>();
-        for (String line : dump.split("\n")) {
-            var matcher = NODE_LINE.matcher(line);
-            if (matcher.matches()) {
-                kinds.add(matcher.group(1));
-            }
-        }
-        return kinds;
-    }
-
-    // the input variable names of the Execute of a function, in the order the dump prints them
-    private static List<String> inputVariables(String dump, String executeId) {
-        String[] lines = dump.split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i].strip().equals("executeId \"" + executeId + "\"")) {
-                int depth = indent(lines[i]);
-                int j = i + 1;
-                while (j < lines.length && indent(lines[j]) == depth && !lines[j].strip().equals("inputVariables")) {
-                    j++;
-                }
-                List<String> names = new ArrayList<>();
-                for (j++; j < lines.length && indent(lines[j]) > depth; j++) {
-                    if (indent(lines[j]) == depth + 2) {
-                        names.add(lines[j].strip());
-                    }
-                }
-                return names;
-            }
-        }
-        return fail("no Execute of " + executeId + " in\n" + dump);
-    }
-
-    private static int indent(String line) {
-        return line.length() - line.stripLeading().length();
     }
 
     private static void assertGolden(String actual, Path goldenFile) {

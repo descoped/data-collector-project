@@ -1,5 +1,5 @@
 Specification
-  id "SKE-SIRIUS-UTKAST"
+  id "SKE-SIRIUS-FASTSATT"
   name "Collect Sirius"
   startFunction "loop"
   flowContext
@@ -10,10 +10,10 @@ Specification
         "baseURL" "https://api-at.sits.no"
         "rettighetspakke" "ssb"
         "hentAntallMeldingerOmGangen" "100"
-        "hendelse" "utkast"
+        "hendelse" "fastsatt"
         "nextSequence" "${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}"
       globalState
-        "global.topic" "sirius-person-utkast"
+        "global.topic" "sirius-person-fastsatt"
   security
     Security
       bundleName "ske-test-certs"
@@ -43,7 +43,7 @@ Specification
         HttpStatusValidation
           success
             200 []
-          failed [400, 404, 500]
+          failed []
       pipes
         Sequence
           splitQuery
@@ -80,10 +80,10 @@ Specification
               contentKey "entry"
               state {}
             Execute
-              executeId "utkast-melding"
+              executeId "fastsatt-melding"
               requiredInputs []
               inputVariables
-                "utkastIdentifikator"
+                "fastsattIdentifikator"
                   XPath
                     expression "/hendelse/identifikator"
                     bindings {}
@@ -99,8 +99,8 @@ Specification
               positionVariableExpression "${position}"
       returnVariables ["nextSequence"]
     Get
-      id "utkast-melding"
-      url "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
+      id "fastsatt-melding"
+      url "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${fastsattIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
       requestHeaders {}
       retryWhile []
       responseValidators
@@ -127,7 +127,7 @@ Specification
                     expression "/feil/kode"
                     bindings {}
                 equalToStringLiteral "SM-013"
-          failed [400, 404, 500]
+          failed []
       pipes
         AddContent
           positionVariableExpression "${position}"

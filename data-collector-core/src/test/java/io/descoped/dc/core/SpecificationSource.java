@@ -10,61 +10,69 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Where a golden run takes its specification from: the JSON example, read by the JSON reader, or the text of the same
- * example (the documents of data-collector-dsl), read into the model and lowered to the engine's nodes. A run gives
- * the same golden files from both.
+ * Where a golden run, and every other test of an example, takes its specification from: the text of the example, in
+ * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model and lowered to the engine's nodes.
  */
-public enum SpecificationSource {
+public final class SpecificationSource {
 
     /**
-     * The JSON example, in {@code examples/specs}, or the server's {@code page-test.json}.
+     * The example specifications.
      */
-    JSON,
+    public static final Path EXAMPLES = BrregGoldenRunTest.REPOSITORY.resolve("examples/specs");
 
     /**
-     * The text of the example, in data-collector-dsl's documents, read and lowered.
+     * The specification the server ships as its example task.
      */
-    TEXT;
+    public static final Path PAGE_TEST =
+            BrregGoldenRunTest.REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.dc");
+
+    private SpecificationSource() {
+    }
 
     /**
-     * The documents: the text of each example.
+     * The 15 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
+     * by file name.
+     *
+     * @return the files
      */
-    public static final Path DOCUMENTS =
-            BrregGoldenRunTest.REPOSITORY.resolve("data-collector-dsl/src/test/resources/documents");
+    public static List<Path> documents() {
+        List<Path> documents;
+        try (Stream<Path> files = Files.list(EXAMPLES)) {
+            documents = new ArrayList<>(files.filter(file -> file.toString().endsWith(".dc")).toList());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        documents.add(PAGE_TEST);
+        documents.sort(Comparator.comparing(file -> file.getFileName().toString()));
+        return List.copyOf(documents);
+    }
 
     /**
-     * The golden dumps of the JSON examples, in data-collector-api.
-     */
-    public static final Path MODEL_DUMPS =
-            BrregGoldenRunTest.REPOSITORY.resolve("data-collector-api/src/test/resources/model");
-
-    /**
-     * An example specification.
+     * An example specification, read and lowered.
      *
      * @param name the example's name, without {@code -spec}
      * @return the specification
      */
-    public Specification example(String name) {
-        return this == JSON
-                ? json(BrregGoldenRunTest.REPOSITORY.resolve("examples/specs/" + name + "-spec.json"))
-                : lowered(DOCUMENTS.resolve(name + "-spec.dc"));
+    public static Specification example(String name) {
+        return lowered(EXAMPLES.resolve(name + "-spec.dc"));
     }
 
     /**
-     * The specification the server ships as its example task.
+     * The specification the server ships as its example task, read and lowered.
      *
      * @return the specification
      */
-    public Specification pageTest() {
-        return this == JSON
-                ? json(BrregGoldenRunTest.REPOSITORY.resolve(
-                        "data-collector-server/src/main/resources/worker.config/page-test.json"))
-                : lowered(DOCUMENTS.resolve("page-test.dc"));
+    public static Specification pageTest() {
+        return lowered(PAGE_TEST);
     }
 
     /**
@@ -95,10 +103,6 @@ public enum SpecificationSource {
                     .collect(Collectors.joining("\n")));
         }
         return lowered.specification();
-    }
-
-    private static Specification json(Path file) {
-        return Specification.deserialize(read(file)).end();
     }
 
     private static String read(Path file) {

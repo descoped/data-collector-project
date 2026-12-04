@@ -13,10 +13,9 @@ import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.io.IOException;
@@ -33,8 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the specifications match Toll. The certificate bundles they name are made by TestCertificates; plain HTTP on the
  * test server does not use them, so mTLS is not covered here.
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * The iteration limit counts pages and entries, so with pages of 10 entries, 11 * k publishes k whole pages and cuts
  * the next one before its first entry. Run with -Dgolden.update=true to rewrite the golden files after a deliberate
@@ -82,10 +80,10 @@ class TollGoldenRunTest {
     }
 
     // one run on a given store, which stays open; null for no iteration limit
-    void run(SpecificationSource source, String specification, ContentStore contentStore,
+    void run(String specification, ContentStore contentStore,
              Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(source.example(specification))
+                .specification(SpecificationSource.example(specification))
                 .configuration(configuration())
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
@@ -106,11 +104,10 @@ class TollGoldenRunTest {
     }
 
     // a token, then pages of 10: five with entries and the empty one that ends the feed
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void tollTvinnTest(SpecificationSource source) throws Exception {
+    @Test
+    void tollTvinnTest() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "toll-tvinn-test", contentStore, null);
+            run("toll-tvinn-test", contentStore, null);
             assertEquals(1, Simulator.maskinporten().grants().size());
             assertEquals(6, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
             assertOnlyFeedRequests();
@@ -120,13 +117,12 @@ class TollGoldenRunTest {
     }
 
     // resumes from the last position, the id of the newest entry published, which is the marker of the next page
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void tollTvinnTestStopAndContinue(SpecificationSource source) throws Exception {
+    @Test
+    void tollTvinnTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "toll-tvinn-test", contentStore, 11 * 2);
+            run("toll-tvinn-test", contentStore, 11 * 2);
             int firstRun = Simulator.toll().requests().size();
-            run(source, "toll-tvinn-test", contentStore, null);
+            run("toll-tvinn-test", contentStore, null);
             assertEquals(2, Simulator.maskinporten().grants().size(), "one grant for each run");
             assertEquals(3, firstRun, "two pages and the third, cut before its first entry");
             // the second run starts after the newest entry of page 2 (the 20th), the marker of page 3
@@ -140,11 +136,10 @@ class TollGoldenRunTest {
     }
 
     // the client certificate is the credential; no token. Pages of 25: two with entries and the empty one
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
-    void tollTvinnApiTest(SpecificationSource source) throws Exception {
+    @Test
+    void tollTvinnApiTest() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "toll-tvinn-api-test", contentStore, null);
+            run("toll-tvinn-api-test", contentStore, null);
             assertEquals(0, Simulator.maskinporten().grants().size());
             assertEquals(3, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
             assertOnlyFeedRequests();

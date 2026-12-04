@@ -8,9 +8,6 @@ import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 import static io.descoped.dc.api.Builders.addContent;
@@ -131,19 +128,5 @@ class TvinnTestWorkerTest {
                 .specification(spec)
                 .build()
                 .run();
-    }
-
-    @Disabled("Generator, not a test: writes this sample's specification to examples/specs; run it by hand to regenerate the file")
-    @Test
-    void writeTargetConsumerSpec() throws IOException {
-        Path currentPath = CommonUtils.currentPath().getParent().getParent();
-        Path targetPath = currentPath.resolve("examples");
-
-        boolean targetProjectExists = targetPath.toFile().exists();
-        if (!targetProjectExists) {
-            throw new RuntimeException(String.format("Couldn't locate '%s' under currentPath: %s%n", targetPath.toFile().getName(), currentPath.toAbsolutePath().toString()));
-        }
-
-        Files.writeString(targetPath.resolve("specs").resolve("toll-tvinn-test-spec.json"), specificationBuilder.serialize());
     }
 }

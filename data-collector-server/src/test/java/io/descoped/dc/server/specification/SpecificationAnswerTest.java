@@ -2,8 +2,7 @@ package io.descoped.dc.server.specification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
@@ -30,19 +29,14 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.process;
-import static io.descoped.dc.api.Builders.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@code PUT /tasks} answers a specification it refuses with 400 and its diagnostics, and
- * {@code POST /specifications/validate} gives the same diagnostics without running anything.
+ * {@code PUT /tasks} answers a specification it refuses with 400 and its diagnostics, each with its place in the text
+ * where one is known, and {@code POST /specifications/validate} gives the same diagnostics without running anything.
  */
 @ExtendWith(TestServerExtension.class)
 class SpecificationAnswerTest {
@@ -51,6 +45,14 @@ class SpecificationAnswerTest {
     static final String SECRET = "s3cr3t-T0KEN-4711";
     static final String TASKS = "/tasks";
     static final String VALIDATE = "/specifications/validate";
+    static final String DIAGNOSTICS = "diagnostics";
+    static final String EXPRESSION_SYNTAX = "expression.syntax";
+    static final String LINE = "line";
+    static final String COLUMN = "column";
+    static final String CODE = "code";
+    static final String FIELD = "field";
+    static final String ADDRESS = "address";
+    static final String RANGE = "range";
 
     @Inject
     TestServer server;
@@ -58,50 +60,83 @@ class SpecificationAnswerTest {
     @Inject
     TestClient client;
 
-    static SpecificationBuilder specification(String id) {
-        return Specification.start(id, "a specification", "list")
-                .configure(context().topic(id));
+    // a specification of the id, its topic the id, with the functions; the first function is on line 4
+    static String specification(String id, String functions) {
+        return """
+                specification %s "a specification" {
+                  topic "%s"
+
+                %s}
+                """.formatted(id, id, functions.indent(2));
     }
 
     static String wrongExpression() {
-        return specification("wrong-expression")
-                .function(get("list").url("http://localhost/list?from=${}"))
-                .serialize();
+        return specification("wrong-expression", """
+                get list "http://localhost/list?from=${}" {
+                }
+                """);
     }
 
     static String wrongQuery() {
-        return specification("wrong-query")
-                .function(get("list").url("http://localhost/list")
-                        .pipe(sequence(jqpath(".[")).expected(jqpath(".id"))))
-                .serialize();
+        return specification("wrong-query", """
+                get list "http://localhost/list" {
+                  items jq '.[' key jq '.id' {
+                    store entry
+                  }
+                }
+                """);
     }
 
-    static String unknownExecute() {
-        return specification("unknown-execute")
-                .function(get("list").url("http://localhost/list")
-                        .pipe(execute("missing")))
-                .serialize();
+    static String callOfNothing() {
+        return specification("call-of-nothing", """
+                get list "http://localhost/list" {
+                  call missing()
+                }
+                """);
     }
 
-    // a wrong expression in the URL, and one that nothing closes in a header, of the same step: the URL comes first
+    // a wrong expression in the URL, and one in a header, of the same step: the URL comes first
     static String twoErrors() {
-        return specification("two-errors")
-                .function(get("list").url("http://localhost/list?from=${}")
-                        .header("Accept", "${unclosed"))
-                .serialize();
+        return specification("two-errors", """
+                get list "http://localhost/list?from=${}" {
+                  header Accept = "${a +}"
+                }
+                """);
     }
 
-    // the specification is not finished, and a credential is in it
+    // a function no call reaches, the checks' warning, and a wrong expression, the compile's error
+    static String warningAndError() {
+        return specification("warning-and-error", """
+                get list "http://localhost/list?from=${}" {
+                }
+
+                get unused "http://localhost/unused" {
+                }
+                """);
+    }
+
+    // the text is not finished, and a credential is in it
     static String broken() {
-        return "{\"type\":\"Specification\",\"id\":\"broken\",\"name\":\"n\",\"startFunctionId\":\"list\",\"functions\":"
-                + "{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"url\":\"http://localhost/list\",\"headers\":"
-                + "{\"Authorization\":[\"Bearer " + SECRET + "\"]";
+        return """
+                specification broken "n" {
+                  topic "broken"
+                  header Authorization = "Bearer %s"
+
+                  get list "http://localhost/list" {
+                """.formatted(SECRET);
     }
 
-    // JSON, but not a specification: a node of a type dc does not know, next to a credential
+    // a line the language does not have, next to a credential
     static String notASpecification() {
-        return "{\"type\":\"Specification\",\"id\":\"unknown-type\",\"name\":\"n\",\"startFunctionId\":\"list\",\"functions\":"
-                + "{\"list\":{\"type\":\"Fetch\",\"id\":\"list\",\"token\":\"" + SECRET + "\"}}}";
+        return """
+                specification unknown "n" {
+                  topic "unknown"
+                  token "%s"
+
+                  get list "http://localhost/list" {
+                  }
+                }
+                """.formatted(SECRET);
     }
 
     static JsonNode json(String body) {
@@ -114,8 +149,17 @@ class SpecificationAnswerTest {
 
     static List<String> codes(JsonNode answer) {
         List<String> codes = new ArrayList<>();
-        answer.get("diagnostics").forEach(diagnostic -> codes.add(diagnostic.get("code").textValue()));
+        answer.get(DIAGNOSTICS).forEach(diagnostic -> codes.add(diagnostic.get(CODE).textValue()));
         return codes;
+    }
+
+    // the line and the column of a diagnostic, or null when it has no place
+    static List<Integer> place(JsonNode diagnostic) {
+        if (diagnostic.get(LINE).isNull()) {
+            assertTrue(diagnostic.get(COLUMN).isNull(), diagnostic::toString);
+            return null;
+        }
+        return List.of(diagnostic.get(LINE).intValue(), diagnostic.get(COLUMN).intValue());
     }
 
     // a refused PUT /tasks: 400, JSON, and its diagnostics
@@ -123,7 +167,7 @@ class SpecificationAnswerTest {
         ResponseHelper<String> response = client.put(TASKS, specification).expect400BadRequest();
         assertEquals("application/json", response.response().headers().firstValue("Content-Type").orElse(null));
         JsonNode answer = json(response.body());
-        assertEquals(List.of("diagnostics"), names(answer));
+        assertEquals(List.of(DIAGNOSTICS), names(answer));
         return answer;
     }
 
@@ -132,7 +176,7 @@ class SpecificationAnswerTest {
         ResponseHelper<String> response = client.post(VALIDATE, specification).expect200Ok();
         assertEquals("application/json", response.response().headers().firstValue("Content-Type").orElse(null));
         JsonNode answer = json(response.body());
-        assertEquals(List.of("valid", "diagnostics"), names(answer));
+        assertEquals(List.of("valid", DIAGNOSTICS), names(answer));
         return answer;
     }
 
@@ -148,19 +192,21 @@ class SpecificationAnswerTest {
         }
     }
 
+    // a diagnostic of the compile has the place of its function
     @Test
-    void thatAWrongExpressionIsAnsweredWithItsDiagnostic() {
+    void thatAWrongExpressionIsAnsweredWithItsDiagnosticAtItsFunction() {
         JsonNode answer = refused(wrongExpression());
 
-        assertEquals(1, answer.get("diagnostics").size(), answer::toString);
-        JsonNode diagnostic = answer.get("diagnostics").get(0);
-        assertEquals(List.of("severity", "code", "address", "field", "range", "message"), names(diagnostic),
-                "every property, in order, and no origin");
+        assertEquals(1, answer.get(DIAGNOSTICS).size(), answer::toString);
+        JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+        assertEquals(List.of("severity", CODE, ADDRESS, FIELD, RANGE, LINE, COLUMN, "message"), names(diagnostic),
+                "every property, in order");
         assertEquals("ERROR", diagnostic.get("severity").textValue());
-        assertEquals("expression.syntax", diagnostic.get("code").textValue());
-        assertEquals("list", diagnostic.get("address").textValue());
-        assertEquals("url", diagnostic.get("field").textValue());
-        assertTrue(diagnostic.get("range").get("start").isInt() && diagnostic.get("range").get("end").isInt(), diagnostic::toString);
+        assertEquals(EXPRESSION_SYNTAX, diagnostic.get(CODE).textValue());
+        assertEquals("list", diagnostic.get(ADDRESS).textValue());
+        assertEquals("url", diagnostic.get(FIELD).textValue());
+        assertTrue(diagnostic.get(RANGE).get("start").isInt() && diagnostic.get(RANGE).get("end").isInt(), diagnostic::toString);
+        assertEquals(List.of(4, 3), place(diagnostic), "the function list");
         assertFalse(diagnostic.get("message").textValue().isBlank());
 
         assertNoTask("wrong-expression");
@@ -168,105 +214,151 @@ class SpecificationAnswerTest {
 
     @Test
     void thatAWrongQueryIsAnsweredWithItsDiagnostic() {
-        JsonNode diagnostic = refused(wrongQuery()).get("diagnostics").get(0);
+        JsonNode diagnostic = refused(wrongQuery()).get(DIAGNOSTICS).get(0);
 
-        assertEquals("query.syntax", diagnostic.get("code").textValue());
-        assertEquals("expression", diagnostic.get("field").textValue());
-        assertTrue(diagnostic.get("address").textValue().startsWith("list#0"), diagnostic::toString);
+        assertEquals("query.syntax", diagnostic.get(CODE).textValue());
+        assertEquals("expression", diagnostic.get(FIELD).textValue());
+        assertTrue(diagnostic.get(ADDRESS).textValue().startsWith("list#0"), diagnostic::toString);
+        assertEquals(List.of(4, 3), place(diagnostic), "the function list");
     }
 
+    // a diagnostic of the checks on the model has the place of what it is about
     @Test
-    void thatAnExecuteOfAnUnknownFunctionIsAnsweredWithItsDiagnostic() {
-        JsonNode answer = refused(unknownExecute());
+    void thatACallOfAFunctionTheSpecificationDoesNotHaveIsAnsweredAtTheCall() {
+        JsonNode answer = refused(callOfNothing());
 
-        assertEquals(List.of("execute.unknown-function"), codes(answer));
-        JsonNode diagnostic = answer.get("diagnostics").get(0);
-        assertEquals("list#0", diagnostic.get("address").textValue());
-        assertEquals("executeId", diagnostic.get("field").textValue());
-        assertTrue(diagnostic.get("range").isNull());
+        assertEquals(List.of("check.unknown-function"), codes(answer));
+        JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+        assertEquals("list#0", diagnostic.get(ADDRESS).textValue());
+        assertEquals("target", diagnostic.get(FIELD).textValue());
+        assertTrue(diagnostic.get(RANGE).isNull());
+        assertEquals(5, place(diagnostic).getFirst(), "the line of the call");
     }
 
     @Test
     void thatTwoErrorsAreTwoDiagnosticsInOrder() {
         JsonNode answer = refused(twoErrors());
 
-        assertEquals(List.of("expression.syntax", "expression.unterminated"), codes(answer));
-        assertEquals("url", answer.get("diagnostics").get(0).get("field").textValue());
-        assertEquals("headers[Accept]", answer.get("diagnostics").get(1).get("field").textValue());
+        assertEquals(List.of(EXPRESSION_SYNTAX, EXPRESSION_SYNTAX), codes(answer));
+        assertEquals("url", answer.get(DIAGNOSTICS).get(0).get(FIELD).textValue());
+        assertEquals("headers[Accept]", answer.get(DIAGNOSTICS).get(1).get(FIELD).textValue());
     }
 
-    // the answer and the log say what kind of problem the body has and where, never what the body holds
+    // the answer to a refused text holds its warnings too, the model's first, and validate gives the same
     @Test
-    void thatAnUnreadableBodyIsOneDiagnosticThatDoesNotShowTheBody() {
+    void thatTheWarningsOfTheChecksComeFirstAndWithTheirPlace() {
+        JsonNode answer = refused(warningAndError());
+
+        assertEquals(List.of("check.unreachable-function", EXPRESSION_SYNTAX), codes(answer));
+        JsonNode warning = answer.get(DIAGNOSTICS).get(0);
+        assertEquals("WARNING", warning.get("severity").textValue());
+        assertEquals(List.of(7, 3), place(warning), "the function unused");
+        assertEquals(answer.get(DIAGNOSTICS), validated(warningAndError()).get(DIAGNOSTICS));
+    }
+
+    // a warning alone does not stop a task, and validate says it is valid with its warning
+    @Test
+    @Timeout(60)
+    void thatAWarningDoesNotStopATask() {
+        String withAWarning = specification("with-a-warning", """
+                get list "%s" {
+                }
+
+                get unused "http://localhost/unused" {
+                }
+                """.formatted(server.testURL("/api/events?position=1&pageSize=1")));
+
+        JsonNode validation = validated(withAWarning);
+
+        assertTrue(validation.get("valid").booleanValue(), validation::toString);
+        assertEquals(List.of("check.unreachable-function"), codes(validation));
+        client.put(TASKS, withAWarning).expect201Created();
+    }
+
+    // the answer and the log say what kind of mistake the body has and where, never what the body holds
+    @Test
+    void thatAMistakeOfTheTextIsOneDiagnosticWithItsPlaceThatDoesNotShowTheBody() {
         StringBuilder log = new StringBuilder();
         JsonNode broken = capturingTheLog(log, () -> refused(broken()));
         JsonNode notASpecification = capturingTheLog(log, () -> refused(notASpecification()));
-        JsonNode empty = refused("");
 
-        for (JsonNode answer : List.of(broken, notASpecification, empty)) {
-            assertEquals(List.of("specification.unreadable"), codes(answer));
-            JsonNode diagnostic = answer.get("diagnostics").get(0);
-            assertTrue(diagnostic.get("address").isNull(), diagnostic::toString);
-            assertTrue(diagnostic.get("field").isNull(), diagnostic::toString);
-            assertTrue(diagnostic.get("range").isNull(), diagnostic::toString);
+        for (JsonNode answer : List.of(broken, notASpecification)) {
+            assertEquals(1, answer.get(DIAGNOSTICS).size(), answer::toString);
+            JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+            assertTrue(diagnostic.get(CODE).textValue().startsWith("syntax."), diagnostic::toString);
+            assertTrue(diagnostic.get(ADDRESS).isNull(), diagnostic::toString);
+            assertTrue(diagnostic.get(FIELD).isNull(), diagnostic::toString);
+            assertTrue(diagnostic.get(RANGE).get("start").isInt(), diagnostic::toString);
+            assertTrue(place(diagnostic).getFirst() > 1, diagnostic::toString);
             assertFalse(answer.toString().contains(SECRET), answer::toString);
         }
-        assertTrue(broken.get("diagnostics").get(0).get("message").textValue()
-                .matches("The body does not parse as JSON or YAML, at line 1, column \\d+"), broken::toString);
-        assertEquals("The body is empty", empty.get("diagnostics").get(0).get("message").textValue());
-        assertTrue(log.toString().contains("specification.unreadable"), "the refusal is logged");
+        assertEquals(3, place(notASpecification.get(DIAGNOSTICS).get(0)).getFirst(), "the line of token");
+        assertTrue(log.toString().contains("syntax."), "the refusal is logged");
         assertFalse(log.toString().contains(SECRET), log::toString);
     }
 
-    // what the specification names and the server does not have, or leaves out, is the caller's mistake too
     @Test
-    void thatWhatTheServerCannotRunIsAnsweredWithADiagnosticOfItsOwn() {
-        String unknownProcessor = specification("unknown-processor")
-                .function(get("list").url("http://localhost/list").pipe(process("no-such-processor")))
-                .serialize();
-        String withoutTopic = "{\"type\":\"Specification\",\"id\":\"no-topic\",\"name\":\"n\",\"startFunctionId\":\"list\","
-                + "\"configure\":[{\"type\":\"SpecificationContext\"}],"
-                + "\"functions\":{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"url\":\"http://localhost/list\"}}}";
-        String withoutId = "{\"type\":\"Specification\",\"id\":null,\"name\":\"n\",\"startFunctionId\":\"list\","
-                + "\"functions\":{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"url\":\"http://localhost/list\"}}}";
+    void thatAnEmptyBodyIsOneDiagnosticWithoutAPlace() {
+        for (String empty : List.of("", " \n\t ")) {
+            JsonNode answer = refused(empty);
 
-        assertEquals(List.of("process.unknown-processor"), codes(refused(unknownProcessor)));
-        assertEquals(List.of("specification.no-topic"), codes(refused(withoutTopic)));
-        assertEquals(List.of("specification.no-id"), codes(refused(withoutId)));
-        assertEquals(List.of("specification.no-id"), codes(refused(withoutId.replace("\"id\":null", "\"id\":\"\""))));
-        assertNoTask("unknown-processor", "no-topic");
+            assertEquals(List.of(SpecificationBody.EMPTY), codes(answer));
+            JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+            assertTrue(diagnostic.get(RANGE).isNull(), diagnostic::toString);
+            assertNull(place(diagnostic));
+            assertEquals("The text is empty", diagnostic.get("message").textValue());
+        }
     }
 
-    // a missing id and a missing topic are the specification's own, so the check reports them too, before what the
-    // compile finds; a processor is the server's and is not looked at
+    // what the model cannot hold is a mistake of the text, at its place
     @Test
-    void thatTheCheckReportsAMissingIdAndTopicFirst() {
-        String withoutIdAndTopic = "{\"type\":\"Specification\",\"id\":\"\",\"name\":\"n\",\"startFunctionId\":\"list\","
-                + "\"configure\":[{\"type\":\"SpecificationContext\"}],"
-                + "\"functions\":{\"list\":{\"type\":\"Get\",\"id\":\"list\",\"url\":\"http://localhost/${\"}}}";
+    void thatATextWithoutATopicIsAnsweredAtItsId() {
+        JsonNode answer = refused("""
+                specification no-topic "n" {
+                  get list "http://localhost/list" {
+                  }
+                }
+                """);
 
-        JsonNode answer = validated(withoutIdAndTopic);
+        assertEquals(List.of("model.missing-topic"), codes(answer));
+        assertEquals(List.of(1, 15), place(answer.get(DIAGNOSTICS).get(0)));
+        assertNoTask("no-topic");
+    }
 
-        assertFalse(answer.get("valid").asBoolean());
-        assertEquals(List.of("specification.no-id", "specification.no-topic", "expression.unterminated"), codes(answer));
-        assertEquals(codes(answer), codes(refused(withoutIdAndTopic)), "PUT /tasks answers the same list");
+    // what the specification names and the server does not have is the caller's mistake too
+    @Test
+    void thatAProcessorTheServerDoesNotHaveIsAnsweredWithADiagnosticOfItsOwn() {
+        String unknownProcessor = specification("unknown-processor", """
+                get list "http://localhost/list" {
+                  process "no-such-processor"
+                }
+                """);
+
+        JsonNode answer = refused(unknownProcessor);
+
+        assertEquals(List.of("process.unknown-processor"), codes(answer));
+        assertNull(place(answer.get(DIAGNOSTICS).get(0)));
+        assertTrue(validated(unknownProcessor).get("valid").booleanValue(), "validate does not look at processors");
+        assertNoTask("unknown-processor");
     }
 
     @Test
     @Timeout(60)
     void thatAValidSpecificationStillStartsATask() {
-        String valid = Specification.start("still-runs", "a valid specification", "list")
-                .configure(context().topic("still-runs"))
-                .function(get("list").url(server.testURL("/api/events?position=1&pageSize=1")))
-                .serialize();
+        String valid = specification("still-runs", """
+                get list "%s" {
+                }
+                """.formatted(server.testURL("/api/events?position=1&pageSize=1")));
 
         client.put(TASKS, valid).expect201Created();
     }
 
     @Test
     void thatEveryExampleSpecificationIsValid() throws IOException {
-        try (Stream<Path> files = Files.list(examples())) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".json")).sorted().toList()) {
+        try (Stream<Path> files = Files.list(SpecificationTexts.EXAMPLES)) {
+            List<Path> examples = files.filter(path -> path.toString().endsWith(".dc")).sorted().toList();
+            assertEquals(14, examples.size());
+            for (Path file : examples) {
                 JsonNode answer = validated(Files.readString(file));
                 assertEquals("{\"valid\":true,\"diagnostics\":[]}", answer.toString(), file::toString);
             }
@@ -275,12 +367,12 @@ class SpecificationAnswerTest {
 
     @Test
     void thatValidateGivesTheDiagnosticsPutGives() {
-        for (String specification : List.of(wrongExpression(), wrongQuery(), unknownExecute(), twoErrors(), broken())) {
+        for (String specification : List.of(wrongExpression(), wrongQuery(), callOfNothing(), twoErrors(), broken())) {
             JsonNode validation = validated(specification);
             assertFalse(validation.get("valid").booleanValue(), validation::toString);
-            assertEquals(refused(specification).get("diagnostics"), validation.get("diagnostics"));
+            assertEquals(refused(specification).get(DIAGNOSTICS), validation.get(DIAGNOSTICS));
         }
-        assertNoTask("wrong-expression", "wrong-query", "unknown-execute", "two-errors", "broken");
+        assertNoTask("wrong-expression", "wrong-query", "call-of-nothing", "two-errors", "broken");
     }
 
     @Test
@@ -322,15 +414,5 @@ class SpecificationAnswerTest {
             System.setErr(err);
             log.append(captured.toString(StandardCharsets.UTF_8));
         }
-    }
-
-    // the examples of the repository: the nearest directory above the working directory that has examples/specs
-    static Path examples() {
-        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
-                return dir.resolve("examples").resolve("specs");
-            }
-        }
-        throw new IllegalStateException("examples/specs not found");
     }
 }

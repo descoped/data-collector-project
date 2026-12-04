@@ -12,8 +12,8 @@ import java.util.stream.Stream;
 
 import static java.util.Map.entry;
 
-// models built by hand: two follow their documents in data-collector-dsl/src/test/resources/documents line by line, the
-// third has every kind and every optional part
+// models built by hand: two follow their example specifications in examples/specs line by line, the third has every
+// kind and every optional part
 final class Models {
 
     static final String JQ = "jq";

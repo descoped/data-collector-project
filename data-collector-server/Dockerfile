@@ -20,7 +20,7 @@
 # configuration, no port, no topic. Its arguments are in /opt/dc/check.args, and it is called with java, so that it
 # works in the distroless image too, which has no shell:
 #
-#   docker run --rm --volume "$PWD/spec.json:/spec.json:ro" --entrypoint java data-collector @/opt/dc/check.args /spec.json
+#   docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java data-collector @/opt/dc/check.args /spec.dc
 #
 # It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
 # configuration JAVA_TOOL_OPTIONS names.

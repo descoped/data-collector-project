@@ -12,11 +12,10 @@ import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.io.IOException;
@@ -33,8 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * SM-013, which the specifications accept). The certificate bundle the specifications name is made by
  * TestCertificates; plain HTTP does not use it.
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -74,10 +72,10 @@ class SiriusGoldenRunTest {
     }
 
     // one run on a given store, which stays open; null for no iteration limit
-    void run(SpecificationSource source, String specification, ContentStore contentStore,
+    void run(String specification, ContentStore contentStore,
              Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(source.example(specification))
+                .specification(SpecificationSource.example(specification))
                 .configuration(configuration())
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
@@ -98,12 +96,11 @@ class SiriusGoldenRunTest {
 
     // pages of 100 and 50 events, then the empty list past the end; each event's tax return, of which some answer
     // 404 SM-001, 404 SM-002 or 410 SM-013
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void fastsatt(SpecificationSource source) throws Exception {
+    void fastsatt() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "ske-sirius-person-fastsatt", contentStore, null);
+            run("ske-sirius-person-fastsatt", contentStore, null);
             assertEquals(List.of(
                     "GET " + EVENTS + "?fraSekvensnummer=1&antall=100",
                     "GET " + EVENTS + "?fraSekvensnummer=101&antall=100",
@@ -113,26 +110,24 @@ class SiriusGoldenRunTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void utkast(SpecificationSource source) throws Exception {
+    void utkast() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "ske-sirius-person-utkast", contentStore, null);
+            run("ske-sirius-person-utkast", contentStore, null);
             assertEquals(3 + 150, Simulator.sirius().requests().size());
             assertGolden(contentStore, "sirius-person-utkast", "ske-sirius-person-utkast", "stream.txt");
         }
     }
 
     // the first run is cut inside the first page; the second asks for the event list from the last position + 1
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void fastsattStopAndContinue(SpecificationSource source) throws Exception {
+    void fastsattStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
-            run(source, "ske-sirius-person-fastsatt", contentStore, 21);
+            run("ske-sirius-person-fastsatt", contentStore, 21);
             List<String> first = eventRequests();
-            run(source, "ske-sirius-person-fastsatt", contentStore, null);
+            run("ske-sirius-person-fastsatt", contentStore, null);
             List<String> all = eventRequests();
             assertEquals("GET " + EVENTS + "?fraSekvensnummer=1&antall=100", first.getFirst());
             assertEquals("GET " + EVENTS + "?fraSekvensnummer=22&antall=100", all.get(first.size()));

@@ -1,6 +1,5 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.ExampleSpecificationsTest;
 import io.descoped.dc.api.ModelDumpTest;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.node.Execute;
@@ -12,17 +11,12 @@ import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.Template;
 import io.descoped.dc.api.node.WhenVariableIsNull;
-import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestFactory;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import static io.descoped.dc.api.Builders.bodyContains;
 import static io.descoped.dc.api.Builders.bodyPublisher;
@@ -43,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -261,18 +254,6 @@ class PlansTest {
 
         assertEquals(List.of(), compilation.diagnostics());
         assertEquals(List.of("start"), addresses(compilation.orElseThrow().root()));
-    }
-
-    @TestFactory
-    Stream<DynamicTest> everyExampleCompilesWithNoDiagnostic() throws IOException {
-        return ExampleSpecificationsTest.documents().stream()
-                .map(document -> DynamicTest.dynamicTest(ExampleSpecificationsTest.name(document), () -> {
-                    Specification specification = Specification.deserialize(Files.readString(document)).end();
-                    Compilation compilation = Plans.compile(specification);
-                    assertEquals(List.of(), compilation.diagnostics());
-                    assertSame(specification, compilation.orElseThrow().specification());
-                    assertEquals(specification.startFunctionId(), compilation.orElseThrow().root().address().toString());
-                }));
     }
 
     @Test

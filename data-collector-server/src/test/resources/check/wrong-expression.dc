@@ -1,0 +1,6 @@
+specification wrong-expression "A wrong expression in the URL" {
+  topic "wrong-expression"
+
+  get list "http://localhost/list?from=${}" {
+  }
+}

@@ -13,16 +13,17 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
- * Checks specification files without a server: the image's second command, beside {@link Server}. Each file is
- * checked as {@code POST /specifications/validate} checks a body ({@link SpecificationBody#check(String)}), and each
- * diagnostic is printed as one line on standard output, the file's path first:
+ * Checks specification files, the text of the specification language, without a server: the image's second
+ * command, beside {@link Server}. Each file is checked as {@code POST /specifications/validate} checks a body
+ * ({@link SpecificationBody#check(String, String)}, with the path as the file's name), and each diagnostic is printed
+ * as one line on standard output, the file's path first, and where the diagnostic is in the file when that is known:
  *
  * <pre>
- * /spec.json: ERROR expression.syntax start (url) [45-46]: ...
- * /spec.json: valid
+ * /spec.dc: ERROR expression.syntax start (url) [45-46] at /spec.dc:4:3: ...
+ * /spec.dc: valid
  * </pre>
  *
  * <p>The exit status is {@value #VALID} when no file has an error, {@value #INVALID} when one has,
@@ -38,7 +39,7 @@ public final class CheckSpecifications {
      */
     public static final int VALID = 0;
     /**
-     * The exit status when a file has an error, also one that is not a readable specification.
+     * The exit status when a file has an error, also a mistake of its text.
      */
     public static final int INVALID = 1;
     /**
@@ -82,11 +83,12 @@ public final class CheckSpecifications {
      * @return {@value #VALID}, {@value #INVALID}, {@value #WRONG_CALL} or {@value #FAILED}
      */
     public static int check(List<String> paths, PrintStream out, PrintStream err) {
-        return check(paths, out, err, SpecificationBody::check);
+        return check(paths, out, err, (path, text) -> SpecificationBody.check(path, text).diagnostics());
     }
 
-    // the same with the check to run on a file's text, so that a test can make it fail
-    static int check(List<String> paths, PrintStream out, PrintStream err, Function<String, List<Diagnostic>> check) {
+    // the same with the check to run on a file's path and text, so that a test can make it fail
+    static int check(List<String> paths, PrintStream out, PrintStream err,
+                     BiFunction<String, String, List<Diagnostic>> check) {
         if (paths.isEmpty()) {
             err.println("Usage: CheckSpecifications <specification file>... (checks each file as PUT /tasks would,"
                     + " without running it)");
@@ -104,7 +106,7 @@ public final class CheckSpecifications {
         for (Map.Entry<String, String> file : texts.entrySet()) {
             List<Diagnostic> diagnostics;
             try {
-                diagnostics = check.apply(file.getValue());
+                diagnostics = check.apply(file.getKey(), file.getValue());
             } catch (RuntimeException e) {
                 // the kind of failure only: its message and stack trace may hold text of the file
                 out.flush();

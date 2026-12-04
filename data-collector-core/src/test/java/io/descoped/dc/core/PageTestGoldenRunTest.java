@@ -7,10 +7,9 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.service.provider.api.ProviderConfigurator;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.nio.file.Path;
@@ -20,12 +19,11 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * Golden run of page-test.json (plan row 0.7), the specification the server ships as its example task
+ * Golden run of page-test.dc (plan row 0.7), the specification the server ships as its example task
  * (data-collector-server, worker.config), unedited, against the mock event feed of the test server (/api/events:
  * pages of 10, the last one starting below 25, then an empty page).
  *
- * Each run is made from two sources (SpecificationSource): the JSON example, and the example's text in
- * data-collector-dsl, read into the model and lowered to the engine's nodes. Both give the same golden files.
+ * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
  *
  * The specification's baseURL is a placeholder (http://0.0.0.0:PORT) that its user fills in, as the server's own
  * test does. Here a baseURL variable given to the worker, which wins over the specification's, is a fixed origin, and
@@ -53,9 +51,9 @@ class PageTestGoldenRunTest {
     }
 
     // one run on a given store, which stays open
-    void run(SpecificationSource source, ContentStore contentStore) {
+    void run(ContentStore contentStore) {
         Worker.newBuilder()
-                .specification(source.pageTest())
+                .specification(SpecificationSource.pageTest())
                 .variable("baseURL", ORIGIN)
                 .configuration(configuration())
                 .contentStore(contentStore)
@@ -74,12 +72,11 @@ class PageTestGoldenRunTest {
     // pages from 1, 11 and 21 are stored; the empty page from 31 ends the run and is not. 30 entries, each with its
     // event document. An entry's manifest holds its page's content-length, which counts the port's digits in the
     // "next" link: a port the system chooses has five
-    @ParameterizedTest
-    @EnumSource(SpecificationSource.class)
+    @Test
     @Timeout(120)
-    void pageTest(SpecificationSource source) throws Exception {
+    void pageTest() throws Exception {
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
-            run(source, contentStore);
+            run(contentStore);
             assertEquals(List.of("1", "11", "21"), positions(contentStore, "topic-pages"));
             assertEquals(30, positions(contentStore, "topic").size());
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "topic"), Path.of("src/test/resources/golden/page-test/stream.txt"));

@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.dsl.model.ReadResult;
+import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -46,13 +46,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
  *   run's first context, and a value a node's context has wins over them, at every node and at the start of a
  *   paginate too, which no longer lays the specification's variables over its context;
- * - the iteration limit read from a specification's globalState in JSON.
+ * - the limit of a specification's text, which limits the run.
  */
 @ExtendWith(TestServerExtension.class)
 class ExpressionCallSitePinsTest {
 
     static final String RECORDING = "pins";
-    static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Inject
     TestServer testServer;
@@ -145,21 +144,42 @@ class ExpressionCallSitePinsTest {
         assertEquals(List.of("GET /start", "GET /merge/input"), RecordedSource.requests(RECORDING));
     }
 
-    // MAX_NUMBER_OF_ITERATIONS in a JSON specification's globalState limits the run as stopAtNumberOfIterations does:
-    // sample-items' pages hold 2, 1 and 0 entries, and 3 ends the stream before the first entry of page 1
+    // the limit of a specification's text limits the run as stopAtNumberOfIterations does: sample-items' pages hold 2,
+    // 1 and 0 entries, and 3 ends the stream before the first entry of page 1. The text is RecordedSourceTest's
+    // specification with a limit
     @Test
-    void thatTheIterationLimitIsReadFromAJsonGlobalState() throws Exception {
-        ObjectNode tree = (ObjectNode) MAPPER.readTree(RecordedSourceTest.specification().serialize());
-        ObjectNode specificationContext = (ObjectNode) tree.get("configure").get(0);
-        ObjectNode globalState = specificationContext.has("globalState")
-                ? (ObjectNode) specificationContext.get("globalState") : specificationContext.putObject("globalState");
-        globalState.put("MAX_NUMBER_OF_ITERATIONS", "3");
-        String json = MAPPER.writeValueAsString(tree);
+    void thatTheLimitOfTheTextLimitsTheRun() throws Exception {
+        ReadResult read = SpecificationReader.read("sample-items.dc", """
+                specification SAMPLE-ITEMS "items" {
+                  topic "sample-items"
+                  limit 3 entries
+                  header accept = "application/json"
+
+                  var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
+
+                  paginate loop {
+                    cursor fromPage = nextPage
+                    until nextPage is null
+                    read-ahead 5
+                    keep-pages
+                    call page()
+                  }
+
+                  get page "https://api.example.test/api/items?page=${fromPage}&size=2" {
+                    accept 200
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                    next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                  }
+                }
+                """);
+        assertEquals(List.of(), read.diagnostics());
         RecordedSource.reset(RecordedSourceTest.RECORDING);
         Map<String, String> configuration = configuration(RecordedSourceTest.RECORDING);
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker.newBuilder()
-                    .specification(Specification.deserialize(json))
+                    .specification(read.specification())
                     .configuration(configuration)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)

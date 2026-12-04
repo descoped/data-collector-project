@@ -12,8 +12,9 @@ import java.util.List;
 /**
  * The answer that lists the diagnostics of a specification, as JSON: {@code PUT /tasks} with a refused specification,
  * and {@code POST /specifications/validate}. A diagnostic is an object of {@code severity}, {@code code},
- * {@code address} (the address's text, or {@code null} when the diagnostic is about the whole specification),
- * {@code field} ({@code null} when none), {@code range} ({@code start} and {@code end}, or {@code null} when none) and
+ * {@code address} (the address's text, or {@code null} when the diagnostic is about the whole specification or the
+ * text), {@code field} ({@code null} when none), {@code range} ({@code start} and {@code end}, or {@code null} when
+ * none), {@code line} and {@code column} (where in the text it is, from 1, or {@code null} when that is not known) and
  * {@code message}.
  */
 public final class DiagnosticsAnswer {
@@ -63,7 +64,7 @@ public final class DiagnosticsAnswer {
         return array;
     }
 
-    // the origin is left out: a front end fills it, and the server has none
+    // of the origin, the line and the column: its file is the body, or the path of a file the caller named
     private static ObjectNode object(Diagnostic diagnostic) {
         ObjectNode object = JSON.createObjectNode();
         object.put("severity", diagnostic.severity().name());
@@ -76,6 +77,13 @@ public final class DiagnosticsAnswer {
             ObjectNode range = object.putObject("range");
             range.put("start", diagnostic.range().start());
             range.put("end", diagnostic.range().end());
+        }
+        if (diagnostic.origin() == null) {
+            object.putNull("line");
+            object.putNull("column");
+        } else {
+            object.put("line", diagnostic.origin().line());
+            object.put("column", diagnostic.origin().column());
         }
         object.put("message", diagnostic.message());
         return object;

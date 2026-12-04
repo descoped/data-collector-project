@@ -83,8 +83,8 @@ jobs:
           # prints one line, which matches the pattern
           check() {
             local target="$1" file="$2" expected="$3" pattern="$4" output status=0
-            output="$(docker run --rm --volume "$PWD/$file:/spec.json:ro" --entrypoint java "data-collector:$target" \
-              @/opt/dc/check.args /spec.json 2>&1)" || status=$?
+            output="$(docker run --rm --volume "$PWD/$file:/spec.dc:ro" --entrypoint java "data-collector:$target" \
+              @/opt/dc/check.args /spec.dc 2>&1)" || status=$?
             if [ "$status" != "$expected" ] || [[ "$output" == *$'\n'* ]] || [[ "$output" != $pattern ]]; then
               echo "$output"
               echo "::error::The check of $file in the $target image ended with $status and printed the above, not $expected and $pattern"
@@ -94,9 +94,9 @@ jobs:
           }
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
-            check "$target" examples/specs/enhetsregisteret-test-spec.json 0 '/spec.json: valid'
-            check "$target" data-collector-server/src/test/resources/check/wrong-expression.json 1 \
-              '/spec.json: ERROR expression.syntax list (url) \[*\]: *'
+            check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
+            check "$target" data-collector-server/src/test/resources/check/wrong-expression.dc 1 \
+              '/spec.dc: ERROR expression.syntax list (url) \[*\] at /spec.dc:4:3: *'
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 \
               --env "DC_http.authentication.bearer.token=$token" \
