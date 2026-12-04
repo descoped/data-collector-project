@@ -7,8 +7,9 @@ What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) r
 reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
 and knows nothing of dc's model, plan or engine. The module `data-collector-dsl-model` (JPMS
 `io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with the mistakes and a source
-map. Nothing runs that model yet: the server still takes a specification as JSON (see
-[Specification DSL](specification-dsl.md)).
+map. Core lowers that model to the nodes the engine runs (`Lowering`, see
+[Architecture](architecture.md#specifications-and-nodes)), and its tests run every example from its text; the server
+still takes a specification as JSON (see [Specification DSL](specification-dsl.md)).
 
 - [An example](#an-example)
 - [Lexical rules](#lexical-rules)
@@ -349,10 +350,11 @@ grammar allows but the model cannot hold, in the same way. A model is given only
 reader never throws for anything in the text, and its messages follow the parser's rule: they never show the text of
 a string, a raw literal or an expression.
 
-The reader checks one function at a time and only what the model holds. Whether the functions fit together (a call
-of a function the specification does not have, a `store` outside `items`, more than one `items` in a function, a
-variable that nothing writes) is checked when the model is compiled, not here. So is a header written twice with
-names that differ only in upper and lower case (`Accept` and `accept`): the reader keeps each name as written.
+The reader checks one function at a time and only what the model holds. Whether the functions fit together is not
+checked here: the lowering in core reports what the engine's nodes cannot hold (a call of a function the
+specification does not have, a `store` outside `items`), and the rest (more than one `items` in a function, a
+variable that nothing writes) is checked when the model is compiled. So is a header written twice with names that
+differ only in upper and lower case (`Accept` and `accept`): the reader keeps each name as written.
 
 ### What the text means in the model
 

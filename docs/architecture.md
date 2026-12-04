@@ -39,8 +39,8 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
 | `data-collector-api` | `io.descoped.dc.api` | The specification DSL (`Builders`, `Specification`, `node`, `node.builder`), the model of a specification as an author writes it (`model`), the plan, the execution context, the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`). It depends on nothing but the JDK. See [Specification language](specification-language.md). |
-| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text. Nothing uses it yet. See [Specification language](specification-language.md#reading-a-text-into-the-model). |
-| `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text. Only core's tests use it yet. See [Specification language](specification-language.md#reading-a-text-into-the-model). |
+| `data-collector-core` | `io.descoped.dc.core` | The engine: `Worker`, `Executor`, the node handlers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. The lowering of the model of a specification to the nodes the engine runs (`io.descoped.dc.core.lower`, not exported). |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
@@ -81,13 +81,14 @@ flowchart BT
     core -.->|test| testutils
     core -.->|test| discarding
     core -.->|test| rawdata
+    core -.->|test| dslmodel
     server -.->|test| testutils
     samples -.->|test| testutils
     samples -.->|test| discarding
 ```
 
 `data-collector-dsl` stands alone: it requires no module but `java.base`. `data-collector-dsl-model` joins it to the
-model: it requires `io.descoped.dc.dsl` and `io.descoped.dc.api`, and no module requires it yet.
+model: it requires `io.descoped.dc.dsl` and `io.descoped.dc.api`. No module requires it yet; core's tests use it.
 `data-collector-server` also `requires transitive io.descoped.dc.api`. `data-collector-testutils` and
 `data-collector-samples` also depend directly on `data-collector-api`, and the samples on core, server-base and the
 rawdata connector.
@@ -128,8 +129,25 @@ several workers at once. See [Specification DSL](specification-dsl.md) for each 
 `io.descoped.dc.api.model` holds the model of a specification as an author writes it: a `Request` or a `Paginate`
 with one cursor, and the steps of a page (`Items` with one split and one key, `Store`, `Next`, `Call`, `Each`,
 `ProcessStep`, `Console`), as records in sealed families that depend on nothing but the JDK.
-`SpecificationDump` prints a model as text. Nothing reads or runs this model yet: the engine runs the nodes of
-`io.descoped.dc.api.node`.
+`SpecificationDump` prints a model as text. The engine runs the nodes of `io.descoped.dc.api.node`, not the model.
+
+A specification takes one of two paths to the engine. As JSON or YAML, `Specification.deserialize` reads it into
+builders and `end()` builds the nodes; this is the path the server and the builders take. As text,
+`SpecificationReader` (`data-collector-dsl-model`) reads it into the model, and `Lowering.lower` (core,
+`io.descoped.dc.core.lower`, not exported) turns the model into the same nodes. The lowering is a function of the
+model alone. An `Items` becomes a `Sequence`, then a `Parallel` that holds the key as the variable `position` and
+ends with a `Publish`; the `Next` steps of a function become one `NextPage` between the two, and their names the
+function's `returnVariables`; a `Store` becomes an `AddContent` at `${position}`; a `Call` an `Execute`; a `Paginate`
+a `Paginate` with one variable, the cursor, and one target. A template is its text and an expression its text in
+`${` and `}`. Without an `accept`, only 200 is accepted. What the nodes cannot hold is a `Diagnostic` with a `lower.`
+code (`LoweringCodes`), addressed in the model's terms so that the source map can point into the text: a call of a
+function the specification does not have, a body signed by an identity it does not have, a `store` outside
+`items`, a `next` inside `items` or `each`, a query language other than `jq`, `xpath` and `regex`, a jq or XPath
+query with an input, a regular expression without one or with bindings, a body on a `get` or `delete`, a retry on a
+request that is not a `get`, an accepted status code the nodes do not know, an unknown charset, a retry time that
+does not fit one time unit, and a name the nodes use for something else. The tests lower each of the 15 example
+texts and compare the dump of the nodes with the dump of its JSON example, and run every golden run from both. The
+server still takes JSON only.
 
 The `FlowContext` holds what the specification declares as plain data: the request headers, the variables and the
 global state, among them `global.topic`, the specification's topic. Its maps are unmodifiable and keep the

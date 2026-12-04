@@ -44,6 +44,12 @@ may change. Every such change is listed here.
   the text of a string, a query or an expression in a message. Nothing uses it yet: the server still takes a
   specification as JSON. See
   [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
+- **The engine can run a specification written as text.** `Lowering.lower(model)` (`data-collector-core`, package
+  `io.descoped.dc.core.lower`, not exported) turns the model of a specification into the nodes the engine runs, the
+  same nodes the JSON form gives, or gives what the nodes cannot hold as `Diagnostic`s with `lower.` codes, addressed
+  so that the source map can point into the text. The tests read each of the 15 example texts and lower it: its nodes
+  are those of its JSON example, and every golden run gives the same golden files from the text as from JSON. The
+  server still takes a specification as JSON. See [Architecture](docs/architecture.md#specifications-and-nodes).
 - **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
   one line per node and per property, in a fixed order. Each example specification and `page-test.json` has its dump
   as a golden file in `data-collector-api/src/test/resources/model`, so a change to how specifications are read or
