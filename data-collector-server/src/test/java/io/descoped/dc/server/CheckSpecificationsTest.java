@@ -70,7 +70,9 @@ class CheckSpecificationsTest {
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(1, run.lines().size(), run::toString);
         assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR expression.syntax list (url) ["), run::toString);
-        assertTrue(run.lines().getFirst().contains("] at " + WRONG + ":4:3: "), "the place of its function");
+        // the place of the URL on the engine that runs the model, else of its function (B1 in new-engine.md)
+        String place = SpecificationTexts.onTheModelEngine() ? ":4:12: " : ":4:3: ";
+        assertTrue(run.lines().getFirst().contains("] at " + WRONG + place), run::toString);
         assertEquals("", run.err());
     }
 

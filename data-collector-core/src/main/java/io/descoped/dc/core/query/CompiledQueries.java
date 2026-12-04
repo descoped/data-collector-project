@@ -5,6 +5,7 @@ import net.thisptr.jackson.jq.JsonQuery;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 /**
@@ -23,6 +24,7 @@ public final class CompiledQueries {
 
     private final Map<String, JsonQuery> jq;
     private final Map<String, Pattern> regex;
+    private final AtomicLong misses = new AtomicLong();
 
     private CompiledQueries(Map<String, JsonQuery> jq, Map<String, Pattern> regex) {
         this.jq = Map.copyOf(jq);
@@ -61,7 +63,11 @@ public final class CompiledQueries {
      */
     public JsonQuery jq(String text) {
         JsonQuery query = text == null ? null : jq.get(text);
-        return query != null ? query : QueryCompiler.jq(text);
+        if (query != null) {
+            return query;
+        }
+        missed(text);
+        return QueryCompiler.jq(text);
     }
 
     /**
@@ -73,7 +79,30 @@ public final class CompiledQueries {
      */
     public Pattern regex(String text) {
         Pattern pattern = text == null ? null : regex.get(text);
-        return pattern != null ? pattern : QueryCompiler.regex(text);
+        if (pattern != null) {
+            return pattern;
+        }
+        missed(text);
+        return QueryCompiler.regex(text);
+    }
+
+    // a query the table does not hold is counted; null is no query
+    private void missed(String text) {
+        if (text != null) {
+            misses.incrementAndGet();
+        }
+    }
+
+    /**
+     * How many times a jq query or a regular expression was asked for that the table does not hold, so that it was
+     * compiled then, since the table was made. A test reads it to see that a run found every query it ran in its table.
+     * The table of a context without one ({@link #of(ExecutionContext)}) is shared, and its count is of every such
+     * context.
+     *
+     * @return the count
+     */
+    public long misses() {
+        return misses.get();
     }
 
     /**

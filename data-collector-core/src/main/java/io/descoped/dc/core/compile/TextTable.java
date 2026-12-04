@@ -1,0 +1,231 @@
+package io.descoped.dc.core.compile;
+
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.core.el.CompiledExpression;
+import io.descoped.dc.core.el.CompiledTemplate;
+import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.ExpressionCompiler;
+import io.descoped.dc.core.el.ExpressionSyntaxException;
+import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.query.QueryCompiler;
+import io.descoped.dc.core.query.QuerySyntaxException;
+import net.thisptr.jackson.jq.JsonQuery;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+/**
+ * The texts and queries of a model as they are compiled, and the diagnostics of those that do not compile. A text is
+ * kept once for each way it is compiled, as a template or as an expression, and a query once for its language. A
+ * text that does not compile is an error at its place: its code and message are those of
+ * {@link ExpressionCompiler} and {@link QueryCompiler}, and its range the offsets in the text. The same problem at
+ * the same place is reported once.
+ */
+final class TextTable {
+
+    private static final String BINDINGS = "bindings";
+    // the field of a language query that holds its text
+    private static final String QUERY_TEXT = "text";
+
+    private final Map<String, CompiledTemplate> templates = new LinkedHashMap<>();
+    private final Map<String, CompiledExpression> expressions = new LinkedHashMap<>();
+    private final Map<String, JsonQuery> jq = new LinkedHashMap<>();
+    private final Map<String, Pattern> regex = new LinkedHashMap<>();
+    private final List<Diagnostic> diagnostics = new ArrayList<>();
+    private final Set<Place> reported = new HashSet<>();
+
+    /**
+     * A value as the engine asks for its text: a template as written, an expression between <code>${</code> and
+     * <code>}</code>.
+     *
+     * @param value the value, or {@code null}
+     * @return the text, or {@code null}
+     */
+    static String text(Value value) {
+        return switch (value) {
+            case null -> null;
+            case Template template -> template.text();
+            case Expression expression -> "${" + expression.text() + "}";
+        };
+    }
+
+    /**
+     * Compiles a text as a template.
+     *
+     * @param at    the address of what holds the text, or {@code null} for the specification
+     * @param field the field, or {@code null}
+     * @param text  the text, or {@code null} for none
+     */
+    void template(StepAddress at, String field, String text) {
+        compile(at, field, text, templates, ExpressionCompiler::template);
+    }
+
+    /**
+     * Compiles a text as one expression, which may be text without one.
+     *
+     * @param at    the address of what holds the text, or {@code null} for the specification
+     * @param field the field, or {@code null}
+     * @param text  the text, or {@code null} for none
+     */
+    void expression(StepAddress at, String field, String text) {
+        compile(at, field, text, expressions, ExpressionCompiler::expression);
+    }
+
+    /**
+     * Compiles a text as one expression that is JEXL also when it holds no <code>${</code>.
+     *
+     * @param at    the address of what holds the text
+     * @param field the field
+     * @param text  the text, or {@code null} for none
+     */
+    void value(StepAddress at, String field, String text) {
+        compile(at, field, text, expressions, ExpressionCompiler::value);
+    }
+
+    // a text is compiled at every place, since a field may refuse what another accepts, and kept once
+    private <T> void compile(StepAddress at, String field, String text, Map<String, T> table,
+                             Function<String, T> compiler) {
+        if (text == null) {
+            return;
+        }
+        try {
+            table.putIfAbsent(text, compiler.apply(text));
+        } catch (ExpressionSyntaxException e) {
+            report(at, field, e.code(), new Diagnostic.Range(e.start(), e.end()), e.describe(text));
+        }
+    }
+
+    /**
+     * Compiles a jq query, once for its text.
+     *
+     * @param at   the address of the query
+     * @param text the query
+     */
+    void jq(StepAddress at, String text) {
+        query(at, text, jq, QueryCompiler::jq);
+    }
+
+    /**
+     * Compiles a regular expression, once for its text.
+     *
+     * @param at   the address of the query
+     * @param text the regular expression
+     */
+    void regex(StepAddress at, String text) {
+        query(at, text, regex, QueryCompiler::regex);
+    }
+
+    private <T> void query(StepAddress at, String text, Map<String, T> table, Function<String, T> compiler) {
+        if (text == null || table.containsKey(text)) {
+            return;
+        }
+        try {
+            table.put(text, compiler.apply(text));
+        } catch (QuerySyntaxException e) {
+            report(at, QUERY_TEXT, QueryCompiler.SYNTAX, e.range(), e.getMessage());
+        }
+    }
+
+    /**
+     * Checks an XPath expression, which is compiled when it is evaluated.
+     *
+     * @param at   the address of the query
+     * @param text the expression
+     */
+    void xpath(StepAddress at, String text) {
+        if (text == null) {
+            return;
+        }
+        try {
+            QueryCompiler.checkXPath(text);
+        } catch (QuerySyntaxException e) {
+            report(at, QUERY_TEXT, QueryCompiler.SYNTAX, e.range(), e.getMessage());
+        }
+    }
+
+    /**
+     * Whether a jq or an XPath text holds no <code>${</code>; one that does is an error, and is not compiled.
+     *
+     * @param at   the address of the query
+     * @param text the text
+     * @return {@code true} when it holds none
+     */
+    boolean isNotTemplate(StepAddress at, String text) {
+        Diagnostic.Range range = QueryCompiler.templateRange(text);
+        if (range != null) {
+            report(at, QUERY_TEXT, QueryCompiler.TEMPLATE, range, "A query text is not a template: the ${ at"
+                    + " offset " + range.start() + " is not evaluated; a value of the run is given to a query with a"
+                    + " binding, which the query reads as $name");
+        }
+        return range == null;
+    }
+
+    /**
+     * Checks the bindings of a jq or an XPath query: each name is one a query reads as {@code $name}, and a query that
+     * is evaluated without the run's variables has none.
+     *
+     * @param at               the address of the query
+     * @param bindings         the bindings
+     * @param withoutVariables whether the query is evaluated without the run's variables
+     */
+    void bindings(StepAddress at, Map<String, String> bindings, boolean withoutVariables) {
+        List<String> unreadable = bindings.keySet().stream().filter(name -> !QueryCompiler.isBindingName(name))
+                .toList();
+        if (!unreadable.isEmpty()) {
+            report(at, BINDINGS, QueryCompiler.BINDING_NAME, null, "A query reads a binding as $name, so its name"
+                    + " is a letter or an underscore, then letters, digits and underscores: " + unreadable);
+        }
+        if (withoutVariables && !bindings.isEmpty()) {
+            report(at, BINDINGS, QueryCompiler.BINDING_OUT_OF_SCOPE, null, "The query is the split query of a"
+                    + " ForEach, or under it, which is evaluated without the run's variables: its bindings "
+                    + bindings.keySet().stream().map(name -> "$" + name).toList() + " can have no value");
+        }
+    }
+
+    private void report(StepAddress at, String field, String code, Diagnostic.Range range, String message) {
+        if (reported.add(new Place(at, field, code, range))) {
+            diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, code, at, field, range, message, null));
+        }
+    }
+
+    /**
+     * The compiled texts.
+     *
+     * @return the table
+     */
+    CompiledTexts texts() {
+        return CompiledTexts.of(templates, expressions);
+    }
+
+    /**
+     * The compiled queries.
+     *
+     * @return the table
+     */
+    CompiledQueries queries() {
+        return CompiledQueries.of(jq, regex);
+    }
+
+    /**
+     * The diagnostics, in the order they were found.
+     *
+     * @return the diagnostics
+     */
+    List<Diagnostic> diagnostics() {
+        return List.copyOf(diagnostics);
+    }
+
+    // where a problem is: the address and field of what holds the text, the code and the offsets
+    private record Place(StepAddress at, String field, String code, Diagnostic.Range range) {
+    }
+}

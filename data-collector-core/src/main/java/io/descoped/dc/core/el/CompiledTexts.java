@@ -4,6 +4,7 @@ import io.descoped.dc.api.context.ExecutionContext;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The compiled texts of one run: every text a step of the plan evaluates, and every request header and every text
@@ -25,6 +26,7 @@ public final class CompiledTexts {
 
     private final Map<String, CompiledTemplate> templates;
     private final Map<String, CompiledExpression> expressions;
+    private final AtomicLong misses = new AtomicLong();
 
     private CompiledTexts(Map<String, CompiledTemplate> templates, Map<String, CompiledExpression> expressions) {
         this.templates = Map.copyOf(templates);
@@ -63,7 +65,11 @@ public final class CompiledTexts {
      */
     public CompiledTemplate template(String text) {
         CompiledTemplate template = text == null ? null : templates.get(text);
-        return template != null ? template : ExpressionCompiler.template(text);
+        if (template != null) {
+            return template;
+        }
+        missed(text);
+        return ExpressionCompiler.template(text);
     }
 
     /**
@@ -75,7 +81,29 @@ public final class CompiledTexts {
      */
     public CompiledExpression expression(String text) {
         CompiledExpression expression = text == null ? null : expressions.get(text);
-        return expression != null ? expression : ExpressionCompiler.expression(text);
+        if (expression != null) {
+            return expression;
+        }
+        missed(text);
+        return ExpressionCompiler.expression(text);
+    }
+
+    // a text the table does not hold is counted; null is no text
+    private void missed(String text) {
+        if (text != null) {
+            misses.incrementAndGet();
+        }
+    }
+
+    /**
+     * How many times a text was asked for that the table does not hold, so that it was compiled then, since the table
+     * was made. A test reads it to see that a run found every text it evaluated in its table. The table of a context
+     * without one ({@link #of(ExecutionContext)}) is shared, and its count is of every such context.
+     *
+     * @return the count
+     */
+    public long misses() {
+        return misses.get();
     }
 
     /**

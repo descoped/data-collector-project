@@ -1,0 +1,116 @@
+package io.descoped.dc.core.executor;
+
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.SpecificationDump;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.security.Masking;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * The text of a model of a specification for a log: its canonical text ({@link SpecificationDump}), with the value
+ * masked of every header, variable, claim and state entry whose name is secret, and of every query parameter of a URL
+ * whose name is secret. A secret written into another text (a URL's path, a body) is printed as written.
+ */
+final class MaskedModel {
+
+    private static final Template MASK = new Template(Masking.MASK);
+
+    private final Masking masking;
+
+    private MaskedModel(Masking masking) {
+        this.masking = masking;
+    }
+
+    /**
+     * The text of a model for a log.
+     *
+     * @param model   the model
+     * @param masking what decides, by its name, that a value is secret
+     * @return the text, each line ended by a line feed
+     */
+    static String dump(Specification model, Masking masking) {
+        return SpecificationDump.dump(new MaskedModel(masking).specification(model));
+    }
+
+    private Specification specification(Specification model) {
+        Map<String, Function> functions = new LinkedHashMap<>();
+        model.functions().forEach((id, function) -> functions.put(id, function(function)));
+        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), headers(model.headers()),
+                values(model.variables()), model.certificate(),
+                model.identities().stream().map(this::identity).toList(), functions, model.start());
+    }
+
+    private Function function(Function function) {
+        return switch (function) {
+            case Request request -> new Request(request.id(), request.method(), url(request.url()),
+                    headers(request.headers()), request.body(), request.retry(), request.accept(),
+                    steps(request.steps()));
+            case Paginate paginate -> paginate;
+        };
+    }
+
+    private JwtIdentity identity(JwtIdentity identity) {
+        return new JwtIdentity(identity.id(), identity.bundle(), identity.issuer(), identity.audience(),
+                identity.scope(), identity.timeToLive(), values(identity.claims()));
+    }
+
+    private List<Step> steps(List<Step> steps) {
+        return steps.stream().map(this::step).toList();
+    }
+
+    private Step step(Step step) {
+        return switch (step) {
+            case Store store -> new Store(store.key(), values(store.state()));
+            case Items items -> new Items(items.split(), items.key(), items.variables(), steps(items.steps()));
+            case Each each -> new Each(each.split(), steps(each.steps()));
+            default -> step;
+        };
+    }
+
+    private Map<String, List<Value>> headers(Map<String, List<Value>> headers) {
+        Map<String, List<Value>> masked = new LinkedHashMap<>();
+        headers.forEach((name, values) -> masked.put(name, masking.isSecret(name)
+                ? values.stream().<Value>map(_ -> MASK).toList()
+                : values));
+        return masked;
+    }
+
+    // a value null stays null: a variable without a value
+    private Map<String, Value> values(Map<String, Value> values) {
+        Map<String, Value> masked = new LinkedHashMap<>();
+        values.forEach((name, value) -> masked.put(name, value != null && masking.isSecret(name) ? MASK : value));
+        return masked;
+    }
+
+    // a URL written as a template, with the value masked of every query parameter whose name is secret
+    private Value url(Value url) {
+        if (!(url instanceof Template(String text)) || text.indexOf('?') < 0) {
+            return url;
+        }
+        int query = text.indexOf('?');
+        return new Template(text.substring(0, query + 1) + Arrays.stream(text.substring(query + 1).split("&", -1))
+                .map(this::parameter)
+                .collect(Collectors.joining("&")));
+    }
+
+    private String parameter(String parameter) {
+        int equals = parameter.indexOf('=');
+        return equals >= 0 && masking.isSecret(parameter.substring(0, equals))
+                ? parameter.substring(0, equals + 1) + Masking.MASK
+                : parameter;
+    }
+}

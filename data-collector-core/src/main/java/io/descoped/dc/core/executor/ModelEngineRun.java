@@ -1,0 +1,269 @@
+package io.descoped.dc.core.executor;
+
+import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.context.ExecutionContext;
+import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.RunEvent;
+import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.observer.EngineObservers;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * A run on the engine that runs the model ({@link ModelEngine}). It holds plain values: the setup of the engine, the
+ * run's topic, store, client and committed positions, and what the event of the run's start tells. It makes no node,
+ * no plan, no execution context of a run and no thread pool: the engine runs on virtual threads, and ends everything
+ * it started before {@link #execute()} returns.
+ */
+final class ModelEngineRun implements EngineRun {
+
+    private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
+    private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
+    private static final String WORKER_THREADS = "data.collector.worker.threads";
+
+    private final ConfigurationMap configuration;
+    private final String startKind;
+    private final String startId;
+    private final Map<String, List<String>> specificationHeaders;
+    private final int threads;
+    private final boolean keepsPages;
+    // the setup of the next run, and the engine of the run that runs now, which a stop reaches
+    private volatile ModelEngine.Setup setup;
+    private volatile ModelEngine engine;
+    private final AtomicBoolean stopped = new AtomicBoolean();
+
+    /**
+     * A run of the model a setup holds.
+     *
+     * @param setup   the setup of the engine, with the model, its compiled texts and queries, the topic, the store,
+     *                the client, the configuration and the committed positions
+     * @param threads the number of threads the event of the run's start tells ({@link #threads(ConfigurationMap)})
+     */
+    ModelEngineRun(ModelEngine.Setup setup, int threads) {
+        this.setup = setup;
+        this.configuration = setup.configuration();
+        Specification model = setup.model();
+        Function start = model.functions().get(model.start());
+        this.startKind = kind(start);
+        this.startId = start.id();
+        this.specificationHeaders = texts(model.headers());
+        this.threads = threads;
+        this.keepsPages = keepsPages(model);
+    }
+
+    /**
+     * The number of threads today's engine would give the run: the configured {@code data.collector.worker.threads},
+     * or the processors plus two when it is not set or is {@code -1}. The engine that runs the model takes as many
+     * items at once, and the event of the run's start tells it.
+     *
+     * @param configuration the configuration
+     * @return the number
+     * @throws NumberFormatException    if the setting is not a number
+     * @throws IllegalArgumentException if the setting is less than 1 and not {@code -1}
+     */
+    static int threads(ConfigurationMap configuration) {
+        int configured = configuration.contains(WORKER_THREADS) ? Integer.parseInt(configuration.get(WORKER_THREADS))
+                : -1;
+        int threads = configured == -1 ? Runtime.getRuntime().availableProcessors() + 2 : configured;
+        if (threads < 1) {
+            throw new IllegalArgumentException();
+        }
+        return threads;
+    }
+
+    /**
+     * The names of the processors the start function reaches, in the order a walk from it first reaches them; a
+     * process in a function nothing reaches never runs, and its name is not resolved.
+     *
+     * @param model the model, checked
+     * @return the names
+     */
+    static Set<String> processorNames(Specification model) {
+        Set<String> names = new LinkedHashSet<>();
+        new Walk(model, step -> {
+            if (step instanceof ProcessStep process) {
+                names.add(process.processor());
+            }
+        }).function(model.start());
+        return names;
+    }
+
+    // whether a paginate the start function reaches keeps its pages
+    private static boolean keepsPages(Specification model) {
+        Set<String> reached = new LinkedHashSet<>();
+        new Walk(model, _ -> {
+        }, reached).function(model.start());
+        return reached.stream().map(model.functions()::get)
+                .anyMatch(function -> function instanceof Paginate paginate && paginate.keepPages());
+    }
+
+    // a function's kind as the event of the run's start names it: Paginate, or the method of a request (Get, Post,
+    // Put or Delete)
+    private static String kind(Function function) {
+        return switch (function) {
+            case Paginate _ -> "Paginate";
+            case Request request -> {
+                String method = request.method().name();
+                yield method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
+            }
+        };
+    }
+
+    private static Map<String, List<String>> texts(Map<String, List<Value>> headers) {
+        Map<String, List<String>> texts = new LinkedHashMap<>();
+        headers.forEach((name, values) -> texts.put(name, values.stream().map(ModelEngineRun::text).toList()));
+        return texts;
+    }
+
+    private static String text(Value value) {
+        return switch (value) {
+            case Template template -> template.text();
+            case Expression expression -> "${" + expression.text() + "}";
+        };
+    }
+
+    @Override
+    public String topic() {
+        return setup.topic();
+    }
+
+    @Override
+    public ContentStore contentStore() {
+        return setup.contentStore();
+    }
+
+    @Override
+    public Client client() {
+        return setup.client();
+    }
+
+    @Override
+    public CommittedPositions committed() {
+        return setup.committed();
+    }
+
+    @Override
+    public boolean keepsPages() {
+        return keepsPages;
+    }
+
+    // the headers the worker was given, or else the specification's as written, masked
+    @Override
+    public void runStarted(WorkerEvent worker) {
+        Map<String, List<String>> headers = setup.workerHeaders().isEmpty()
+                ? specificationHeaders
+                : setup.workerHeaders();
+        RunEvent.Settings settings = new RunEvent.Settings(
+                Integer.parseInt(configuration.get(HTTP_CLIENT_TIMEOUT_SECONDS)),
+                Integer.parseInt(configuration.get(HTTP_REQUEST_TIMEOUT_SECONDS)),
+                Masking.of(configuration).headers(headers),
+                setup.model().certificate(),
+                threads,
+                threads);
+        EngineObservers.instance().runStarted(new RunEvent(worker, Instant.now(),
+                new NodeEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
+    }
+
+    // a stop that came before the engine was made stops it at once; the engine gives no output context
+    @Override
+    public ExecutionContext execute() {
+        ModelEngine run = new ModelEngine(setup);
+        engine = run;
+        if (stopped.get()) {
+            run.stop();
+        }
+        run.run();
+        return ExecutionContext.empty();
+    }
+
+    @Override
+    public void shutDown() {
+        // the engine ended everything it started when its run returned
+    }
+
+    @Override
+    public void stop() {
+        stopped.set(true);
+        ModelEngine run = engine;
+        if (run != null) {
+            run.stop();
+        }
+    }
+
+    @Override
+    public void resetLimit() {
+        setup = setup.withoutWorkerLimit();
+    }
+
+    /**
+     * A walk of the steps a function reaches, depth first, in the order of the model: each function once, the first
+     * time a call reaches it, its steps and the steps inside items and each, and a called function at its call.
+     */
+    private static final class Walk {
+
+        private final Specification model;
+        private final Consumer<Step> visitor;
+        private final Set<String> reached;
+
+        Walk(Specification model, Consumer<Step> visitor) {
+            this(model, visitor, new LinkedHashSet<>());
+        }
+
+        Walk(Specification model, Consumer<Step> visitor, Set<String> reached) {
+            this.model = model;
+            this.visitor = visitor;
+            this.reached = reached;
+        }
+
+        void function(String id) {
+            Function function = model.functions().get(id);
+            if (function == null || !reached.add(id)) {
+                return;
+            }
+            switch (function) {
+                case Request request -> steps(request.steps());
+                case Paginate paginate -> step(paginate.page());
+            }
+        }
+
+        private void steps(List<Step> steps) {
+            steps.forEach(this::step);
+        }
+
+        private void step(Step step) {
+            visitor.accept(step);
+            switch (step) {
+                case Call call -> function(call.target());
+                case Items items -> steps(items.steps());
+                case Each each -> steps(each.steps());
+                default -> {
+                    // no step under it
+                }
+            }
+        }
+    }
+}

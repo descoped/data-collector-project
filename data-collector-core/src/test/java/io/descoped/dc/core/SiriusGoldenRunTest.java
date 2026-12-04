@@ -83,7 +83,7 @@ class SiriusGoldenRunTest {
         if (stopAtNumberOfIterations != null) {
             builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
         }
-        builder.build().run();
+        CompiledRun.run(builder.build());
     }
 
     static void assertGolden(ContentStore contentStore, String topic, String specification, String file) throws InterruptedException {

@@ -52,14 +52,13 @@ class PageTestGoldenRunTest {
 
     // one run on a given store, which stays open
     void run(ContentStore contentStore) {
-        Worker.newBuilder()
+        CompiledRun.run(Worker.newBuilder()
                 .specification(SpecificationSource.pageTest())
                 .variable("baseURL", ORIGIN)
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true)
-                .build()
-                .run();
+                .build());
     }
 
     static List<String> positions(ContentStore contentStore, String topic) throws InterruptedException {

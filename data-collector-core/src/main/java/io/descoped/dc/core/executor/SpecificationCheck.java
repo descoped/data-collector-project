@@ -6,6 +6,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.Plan;
 import io.descoped.dc.api.plan.Plans;
+import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.lower.LoweredSpecification;
 import io.descoped.dc.core.lower.Lowering;
@@ -28,21 +29,34 @@ import java.util.Objects;
  * ({@link #modelDiagnostics()}: the checks on the model and the lowering), whose addresses name the functions, steps
  * and parts of the model, and those of the compile ({@link #compileDiagnostics()}), whose addresses name the steps and
  * fields of the engine's nodes.
+ * <p>
+ * The check of a model follows the development switch {@code dc.engine}: at {@code model} it is the compile of the
+ * model for the engine that runs the model ({@link CompiledModel}): the checks on the model, the limits of dc and the
+ * texts and queries of a run, with no lowering, no node and no plan. Every diagnostic is then one of the model, with
+ * an address in the model's terms, also those of the texts and queries; the compile has none of its own.
  */
 public final class SpecificationCheck {
 
     private final Specification specification;
     private final Plan plan;
     private final CompiledPlan compiled;
+    private final CompiledModel compiledModel;
     private final List<Diagnostic> modelDiagnostics;
     private final List<Diagnostic> compileDiagnostics;
     private final List<Diagnostic> diagnostics;
 
     private SpecificationCheck(Specification specification, Plan plan, CompiledPlan compiled,
                                List<Diagnostic> modelDiagnostics, List<Diagnostic> compileDiagnostics) {
+        this(specification, plan, compiled, null, modelDiagnostics, compileDiagnostics);
+    }
+
+    private SpecificationCheck(Specification specification, Plan plan, CompiledPlan compiled,
+                               CompiledModel compiledModel, List<Diagnostic> modelDiagnostics,
+                               List<Diagnostic> compileDiagnostics) {
         this.specification = specification;
         this.plan = plan;
         this.compiled = compiled;
+        this.compiledModel = compiledModel;
         this.modelDiagnostics = List.copyOf(modelDiagnostics);
         this.compileDiagnostics = List.copyOf(compileDiagnostics);
         List<Diagnostic> all = new ArrayList<>(modelDiagnostics);
@@ -66,14 +80,22 @@ public final class SpecificationCheck {
     /**
      * Checks the model of a specification: runs the checks on the model and lowers it to the engine's nodes, then
      * compiles the nodes as {@link #of(Specification)} does. The nodes are compiled only when the checks and the
-     * lowering find no error, so such an error hides what the compile would find; their warnings come first.
+     * lowering find no error, so such an error hides what the compile would find; their warnings come first. When the
+     * development switch {@code dc.engine} is {@code model}, the check is the compile of the model instead
+     * ({@link CompiledModel}): the checks, the limits of dc and the texts and queries, with the same codes and
+     * messages, every address in the model's terms, and no lowering.
      *
      * @param model the model of the specification
      * @return the check
-     * @throws NullPointerException if the model is {@code null}
+     * @throws NullPointerException  if the model is {@code null}
+     * @throws IllegalStateException if the development switch names another engine
      */
     public static SpecificationCheck of(io.descoped.dc.api.model.Specification model) {
         Objects.requireNonNull(model, "model");
+        if (EngineSwitch.runsTheModel()) {
+            CompiledModel compiledModel = CompiledModel.compile(model);
+            return new SpecificationCheck(null, null, null, compiledModel, compiledModel.diagnostics(), List.of());
+        }
         LoweredSpecification lowered = Lowering.lower(model);
         if (lowered.hasErrors()) {
             return new SpecificationCheck(null, null, null, lowered.diagnostics(), List.of());
@@ -149,5 +171,11 @@ public final class SpecificationCheck {
     // what the run needs of the plan, compiled; null when an earlier step found an error
     CompiledPlan compiled() {
         return compiled;
+    }
+
+    // the compile of the model for the engine that runs it, its tables empty when it found an error; null for
+    // today's engine
+    CompiledModel compiledModel() {
+        return compiledModel;
     }
 }
