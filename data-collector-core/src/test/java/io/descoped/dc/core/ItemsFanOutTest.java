@@ -150,6 +150,16 @@ class ItemsFanOutTest {
               }
             """;
 
+    // a case whose pool has more threads than a page has entries (8 for 5), whatever the machine: every entry of the
+    // page then starts before the first one has failed. With fewer threads than entries, the entries that wait for a
+    // thread run no step once one has failed (ErrorPinsTest pins that), so the number of requests would follow the
+    // machine's processors: the pool's default size is processors + 2
+    EngineCase everyEntryStartsCase() {
+        EngineCase engineCase = feedCase();
+        engineCase.settings().configure("data.collector.worker.threads", "8");
+        return engineCase;
+    }
+
     // the run failed with the refusal of an entry, as the last cause; in a paginate the failure is wrapped once more
     static void assertEveryEntryFailed(EngineCase engineCase, Ending ending, boolean inAPaginate) throws InterruptedException {
         assertEquals(Status.FAILED, ending.status());
@@ -172,7 +182,7 @@ class ItemsFanOutTest {
     @Tag("odd")
     @Timeout(120)
     void thatAFailingEntryFailsThePagination() throws Exception {
-        try (EngineCase engineCase = feedCase()) {
+        try (EngineCase engineCase = everyEntryStartsCase()) {
             assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted(IN_A_PAGINATE)), true);
             assertEquals(List.of(), engineCase.positions(TOPIC + "-pages"));
         }
@@ -182,7 +192,7 @@ class ItemsFanOutTest {
     @Test
     @Timeout(120)
     void thatAFailingEntryFailsTheWorker() throws Exception {
-        try (EngineCase engineCase = feedCase()) {
+        try (EngineCase engineCase = everyEntryStartsCase()) {
             assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted("")), false);
         }
     }
