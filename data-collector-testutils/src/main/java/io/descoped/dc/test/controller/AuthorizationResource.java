@@ -1,6 +1,5 @@
 package io.descoped.dc.test.controller;
 
-import io.descoped.dc.api.node.FormEncoding;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.server.handlers.form.FormData;
 import io.undertow.server.handlers.form.FormEncodedDataDefinition;
@@ -55,11 +54,11 @@ public class AuthorizationResource extends AbstractResource {
         }
 
         boolean isFormUrlEncoded() {
-            return contentType.startsWith(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED.getMimeType());
+            return contentType.startsWith(FormEncodedDataDefinition.APPLICATION_X_WWW_FORM_URLENCODED);
         }
 
         boolean isMultiFormData() {
-            return contentType.startsWith(FormEncoding.MULTIPART_FORM_DATA.getMimeType());
+            return contentType.startsWith(MultiPartParserDefinition.MULTIPART_FORM_DATA);
         }
 
         // null for a request that is neither form url encoded nor multipart; a multipart parser keeps its files in the

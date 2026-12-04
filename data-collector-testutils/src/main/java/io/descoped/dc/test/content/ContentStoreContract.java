@@ -12,7 +12,6 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.content.HttpRequestInfo;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Headers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -97,7 +96,7 @@ public abstract class ContentStoreContract {
     }
 
     private static HttpRequestInfo request() {
-        return new HttpRequestInfo(CorrelationIds.create(ExecutionContext.empty()), "http://localhost/contract", 200, new Headers(), new Headers(), 1);
+        return new HttpRequestInfo(CorrelationIds.create(), "http://localhost/contract", 200, new Headers(), new Headers(), 1);
     }
 
     private static byte[] bytes(String content) {

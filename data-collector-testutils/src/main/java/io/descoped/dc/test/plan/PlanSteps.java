@@ -32,7 +32,8 @@ import java.util.Map;
  * in a specification of one function, the specification is compiled ({@link Plans#compile(Specification)}), and the
  * node's step is taken from the plan, so the step and its children are what a worker would run. A flow node is the
  * function; any other node is a part of the smallest function that holds it (a query is the split query of a
- * {@code ForEach}, a condition the condition of a {@code Paginate}, and so on).
+ * {@code ForEach}, a condition the condition of a {@code Paginate}, and so on). Only the tests of today's handlers use
+ * it, and it goes with them.
  */
 public final class PlanSteps {
 
