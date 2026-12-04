@@ -32,7 +32,8 @@ import java.util.Set;
  * Steps, the mirror of {@link StepReader}, each at its address as the source map names it: a step is
  * {@code parent.step("steps", i)}, and the call of a paginate {@code .step("page", 0)}. A store whose key is a
  * template that is a name is <code>store name</code>, which reads back to the same template; an empty state is no
- * <code>with</code>. The names of the <code>next</code> steps of one function are its own, as the reader takes them,
+ * <code>with</code>, and an entry of a state is named with a word, or with a string when its name is not a name of
+ * the language. The names of the <code>next</code> steps of one function are its own, as the reader takes them,
  * and items and each blocks nest at most as deep as the parser reads.
  */
 final class StepWriter {
@@ -41,8 +42,6 @@ final class StepWriter {
     private static final String SPLIT = "split";
     private static final String NAME = "name";
     private static final String STATE = "state";
-    // the words that start a function, also where a block's line is expected
-    private static final Set<String> FUNCTION_WORDS = Set.of("get", "post", "put", "delete", "paginate");
 
     private final Printing printing;
     private final Set<String> nextNames = new HashSet<>();
@@ -134,25 +133,14 @@ final class StepWriter {
         if (!store.state().isEmpty()) {
             List<StateEntry> entries = new ArrayList<>(store.state().size());
             for (Map.Entry<String, Value> entry : store.state().entrySet()) {
-                entries.add(new StateEntry(Printing.NO_SPAN, Printing.NO_TRIVIA, stateName(entry.getKey(), at),
+                entries.add(new StateEntry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                        printing.stringOrName(entry.getKey(), at, STATE, "the state entry"),
                         ValueWriter.value(printing, entry.getValue(), at, STATE,
                                 Printing.named("state entry", entry.getKey()))));
             }
             state = new State(Printing.NO_SPAN, entries, Leading.NONE);
         }
         return new io.descoped.dc.dsl.syntax.Store(Printing.NO_SPAN, Printing.NO_TRIVIA, name, value, state);
-    }
-
-    // an entry of a with block is the one line that starts with a name, and a function word first on a line inside a
-    // block ends the block
-    private Name stateName(String name, StepAddress at) {
-        if (FUNCTION_WORDS.contains(name)) {
-            printing.report(PrintCodes.NOT_A_NAME, at, STATE, Printing.named("state entry", name)
-                    + " cannot be written: an entry starts its line, and get, post, put, delete and paginate at the"
-                    + " start of a line start a function");
-            return Printing.STAND_IN_NAME;
-        }
-        return printing.name(name, at, STATE, "the state entry");
     }
 
     private io.descoped.dc.dsl.syntax.Next next(Next next, StepAddress at) {

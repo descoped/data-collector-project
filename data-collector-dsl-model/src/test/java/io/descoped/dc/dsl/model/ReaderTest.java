@@ -22,11 +22,13 @@ import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.plan.StepAddress;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -236,6 +238,76 @@ class ReaderTest {
         assertEquals(List.of(A, B), paginate.page().require());
         assertEquals(10L, specification.entryLimit());
         assertEquals("certs", specification.certificate());
+    }
+
+    @Test
+    void aNameWrittenAsAStringIsItsTextInTheModelAndTheSourceMapFindsIt() {
+        String text = """
+                specification S "s" {
+                  topic "t"
+                  header "X-Api.Version" = "1"
+                  identity grant jwt {
+                    bundle   "b"
+                    issuer   "i"
+                    audience "a"
+                    scope    "s"
+                    ttl      "30"
+                    claim "https://example.org/role" = "reader"
+                  }
+
+                  post f "https://example.org" {
+                    header "a \\"b\\" \\\\ \\$" = "v"
+                    part "file[]" = "x"
+                    store entry with {
+                      "get" = "1"
+                      post = "2"
+                    }
+                  }
+                }
+                """;
+        ReadResult result = Texts.valid(text);
+        Specification specification = result.specification();
+        assertEquals(List.of("X-Api.Version"), List.copyOf(specification.headers().keySet()));
+        assertEquals(List.of("https://example.org/role"),
+                List.copyOf(specification.identities().getFirst().claims().keySet()));
+        Request request = (Request) specification.functions().get("f");
+        assertEquals(List.of("a \"b\" \\ $"), List.copyOf(request.headers().keySet()));
+        assertEquals("file[]", ((Multipart) request.body()).parts().getFirst().name());
+        assertEquals(List.of(GET, "post"), List.copyOf(((Store) request.steps().getFirst()).state().keySet()));
+        SourceMap map = result.sourceMap();
+        assertEquals("header \"X-Api.Version\" = \"1\"", at(text, map.header("X-Api.Version", 0)));
+        assertEquals("claim \"https://example.org/role\" = \"reader\"", at(text,
+                map.claim("grant", "https://example.org/role")));
+        StepAddress function = StepAddress.of("f");
+        assertEquals("\"v\"", at(text, map.find(function.part("headers").key("a \"b\" \\ $").index(0))));
+        assertEquals("part \"file[]\" = \"x\"", at(text, map.find(function.part("body").part("parts").index(0))));
+        assertEquals("\"1\"", at(text, map.find(function.step("steps", 0).part("state").key(GET))));
+    }
+
+    @Test
+    void aBlankNameWrittenAsAStringIsBlankText() {
+        ReadResult result = SpecificationReader.read("test.dc", """
+                specification S "s" {
+                  topic "t"
+                  header " " = "1"
+
+                  get f "https://example.org" {
+                    store entry with {
+                      "　" = "1"
+                    }
+                  }
+                }
+                """);
+        assertNull(result.specification());
+        assertEquals("""
+                3:10 [43-46] model.blank-text: the name of the header is blank
+                7:7 [115-118] model.blank-text: the name of the state entry is blank""",
+                Texts.diagnostics(result.diagnostics()));
+    }
+
+    private static String at(String text, Optional<SourcePlace> place) {
+        SourcePlace found = place.orElseThrow();
+        return text.substring(found.start(), found.end());
     }
 
     @Test

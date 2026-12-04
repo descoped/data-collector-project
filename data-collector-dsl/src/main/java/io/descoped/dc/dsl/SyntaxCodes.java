@@ -30,7 +30,8 @@ public final class SyntaxCodes {
     public static final String UNCLOSED_LITERAL = "syntax.unclosed-literal";
 
     /**
-     * A backslash in a string that is not one of the escapes <code>\"</code>, <code>\\</code> and <code>\$</code>.
+     * A backslash in a string that is not one of the escapes <code>\"</code>, <code>\\</code>, <code>\$</code>,
+     * <code>\n</code>, <code>\r</code> and <code>\t</code>.
      */
     public static final String UNKNOWN_ESCAPE = "syntax.unknown-escape";
 
@@ -48,6 +49,17 @@ public final class SyntaxCodes {
      * Something else stands where the grammar expects a word, a name, a value or a sign.
      */
     public static final String EXPECTED = "syntax.expected";
+
+    /**
+     * A name written as a string that holds an expression: such a name (of a header, a claim, a part or an entry of
+     * a store's state) is plain text, and a <code>$</code> before <code>{</code> in it is written <code>\$</code>.
+     */
+    public static final String EXPRESSION_IN_NAME = "syntax.expression-in-name";
+
+    /**
+     * A name written as a string that is empty or holds a control character, also one written as an escape.
+     */
+    public static final String INVALID_NAME = "syntax.invalid-name";
 
     /**
      * A block whose closing <code>}</code> is missing: reported where the next function or the end of the file starts.
@@ -90,8 +102,9 @@ public final class SyntaxCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(UNEXPECTED_CHARACTER, UNCLOSED_STRING, UNCLOSED_EXPRESSION,
-            UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, UNCLOSED_BLOCK, OUT_OF_ORDER,
-            NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP, TOO_MANY_MISTAKES);
+            UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, EXPRESSION_IN_NAME,
+            INVALID_NAME, UNCLOSED_BLOCK, OUT_OF_ORDER, NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP,
+            TOO_MANY_MISTAKES);
 
     private SyntaxCodes() {
     }

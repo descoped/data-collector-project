@@ -15,7 +15,10 @@ may change. Every such change is listed here.
 - **The text language of specifications can be read.** The new module `data-collector-dsl`
   (`io.descoped.dc.dsl`) has a hand-written lexer and parser: `SpecificationParser.parse(file, text)` gives the
   syntax tree of a text (`io.descoped.dc.dsl.syntax`) and its mistakes, as `SyntaxDiagnostic`s with codes that
-  start with `syntax.`, each with the file, the line, the column and the offsets. The module stands alone: it depends
+  start with `syntax.`, each with the file, the line, the column and the offsets. A string has the escapes `\"`,
+  `\\`, `\$`, `\n`, `\r` and `\t`, so it can hold a body of several lines. The name of a header, a claim, a part or
+  an entry of a store's state, which another system reads, may be a word or a string of plain text
+  (`header "X-Api.Version" = "1"`); every other name is a word. The module stands alone: it depends
   on nothing but the JDK, and a caller that needs dc's `Diagnostic` maps a `SyntaxDiagnostic` to it. The tree keeps
   every comment and the blank lines between statements. The parser never throws for a mistake in the text, reports
   each mistake once and goes on, never shows the text of a string, a query or an expression in a message, nests
@@ -52,17 +55,20 @@ may change. Every such change is listed here.
   server still takes a specification as JSON. See [Architecture](docs/architecture.md#specifications-and-nodes).
 - **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
   text of a specification's model, in the layout of the formatter, and the text reads back to the same model, with
-  the start function first. What the text cannot say (a name that is not a name of the language, a text with a line
-  break, a duration with a part of a millisecond, two identities with one id) is a `Diagnostic` with a `print.` code,
-  and then there is no text. A message never shows the text of a template, an expression or a query. `Tokens`
-  (`data-collector-dsl`) writes a text as a name, a string, an expression or a raw literal, as the lexer reads it
-  back. Nothing uses the printer yet. See [Specification language](docs/specification-language.md#printing-a-model).
+  the start function first. What the text cannot say (an id or the name of a variable that is not a name of the
+  language, a name of a header with a control character, a line break in a query or an expression, a duration with
+  a part of a millisecond, two identities with one id) is a `Diagnostic` with a `print.` code, and then there is no
+  text. A message never shows the text of a template, an expression or a query. `Tokens` (`data-collector-dsl`)
+  writes a text as a name, a string, an expression or a raw literal, and the name of a header, a claim, a part or a
+  state entry as a word or a string, as the lexer reads it back. Nothing uses the printer yet.
+  See [Specification language](docs/specification-language.md#printing-a-model).
 - **The model of a specification is checked before it is lowered.** `ModelChecks.check(model)`
   (`data-collector-api`, package `io.descoped.dc.api.plan`) finds where the records of a model do not fit together,
   from the model's structure alone: a start or a call that names no function, a cycle of calls, a body signed by an
   identity the specification does not have, more than one `items` in a function, an `items` inside `items` or `each`,
   a `next` that is not directly in its function, a `store` that a call path reaches outside `items`, and `json-items`
-  or `xml-items` anywhere but as the split of `items` directly in a request. Each is an error, a `Diagnostic` with a
+  or `xml-items` anywhere but as the split of `items` directly in a request, and a header whose name is not a token
+  of HTTP. Each is an error, a `Diagnostic` with a
   `check.` code at the step's address, with the call path where the finding depends on it. A function nothing reaches
   and two header names that differ only in case are warnings. `Lowering.lower` runs the checks first and lowers
   nothing when they give an error. The 15 example texts give no diagnostic. See

@@ -1,0 +1,149 @@
+package io.descoped.dc.dsl;
+
+import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Part;
+import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Store;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The names that another system reads, of a header, a claim, a part and an entry of a store's state, may be written
+ * as a string of plain text; every other name is a word. And an entry of a store's state may be named with a word
+ * that starts a function.
+ */
+class StringNamesTest {
+
+    private static final String TEXT = """
+            specification S "s" {
+              topic "t"
+              header "X-Api.Version" = "1"
+              identity grant jwt {
+                claim "https://example.org/role" = "reader"
+                claim plain = "p"
+              }
+
+              post f "u" {
+                header "a b \\"c\\" \\\\ \\$" = "v"
+                part "file[]" file "a.txt" = "x"
+                part "\u00e6\u00f8\u00e5" = "y"
+                store entry with {
+                  "get" = "1"
+                  "a b" = ${b}
+                  c = "c"
+                }
+              }
+            }
+            """;
+
+    @Test
+    void aNameInEachOfTheFourPlacesMayBeAString() {
+        Specification specification = Texts.valid(TEXT).tree().specification();
+        HeaderLine header = (HeaderLine) specification.headers().get(1);
+        assertName("X-Api.Version", "\"X-Api.Version\"", header.name());
+        Identity identity = (Identity) specification.headers().get(2);
+        assertName("https://example.org/role", "\"https://example.org/role\"",
+                ((Claim) identity.lines().get(0)).name());
+        assertName("plain", "plain", ((Claim) identity.lines().get(1)).name());
+        Request request = (Request) specification.functions().getFirst();
+        assertName("a b \"c\" \\ $", "\"a b \\\"c\\\" \\\\ \\$\"", ((HeaderLine) request.lines().get(0)).name());
+        assertName("file[]", "\"file[]\"", ((Part) request.lines().get(1)).name());
+        assertName("\u00e6\u00f8\u00e5", "\"\u00e6\u00f8\u00e5\"", ((Part) request.lines().get(2)).name());
+        List<Name> entries = ((Store) request.steps().getFirst()).state().entries().stream()
+                .map(entry -> entry.name()).toList();
+        assertName("get", "\"get\"", entries.get(0));
+        assertName("a b", "\"a b\"", entries.get(1));
+        assertName("c", "c", entries.get(2));
+    }
+
+    @Test
+    void theFormatterPrintsAStringNameAsWritten() {
+        assertEquals(TEXT, SpecificationFormatter.format("test.dc", TEXT).text());
+    }
+
+    @Test
+    void theFunctionWordsAreEntriesOfAWithBlock() {
+        String text = """
+                specification S "s" {
+                  topic "t"
+
+                  get f "u" {
+                    store entry with {
+                      get = "1"
+                      post = "2"
+                      put = "3"
+                      delete = "4"
+                      paginate = "5"
+                    }
+                  }
+
+                  paginate p {
+                    call f()
+                  }
+                }
+                """;
+        Specification specification = Texts.valid(text).tree().specification();
+        assertEquals(2, specification.functions().size());
+        Store store = (Store) ((Request) specification.functions().getFirst()).steps().getFirst();
+        assertEquals(List.of("get", "post", "put", "delete", "paginate"), store.state().entries().stream()
+                .map(entry -> entry.name().written()).toList());
+    }
+
+    @Test
+    void aStringWhereANameMustBeAWordIsAMistake() {
+        assertEquals("4:7 syntax.expected: expected the name of the variable after 'var', found a string",
+                mistake("  var \"a b\" = \"1\"\n"));
+        assertEquals("5:7 syntax.expected: expected the name of the function after 'get', found a string",
+                mistake("\n  get \"g h\" \"u\" {}\n"));
+        assertEquals("6:12 syntax.expected: expected the name of the cursor after 'cursor', found a string",
+                mistake("\n  paginate p {\n    cursor \"a\" = b\n    until b is null\n    call f()\n  }\n"));
+    }
+
+    @Test
+    void aStringNameWithAnExpressionIsAMistakeThatDoesNotShowTheString() {
+        assertEquals("4:10 syntax.expression-in-name: a name written as a string is plain text and cannot hold an"
+                + " expression: write a $ before { as \\$", mistake("  header \"secret-${token}\" = \"1\"\n"));
+    }
+
+    @Test
+    void anEmptyStringNameIsAMistake() {
+        assertEquals("4:10 syntax.invalid-name: a name written as a string cannot be empty",
+                mistake("  header \"\" = \"1\"\n"));
+    }
+
+    @Test
+    void aStringNameWithAControlCharacterIsAMistakeAlsoWhenEscaped() {
+        String expected = "4:10 syntax.invalid-name: a name written as a string cannot hold a control character,"
+                + " also not as an escape";
+        assertEquals(expected, mistake("  header \"a\\tb\" = \"1\"\n"));
+        assertEquals(expected, mistake("  header \"a\\nb\" = \"1\"\n"));
+        assertEquals(expected, mistake("  header \"a\u0007b\" = \"1\"\n"));
+        assertTrue(Tokens.isStringName("a b"));
+        assertFalse(Tokens.isStringName("a\u0085b"));
+    }
+
+    private static void assertName(String text, String written, Name name) {
+        assertEquals(text, name.text());
+        assertEquals(written, name.written());
+        assertEquals(!written.equals(text), name.isString());
+    }
+
+    // the one diagnostic of a specification with the lines added after its topic, as line:column code: message
+    private static String mistake(String lines) {
+        String text = "specification S \"s\" {\n  topic \"t\"\n\n" + lines + "\n  get f \"u\" {}\n}\n";
+        List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("test.dc", text).diagnostics();
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        SyntaxDiagnostic diagnostic = diagnostics.getFirst();
+        return diagnostic.span().line() + ":" + diagnostic.span().column() + " " + diagnostic.code() + ": "
+                + diagnostic.message();
+    }
+}

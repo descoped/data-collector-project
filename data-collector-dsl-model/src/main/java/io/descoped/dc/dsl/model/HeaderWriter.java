@@ -86,7 +86,7 @@ final class HeaderWriter {
         lines.add(new TimeToLive(Printing.NO_SPAN, Printing.NO_TRIVIA, value(identity.timeToLive(),
                 "the time to live of " + block)));
         identity.claims().forEach((name, value) -> lines.add(new Claim(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                printing.name(name, null, IDENTITIES, "the claim of " + block), value(value, "the claim '"
+                printing.stringOrName(name, null, IDENTITIES, "the claim of " + block), value(value, "the claim '"
                 + Printing.shown(name) + "' of " + block))));
         return new Identity(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 printing.name(identity.id(), null, IDENTITIES, "the identity"), lines, Leading.NONE);

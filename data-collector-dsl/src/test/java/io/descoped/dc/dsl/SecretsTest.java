@@ -22,7 +22,7 @@ class SecretsTest {
                 specification S "s" {
                   var token = "Bearer s3cr3t-1" "s3cr3t-2"
                   var key = ${s3cr3t.three} ${s3cr3t.four}
-                  header "s3cr3t-5" = "x"
+                  header "s3cr3t-5 ${s3cr3t}" = "x"
                   header ${s3cr3t.six} = "x"
                   var escaped = "s3cr3t\\q-7"
                   var open = "Bearer s3cr3t-8

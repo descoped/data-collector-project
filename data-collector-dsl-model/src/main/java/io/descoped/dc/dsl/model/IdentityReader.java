@@ -86,7 +86,7 @@ final class IdentityReader {
     }
 
     private void claim(Claim claim) {
-        String name = claim.name().text();
+        String name = reading.stringOrName(claim.name(), "the name of the claim");
         reading.put(new SourceMap.Key(SourceMap.Key.CLAIM, id, name, 0), claim.span());
         Value value = ValueReader.value(reading, claim.value());
         if (reading.unique(claimNames, claim.name(), ModelCodes.DUPLICATE_CLAIM, "the claim")) {

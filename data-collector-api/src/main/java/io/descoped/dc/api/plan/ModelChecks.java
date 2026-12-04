@@ -20,8 +20,8 @@ import java.util.stream.Collectors;
  *       functions call each other in a cycle; a body is signed by an identity the specification does not have; a
  *       function has more than one items step directly in it; an items step is inside items or each, directly or
  *       through calls; a next step is not directly in its function; a call path reaches a store step outside any
- *       items step; json-items or xml-items is not the split of an items step directly in a request; the model is
- *       larger than the checks follow;</li>
+ *       items step; json-items or xml-items is not the split of an items step directly in a request; a header has a
+ *       name that is not a token of HTTP; the model is larger than the checks follow;</li>
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
  *       request, or of the specification, have names that differ only in upper and lower case.</li>
  * </ul>

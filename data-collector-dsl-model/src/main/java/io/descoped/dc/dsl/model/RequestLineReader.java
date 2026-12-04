@@ -107,8 +107,9 @@ final class RequestLineReader {
     }
 
     private void header(HeaderLine header) {
-        List<Value> values = headers.computeIfAbsent(header.name().text(), _ -> new ArrayList<>());
-        reading.put(at.part("headers").key(header.name().text()).index(values.size()), header.value().span());
+        String name = reading.stringOrName(header.name(), "the name of the header");
+        List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
+        reading.put(at.part("headers").key(name).index(values.size()), header.value().span());
         values.add(ValueReader.value(reading, header.value()));
     }
 
@@ -148,8 +149,8 @@ final class RequestLineReader {
             charset = ValueReader.name(reading, part.charset(), "the charset of the part '"
                     + Reading.shown(part.name().text()) + "'");
         }
-        parts.add(new io.descoped.dc.api.model.Part(part.name().text(), file, ValueReader.value(reading,
-                part.value()), charset));
+        parts.add(new io.descoped.dc.api.model.Part(reading.stringOrName(part.name(), "the name of the part"), file,
+                ValueReader.value(reading, part.value()), charset));
     }
 
     private void retry(Retry retry) {

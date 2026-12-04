@@ -37,19 +37,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * A message never shows the text of a template, an expression or a query: a model can hold a secret in one, and
- * diagnostics are sent back to callers and may be logged. Every text of the model below holds the marker and cannot
- * be written, a line break or an expression that does not close; each gives a diagnostic, and no message and no
- * diagnostic's text holds any part of the marker.
+ * diagnostics are sent back to callers and may be logged. Every text of the model below holds the marker; each but
+ * the plain texts, which a string always holds, cannot be written, with a line break in an expression or a query, or
+ * an expression that does not close, and gives a diagnostic. No message and no diagnostic's text holds any part of
+ * the marker.
  */
 class PrintSecretsTest {
 
     private static final String SECRET = "s3cr3t";
     private static final String F = "f";
     private static final String BROKEN = SECRET + "\nline";
+    private static final String BROKEN_TEMPLATE = SECRET + "\n${a\nb}";
+    private static final String PLAIN = SECRET + "\n\tplain";
     private static final String UNCLOSED = SECRET + " ${a";
     private static final String UNBALANCED = SECRET + "}";
-    // the texts of the model below with the marker in them
-    private static final int SECRETS = 30;
+    // the texts of the model below that cannot be written
+    private static final int SECRETS = 23;
 
     @Test
     void noMessageShowsTheTextOfATemplateAnExpressionOrAQuery() {
@@ -70,23 +73,23 @@ class PrintSecretsTest {
         functions.put("loop", new Paginate("loop", new Cursor("c", "v"), new IsTrue(new Expression(BROKEN)), 0, false,
                 new Call(F, Map.of("a", jq(BROKEN)), List.of())));
         functions.put("upload", new Request("upload", Method.POST, new Template(UNCLOSED), Map.of(),
-                new Multipart(List.of(new Part("p", new Template(BROKEN), new Expression(UNBALANCED), BROKEN))),
-                null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(jq(BROKEN),
-                List.of(BROKEN)))), List.of()));
-        return new Specification("S", BROKEN, BROKEN, null, Map.of("h", List.of(new Template(UNCLOSED),
-                new Expression(UNBALANCED))), Map.of("v", new Template(BROKEN)), BROKEN,
-                List.of(new JwtIdentity("grant", BROKEN, new Expression(UNBALANCED), new Template(UNCLOSED),
-                        new Template(BROKEN), new Expression(BROKEN), Map.<String, Value>of("c",
+                new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Expression(UNBALANCED),
+                        PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
+                new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
+        return new Specification("S", PLAIN, PLAIN, null, Map.of("h", List.of(new Template(UNCLOSED),
+                new Expression(UNBALANCED))), Map.of("v", new Template(BROKEN_TEMPLATE)), PLAIN,
+                List.of(new JwtIdentity("grant", PLAIN, new Expression(UNBALANCED), new Template(UNCLOSED),
+                        new Template(BROKEN_TEMPLATE), new Expression(BROKEN), Map.<String, Value>of("c",
                         new Template(UNCLOSED)))), functions, F);
     }
 
     private static Request request() {
         Items items = new Items(jq(BROKEN), new Eval(null, null, new Expression(UNBALANCED)),
                 Map.of("x", jq(BROKEN)), List.of(
-                new Store(new Template(UNCLOSED), Map.of("e", new Template(BROKEN))),
+                new Store(new Template(UNCLOSED), Map.of("e", new Template(BROKEN_TEMPLATE))),
                 new Call("g", Map.of("a", new Eval(jq(BROKEN), "b", new Expression(BROKEN))), List.of()),
-                new ProcessStep(BROKEN, List.of())));
-        return new Request(F, Method.POST, new Template(BROKEN), Map.of(),
+                new ProcessStep(PLAIN, List.of())));
+        return new Request(F, Method.POST, new Template(BROKEN_TEMPLATE), Map.of(),
                 new Form(new Expression(UNBALANCED), null), null, List.of(), List.of(items));
     }
 

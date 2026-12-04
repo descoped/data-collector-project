@@ -62,6 +62,12 @@ public final class ModelCheckCodes {
     public static final String HEADER_CASE = "check.header-case";
 
     /**
+     * A header of a request, or of the specification, has a name that is not a token of HTTP, so no request can be
+     * sent with it.
+     */
+    public static final String HEADER_NAME = "check.header-name";
+
+    /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},
      * or an address deeper than {@link ModelChecks#MAX_DEPTH}.
      */

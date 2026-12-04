@@ -48,13 +48,16 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * A seeded generator of models that the text can say: every record of the model and every optional field, with names
- * from a small set of names of the language (many of them words of the grammar, which are names too), and texts from
- * an alphabet with what a string, a raw literal and an expression must escape or count: quotes, backslashes,
- * <code>$</code>, braces, <code>|</code>, non-ASCII letters, a tab and a carriage return alone. The same seed gives
- * the same model.
+ * from a small set of names of the language (many of them words of the grammar, which are names too), names of
+ * headers, claims, parts and state entries that only a string holds (with <code>.</code>, <code>[]</code>,
+ * <code>/</code>, <code>:</code>, a space, non-ASCII letters) and the words that start a function, and texts from an
+ * alphabet with what a string, a raw literal and an expression must escape or count: quotes, backslashes,
+ * <code>$</code>, braces, <code>|</code>, non-ASCII letters, a tab and a carriage return alone, and in the text of a
+ * string a line feed too. The same seed gives the same model.
  */
 final class RandomModels {
 
@@ -63,12 +66,18 @@ final class RandomModels {
             "yields", "file", "charset", "sign", "jwt", "when", "entries", "every", "var", "console", "json-items");
     // the names of query languages: never body, json-items or xml-items, which are terms
     private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
-    // the characters of texts: a lone carriage return is no line end
+    // the names of a header, a claim, a part and an entry of a store's state, which the text writes as a word or a
+    // string: the names above, the words that start a function, and names that only a string holds
+    private static final List<String> STRING_NAMES = Stream.concat(NAMES.stream(), Stream.of("post", "put",
+            "delete", "X-Api.Version", "file[]", "https://example.org/role", "a b", " lead", "\u00e6\u00f8\u00e5",
+            "\u4e2d", "x:y/z", "q\"\\${x}", "1a")).toList();
+    // the characters of a raw literal and of a quoted string in an expression: a lone carriage return is no line end
     private static final String CHARACTERS = "ab Z0\"\\'$${}{}|/:.,\u00e6\u00f8\u00e5\u00e9\u4e2d\t\r";
+    // the characters of a string's text, which holds a line break as an escape
+    private static final String TEXT_CHARACTERS = CHARACTERS + "\n";
     // the characters of an expression outside its quotes and braces
     private static final String EXPRESSION_CHARACTERS = "ab1 +-.:?!$|\\\u00e6";
     private static final String QUOTES = "'\"`";
-    private static final Set<String> FUNCTION_WORDS = Set.of("get", "post", "put", "delete", "paginate");
     private static final int STEP_DEPTH = 3;
 
     private final Random random;
@@ -107,7 +116,7 @@ final class RandomModels {
 
     private JwtIdentity identity(String id) {
         Map<String, Value> claims = new LinkedHashMap<>();
-        for (String name : distinctNames(random.nextInt(3))) {
+        for (String name : distinctStringNames(random.nextInt(3))) {
             claims.put(name, value());
         }
         return new JwtIdentity(id, plain(true), value(), value(), value(), value(), claims);
@@ -137,7 +146,7 @@ final class RandomModels {
 
     private Map<String, List<Value>> headers() {
         Map<String, List<Value>> headers = new LinkedHashMap<>();
-        for (String name : distinctNames(random.nextInt(3))) {
+        for (String name : distinctStringNames(random.nextInt(3))) {
             List<Value> values = new ArrayList<>();
             for (int i = 1 + random.nextInt(2); i > 0; i--) {
                 values.add(value());
@@ -154,7 +163,7 @@ final class RandomModels {
             default -> {
                 List<Part> parts = new ArrayList<>();
                 for (int i = 1 + random.nextInt(3); i > 0; i--) {
-                    parts.add(new Part(name(), optional(this::value), value(), optional(() -> plain(true))));
+                    parts.add(new Part(stringName(), optional(this::value), value(), optional(() -> plain(true))));
                 }
                 yield new Multipart(parts);
             }
@@ -244,9 +253,8 @@ final class RandomModels {
             default -> expression();
         };
         Map<String, Value> state = new LinkedHashMap<>();
-        for (String name : distinctNames(random.nextInt(3))) {
-            // an entry of a with block starts its line, where a function word starts a function
-            state.put(FUNCTION_WORDS.contains(name) ? name + "-entry" : name, value());
+        for (String name : distinctStringNames(random.nextInt(3))) {
+            state.put(name, value());
         }
         return new Store(key, state);
     }
@@ -310,7 +318,7 @@ final class RandomModels {
     private String templateText() {
         StringBuilder text = new StringBuilder();
         for (int i = random.nextInt(8); i > 0; i--) {
-            char c = CHARACTERS.charAt(random.nextInt(CHARACTERS.length()));
+            char c = TEXT_CHARACTERS.charAt(random.nextInt(TEXT_CHARACTERS.length()));
             if (c != '{' || text.isEmpty() || text.charAt(text.length() - 1) != '$') {
                 text.append(c);
             }
@@ -350,7 +358,7 @@ final class RandomModels {
 
     // plain text, with '${' in it at times; not blank when it must hold a name
     private String plain(boolean notBlank) {
-        String text = text(CHARACTERS, 10) + (random.nextInt(4) == 0 ? "${a}" : "");
+        String text = text(TEXT_CHARACTERS, 10) + (random.nextInt(4) == 0 ? "${a}" : "");
         return notBlank && text.isBlank() ? "p" + text : text;
     }
 
@@ -366,10 +374,22 @@ final class RandomModels {
         return NAMES.get(random.nextInt(NAMES.size()));
     }
 
+    private String stringName() {
+        return STRING_NAMES.get(random.nextInt(STRING_NAMES.size()));
+    }
+
     private List<String> distinctNames(int count) {
+        return distinct(count, this::name);
+    }
+
+    private List<String> distinctStringNames(int count) {
+        return distinct(count, this::stringName);
+    }
+
+    private static List<String> distinct(int count, Supplier<String> name) {
         Set<String> names = new LinkedHashSet<>();
         while (names.size() < count) {
-            names.add(name());
+            names.add(name.get());
         }
         return new ArrayList<>(names);
     }

@@ -39,6 +39,7 @@ import static io.descoped.dc.api.plan.CheckModels.step;
 import static io.descoped.dc.api.plan.CheckModels.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * One test per check of {@link ModelChecks} and per severity, each with a small model built by hand: the exact code,
@@ -201,6 +202,28 @@ class ModelChecksTest {
                 only(specification(request(PAGE, headers, null))));
         assertFinding(ModelCheckCodes.HEADER_CASE, WARNING, null, HEADERS,
                 only(specification(headers, List.of(), PAGE, get(PAGE))));
+    }
+
+    @Test
+    void aHeaderWhoseNameIsNotATokenOfHttp() {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        headers.put("X-Api.Version", List.of(new Template("1")));
+        headers.put("X Api", List.of(new Template("1")));
+        Diagnostic inRequest = only(specification(request(PAGE, headers, null)));
+        assertFinding(ModelCheckCodes.HEADER_NAME, Diagnostic.Severity.ERROR, StepAddress.of(PAGE), HEADERS, inRequest);
+        assertTrue(inRequest.message().startsWith("The header X Api of the request "), inRequest::message);
+        assertFinding(ModelCheckCodes.HEADER_NAME, Diagnostic.Severity.ERROR, null, HEADERS,
+                only(specification(Map.of("a:b", List.of(new Template("1"))), List.of(), PAGE, get(PAGE))));
+    }
+
+    @Test
+    void aHeaderNameIsShownShortAndWithoutInvisibleCharacters() {
+        String name = "bad\r\nname\u00e9" + "x".repeat(60);
+        Diagnostic diagnostic = only(specification(Map.of(name, List.of(new Template("1"))), List.of(), PAGE,
+                get(PAGE)));
+        assertEquals(ModelCheckCodes.HEADER_NAME, diagnostic.code());
+        assertTrue(diagnostic.message().startsWith("The header bad??name?" + "x".repeat(30) + "... of "),
+                diagnostic::message);
     }
 
     // eight functions, each calling the next four times, the last with items: about 55 000 steps along the call paths

@@ -1,0 +1,25 @@
+// names that another system reads, written as strings, and the escapes of a string
+specification NAMES "Names\tand escapes" {
+  topic "names"
+  header "X-Api.Version" = "1"
+  header accept = "application/json"
+  identity grant jwt {
+    bundle   "certs"
+    claim "https://example.org/role" = "reader" // a claim named by a URI
+    claim plain = "p"
+  }
+
+  post upload "https://example.org/upload" {
+    header "a b \"c\" \\ \$" = "v"
+    part "file[]" file "a.txt" = "line one\nline two\r\n\tindented" charset "UTF-8"
+    part "æøå" = "x"
+    items body key body {
+      store entry with {
+        "get" = "1"
+        get = "2"
+        paginate = ${p}
+        "a b" = "three\nlines\n"
+      }
+    }
+  }
+}

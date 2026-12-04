@@ -1,6 +1,6 @@
 SpecificationFile 0-1272 1:1
   specification Specification 0-1271 1:1
-    id Name 14-36 1:15 text="SKE-FREG-UTTREKK-BATCH"
+    id Name 14-36 1:15 text="SKE-FREG-UTTREKK-BATCH" written="SKE-FREG-UTTREKK-BATCH"
     name StringLiteral 37-64 1:38 written="\"Collect FREG Bulk Uttrekk\""
       parts
         TextPart 38-63 1:39 written="Collect FREG Bulk Uttrekk" text="Collect FREG Bulk Uttrekk"
@@ -15,24 +15,24 @@ SpecificationFile 0-1272 1:1
             TextPart 114-127 3:16 written="ske-p12-certs" text="ske-p12-certs"
       Var 132-238 5:3
         trivia blankLines=1
-        name Name 136-149 5:7 text="ProduksjonURL"
+        name Name 136-149 5:7 text="ProduksjonURL" written="ProduksjonURL"
         value StringLiteral 155-238 5:26 written="\"https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel\""
           parts
             TextPart 156-237 5:27 written="https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel" text="https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
       Var 241-267 6:3
-        name Name 245-261 6:7 text="fromFeedSequence"
+        name Name 245-261 6:7 text="fromFeedSequence" written="fromFeedSequence"
         value StringLiteral 264-267 6:26 written="\"0\""
           parts
             TextPart 265-266 6:27 written="0" text="0"
       Var 270-296 7:3
-        name Name 274-283 7:7 text="nextBatch"
+        name Name 274-283 7:7 text="nextBatch" written="nextBatch"
         value StringLiteral 293-296 7:26 written="\"0\""
           parts
             TextPart 294-295 7:27 written="0" text="0"
     functions
       Request 300-447 9:3 method=GET
         trivia blankLines=1
-        name Name 304-314 9:7 text="create-job"
+        name Name 304-314 9:7 text="create-job" written="create-job"
         url StringLiteral 315-391 9:18 written="\"${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}\""
           parts
             Expression 316-332 9:19 written="${ProduksjonURL}" source="ProduksjonURL"
@@ -41,39 +41,39 @@ SpecificationFile 0-1272 1:1
         lines []
         steps
           Call 398-443 10:5
-            function Name 403-407 10:10 text="loop"
+            function Name 403-407 10:10 text="loop" written="loop"
             arguments
               Argument 408-428 10:15
-                name Name 408-413 10:15 text="jobId"
+                name Name 408-413 10:15 text="jobId" written="jobId"
                 query Query 416-428 10:23
                   terms
                     LanguageTerm 416-428 10:23
-                      language Name 416-418 10:23 text="jq"
+                      language Name 416-418 10:23 text="jq" written="jq"
                       text RawLiteral 419-428 10:26 written="'.jobbId'" text=".jobbId"
                       bindings []
                       as null
             require
-              Name 438-443 10:45 text="jobId"
+              Name 438-443 10:45 text="jobId" written="jobId"
       Paginate 451-600 13:3
         trivia blankLines=1
-        name Name 460-464 13:12 text="loop"
+        name Name 460-464 13:12 text="loop" written="loop"
         lines
           Cursor 471-499 14:5
-            name Name 478-487 14:12 text="fromBatch"
-            variable Name 490-499 14:24 text="nextBatch"
+            name Name 478-487 14:12 text="fromBatch" written="fromBatch"
+            variable Name 490-499 14:24 text="nextBatch" written="nextBatch"
           UntilNull 504-527 15:5
-            variable Name 510-519 15:11 text="nextBatch"
+            variable Name 510-519 15:11 text="nextBatch" written="nextBatch"
           ReadAhead 532-549 16:5
             positions IntegerLiteral 543-549 16:16 written="100000" value=100000
         call Call 554-596 17:5
-          function Name 559-569 17:10 text="batch-list"
+          function Name 559-569 17:10 text="batch-list" written="batch-list"
           arguments []
           require
-            Name 580-585 17:31 text="jobId"
-            Name 587-596 17:38 text="fromBatch"
+            Name 580-585 17:31 text="jobId" written="jobId"
+            Name 587-596 17:38 text="fromBatch" written="fromBatch"
       Request 604-898 20:3 method=GET
         trivia blankLines=1
-        name Name 608-618 20:7 text="batch-list"
+        name Name 608-618 20:7 text="batch-list" written="batch-list"
         url StringLiteral 619-680 20:18 written="\"${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${fromBatch}\""
           parts
             Expression 620-636 20:19 written="${ProduksjonURL}" source="ProduksjonURL"
@@ -90,38 +90,38 @@ SpecificationFile 0-1272 1:1
             split Query 723-752 22:11
               terms
                 LanguageTerm 723-752 22:11
-                  language Name 723-725 22:11 text="jq"
+                  language Name 723-725 22:11 text="jq" written="jq"
                   text RawLiteral 726-752 22:14 written="'.dokumentidentifikator[]'" text=".dokumentidentifikator[]"
                   bindings []
                   as null
             key Query 757-763 22:45
               terms
                 LanguageTerm 757-763 22:45
-                  language Name 757-759 22:45 text="jq"
+                  language Name 757-759 22:45 text="jq" written="jq"
                   text RawLiteral 760-763 22:48 written="'.'" text="."
                   bindings []
                   as null
             variables []
             steps
               Store 772-783 23:7
-                name Name 778-783 23:13 text="entry"
+                name Name 778-783 23:13 text="entry" written="entry"
                 value null
                 state null
               Call 790-837 24:7
-                function Name 795-810 24:12 text="person-document"
+                function Name 795-810 24:12 text="person-document" written="person-document"
                 arguments
                   Argument 811-836 24:28
-                    name Name 811-827 24:28 text="personDocumentId"
+                    name Name 811-827 24:28 text="personDocumentId" written="personDocumentId"
                     query Query 830-836 24:47
                       terms
                         LanguageTerm 830-836 24:47
-                          language Name 830-832 24:47 text="jq"
+                          language Name 830-832 24:47 text="jq" written="jq"
                           text RawLiteral 833-836 24:50 written="'.'" text="."
                           bindings []
                           as null
                 require []
           Next 848-894 26:5
-            name Name 853-862 26:10 text="nextBatch"
+            name Name 853-862 26:10 text="nextBatch" written="nextBatch"
             query Query 865-894 26:22
               terms
                 ExpressionTerm 865-894 26:22
@@ -129,7 +129,7 @@ SpecificationFile 0-1272 1:1
                   as null
       Request 902-1269 29:3 method=GET
         trivia blankLines=1
-        name Name 906-921 29:7 text="person-document"
+        name Name 906-921 29:7 text="person-document" written="person-document"
         url StringLiteral 922-1208 29:23 written="\"${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall\""
           parts
             Expression 923-939 29:24 written="${ProduksjonURL}" source="ProduksjonURL"
@@ -138,12 +138,12 @@ SpecificationFile 0-1272 1:1
             TextPart 981-1207 29:82 written="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" text="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
         lines
           HeaderLine 1215-1248 30:5
-            name Name 1222-1228 30:12 text="Accept"
+            name Name 1222-1228 30:12 text="Accept" written="Accept"
             value StringLiteral 1231-1248 30:21 written="\"application/xml\""
               parts
                 TextPart 1232-1247 30:22 written="application/xml" text="application/xml"
         steps
           Store 1253-1265 31:5
-            name Name 1259-1265 31:11 text="person"
+            name Name 1259-1265 31:11 text="person" written="person"
             value null
             state null

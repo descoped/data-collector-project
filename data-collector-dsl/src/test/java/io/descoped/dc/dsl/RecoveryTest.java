@@ -1,7 +1,9 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Store;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  */
 class RecoveryTest {
 
+    private static final String FILE = "recover.dc";
     private static final String TEXT = """
             specification RECOVER "Recover" {
               tpoic "recover"
@@ -72,7 +75,7 @@ class RecoveryTest {
 
     @Test
     void theTreeHoldsWhatCouldBeReadAroundTheMistakes() {
-        ParseResult result = SpecificationParser.parse("recover.dc", TEXT);
+        ParseResult result = SpecificationParser.parse(FILE, TEXT);
         Specification specification = result.tree().specification();
         assertEquals(1, specification.headers().size());
         assertEquals(3, specification.functions().size());
@@ -91,8 +94,61 @@ class RecoveryTest {
         assertEquals(6, places.size(), places::toString);
     }
 
+    @Test
+    void aMissingClosingBraceOfAWithBlockIsReportedAtTheNextFunction() {
+        String text = """
+                specification RECOVER "Recover" {
+                  topic "recover"
+
+                  get page "u" {
+                    items body key body {
+                      store entry with {
+                        get = "a"
+                        post = "b"
+                    }
+                  }
+
+                  get detail "u" {
+                    store detail
+                  }
+                }
+                """;
+        assertEquals(List.of("12:3 syntax.unclosed-block"), places(text));
+        Request page = (Request) SpecificationParser.parse(FILE, text).tree().specification().functions()
+                .getFirst();
+        Items items = assertInstanceOf(Items.class, page.steps().getFirst());
+        Store store = assertInstanceOf(Store.class, items.steps().getFirst());
+        assertEquals(List.of("get", "post"), store.state().entries().stream().map(entry -> entry.name().text())
+                .toList());
+    }
+
+    @Test
+    void anEntryOfAWithBlockAfterAMistakeIsReadAgainAlsoWhenItIsAString() {
+        String text = """
+                specification RECOVER "Recover" {
+                  topic "recover"
+
+                  get page "u" {
+                    items body key body {
+                      store entry with {
+                        a ${a}
+                        "b c" = "b"
+                        get = "g"
+                      }
+                    }
+                  }
+                }
+                """;
+        assertEquals(List.of("7:11 syntax.expected"), places(text));
+        Request page = (Request) SpecificationParser.parse(FILE, text).tree().specification().functions()
+                .getFirst();
+        Store store = (Store) ((Items) page.steps().getFirst()).steps().getFirst();
+        assertEquals(List.of("b c", "get"), store.state().entries().stream().map(entry -> entry.name().text())
+                .toList());
+    }
+
     private static List<String> places(String text) {
-        return SpecificationParser.parse("recover.dc", text).diagnostics().stream().map(RecoveryTest::place).toList();
+        return SpecificationParser.parse(FILE, text).diagnostics().stream().map(RecoveryTest::place).toList();
     }
 
     private static String place(SyntaxDiagnostic diagnostic) {

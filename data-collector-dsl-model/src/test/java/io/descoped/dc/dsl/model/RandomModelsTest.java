@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -28,7 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The main proof of the law: 2,000 seeded random models ({@link RandomModels}), each printed, which must give a text
  * that is a fixed point of the formatter, and read back to a model equal to it. A failure names the seed. And the
  * generator is honest: what it gives has every record type the model has, every subtype of each sealed family, every
- * constant of each enum, every field filled, and every optional field left out.
+ * constant of each enum, every field filled, and every optional field left out; and the texts printed from it hold
+ * names written as strings, the words that start a function as entries of a store's state, and the escapes
+ * <code>\n</code>, <code>\r</code> and <code>\t</code>.
  */
 class RandomModelsTest {
 
@@ -59,6 +62,24 @@ class RandomModelsTest {
     @Test
     void theSameSeedGivesTheSameModel() {
         assertEquals(RandomModels.model(FIRST_SEED), RandomModels.model(FIRST_SEED));
+    }
+
+    @Test
+    void thePrintedTextsHoldStringNamesFunctionWordsAsEntriesAndTheNewEscapes() {
+        String texts = LongStream.range(FIRST_SEED, FIRST_SEED + MODELS / 4)
+                .mapToObj(seed -> Printed.text(RandomModels.model(seed), "seed " + seed))
+                .collect(Collectors.joining());
+        for (String written : List.of("header \"X-Api.Version\" = ", "claim \"https://example.org/role\" = ",
+                "part \"file[]\"", "\"a b\" = ", "\"æøå\"", "\"q\\\"\\\\\\${x}\"")) {
+            assertTrue(texts.contains(written), written);
+        }
+        // an entry of a with block is the one line that starts with a name and a string value after its '='
+        for (String entry : List.of("get", "post", "put", "delete", "paginate")) {
+            assertTrue(Pattern.compile("(?m)^ +" + entry + " = \"").matcher(texts).find(), entry);
+        }
+        for (String escape : List.of("\\n", "\\r", "\\t")) {
+            assertTrue(texts.contains(escape), escape);
+        }
     }
 
     @Test

@@ -112,7 +112,7 @@ final class StepReader {
         if (store.state() != null) {
             Map<String, Span> seen = new HashMap<>();
             for (StateEntry entry : store.state().entries()) {
-                String name = entry.name().text();
+                String name = reading.stringOrName(entry.name(), "the name of the state entry");
                 reading.put(at.part("state").key(name), entry.value().span());
                 Value value = ValueReader.value(reading, entry.value());
                 if (reading.unique(seen, entry.name(), ModelCodes.DUPLICATE_STATE, "the state entry")) {

@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
@@ -48,10 +49,14 @@ class PrintDiagnosticsTest {
     private static final String NAME_RULE = " is not a name of the language: a name is an ASCII letter or '_', then"
             + " ASCII letters, digits, '_' and '-'";
     private static final String UNBALANCED = ": its braces do not balance, or a quote in it is not closed";
-    private static final String LINE_BREAK = " holds a line break, which no string, raw literal or expression of the"
-            + " language can hold";
+    private static final String STRING_NAME_RULE = " cannot be written: a name written as a string cannot be empty or"
+            + " hold a control character";
+    private static final String WHICH_NO_TOKEN = ", which no raw literal or expression of the language can hold";
+    private static final String LINE_BREAK = " holds a line break" + WHICH_NO_TOKEN;
     private static final Template VALUE = new Template("v");
     private static final String F = "f";
+    private static final String TOPIC = "topic";
+    private static final String THE_TOPIC = "the topic";
     private static final String NEXT = "n";
     private static final String FIRST = "first";
     private static final String SECOND = "second";
@@ -65,15 +70,19 @@ class PrintDiagnosticsTest {
         return List.of(
                 new Case(PrintCodes.NOT_A_NAME, notNames(), """
                         print.not-a-name a b (id): the function 'a b'%1$s
-                        print.not-a-name a b (headers): the header 'Content Type'%1$s
-                        print.not-a-name a b#0 (state): the state entry 'get' cannot be written: an entry starts its \
-                        line, and get, post, put, delete and paginate at the start of a line start a function
+                        print.not-a-name a b (headers): the header 'ContentU+0009Type'%2$s
+                        print.not-a-name a b:body:parts[0] (name): the part 'U+0000'%2$s
+                        print.not-a-name a b#0 (state): the state entry 'eU+000A'%2$s
                         print.not-a-name a b#1:query (language): the query language 'body' is a term of a query in \
                         the text, never the name of a language
-                        print.not-a-name a b#2 (target): the function called 'fU+000Ag'%1$s""".formatted(NAME_RULE)),
+                        print.not-a-name a b#2 (target): the function called 'fU+000Ag'%1$s""".formatted(NAME_RULE,
+                        STRING_NAME_RULE)),
                 new Case(PrintCodes.LINE_BREAK, lineBreaks(), """
-                        print.line-break f (headers): the header 'h' has a value that%1$s
-                        print.line-break f#0:query (text): the text of the query%1$s""".formatted(LINE_BREAK)),
+                        print.line-break f (url): the URL of the function 'f'%1$s
+                        print.line-break f (headers): the header 'h' has a value that holds a line break in an \
+                        expression%2$s
+                        print.line-break f#0:query (text): the text of the query%1$s""".formatted(LINE_BREAK,
+                        WHICH_NO_TOKEN)),
                 new Case(PrintCodes.UNBALANCED_EXPRESSION, unbalanced(), """
                         print.unbalanced-expression f (url): the URL of the function 'f' cannot be written as \
                         ${...}%1$s
@@ -129,15 +138,15 @@ class PrintDiagnosticsTest {
         assertEquals(PrintCodes.ALL.size(), Set.copyOf(PrintCodes.ALL).size());
     }
 
-    // No model reaches print.not-writable today: Tokens.string and Tokens.raw give nothing only for a text with a line
-    // break. The fallback is tested at its seam, the methods that take what Tokens gave, with the empty result a later
-    // lexer could give for a text without a line break: it is a diagnostic, never the stand-in printed silently.
+    // No model reaches print.not-writable today: Tokens.string gives a string for every text, and Tokens.raw gives
+    // nothing only for a text with a line break. The fallback is tested at its seam, the methods that take what Tokens
+    // gave, with the empty result a later lexer could give: it is a diagnostic, never the stand-in printed silently.
     @Test
     void aTextThatTokensCannotWriteForAnotherReasonIsNotWritable() {
         Printing printing = new Printing();
         StepAddress query = StepAddress.of(F).step("steps", 0).part("query");
-        assertEquals(Printing.STAND_IN_STRING, ValueWriter.plain(printing, Optional.empty(), "plain", null, "topic",
-                "the topic"));
+        assertEquals(Printing.STAND_IN_STRING, ValueWriter.plain(printing, Optional.empty(), null, TOPIC,
+                THE_TOPIC));
         assertEquals(Printing.STAND_IN_RAW, QueryWriter.raw(printing, Optional.empty(), ".x", query));
         assertEquals("""
                 print.not-writable - (topic): the topic cannot be written as a string
@@ -146,12 +155,21 @@ class PrintDiagnosticsTest {
     }
 
     @Test
-    void aLineBreakAtTheSeamIsALineBreak() {
+    void aLineBreakAtTheSeamIsALineBreakOnlyForARawLiteral() {
         Printing printing = new Printing();
-        ValueWriter.plain(printing, Optional.empty(), "a\nb", null, "topic", "the topic");
+        ValueWriter.plain(printing, Optional.empty(), null, TOPIC, THE_TOPIC);
         QueryWriter.raw(printing, Optional.empty(), "a\nb", StepAddress.of(F));
-        assertEquals(List.of(PrintCodes.LINE_BREAK, PrintCodes.LINE_BREAK),
+        assertEquals(List.of(PrintCodes.NOT_WRITABLE, PrintCodes.LINE_BREAK),
                 printing.diagnostics().stream().map(Diagnostic::code).toList());
+    }
+
+    @Test
+    void aStringHoldsEveryTextSoPlainTextIsAlwaysWritten() {
+        Printing printing = new Printing();
+        for (String text : List.of("a\nb", "a\r\nb\t", "\u0007 ${x}\"\\")) {
+            ValueWriter.plain(printing, text, null, TOPIC, THE_TOPIC);
+        }
+        assertEquals(List.of(), printing.diagnostics());
     }
 
     @Test
@@ -159,7 +177,7 @@ class PrintDiagnosticsTest {
         Printing printing = new Printing();
         StringLiteral string = Tokens.string("plain").orElseThrow();
         RawLiteral raw = Tokens.raw(".x").orElseThrow();
-        assertEquals(string, ValueWriter.plain(printing, Optional.of(string), "plain", null, "topic", "the topic"));
+        assertEquals(string, ValueWriter.plain(printing, Optional.of(string), null, TOPIC, THE_TOPIC));
         assertEquals(raw, QueryWriter.raw(printing, Optional.of(raw), ".x", StepAddress.of(F)));
         assertEquals(List.of(), printing.diagnostics());
     }
@@ -174,18 +192,23 @@ class PrintDiagnosticsTest {
                 List.copyOf(SpecificationReader.read(Printed.FILE, text).specification().functions().keySet()));
     }
 
-    // a function id, a header, a state entry, a query language and a call target that the text cannot name
+    // a function id, a header, a part, a state entry, a query language and a call target that the text cannot name:
+    // a header, a part and a state entry may be strings, which hold no control character
     private static Specification notNames() {
-        List<Step> steps = List.of(new Store(new Template("k"), Map.of("get", VALUE)),
+        List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
                 new Next(NEXT, new LanguageQuery("body", ".", null, Map.of())),
                 new io.descoped.dc.api.model.Call("f\ng", Map.of(), List.of()));
-        return Models.specification(new Request("a b", Method.GET, Models.URL,
-                Map.of("Content Type", List.of(VALUE)), null, null, List.of(), steps));
+        return Models.specification(new Request("a b", Method.POST, Models.URL,
+                Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
+                null))), null, List.of(), steps));
     }
 
+    // a line break in an expression, in an expression of a template and in the text of a query; one in the text of a
+    // template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, Method.GET, Models.URL, Map.of("h",
-                List.of(new Template("a\nb"))), null, null, List.of(), List.of(new Next(NEXT, Models.jq(".\n")))));
+        return Models.specification(new Request(F, Method.GET, new Expression("a\nb"), Map.of("h",
+                List.of(new Template("a\n${x\ny}"))), null, null, List.of(),
+                List.of(new Next(NEXT, Models.jq(".\n")))));
     }
 
     private static Specification unbalanced() {

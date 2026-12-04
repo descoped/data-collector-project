@@ -21,8 +21,8 @@ import java.util.Map;
  */
 final class Reading {
 
-    // the most characters of a name or a number that a message shows
-    private static final int MAX_SHOWN = 40;
+    // the name the model holds in place of a blank one; a model read with a diagnostic is never given out
+    private static final String STAND_IN = "-";
 
     private final String file;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
@@ -116,9 +116,26 @@ final class Reading {
         return false;
     }
 
-    /** A name, a word or a number as a message shows it: at most 40 characters. */
+    /**
+     * The name of a header, a claim, a part or an entry of a store's state, which the text may write as a string: its
+     * text, or a stand-in when it is blank, which the model does not hold as a name; reports it.
+     *
+     * @param what what the name names, for the message ("the name of the header")
+     */
+    String stringOrName(Name name, String what) {
+        if (!name.text().isBlank()) {
+            return name.text();
+        }
+        report(ModelCodes.BLANK_TEXT, name.span(), what + " is blank");
+        return STAND_IN;
+    }
+
+    /**
+     * A name, a word or a number as a message shows it: at most 40 characters, with a character that does not show,
+     * such as a control character, written as its code ({@code U+0009}).
+     */
     static String shown(String text) {
-        return text.length() <= MAX_SHOWN ? text : text.substring(0, MAX_SHOWN) + "...";
+        return Printing.shown(text);
     }
 
     /** A block named by its kind and its name: "the request 'page'". */
