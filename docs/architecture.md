@@ -326,6 +326,13 @@ specification the check accepts is never refused by `build()` for a diagnostic. 
 `Worker.terminate()` sets the `Termination` flag. The pagination loop and the parallel tasks check the flag and throw
 `TerminationException`.
 
+A worker built from a model runs on a second engine when the development switch `dc.engine` is `model`: the engine
+that runs the model directly (`io.descoped.dc.core.engine`, not exported), with structured concurrency on virtual
+threads and one writer of the stream. The worker keeps everything around the run (the run's steps 1 to 3 and 6 to 9
+above) and calls `ModelEngine.run()` in place of steps 4 and 5; `terminate()` stops it too. Today's engine stays the default.
+What the new engine is, how to run the tests on it, and every difference a caller can see are in
+[The engine that runs the model](new-engine.md).
+
 ### The execution context
 
 `io.descoped.dc.api.context.ExecutionContext` carries data from node to node. It has four parts:

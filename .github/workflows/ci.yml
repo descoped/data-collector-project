@@ -69,6 +69,18 @@ jobs:
         if: env.ANALYSE == 'true'
         run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc -P coverage
 
+      # The classes that must pass on the engine that runs the model (the development switch dc.engine, see
+      # docs/new-engine.md), run again on it after the build. The names are in MODEL_ENGINE_TESTS, the one place to
+      # extend: a class of core or of the server.
+      - name: Tests on the engine that runs the model
+        env:
+          MODEL_ENGINE_TESTS: >-
+            PageTestGoldenRunTest,BrregGoldenRunTest,FregGoldenRunTest,SiriusGoldenRunTest,TollGoldenRunTest,
+            AltinnGoldenRunTest,MoveItGoldenRunTest,DurableStreamTest,NestedFetchTest,CrashResumeTest
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -pl data-collector-server -am verify -Ddc.engine=model
+          -Dtest="${MODEL_ENGINE_TESTS//[[:space:]]/}" -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
+
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example until it is ready: a Dockerfile or a runtime that misses a module is
       # found here, not at a release. The example writes rawdata under /target, which the container's user (10001)
