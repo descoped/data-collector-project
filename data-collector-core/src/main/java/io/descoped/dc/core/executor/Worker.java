@@ -1,6 +1,5 @@
 package io.descoped.dc.core.executor;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.ModelDump;
 import io.descoped.dc.api.Processor;
@@ -14,7 +13,6 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.node.Base;
 import io.descoped.dc.api.node.NodeWalker;
-import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.node.Paginate;
 import io.descoped.dc.api.node.Process;
 import io.descoped.dc.api.node.Security;
@@ -28,15 +26,11 @@ import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.services.Services;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.compile.CompiledPlan;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.handler.ParallelHandler;
-import io.descoped.dc.core.health.HealthThreadsResource;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -66,8 +60,8 @@ import java.util.function.Supplier;
 
 /**
  * Runs one specification: executes the root step of its plan, the start function, with the worker's execution
- * context, publishes to the content store, keeps the health monitor up to date and tells the observers when it starts
- * and finishes. Made with {@link #newBuilder()}.
+ * context, publishes to the content store, reports to the engine observers and tells the worker observers when it
+ * starts and finishes. Made with {@link #newBuilder()}.
  */
 public class Worker {
 
@@ -265,9 +259,9 @@ public class Worker {
      * into the context ({@link SpecificationRun#evaluateVariables(ExecutionContext)}; a failure fails the run before
      * any request), executes the start node, waits for the tasks it left running ({@link WorkerTasks}; the first that
      * failed fails the worker), closes the topic
-     * (unless the content store is kept open) and shuts the thread pool down. Then it sets the status on the monitor
-     * ({@link WorkerStatus#CANCELED} when terminated, {@link WorkerStatus#FAILED} on another failure) and tells the
-     * observers, in reverse order, that it finished. A failure is rethrown, a checked exception wrapped in a
+     * (unless the content store is kept open) and shuts the thread pool down. Before that it tells the engine
+     * observers the outcome ({@link WorkerStatus#CANCELED} when terminated, {@link WorkerStatus#FAILED} on another
+     * failure); last it tells the observers, in reverse order, that it finished. A failure is rethrown, a checked exception wrapped in a
      * {@link WorkerException}.
      *
      * @return the output context of the start node
@@ -347,29 +341,9 @@ public class Worker {
                     workerStatus = WorkerStatus.FAILED;
                 }
 
-                Instant ended = Instant.now();
-                HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
-                if (monitor != null) {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally update worker monitor", workerId);
-                    monitor.setStatus(workerStatus);
-
-                    monitor.setEndedTimestamp(ended);
-
-                    if (WorkerStatus.FAILED == workerStatus) {
-                        try {
-                            HealthThreadsResource healthThreadsResource = new HealthThreadsResource();
-                            ObjectNode threadDumpNode = JsonParser.createJsonParser().mapper().convertValue(healthThreadsResource.resource(), ObjectNode.class);
-                            monitor.setThreadDumpNode(threadDumpNode);
-                            monitor.setFailureCause(CommonUtils.captureStackTrace(failure.get()));
-                        } catch (Exception e) {
-                            LOG.error("Error occurred during serialization of HealthThreadsResource!\n{}", CommonUtils.captureStackTrace(e));
-                            if (failure.get() == null) {
-                                failure.set(e);
-                            }
-                        }
-                    }
-                }
-                EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), ended, failure.get());
+                // before the pool is shut down and the topics closed, so that the health monitor takes its thread
+                // dump of a failed run while the pool still runs, and has the outcome before the worker observers
+                EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), Instant.now(), failure.get());
 
                 if (!threadPoolIsTerminated.get()) {
                     if (LOG.isDebugEnabled())
@@ -444,7 +418,7 @@ public class Worker {
         }
     }
 
-    // the run starts: the monitor and the engine observers are told what the run is set up with
+    // the run starts: the engine observers are told what the run is set up with
     private void runStarted() {
         Base startFunction = plan.root().node();
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
@@ -458,41 +432,8 @@ public class Worker {
                 security == null ? null : security.sslBundleName(),
                 threadPool.corePoolSize(),
                 threadPool.maximumPoolSize());
-        RunEvent runEvent = new RunEvent(workerEvent(), Instant.now(), EngineObservers.nodeEvent(context, startFunction),
-                context.state(GLOBAL_TOPIC), settings);
-
-        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
-        if (monitor != null) {
-            monitor.setSpecificationId(specificationId);
-            monitor.setName(name);
-            monitor.setStartFunction(startFunction.getClass().getName());
-            monitor.setStartFunctionId(((NodeWithId) startFunction).id());
-
-            monitor.setThreadPoolInfo(threadPool.asThreadPoolInfo());
-
-            if (security != null) {
-                monitor.security().setSslBundleName(security.sslBundleName());
-            }
-
-            if (configurationMap != null) {
-                monitor.request().setHttpClientTimeoutSeconds(settings.clientTimeoutSeconds());
-                monitor.request().setHttpRequestTimeoutSeconds(settings.requestTimeoutSeconds());
-            }
-
-            ContentStore contentStore = context.services().get(ContentStore.class);
-            if (contentStore != null) {
-                monitor.contentStream().setTopic(runEvent.topic());
-                monitor.contentStream().setMonitor(contentStore.monitor());
-            }
-
-            if (requestHeaders != null) {
-                monitor.request().setHeaders(Masking.of(configurationMap).headers(requestHeaders.asMap()));
-            }
-
-            monitor.setStatus(WorkerStatus.RUNNING);
-            monitor.setStartedTimestamp(runEvent.started());
-        }
-        EngineObservers.instance().runStarted(runEvent);
+        EngineObservers.instance().runStarted(new RunEvent(workerEvent(), Instant.now(),
+                EngineObservers.nodeEvent(context, startFunction), context.state(GLOBAL_TOPIC), settings));
     }
 
     /**

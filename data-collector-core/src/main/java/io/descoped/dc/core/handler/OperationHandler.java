@@ -19,7 +19,6 @@ import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.core.executor.SpecificationRun;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.observer.EngineObservers;
 import org.slf4j.Logger;
@@ -136,12 +135,6 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         long futureMillisSeconds = System.currentTimeMillis();
         long durationMillisSeconds = futureMillisSeconds - currentMillisSeconds;
 
-        HealthWorkerMonitor monitor = input.services().get(HealthWorkerMonitor.class);
-        if (monitor != null) {
-            monitor.request().incrementCompletedRequestCount();
-            monitor.request().updateLastRequestDurationMillisSeconds(durationMillisSeconds);
-            monitor.request().addRequestDurationMillisSeconds(durationMillisSeconds);
-        }
         EngineObservers.instance().requestCompleted(EngineObservers.nodeEvent(input, node), Duration.ofMillis(durationMillisSeconds));
 
         if (response == null) {
@@ -288,12 +281,8 @@ public abstract class OperationHandler<T extends Operation> extends AbstractNode
         return response;
     }
 
-    // counts, reports and logs an attempt that failed
+    // reports and logs an attempt that failed
     private void attemptFailed(ExecutionContext context, Request request, int retry, int retryCount, Exception e) {
-        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
-        if (monitor != null) {
-            monitor.request().incrementRequestRetryOnFailureCount();
-        }
         EngineObservers.instance().attemptFailed(EngineObservers.nodeEvent(context, node), retry + 1);
         if (retry + 1 < retryCount) {
             EngineObservers.instance().requestRetried(EngineObservers.requestEvent(request.url()), retry + 1);

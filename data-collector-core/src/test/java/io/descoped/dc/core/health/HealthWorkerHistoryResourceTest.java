@@ -26,8 +26,7 @@ class HealthWorkerHistoryResourceTest {
     @Test
     void thatAddedWorkerIsInTheHistory() {
         HealthWorkerHistoryResource history = new HealthWorkerHistoryResource();
-        HealthWorkerResource worker = new HealthWorkerResource(UUID.randomUUID());
-        worker.getMonitor().contentStream().setMonitor(new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0));
+        HealthWorkerResource worker = new HealthWorkerResource(UUID.randomUUID(), new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0));
 
         history.add(worker);
 
@@ -37,7 +36,7 @@ class HealthWorkerHistoryResourceTest {
     @Test
     void thatInterruptedAddRestoresTheInterrupt() {
         HealthWorkerHistoryResource history = new HealthWorkerHistoryResource();
-        HealthWorkerResource worker = new HealthWorkerResource(UUID.randomUUID());
+        HealthWorkerResource worker = new HealthWorkerResource(UUID.randomUUID(), null);
 
         Thread.currentThread().interrupt();
         assertThrows(WorkerException.class, () -> history.add(worker));
@@ -54,9 +53,8 @@ class HealthWorkerHistoryResourceTest {
         for (int i = 0; i < 30; i++) {
             UUID workerId = TimeOrderedIds.generate();
             ids.add(workerId.toString());
-            HealthWorkerResource worker = new HealthWorkerResource(workerId);
-            // as Worker sets it from its content store
-            worker.getMonitor().contentStream().setMonitor(new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0));
+            // with the content store's monitor, as WorkerService makes it
+            HealthWorkerResource worker = new HealthWorkerResource(workerId, new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0));
             history.add(worker);
         }
 

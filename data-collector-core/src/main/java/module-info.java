@@ -53,6 +53,7 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.http;
     exports io.descoped.dc.core.health;
     exports io.descoped.dc.core.metrics;
+    exports io.descoped.dc.core.observer;
     exports io.descoped.dc.core.security;
     exports io.descoped.dc.core.util;
     // JEXL calls the built-in functions of expressions (cast, convert, contentStream) reflectively

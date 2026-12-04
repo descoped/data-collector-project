@@ -2,6 +2,7 @@ package io.descoped.dc.core.health;
 
 import io.descoped.dc.api.Specification;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.observer.EngineObservers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -48,14 +49,19 @@ class InterruptedRequestTest {
                             .function(get("page").url("http://127.0.0.1:" + server.getLocalPort() + "/")))
                     .configuration(Map.of("data.collector.http.request.retryCount", "3"))
                     .build();
-            HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId()).getMonitor();
-            worker.context().services().register(HealthWorkerMonitor.class, monitor);
+            HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();
+            EngineObservers.instance().add(monitor);
 
             Thread.currentThread().interrupt();
-            RuntimeException e = assertThrows(RuntimeException.class, worker::run);
+            RuntimeException e;
+            try {
+                e = assertThrows(RuntimeException.class, worker::run);
+            } finally {
+                EngineObservers.instance().remove(monitor);
+            }
 
             assertTrue(thrownFromTheRetryLoop(e), () -> "not thrown from the retry loop: " + e);
-            assertEquals(0, monitor.request().requestRetryOnFailureCountRef.get());
+            assertEquals(0, monitor.requestRetryOnFailureCountRef.get());
         }
     }
 }

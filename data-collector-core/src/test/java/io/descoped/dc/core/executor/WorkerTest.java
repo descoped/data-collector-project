@@ -12,6 +12,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -131,10 +131,15 @@ class WorkerTest {
         Worker worker = Worker.newBuilder()
                 .specification(specification("/api/events?position=1&pageSize=1"))
                 .build();
-        HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId()).getMonitor();
-        worker.context().services().register(HealthWorkerMonitor.class, monitor);
+        HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();
+        EngineObservers.instance().add(monitor);
 
-        ExecutionContext output = worker.run();
+        ExecutionContext output;
+        try {
+            output = worker.run();
+        } finally {
+            EngineObservers.instance().remove(monitor);
+        }
 
         assertNotNull(output);
         assertEquals(WorkerStatus.COMPLETED, monitor.status());
@@ -152,10 +157,14 @@ class WorkerTest {
                                 .url(testServer.testURL("/api/events?position=1&pageSize=1"))
                                 .validate(status().successRange(200, 299))))
                 .build();
-        HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId()).getMonitor();
-        worker.context().services().register(HealthWorkerMonitor.class, monitor);
+        HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();
+        EngineObservers.instance().add(monitor);
 
-        worker.run();
+        try {
+            worker.run();
+        } finally {
+            EngineObservers.instance().remove(monitor);
+        }
 
         assertEquals(WorkerStatus.COMPLETED, monitor.status());
     }
@@ -165,12 +174,16 @@ class WorkerTest {
         Worker worker = Worker.newBuilder()
                 .specification(specification("/api/does-not-exist"))
                 .build();
-        HealthWorkerMonitor monitor = new HealthWorkerResource(UUID.randomUUID()).getMonitor();
-        worker.context().services().register(HealthWorkerMonitor.class, monitor);
+        HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();
+        EngineObservers.instance().add(monitor);
 
         CompletableFuture<ExecutionContext> future = worker.runAsync();
 
-        assertThrows(CompletionException.class, future::join);
+        try {
+            assertThrows(CompletionException.class, future::join);
+        } finally {
+            EngineObservers.instance().remove(monitor);
+        }
         assertEquals(WorkerStatus.FAILED, monitor.status());
     }
 

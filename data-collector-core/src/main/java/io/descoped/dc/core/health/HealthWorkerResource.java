@@ -16,8 +16,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The health resource {@code worker-<id>} of one worker: its status and its monitor's snapshot. It is up when the
- * monitor's content stream is up; before the worker has set that monitor it does not count.
+ * The health resource {@code worker-<id>} of one worker: its status and its monitor's snapshot. The monitor is an
+ * engine observer of the worker's events, which whoever makes the resource adds to the engine's observers while the
+ * worker runs. The resource is up when the content stream is up; before the run started it does not count.
  */
 @HealthRenderPriority(priority = 10)
 @HealthResourceExclude
@@ -29,17 +30,18 @@ public class HealthWorkerResource implements HealthResource {
     /**
      * Creates the resource with a new monitor.
      *
-     * @param workerId the worker's id
+     * @param workerId             the worker's id
+     * @param contentStreamMonitor the monitor of the content store the worker writes to, or {@code null}
      */
-    public HealthWorkerResource(UUID workerId) {
+    public HealthWorkerResource(UUID workerId, HealthContentStreamMonitor contentStreamMonitor) {
         this.workerId = workerId;
-        monitor = new HealthWorkerMonitor();
+        monitor = new HealthWorkerMonitor(workerId, contentStreamMonitor);
     }
 
     @Override
     public Optional<Boolean> isUp() {
-        // a worker is listed before it has set its content stream's monitor: until then it does not count
-        HealthContentStreamMonitor contentStreamMonitor = monitor.contentStream().monitor();
+        // a worker is listed before its run started: until then it does not count
+        HealthContentStreamMonitor contentStreamMonitor = monitor.contentStreamMonitor();
         return contentStreamMonitor == null ? Optional.empty() : Optional.of(contentStreamMonitor.isUp());
     }
 

@@ -2,84 +2,110 @@ package io.descoped.dc.core.health;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.node.Paginate;
+import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.PositionEvent;
+import io.descoped.dc.api.observer.RunEvent;
+import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.util.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthWorkerResourceTest {
 
-    // the server lists a worker in /health before the worker has set its content stream's monitor
+    static final String TOPIC = "topic-1";
+
+    static RunEvent runEvent(UUID workerId) {
+        return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new NodeEvent(workerId, "Paginate", "loop"),
+                TOPIC, new RunEvent.Settings(20, 15, Map.of("accept", List.of("application/json")), "test-certs", 2, 2));
+    }
+
+    static ObjectNode rendered(HealthWorkerResource workerResource) {
+        return JsonParser.createJsonParser().mapper().convertValue(workerResource.resource(), ObjectNode.class);
+    }
+
+    // the server lists a worker in /health before its run has started
     @Test
-    void thatAWorkerWithoutAContentStreamMonitorDoesNotCountAndStillRenders() {
-        HealthWorkerResource workerResource = new HealthWorkerResource(UUID.randomUUID());
-        workerResource.getMonitor().contentStream().setTopic("topic-1");
+    void thatAWorkerWhoseRunHasNotStartedDoesNotCountAndStillRenders() {
+        UUID workerId = UUID.randomUUID();
+        // the first argument says whether the stream is closed
+        HealthWorkerResource workerResource = new HealthWorkerResource(workerId, new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0));
 
         assertTrue(workerResource.isUp().isEmpty());
-        ObjectNode rendered = JsonParser.createJsonParser().mapper().convertValue(workerResource.resource(), ObjectNode.class);
-        assertTrue(rendered.has("worker-id"), rendered.toString());
+        assertTrue(rendered(workerResource).has("worker-id"), rendered(workerResource).toString());
 
-        // the first argument says whether the stream is closed
-        workerResource.getMonitor().contentStream().setMonitor(new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0));
+        workerResource.getMonitor().runStarted(runEvent(workerId));
         assertTrue(workerResource.isUp().orElseThrow());
     }
 
     @Test
+    void thatTheMonitorHearsTheEventsOfItsWorkerOnly() {
+        UUID workerId = UUID.randomUUID();
+        UUID otherWorkerId = UUID.randomUUID();
+        HealthWorkerMonitor monitor = new HealthWorkerResource(workerId, null).getMonitor();
+
+        monitor.runStarted(runEvent(otherWorkerId));
+        monitor.requestCompleted(new NodeEvent(otherWorkerId, "Get", "page"), Duration.ofMillis(5));
+        monitor.positionRead(new PositionEvent(otherWorkerId, TOPIC, "1"));
+
+        HealthWorkerMonitor.WorkerInfo info = monitor.build();
+        assertNull(info.status);
+        assertNull(info.name);
+        assertEquals(0L, info.requestInfo.requestCount);
+        assertNull(info.contentStoreInfo.lastPosition);
+    }
+
+    @Test
     void testSerialize() {
-        HealthWorkerResource workerResource = new HealthWorkerResource(UUID.randomUUID());
+        UUID workerId = UUID.randomUUID();
+        HealthContentStreamMonitor contentStreamMonitor = new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0);
+        HealthWorkerResource workerResource = new HealthWorkerResource(workerId, contentStreamMonitor);
         HealthWorkerMonitor workerMonitor = workerResource.getMonitor();
+        NodeEvent get = new NodeEvent(workerId, "Get", "page");
+        NodeEvent paginate = new NodeEvent(workerId, "Paginate", "loop");
 
-        workerMonitor.setName("test spec");
-        workerMonitor.setStartFunction(Paginate.class.getName());
-        workerMonitor.setStartFunctionId("loop");
-
-        workerMonitor.setThreadPoolInfo(Map.of("k1", "v1"));
-
-        workerMonitor.security().setSslBundleName("test-certs");
-
+        workerMonitor.runStarted(runEvent(workerId));
         for (int i = 0; i < 200; i++) {
-            workerMonitor.request().incrementCompletedRequestCount();
-            workerMonitor.request().addRequestDurationMillisSeconds(300 * 100);
+            workerMonitor.requestCompleted(get, Duration.ofMillis(300 * 100));
         }
-        workerMonitor.request().incrementRequestRetryOnFailureCount();
+        workerMonitor.attemptFailed(get, 1);
+        workerMonitor.pageStarted(paginate);
+        workerMonitor.positionsExpected(paginate, 250);
+        workerMonitor.positionsCompleted(paginate, 200);
+        workerMonitor.positionRead(new PositionEvent(workerId, TOPIC, "200"));
 
-        workerMonitor.request().incrementPrefetchCount();
-        workerMonitor.request().updateTotalExpectedCount(250);
-        workerMonitor.request().updateTotalCompletedCount(200);
-
-
-        workerMonitor.contentStream().setTopic("topic-1");
-        workerMonitor.contentStream().setLastPosition("200");
-        workerMonitor.contentStream().setMonitor(new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0));
-
-        workerMonitor.contentStream().monitor().updateLastSeen();
-
-        workerMonitor.contentStream().monitor().incrementPaginationDocumentCount();
-        workerMonitor.contentStream().monitor().addPaginationDocumentSize(1200);
-
-        workerMonitor.contentStream().monitor().incrementEntryBufferCount();
-        workerMonitor.contentStream().monitor().addEntryBufferSize(100);
-
-        workerMonitor.contentStream().monitor().incrementDocumentBufferCount();
-        workerMonitor.contentStream().monitor().addDocumentBufferSize(250);
-
-        workerMonitor.contentStream().monitor().addPublishedBufferCount(2);
-        workerMonitor.contentStream().monitor().addPublishedPositionCount(1);
-
-        Object resource = workerResource.resource();
+        contentStreamMonitor.updateLastSeen();
+        contentStreamMonitor.incrementPaginationDocumentCount();
+        contentStreamMonitor.addPaginationDocumentSize(1200);
+        contentStreamMonitor.incrementEntryBufferCount();
+        contentStreamMonitor.addEntryBufferSize(100);
+        contentStreamMonitor.incrementDocumentBufferCount();
+        contentStreamMonitor.addDocumentBufferSize(250);
+        contentStreamMonitor.addPublishedBufferCount(2);
+        contentStreamMonitor.addPublishedPositionCount(1);
 
         JsonParser jsonParser = JsonParser.createJsonParser();
         ObjectNode rootNode = jsonParser.createObjectNode();
-        ObjectNode convertedNode = jsonParser.mapper().convertValue(resource, ObjectNode.class);
-        rootNode.set(workerResource.name(), convertedNode);
+        rootNode.set(workerResource.name(), rendered(workerResource));
         String json = jsonParser.toPrettyJSON(rootNode);
 
-        System.out.printf("%s%n", json);
-        assertTrue(json.contains("\"topic-1\""), json);
+        assertTrue(json.contains("\"" + TOPIC + "\""), json);
         assertTrue(json.contains("\"test spec\""), json);
+        assertEquals("Paginate", rootNode.get(workerResource.name()).at("/start-function").asText(), json);
+        ObjectNode worker = (ObjectNode) rootNode.get(workerResource.name());
+        assertEquals(200, worker.at("/request-info/request-count").asInt(), json);
+        assertEquals(30000, worker.at("/request-info/avg-request-duration-millis").asInt(), json);
+        assertEquals(1, worker.at("/request-info/retry-on-failure-count").asInt(), json);
+        assertEquals(1, worker.at("/request-info/prefetch-count").asInt(), json);
+        assertEquals("200", worker.at("/content-stream/last-position").asText(), json);
+        assertEquals("test-certs", worker.at("/security/ssl-bundle-name").asText(), json);
     }
 }

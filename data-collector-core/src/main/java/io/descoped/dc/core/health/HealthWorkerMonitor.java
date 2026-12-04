@@ -8,460 +8,268 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.health.HealthResourceUtils;
+import io.descoped.dc.api.observer.EngineObserver;
+import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.PositionEvent;
+import io.descoped.dc.api.observer.RunEvent;
+import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.WorkerStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 /**
- * The health state of one worker, updated while it runs. {@link #build()} takes a snapshot of it as a
- * {@link WorkerInfo}.
+ * The health state of one worker: an engine observer that hears the events of that worker only, known by its id,
+ * and keeps what they tell. {@link #build()} takes a snapshot of it as a {@link WorkerInfo}. The content stream
+ * section shows the content store's own monitor, which is given when the monitor is made and shown from the start of
+ * the run.
+ * <p>
+ * The events come on the worker's thread and on its pool's. Each value is an atomic reference or counter of its own,
+ * written by one event and read by a snapshot on another thread, such as one of {@code /health}; a snapshot is not
+ * taken at one instant of the run. After a run that failed or was cancelled, tasks of the pool that are still at
+ * work send their events after the run's end, so the counts can still rise while the status already says how the run
+ * ended: they count work that was done.
  */
-public class HealthWorkerMonitor {
+public class HealthWorkerMonitor implements EngineObserver {
 
+    private static final Logger LOG = LoggerFactory.getLogger(HealthWorkerMonitor.class);
+
+    private final UUID workerId;
+    private final HealthContentStreamMonitor contentStreamMonitor;
+
+    final AtomicReference<RunEvent> runRef = new AtomicReference<>();
     final AtomicReference<WorkerStatus> statusRef = new AtomicReference<>();
-    final AtomicReference<String> specificationIdRef = new AtomicReference<>();
-    final AtomicReference<String> nameRef = new AtomicReference<>();
-    final AtomicReference<String> startFunctionRef = new AtomicReference<>();
-    final AtomicReference<String> startFunctionIdRef = new AtomicReference<>();
     final AtomicLong startedRef = new AtomicLong(0);
     final AtomicLong endedRef = new AtomicLong(0);
     final AtomicReference<String> failureCauseRef = new AtomicReference<>();
-    final Security security = new Security();
-    final Request request = new Request(startedRef::get);
-    final ContentStore contentStore = new ContentStore();
-    final Map<String, Object> threadPoolInfo = new LinkedHashMap<>();
     final AtomicReference<ObjectNode> threadDumpNodeRef = new AtomicReference<>();
 
+    final AtomicLong completedRequestCountRef = new AtomicLong(0);
+    final AtomicLong lastRequestDurationMilliSecondsRef = new AtomicLong(0);
+    final AtomicLong requestDurationMilliSecondsRef = new AtomicLong(0);
+    final AtomicLong requestRetryOnFailureCountRef = new AtomicLong(0);
+    final AtomicInteger prefetchThresholdRef = new AtomicInteger(0);
+    final AtomicLong prefetchCountRef = new AtomicLong(0);
+    final AtomicLong totalExpectedCountRef = new AtomicLong(0);
+    final AtomicLong totalCompletedCountRef = new AtomicLong(0);
+
+    final AtomicReference<String> startPositionRef = new AtomicReference<>();
+    final AtomicReference<String> lastPositionRef = new AtomicReference<>();
+    final AtomicReference<HealthContentStreamMonitor> contentStreamMonitorRef = new AtomicReference<>();
+
     /**
-     * Creates the monitor.
+     * Creates the monitor of a worker.
+     *
+     * @param workerId             the worker's id: the monitor hears the events of this worker only
+     * @param contentStreamMonitor the monitor of the content store the worker writes to, or {@code null}
      */
-    public HealthWorkerMonitor() {
-        // the state is in the fields
+    public HealthWorkerMonitor(UUID workerId, HealthContentStreamMonitor contentStreamMonitor) {
+        this.workerId = workerId;
+        this.contentStreamMonitor = contentStreamMonitor;
     }
 
     /**
      * The worker's status.
      *
-     * @return the status, or {@code null} when none is set
+     * @return the status, or {@code null} before the run started
      */
     public WorkerStatus status() {
         return statusRef.get();
     }
 
-    /**
-     * Sets the worker's status.
-     *
-     * @param status the status
-     */
-    public void setStatus(WorkerStatus status) {
-        statusRef.set(status);
+    // the content store's monitor, once the run started
+    HealthContentStreamMonitor contentStreamMonitor() {
+        return contentStreamMonitorRef.get();
     }
 
-    /**
-     * Sets the id of the specification the worker runs.
-     *
-     * @param specificationId the specification's id
-     */
-    public void setSpecificationId(String specificationId) {
-        specificationIdRef.set(specificationId);
+    private boolean mine(UUID id) {
+        return workerId.equals(id);
     }
 
-    /**
-     * Sets the name of the specification the worker runs.
-     *
-     * @param name the name
-     */
-    public void setName(String name) {
-        this.nameRef.set(name);
+    @Override
+    public void runStarted(RunEvent run) {
+        if (!mine(run.worker().workerId())) {
+            return;
+        }
+        runRef.set(run);
+        contentStreamMonitorRef.set(contentStreamMonitor);
+        statusRef.set(WorkerStatus.RUNNING);
+        startedRef.set(run.started().toEpochMilli());
     }
 
-    /**
-     * Sets the type of the specification's start node.
-     *
-     * @param function the start node's type
-     */
-    public void setStartFunction(String function) {
-        this.startFunctionRef.set(function);
-    }
-
-    /**
-     * Sets the id of the specification's start node.
-     *
-     * @param functionId the start node's id
-     */
-    public void setStartFunctionId(String functionId) {
-        this.startFunctionIdRef.set(functionId);
-    }
-
-    /**
-     * Records the time the worker started.
-     *
-     * @param started the time
-     */
-    public void setStartedTimestamp(Instant started) {
-        startedRef.set(started.toEpochMilli());
-    }
-
-    /**
-     * Records the time the worker ended.
-     *
-     * @param ended the time
-     */
-    public void setEndedTimestamp(Instant ended) {
+    @Override
+    public void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
+        if (!mine(worker.workerId())) {
+            return;
+        }
+        WorkerStatus workerStatus = WorkerStatus.valueOf(status);
+        statusRef.set(workerStatus);
         endedRef.set(ended.toEpochMilli());
+        if (workerStatus == WorkerStatus.FAILED) {
+            // taken on the worker's thread, before its pool is shut down, so it shows what the pool was doing
+            try {
+                ObjectNode threadDumpNode = JsonParser.createJsonParser().mapper().convertValue(new HealthThreadsResource().resource(), ObjectNode.class);
+                threadDumpNodeRef.set(threadDumpNode);
+                failureCauseRef.set(CommonUtils.captureStackTrace(failure));
+            } catch (RuntimeException e) {
+                LOG.error("Error occurred during serialization of HealthThreadsResource!\n{}", CommonUtils.captureStackTrace(e));
+            }
+        }
+    }
+
+    @Override
+    public void attemptFailed(NodeEvent operation, int attempt) {
+        if (mine(operation.workerId())) {
+            requestRetryOnFailureCountRef.incrementAndGet();
+        }
+    }
+
+    @Override
+    public void requestCompleted(NodeEvent operation, Duration duration) {
+        if (!mine(operation.workerId())) {
+            return;
+        }
+        completedRequestCountRef.incrementAndGet();
+        lastRequestDurationMilliSecondsRef.set(duration.toMillis());
+        requestDurationMilliSecondsRef.addAndGet(duration.toMillis());
+    }
+
+    @Override
+    public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
+        if (mine(paginate.workerId())) {
+            prefetchThresholdRef.set(prefetchThreshold);
+        }
+    }
+
+    @Override
+    public void pageStarted(NodeEvent paginate) {
+        if (mine(paginate.workerId())) {
+            prefetchCountRef.incrementAndGet();
+        }
+    }
+
+    @Override
+    public void pageEntriesCompleted(NodeEvent paginate) {
+        if (mine(paginate.workerId())) {
+            prefetchCountRef.decrementAndGet();
+        }
+    }
+
+    @Override
+    public void positionsExpected(NodeEvent paginate, int count) {
+        if (mine(paginate.workerId())) {
+            totalExpectedCountRef.addAndGet(count);
+        }
+    }
+
+    @Override
+    public void positionsCompleted(NodeEvent paginate, int count) {
+        if (mine(paginate.workerId())) {
+            totalCompletedCountRef.addAndGet(count);
+        }
+    }
+
+    @Override
+    public void positionsReleased(PositionEvent first, PositionEvent last) {
+        if (!mine(first.workerId())) {
+            return;
+        }
+        // the first position the run released is its start position
+        startPositionRef.compareAndSet(null, first.position());
+        lastPositionRef.set(last.position());
+    }
+
+    @Override
+    public void positionRead(PositionEvent position) {
+        if (mine(position.workerId())) {
+            lastPositionRef.set(position.position());
+        }
     }
 
     /**
-     * Sets the cause of the worker's failure.
-     *
-     * @param failureCause the cause
-     */
-    public void setFailureCause(String failureCause) {
-        failureCauseRef.set(failureCause);
-    }
-
-    /**
-     * Sets the thread dump taken for the worker.
-     *
-     * @param threadDumpNode the thread dump
-     */
-    public void setThreadDumpNode(ObjectNode threadDumpNode) {
-        threadDumpNodeRef.set(threadDumpNode);
-    }
-
-    /**
-     * The security section.
-     *
-     * @return the security section
-     */
-    public Security security() {
-        return security;
-    }
-
-    /**
-     * The request section.
-     *
-     * @return the request section
-     */
-    public Request request() {
-        return request;
-    }
-
-    /**
-     * The content stream section.
-     *
-     * @return the content stream section
-     */
-    public ContentStore contentStream() {
-        return contentStore;
-    }
-
-    /**
-     * Adds the entries to the thread pool information.
-     *
-     * @param threadPoolInfo the thread pool information
-     */
-    public void setThreadPoolInfo(Map<String, Object> threadPoolInfo) {
-        this.threadPoolInfo.putAll(threadPoolInfo);
-    }
-
-    /**
-     * Takes a snapshot of the worker's health. The content stream section has its monitor's part once a monitor is
-     * set with {@link ContentStore#setMonitor}.
+     * Takes a snapshot of the worker's health. Before the run started, it has no specification, no settings and no
+     * content stream part.
      *
      * @return the snapshot
      */
     public WorkerInfo build() {
+        RunEvent run = runRef.get();
+        RunEvent.Settings settings = run == null ? null : run.settings();
+        long started = startedRef.get();
+        long ended = endedRef.get();
         return new WorkerInfo(
                 statusRef.get(),
-                specificationIdRef.get(),
-                nameRef.get(),
-                startedRef.get() == 0L ? null : Instant.ofEpochMilli(startedRef.get()).toString(),
-                endedRef.get() == 0L ? null : Instant.ofEpochMilli(endedRef.get()).toString(),
-                startedRef.get() == 0L ? null : HealthResourceUtils.durationAsString(startedRef.get()),
-                startFunctionRef.get(),
-                startFunctionIdRef.get(),
+                run == null ? null : run.worker().specificationId(),
+                run == null ? null : run.worker().name(),
+                started == 0L ? null : Instant.ofEpochMilli(started).toString(),
+                ended == 0L ? null : Instant.ofEpochMilli(ended).toString(),
+                started == 0L ? null : HealthResourceUtils.durationAsString(started),
+                run == null ? null : run.start().type(),
+                run == null ? null : run.start().id(),
                 failureCauseRef.get(),
-                security.build(),
-                request.build(),
-                contentStore.build(),
-                threadPoolInfo,
+                new SecurityInfo(settings == null ? null : settings.sslBundleName()),
+                requestInfo(settings, started),
+                contentStoreInfo(run),
+                threadPoolInfo(settings),
                 threadDumpNodeRef.get());
     }
 
-    /**
-     * The worker's security section.
-     */
-    public static class Security {
-        String sslBundleName;
+    private RequestInfo requestInfo(RunEvent.Settings settings, long started) {
+        long now = System.currentTimeMillis();
+        Float averageRequestPerSecond = HealthResourceUtils.divide(completedRequestCountRef.get(), (now - started) / 1000);
+        DecimalFormat df = new DecimalFormat("#.##");
+        df.setRoundingMode(RoundingMode.UP);
+        averageRequestPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
 
-        /**
-         * Creates the section.
-         */
-        public Security() {
-            // the state is in the fields
-        }
+        float averageRequestDurationMillis = HealthResourceUtils.divide(requestDurationMilliSecondsRef.get(), completedRequestCountRef.get());
 
-        /**
-         * Sets the name of the SSL bundle the worker's client uses.
-         *
-         * @param sslBundleName the bundle's name
-         */
-        public void setSslBundleName(String sslBundleName) {
-            this.sslBundleName = sslBundleName;
-        }
-
-        SecurityInfo build() {
-            return new SecurityInfo(sslBundleName);
-        }
+        return new RequestInfo(
+                settings == null ? 0 : settings.clientTimeoutSeconds(),
+                settings == null ? 0 : settings.requestTimeoutSeconds(),
+                settings == null ? Map.of() : settings.headers(),
+                completedRequestCountRef.get(),
+                averageRequestPerSecond,
+                lastRequestDurationMilliSecondsRef.get(),
+                Math.round(averageRequestDurationMillis),
+                requestRetryOnFailureCountRef.get(),
+                prefetchThresholdRef.get(),
+                prefetchCountRef.get(),
+                totalExpectedCountRef.get(),
+                totalCompletedCountRef.get()
+        );
     }
 
-    /**
-     * The worker's request section: timeouts, headers and request counters.
-     */
-    public static class Request {
-        final AtomicInteger httpClientTimeoutSecondsRef = new AtomicInteger();
-        final AtomicInteger httpRequestTimeoutSecondsRef = new AtomicInteger();
-
-        final Map<String, List<String>> requestHeaders = new LinkedHashMap<>();
-
-        final AtomicInteger prefetchThresholdRef = new AtomicInteger(0);
-        final AtomicLong prefetchCountRef = new AtomicLong(0);
-        final AtomicLong totalExpectedCountRef = new AtomicLong(0);
-        final AtomicLong totalCompletedCountRef = new AtomicLong(0);
-
-        final AtomicLong completedRequestCountRef = new AtomicLong(0);
-        final AtomicLong lastRequestDurationMilliSecondsRef = new AtomicLong(0);
-        final AtomicLong requestDurationMilliSecondsRef = new AtomicLong(0);
-        final AtomicLong requestRetryOnFailureCountRef = new AtomicLong(0);
-
-        final Supplier<Long> startedInMillisSupplier;
-
-        /**
-         * Creates the section.
-         *
-         * @param startedInMillisSupplier gives the time the worker started, in epoch milliseconds, for the request rate
-         */
-        public Request(Supplier<Long> startedInMillisSupplier) {
-            this.startedInMillisSupplier = startedInMillisSupplier;
-        }
-
-        /**
-         * Sets the HTTP client's timeout.
-         *
-         * @param timeout the timeout in seconds
-         */
-        public void setHttpClientTimeoutSeconds(int timeout) {
-            httpClientTimeoutSecondsRef.set(timeout);
-        }
-
-        /**
-         * Sets the HTTP request's timeout.
-         *
-         * @param timeout the timeout in seconds
-         */
-        public void setHttpRequestTimeoutSeconds(int timeout) {
-            httpRequestTimeoutSecondsRef.set(timeout);
-        }
-
-        /**
-         * Adds the request headers.
-         *
-         * @param requestHeaders the headers, values by name
-         */
-        public void setHeaders(Map<String, List<String>> requestHeaders) {
-            this.requestHeaders.putAll(requestHeaders);
-        }
-
-        /**
-         * Counts a completed request.
-         */
-        public void incrementCompletedRequestCount() {
-            completedRequestCountRef.incrementAndGet();
-        }
-
-        /**
-         * Sets the duration of the last request.
-         *
-         * @param durationMilliSeconds the duration in milliseconds
-         */
-        public void updateLastRequestDurationMillisSeconds(long durationMilliSeconds) {
-            lastRequestDurationMilliSecondsRef.set(durationMilliSeconds);
-        }
-
-        /**
-         * Adds the duration of a request to the total request duration.
-         *
-         * @param durationMilliSeconds the duration in milliseconds
-         */
-        public void addRequestDurationMillisSeconds(long durationMilliSeconds) {
-            requestDurationMilliSecondsRef.addAndGet(durationMilliSeconds);
-        }
-
-        /**
-         * Counts a request retried after a failure.
-         */
-        public void incrementRequestRetryOnFailureCount() {
-            requestRetryOnFailureCountRef.incrementAndGet();
-        }
-
-        /**
-         * Sets the prefetch threshold.
-         *
-         * @param threshold the threshold
-         */
-        public void setPrefetchThreshold(int threshold) {
-            prefetchThresholdRef.set(threshold);
-        }
-
-        /**
-         * Counts a prefetch.
-         */
-        public void incrementPrefetchCount() {
-            prefetchCountRef.incrementAndGet();
-        }
-
-        /**
-         * Decrements the prefetch count.
-         */
-        public void decrementPrefetchCount() {
-            prefetchCountRef.decrementAndGet();
-        }
-
-        /**
-         * Adds to the total expected count.
-         *
-         * @param expectedCount the count to add
-         */
-        public void updateTotalExpectedCount(Integer expectedCount) {
-            totalExpectedCountRef.addAndGet(expectedCount);
-        }
-
-        /**
-         * Adds to the total completed count.
-         *
-         * @param completedCount the count to add
-         */
-        public void updateTotalCompletedCount(Integer completedCount) {
-            totalCompletedCountRef.addAndGet(completedCount);
-        }
-
-        RequestInfo build() {
-            long now = System.currentTimeMillis();
-            Float averageRequestPerSecond = HealthResourceUtils.divide(completedRequestCountRef.get(), (now - startedInMillisSupplier.get()) / 1000);
-            DecimalFormat df = new DecimalFormat("#.##");
-            df.setRoundingMode(RoundingMode.UP);
-            averageRequestPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
-
-            float avgRequestDurationMillis = HealthResourceUtils.divide(requestDurationMilliSecondsRef.get(), completedRequestCountRef.get());
-            float averageRequestDurationMillis = (avgRequestDurationMillis);
-
-            return new RequestInfo(
-                    httpClientTimeoutSecondsRef.get(),
-                    httpRequestTimeoutSecondsRef.get(),
-                    requestHeaders,
-                    completedRequestCountRef.get(),
-                    averageRequestPerSecond,
-                    lastRequestDurationMilliSecondsRef.get(),
-                    Math.round(averageRequestDurationMillis),
-                    requestRetryOnFailureCountRef.get(),
-                    prefetchThresholdRef.get(),
-                    prefetchCountRef.get(),
-                    totalExpectedCountRef.get(),
-                    totalCompletedCountRef.get()
-            );
-        }
+    private ContentStoreInfo contentStoreInfo(RunEvent run) {
+        // a snapshot taken before the run started has no content stream part
+        HealthContentStreamMonitor streamMonitor = contentStreamMonitorRef.get();
+        return new ContentStoreInfo(
+                run == null ? null : run.topic(),
+                startPositionRef.get(),
+                lastPositionRef.get(),
+                streamMonitor == null ? null : streamMonitor.build()
+        );
     }
 
-    /**
-     * The worker's content stream section.
-     */
-    public static class ContentStore {
-        final AtomicBoolean hasNotSetStartPositionRef = new AtomicBoolean(true);
-        final AtomicReference<String> startPositionRef = new AtomicReference<>();
-        final AtomicReference<String> lastPositionRef = new AtomicReference<>();
-        final AtomicReference<HealthContentStreamMonitor> contentStreamMonitorRef = new AtomicReference<>();
-        String topic;
-
-        /**
-         * Creates the section.
-         */
-        public ContentStore() {
-            // the state is in the fields
+    private static Map<String, Object> threadPoolInfo(RunEvent.Settings settings) {
+        Map<String, Object> threadPoolInfo = new LinkedHashMap<>();
+        if (settings != null) {
+            threadPoolInfo.put("core-pool-size", settings.corePoolSize());
+            threadPoolInfo.put("maximum-pool-size", settings.maximumPoolSize());
         }
-
-        /**
-         * Sets the topic the worker publishes to.
-         *
-         * @param topic the topic
-         */
-        public void setTopic(String topic) {
-            this.topic = topic;
-        }
-
-        /**
-         * Whether no start position is set yet.
-         *
-         * @return {@code true} until a start position is set
-         */
-        public boolean hasNotSetStartPosition() {
-            return hasNotSetStartPositionRef.get();
-        }
-
-        /**
-         * Sets the start position, unless one is already set.
-         *
-         * @param startPosition the start position
-         */
-        public void setStartPosition(String startPosition) {
-            if (startPositionRef.compareAndSet(null, startPositionRef.get())) {
-                hasNotSetStartPositionRef.set(false);
-                startPositionRef.set(startPosition);
-            }
-        }
-
-        /**
-         * Sets the last position.
-         *
-         * @param lastPosition the last position
-         */
-        public void setLastPosition(String lastPosition) {
-            lastPositionRef.set(lastPosition);
-        }
-
-        HealthContentStreamMonitor monitor() {
-            return contentStreamMonitorRef.get();
-        }
-
-        /**
-         * Sets the monitor of the content stream.
-         *
-         * @param monitor the monitor
-         */
-        public void setMonitor(HealthContentStreamMonitor monitor) {
-            contentStreamMonitorRef.set(monitor);
-        }
-
-        ContentStoreInfo build() {
-            // a snapshot taken before the worker has set the monitor has no content stream part
-            HealthContentStreamMonitor contentStreamMonitor = contentStreamMonitorRef.get();
-            return new ContentStoreInfo(
-                    topic,
-                    startPositionRef.get(),
-                    lastPositionRef.get(),
-                    contentStreamMonitor == null ? null : contentStreamMonitor.build()
-            );
-        }
+        return threadPoolInfo;
     }
 
     /**

@@ -10,7 +10,6 @@ import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.FixedThreadPool;
-import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.security.Masking;
@@ -84,10 +83,6 @@ class PaginationLifecycle {
 
                     checkTerminationSignal(context.services().get(Termination.class));
 
-                    // increment monitor prefetch count
-                    if (context.services().contains(HealthWorkerMonitor.class)) {
-                        context.services().get(HealthWorkerMonitor.class).request().incrementPrefetchCount();
-                    }
                     EngineObservers.instance().pageStarted(EngineObservers.nodeEvent(context, paginateHandler.node));
 
                     // get next page
@@ -107,15 +102,14 @@ class PaginationLifecycle {
     ExecutionContext start(ExecutionContext context) throws InterruptedException {
         FixedThreadPool threadPool = context.services().get(FixedThreadPool.class);
         Termination termination = context.services().get(Termination.class);
-        HealthWorkerMonitor monitor = context.services().get(HealthWorkerMonitor.class);
 
-        PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(prefetchThreshold, prefetchUntilConditionSatisfiedOrEndOfStream(threadPool), termination, monitor,
+        PrefetchAlgorithm prefetchAlgorithm = new PrefetchAlgorithm(prefetchThreshold, prefetchUntilConditionSatisfiedOrEndOfStream(threadPool), termination,
                 EngineObservers.nodeEvent(context, paginateHandler.node));
         context.state(PositionObserver.class, prefetchAlgorithm.getPositionObserver());
 
         doStartAsync(context);
 
-        monitorLifecycleUntilLoopConditionIsSatisfied(context, termination, monitor);
+        monitorLifecycleUntilLoopConditionIsSatisfied(context, termination);
 
         return ExecutionContext.empty();
     }
@@ -124,7 +118,7 @@ class PaginationLifecycle {
         startPage(context, context.services().get(FixedThreadPool.class));
     }
 
-    private void monitorLifecycleUntilLoopConditionIsSatisfied(ExecutionContext context, Termination termination, HealthWorkerMonitor monitor) throws InterruptedException {
+    private void monitorLifecycleUntilLoopConditionIsSatisfied(ExecutionContext context, Termination termination) throws InterruptedException {
         boolean done = false;
 
         do {
@@ -132,7 +126,7 @@ class PaginationLifecycle {
             CompletableFuture<ExecutionContext> pageFuture = pageFutures.poll(1, TimeUnit.SECONDS);
 
             if (pageFuture != null) {
-                done = completePage(context, pageFuture, termination, monitor);
+                done = completePage(context, pageFuture, termination);
             }
 
         } while (!done);
@@ -141,7 +135,7 @@ class PaginationLifecycle {
     }
 
     // true when the page is the end of the stream, or the until condition is satisfied
-    private boolean completePage(ExecutionContext context, CompletableFuture<ExecutionContext> pageFuture, Termination termination, HealthWorkerMonitor monitor) {
+    private boolean completePage(ExecutionContext context, CompletableFuture<ExecutionContext> pageFuture, Termination termination) {
         checkTerminationSignal(termination);
 
         ExecutionContext outputContext = pageFuture.join();
@@ -152,10 +146,6 @@ class PaginationLifecycle {
 
         // the page's entries: when one failed, join throws, and the page is not counted as done
         CompletableFuture.allOf(pageContext.parallelFutures().toArray(new CompletableFuture<?>[0])).join();
-        // decrement monitor prefetch count
-        if (monitor != null) {
-            monitor.request().decrementPrefetchCount();
-        }
         EngineObservers.instance().pageEntriesCompleted(paginate);
 
         commitPage(context, pageContext);
