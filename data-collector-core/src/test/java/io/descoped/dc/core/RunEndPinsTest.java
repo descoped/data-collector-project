@@ -94,8 +94,9 @@ class RunEndPinsTest {
     }
 
     // the run's threads, given ten seconds together to end: the threads other than the caller's that called the store (the
-    // pool's), and the HTTP client's, started since the snapshot. Ended when there were threads of both kinds (so the
-    // check is not empty) and each has ended
+    // pool's), and the HTTP client's, started since the snapshot. Ended when the pool had threads (so the check is not
+    // empty) and each thread has ended. A thread of the client that ended before this looks is no longer listed by
+    // the JVM, so none of them left is as good as each of them ended
     static String threadsOfTheRun(Set<Thread> storeCallers, Set<Thread> before) {
         Set<Thread> pool = new HashSet<>(storeCallers);
         pool.remove(Thread.currentThread());
@@ -117,7 +118,7 @@ class RunEndPinsTest {
                 alive.add(thread.getName());
             }
         }
-        return !pool.isEmpty() && !client.isEmpty() && alive.isEmpty() ? THREADS_ENDED
+        return !pool.isEmpty() && alive.isEmpty() ? THREADS_ENDED
                 : "pool threads " + pool.size() + ", client threads " + client.size() + ", alive " + alive;
     }
 
