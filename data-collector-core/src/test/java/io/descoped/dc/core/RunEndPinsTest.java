@@ -1,17 +1,16 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStream;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
-import io.descoped.dc.core.controller.CaptureController;
-import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.test.recorded.RecordedSource;
+import io.descoped.dc.core.EngineCase.Ending;
+import io.descoped.dc.core.EngineCase.Observer;
+import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.service.provider.api.ProviderConfigurator;
+import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,9 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,42 +36,31 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.jsonToken;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what a run closes and deletes when it ends, on the engine as it is. The run's content store is given to the
- * worker, as the server gives it, and writes down the calls that open and close (the producers it opens, the discard of
- * the topic, the topics closed, a close of the store); the worker observer writes down when it hears the end. When the
- * topic is discarded, the test also writes down whether the threads the run started (its pool's, and its HTTP client's)
- * have ended. A store the worker makes itself is made through the service loader, which in this module (a named
- * module) cannot be given a recording provider: its place in the order is pinned in data-collector-samples
+ * Pins of what a run closes and deletes when it ends, on the engine as it is (K1, K2, K3, A23). Each test is the text
+ * of a specification (EngineCase) against a source it scripts. The run's store is the case's, wrapped, given to the
+ * worker as the server gives it, and writes down the calls that open and close (the producers it opens, the discard
+ * of the topic, the topics closed, a close of the store); an observer writes down when it hears the end. When the
+ * topic is discarded, the test also writes down whether the threads the run started (its pool's, and its HTTP
+ * client's) have ended. A store the worker makes itself is made through the service loader, which in this module (a
+ * named module) cannot be given a recording provider: its place in the order is pinned in data-collector-samples
  * (RunEndMadeStorePinTest); that it is closed is pinned in data-collector-server (WorkerClosesWhatItOpenedTest).
  *
- * A response body streamed to a file (a Sequence that splits with a token query) is never deleted: the file stays in
- * the temporary directory after the run, whether the run completed, retried the request or failed. A defect, I
- * believe: a long-running server fills its disk with every feed it downloaded.
+ * A response body streamed to a file (items split with json-items) is never deleted (K1, X4): the file stays in the
+ * temporary directory after the run, whether the run completed, retried the request or failed. A defect, I believe:
+ * a long-running server fills its disk with every feed it downloaded.
  */
 @ExtendWith(TestServerExtension.class)
 class RunEndPinsTest {
 
-    static final String RECORDING = OldEngineOnlyPinsTest.RECORDING;
-    static final String TOPIC = "run-end";
+    static final String TOPIC = EngineEdgePinsTest.TOPIC;
     static final String PRODUCER = "producer ";
     static final String DISCARD = "discard ";
     static final String CLOSE_TOPIC = "closeTopic ";
-    static final String DOWNLOAD = "download";
     static final String THREADS_ENDED = "the pool's and the HTTP client's threads have ended";
     static final String PAGES_TOPIC = TOPIC + "-pages";
     // the names the JDK gives the threads of an HTTP client
@@ -84,14 +70,6 @@ class RunEndPinsTest {
 
     @Inject
     TestServer testServer;
-
-    Map<String, String> configuration() {
-        Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "discarding");
-        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
-        configuration.put("data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, OldEngineOnlyPinsTest.ORIGIN, RECORDING));
-        return configuration;
-    }
 
     // the run's threads, given ten seconds together to end: the threads other than the caller's that called the store (the
     // pool's), and the HTTP client's, started since the snapshot. Ended when the pool had threads (so the check is not
@@ -167,54 +145,34 @@ class RunEndPinsTest {
         }
     }
 
-    // one run on a store given to the worker; the calls written down, and the worker observer's end. With a held
-    // target, the run is stopped (terminate(), as the server stops a task) while the source holds that request.
-    List<String> runEnd(String prefix, boolean keepContentStoreOpen, String heldTarget) throws InterruptedException {
-        RecordedSource.reset(RECORDING);
+    // one run of the pages of EngineEdgePinsTest (the document of 1002 refused the given number of times) on the case's
+    // store wrapped; the calls written down, and the observer's end. With a held target, the run is stopped (as the
+    // server stops a task) while the source holds that request.
+    List<String> runEnd(int refusals, boolean closeTopics, String heldTarget, Status expected) throws InterruptedException {
         List<String> calls = new CopyOnWriteArrayList<>();
-        ContentStore store = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", configuration());
-        try {
-            Set<Thread> before = Set.copyOf(Thread.getAllStackTraces().keySet());
-            Worker worker = Worker.newBuilder()
-                    .specification(OldEngineOnlyPinsTest.pages(prefix, TOPIC, false))
-                    .configuration(configuration())
-                    .contentStore(recording(store, calls, before))
-                    .keepContentStoreOpenOnWorkerCompletion(keepContentStoreOpen)
-                    .workerObserver(new WorkerObserver(observable -> {
-                    }, (observable, status) -> calls.add("finish " + status)))
-                    .build();
-            if (heldTarget == null) {
-                runToItsEnd(worker);
-            } else {
-                stop(worker, heldTarget);
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> EngineEdgePinsTest.pages(request, refusals));
+            engineCase.settings().observer(new Observer(() -> {
+            }, status -> calls.add("finish " + status)));
+            if (closeTopics) {
+                engineCase.settings().closeTopicsAtEnd();
             }
-            assertFalse(store.isClosed(), "a store given to the worker is never closed by it");
-        } finally {
-            store.close();
+            ScriptedSource.Hold hold = heldTarget == null ? null : engineCase.source().hold("GET", heldTarget);
+            Set<Thread> before = Set.copyOf(Thread.getAllStackTraces().keySet());
+            EngineCase.Run run = engineCase.start(EngineEdgePinsTest.NEXT_BEFORE_THE_ITEMS, recording(engineCase.store(), calls, before));
+            if (hold != null) {
+                try {
+                    assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);
+                    run.stop();
+                } finally {
+                    hold.release();
+                }
+            }
+            Ending ending = run.awaitEnd();
+            assertEquals(expected, ending.status(), ending.causes()::toString);
+            assertFalse(engineCase.store().isClosed(), "a store given to the worker is never closed by it");
         }
         return calls;
-    }
-
-    static void runToItsEnd(Worker worker) {
-        try {
-            worker.run();
-        } catch (RuntimeException _) {
-            // the failure is the worker observer's
-        }
-    }
-
-    static void stop(Worker worker, String heldTarget) throws InterruptedException {
-        RecordedSource.hold(RECORDING, "GET", heldTarget);
-        Thread thread = new Thread(() -> runToItsEnd(worker), "run-end-pin");
-        thread.start();
-        try {
-            assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the source holds " + heldTarget);
-            worker.terminate();
-        } finally {
-            RecordedSource.release(RECORDING);
-        }
-        thread.join(TimeUnit.SECONDS.toMillis(30));
-        assertFalse(thread.isAlive(), "the run ends");
     }
 
     // the producers of the topic and of its page topic are opened first. At the end the pool and the HTTP client
@@ -223,20 +181,24 @@ class RunEndPinsTest {
     @Test
     @Timeout(120)
     void thatARunThatCompletesFailsOrIsStoppedClosesInThisOrder() throws Exception {
-        for (String[] run : new String[][]{{"COMPLETED", OldEngineOnlyPinsTest.PAGES, null}, {"FAILED", "failure", null},
-                {"CANCELED", OldEngineOnlyPinsTest.PAGES, "/pages/items?page=1"}}) {
+        for (Status status : Status.values()) {
+            List<String> calls = switch (status) {
+                case COMPLETED -> runEnd(0, true, null, status);
+                case FAILED -> runEnd(3, true, null, status);
+                case CANCELED -> runEnd(0, true, EngineEdgePinsTest.SECOND_PAGE, status);
+            };
             assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC,
-                            CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "finish " + run[0]),
-                    runEnd(run[1], false, run[2]), run[0]);
+                    CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "finish " + status), calls, status.name());
         }
     }
 
-    // with keepContentStoreOpenOnWorkerCompletion the topics stay open; the rest is as without it
+    // when the topics are kept open (as EngineCase keeps them by default) no topic is closed; the rest is as with
+    // them closed
     @Test
     @Timeout(120)
     void thatARunThatKeepsItsStoreOpenClosesNoTopic() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC, "finish COMPLETED"),
-                runEnd(OldEngineOnlyPinsTest.PAGES, true, null));
+                runEnd(0, false, null, Status.COMPLETED));
     }
 
     // ---- temporary files ----
@@ -276,44 +238,54 @@ class RunEndPinsTest {
         }
     }
 
-    // a GET whose Sequence splits with a token query, so its body is streamed to a file; the target names the run, so
-    // the file can be told from others in the directory. fail=n: the source answers 500 the first n times
-    SpecificationBuilder download(String run, int fail) {
-        return Specification.start("RUN-END", DOWNLOAD, DOWNLOAD)
-                .configure(context().topic("run-end-download"))
-                .function(get(DOWNLOAD)
-                        .url(testServer.testURL(CaptureController.CONTEXT_PATH + "/array?run=" + run + "&fail=" + fail))
-                        .validate(status().success(200))
-                        .pipe(sequence(jsonToken()).expected(jqpath(".id")))
-                        .pipe(parallel(jsonToken())
-                                .variable("position", jqpath(".id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}"))));
+    // a list of two entries that holds its target, which names the run, so the file can be told from others in the
+    // directory; the first "fail" times it is asked, 500 with the target
+    static Answer array(Received request) {
+        String target = request.target();
+        if (request.repeat() < Integer.parseInt(request.query("fail"))) {
+            return Answer.json(500, "{\"error\": \"" + target + "\"}");
+        }
+        return Answer.json("[{\"id\": \"1\", \"target\": \"" + target + "\"}, {\"id\": \"2\", \"target\": \"" + target + "\"}]");
     }
 
-    Worker downloadWorker(String run, int fail) {
-        return Worker.newBuilder()
-                .specification(download(run, fail))
-                .configuration(configuration())
-                .header("Authorization", testServer.authorization().orElseThrow())
-                .build();
+    // a request whose items are split with json-items, so its body is streamed to a file; fail=n: the source answers
+    // 500 the first n times. Each run has a topic of its own, named for n.
+    static Status download(EngineCase engineCase, String run, int fail) throws InterruptedException {
+        return engineCase.run("""
+                specification RUN-END "download" {
+                  topic "run-end-%2$d"
+
+                  get download "https://source.test/array?run=%s&fail=%d" {
+                    items json-items key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """.formatted(run, fail)).status();
     }
 
     @Test
+    @Tag("odd")
     @Timeout(120)
-    void thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure() {
-        CaptureController.reset();
-        String completed = UUID.randomUUID().toString();
-        downloadWorker(completed, 0).run();
-        assertEquals(1, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
+    void thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(RunEndPinsTest::array);
 
-        String retried = UUID.randomUUID().toString();
-        downloadWorker(retried, 1).run();
-        assertEquals(1, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
+            String completed = UUID.randomUUID().toString();
+            assertEquals(Status.COMPLETED, download(engineCase, completed, 0));
+            assertEquals(1, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
 
-        String failed = UUID.randomUUID().toString();
-        Worker failing = downloadWorker(failed, 3);
-        assertThrows(RuntimeException.class, failing::run);
-        assertEquals(1, countAndDelete(tempFilesHolding(failed)), "a run whose request is refused on every attempt leaves its file");
+            String retried = UUID.randomUUID().toString();
+            assertEquals(Status.COMPLETED, download(engineCase, retried, 1));
+            assertEquals(1, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
+
+            String failed = UUID.randomUUID().toString();
+            assertEquals(Status.FAILED, download(engineCase, failed, 3));
+            assertEquals(1, countAndDelete(tempFilesHolding(failed)), "a run whose request is refused on every attempt leaves its file");
+
+            assertEquals(List.of("1", "2"), engineCase.positions("run-end-0"));
+            assertEquals(List.of("1", "2"), engineCase.positions("run-end-1"));
+            assertEquals(List.of(), engineCase.positions("run-end-3"));
+        }
     }
 }

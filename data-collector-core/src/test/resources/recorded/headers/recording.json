@@ -1,6 +1,0 @@
-[
-  {"method": "GET", "target": "/start", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"},
-  {"method": "GET", "target": "/item/one", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "one.json"},
-  {"method": "GET", "target": "/item/two", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "two.json"},
-  {"method": "GET", "target": "/refused", "status": 401, "headers": {"Content-Type": ["application/json"]}, "body": "empty.json"}
-]

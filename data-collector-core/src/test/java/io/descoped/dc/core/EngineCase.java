@@ -1,5 +1,6 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
@@ -16,6 +17,7 @@ import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -69,6 +72,7 @@ final class EngineCase implements AutoCloseable {
     private final Map<String, String> configuration = new LinkedHashMap<>();
     private final ContentStore store;
     private final List<Run> runs = new ArrayList<>();
+    private final Settings settings = new Settings();
 
     private EngineCase(TestUriResolver testServer) {
         Simulator.scripted().reset();
@@ -108,6 +112,15 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
+     * The settings a caller gives the worker beside the text; they apply to the runs started after a change.
+     *
+     * @return the settings
+     */
+    Settings settings() {
+        return settings;
+    }
+
+    /**
      * Starts a run of a specification on its own thread, on the case's store.
      *
      * @param text the text of the specification
@@ -126,7 +139,7 @@ final class EngineCase implements AutoCloseable {
      */
     Run start(String text, ContentStore store) {
         AtomicReference<Status> status = new AtomicReference<>();
-        Worker worker = worker(read(text), configuration, store, status);
+        Worker worker = worker(read(text), settings.configuration(configuration), store, status, settings);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread thread = new Thread(() -> {
             try {
@@ -169,19 +182,20 @@ final class EngineCase implements AutoCloseable {
      * the model, as a caller does, and tells the status of the run when the run ends.
      */
     private static Worker worker(Specification model, Map<String, String> configuration, ContentStore store,
-                                 AtomicReference<Status> status) {
+                                 AtomicReference<Status> status, Settings settings) {
         String engine = System.getProperty(ENGINE, NODE_ENGINE);
         if (!NODE_ENGINE.equals(engine)) {
             fail("No engine " + engine + ": the only engine is " + NODE_ENGINE);
         }
-        return Worker.newBuilder()
+        Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(model)
                 .configuration(configuration)
                 .contentStore(store)
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
-                }, (observable, outcome) -> status.set(Status.valueOf(outcome.name()))))
-                .build();
+                }, (observable, outcome) -> status.set(Status.valueOf(outcome.name()))));
+        settings.applyTo(builder);
+        return builder.build();
     }
 
     /**
@@ -359,6 +373,169 @@ final class EngineCase implements AutoCloseable {
         String text(String key) {
             byte[] content = contents.get(key);
             return content == null ? null : new String(content, StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * An observer of a run that a caller adds beside the case's own: it hears the start and the end. Either may throw,
+     * to show what a run does with an observer that fails.
+     *
+     * @param start  what it does when the run starts
+     * @param finish what it does when the run ends, given how it ended
+     */
+    record Observer(Runnable start, Consumer<Status> finish) {
+    }
+
+    /**
+     * What a caller gives the worker beside the text of a specification: headers, variables, a topic, processors, a
+     * directory of certificate bundles, observers, more configuration, more origins sent to the test server's simulated
+     * sources, and whether a run closes its topics at its end. A case without settings runs a text as the server does,
+     * but that its topics stay open, so that a test can read them.
+     */
+    static final class Settings {
+
+        private static final String HOST_MAPPING = "data.collector.http.hostMapping";
+
+        private final Map<String, String> configuration = new LinkedHashMap<>();
+        private final List<String> routes = new ArrayList<>();
+        private final Map<String, String> headers = new LinkedHashMap<>();
+        private final Map<String, Object> variables = new LinkedHashMap<>();
+        private final List<Class<? extends Processor>> processors = new ArrayList<>();
+        private final List<Observer> observers = new ArrayList<>();
+        private String topic;
+        private Path certificates;
+        private boolean closeTopics;
+
+        /**
+         * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code ENV.token}.
+         *
+         * @param key   the key
+         * @param value the value
+         * @return these settings
+         */
+        Settings configure(String key, String value) {
+            configuration.put(key, value);
+            return this;
+        }
+
+        /**
+         * Sends the requests for one more origin to a simulated source of the test server.
+         *
+         * @param testServer the test server
+         * @param origin     the origin, such as {@code https://ver2.maskinporten.no}
+         * @param source     the simulated source's name
+         * @return these settings
+         */
+        Settings route(TestUriResolver testServer, String origin, String source) {
+            routes.add(Simulator.hostMapping(testServer, origin, source));
+            return this;
+        }
+
+        /**
+         * Gives the worker a header of its own.
+         *
+         * @param name  the header's name
+         * @param value its value
+         * @return these settings
+         */
+        Settings header(String name, String value) {
+            headers.put(name, value);
+            return this;
+        }
+
+        /**
+         * Gives the worker a variable of its own.
+         *
+         * @param name  the variable's name
+         * @param value its value
+         * @return these settings
+         */
+        Settings variable(String name, Object value) {
+            variables.put(name, value);
+            return this;
+        }
+
+        /**
+         * Gives the worker a topic of its own.
+         *
+         * @param topic the topic
+         * @return these settings
+         */
+        Settings topic(String topic) {
+            this.topic = topic;
+            return this;
+        }
+
+        /**
+         * Registers a processor class, which a {@code process} step names by its qualified name.
+         *
+         * @param processor the class
+         * @return these settings
+         */
+        Settings processor(Class<? extends Processor> processor) {
+            processors.add(processor);
+            return this;
+        }
+
+        /**
+         * Gives the worker a directory of certificate bundles, as the server gives it one.
+         *
+         * @param directory the directory
+         * @return these settings
+         */
+        Settings certificates(Path directory) {
+            certificates = directory;
+            return this;
+        }
+
+        /**
+         * Adds an observer after the case's own.
+         *
+         * @param observer the observer
+         * @return these settings
+         */
+        Settings observer(Observer observer) {
+            observers.add(observer);
+            return this;
+        }
+
+        /**
+         * Makes a run close its topics at its end, as the server's runs do.
+         *
+         * @return these settings
+         */
+        Settings closeTopicsAtEnd() {
+            closeTopics = true;
+            return this;
+        }
+
+        // the case's configuration with the keys and the routes of the settings
+        Map<String, String> configuration(Map<String, String> base) {
+            Map<String, String> all = new LinkedHashMap<>(base);
+            all.putAll(configuration);
+            for (String route : routes) {
+                all.merge(HOST_MAPPING, route, (mapping, more) -> mapping + ";" + more);
+            }
+            return all;
+        }
+
+        void applyTo(Worker.WorkerBuilder builder) {
+            headers.forEach(builder::header);
+            variables.forEach(builder::variable);
+            processors.forEach(builder::processor);
+            for (Observer observer : observers) {
+                builder.workerObserver(new WorkerObserver(observable -> observer.start().run(),
+                        (observable, outcome) -> observer.finish().accept(Status.valueOf(outcome.name()))));
+            }
+            if (topic != null) {
+                builder.topic(topic);
+            }
+            if (certificates != null) {
+                builder.buildCertificateFactory(certificates);
+            }
+            if (closeTopics) {
+                builder.keepContentStoreOpenOnWorkerCompletion(false);
+            }
         }
     }
 }

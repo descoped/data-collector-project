@@ -252,7 +252,7 @@ where the recording ends; the count adds one for each page and one for each entr
 **`page-test.dc`** (`PageTestGoldenRunTest`), the example task the server ships in `worker.config`, runs against the
 synthetic feed of `/api/events`, with its `PORT` placeholder filled by a fixed origin that the host mapping sends to
 the test server. Only its entry stream has a golden file: a page's content holds the feed's "next" link, which names
-the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retryWhile` on its
+the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retry while` on its
 own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
 
 **Model dumps** hold what a specification reads to, not what it publishes. `ModelDump.dump(specification)`
@@ -319,9 +319,11 @@ array (`/api/large-array?items=&payloadBytes=`, which the mock server writes ite
 
 Pins hold behaviour the golden runs do not reach, on the code as it is, defects included; a change to the engine that
 moves one changes its pin on purpose. `ExpressionPinsTest` (core) and `ExpressionCallSitePinsTest` pin the expression
-language and where each call site uses it. `EngineShapePinsTest` pins three shapes against a made-up recording
-(`recorded/shapes`): a GET under a GET with `retryWhile` follows the rule too, one function stores the item under a
-paginate and the whole answer under a parallel entry, and a worker topic that differs from the specification's.
+language and where each call site uses it. `EngineShapePinsTest` pins shapes as text against the scripted source: a
+request under a request with `retry while` follows the rule too, an answer with no items ends the steps, a `store`
+under a paginate stores the item, and a worker topic that differs from the specification's. The same function
+storing the whole answer when it is called from an item is a shape the text cannot say (`check.nested-items`): it is
+pinned in `OldEngineOnlyPinsTest`.
 `WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
 time and of the machine masked) and the `type` label values of the node metrics in one run.
 
@@ -432,9 +434,15 @@ one, and shows they do the same.
 
 The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
 `io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
-the engine. `DurableStreamTest` and `EngineEdgePinsTest` are written this way. A shape the text cannot say (two
-`items` in one request, a paginate with two calls) has no text test; its pin stays node-built in
+the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
+`EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest` and `JwtGrantPinTest` are
+written this way. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items`
+reached from inside another, an identity without `ttl`) has no text test; its pin stays node-built in
 `OldEngineOnlyPinsTest` and goes with the old engine.
+
+What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
+processors, a directory of certificate bundles, observers (`EngineCase.Observer`), more configuration, more origins
+sent to a simulated source of the test server, and whether a run closes its topics at its end.
 
 ```java
 @Test
