@@ -1,7 +1,5 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.context.ExecutionContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -39,11 +37,7 @@ class ExpressionPinsTest {
         variables.put("b", "B");
         variables.put("n", 5);
         variables.put("nothing", null);
-        ExecutionContext context = new ExecutionContext.Builder().variables(variables).build();
-        if (configuration != null) {
-            context.services().register(ConfigurationMap.class, new ConfigurationMap(configuration));
-        }
-        return ExpressionScope.of(context);
+        return Scopes.of(variables, configuration);
     }
 
     static String outcome(Supplier<Object> supplier) {

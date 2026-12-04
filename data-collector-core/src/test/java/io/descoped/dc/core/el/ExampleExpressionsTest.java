@@ -1,17 +1,12 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.node.Expression;
-import io.descoped.dc.api.node.JqPath;
-import io.descoped.dc.api.node.NodeWalker;
-import io.descoped.dc.api.node.RegEx;
-import io.descoped.dc.api.node.Template;
-import io.descoped.dc.api.node.XPath;
-import io.descoped.dc.api.plan.Plan;
-import io.descoped.dc.api.plan.PlanStep;
-import io.descoped.dc.api.plan.Plans;
+import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.SpecificationSource;
-import io.descoped.dc.core.compile.CompiledPlan;
+import io.descoped.dc.core.compile.CompiledModel;
 import org.apache.commons.jexl3.JexlException;
 import org.apache.commons.jexl3.JexlInfo;
 import org.apache.commons.jexl3.JexlScript;
@@ -35,14 +30,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Every expression the example specifications use, read and lowered to the nodes, parses with the sandbox's engine and
- * features, and core's compile of each example finds nothing wrong; JEXL gives the variables each one reads, and the
- * line and the column of the error of one that does not parse. The count of distinct expressions makes a new example, or a changed one, show up here.
+ * Every expression the example specifications use, read into the model, parses with the sandbox's engine and
+ * features, and the compile of each example's model finds nothing wrong; JEXL gives the variables each one reads, and
+ * the line and the column of the error of one that does not parse. The count of distinct expressions makes a new
+ * example, or a changed one, show up here.
  * <p>
- * The texts are those of the nodes the start function reaches ({@link NodeWalker}) and of their parts, and the
- * specification's variables and identities: each template, each expression and each text in a map; a jq or an XPath
- * query's text is not a template and holds none. A template and a map's text give each expression the template scanner
- * finds in them; an expression gives its first one, or its whole text when it holds none, as it is evaluated.
+ * The texts are those of the model's records: every template and every expression of the functions, the headers, the
+ * variables and the identities, and the variable of each cursor, which is read as an expression; a jq or an XPath
+ * query's text is not a template and holds none. A template gives each
+ * expression the template scanner finds in it; an expression gives its first one, or its whole text when it holds
+ * none, as it is evaluated.
  */
 class ExampleExpressionsTest {
 
@@ -50,11 +47,8 @@ class ExampleExpressionsTest {
     static Map<String, ParsedExpression> exampleExpressions() {
         Map<String, ParsedExpression> found = new TreeMap<>();
         for (Path document : SpecificationSource.documents()) {
-            Specification specification = SpecificationSource.lowered(document);
             Texts texts = new Texts();
-            NodeWalker.walk(specification, texts::read);
-            texts.read(specification.flowContext().variables());
-            texts.read(specification.security());
+            texts.read(SpecificationSource.model(document));
             texts.templates.forEach(text -> ExpressionCompiler.template(text).expressions()
                     .forEach(parsed -> found.putIfAbsent(parsed.expression(), parsed)));
             texts.expressions.forEach(text -> {
@@ -112,34 +106,20 @@ class ExampleExpressionsTest {
         assertEquals(2, nextLine.start());
     }
 
-    // core's compile of each example's plan finds nothing wrong: every text of every step, every query, and every
-    // variable; the table holds each jq query and each regular expression of the plan once
+    // the compile of each example's model finds nothing wrong: every text of every step, every query, and every
+    // variable; the table holds each jq query and each regular expression of the model once
     @Test
     void thatEveryExampleCompilesWithNoDiagnostic() {
         for (Path document : SpecificationSource.documents()) {
-            Specification specification = SpecificationSource.lowered(document);
-            Plan plan = Plans.compile(specification).orElseThrow();
-            CompiledPlan compiled = CompiledPlan.compile(plan);
+            Specification model = SpecificationSource.model(document);
+            CompiledModel compiled = CompiledModel.compile(model);
             String name = document.getFileName().toString();
             assertEquals(List.of(), compiled.diagnostics(), name);
-            Set<String> jq = new TreeSet<>();
-            Set<String> regex = new TreeSet<>();
-            queries(plan.root(), jq, regex);
-            assertEquals(jq, new TreeSet<>(compiled.queries().jqTexts()), name);
-            assertEquals(regex, new TreeSet<>(compiled.queries().regexTexts()), name);
+            Texts texts = new Texts();
+            texts.read(model);
+            assertEquals(texts.queries.getOrDefault("jq", Set.of()), new TreeSet<>(compiled.queries().jqTexts()), name);
+            assertEquals(texts.queries.getOrDefault("regex", Set.of()), new TreeSet<>(compiled.queries().regexTexts()), name);
         }
-    }
-
-    // the jq queries and the regular expressions of a step and the steps under it
-    static void queries(PlanStep step, Set<String> jq, Set<String> regex) {
-        switch (step.node()) {
-            case JqPath(String expression, _) -> jq.add(expression);
-            case RegEx(_, String expression) -> regex.add(expression);
-            default -> {
-                // no query text of its own
-            }
-        }
-        step.children().forEach(child -> queries(child, jq, regex));
     }
 
     // the variables an expression reads, each a dotted path as JEXL gives it
@@ -148,30 +128,32 @@ class ExampleExpressionsTest {
         return script.getVariables().stream().map(path -> String.join(".", path)).collect(Collectors.toCollection(TreeSet::new));
     }
 
-    // the texts of nodes and their parts, read from their record components
+    // the texts of the records of a model: its templates, its expressions, and the text of each query by its language
     static final class Texts {
         final Set<String> templates = new TreeSet<>();
         final Set<String> expressions = new TreeSet<>();
+        final Map<String, Set<String>> queries = new TreeMap<>();
 
         void read(Object value) {
             switch (value) {
                 case null -> {
                     // nothing to read
                 }
-                case JqPath _, XPath _ -> {
-                    // a query's text is not a template, and a binding names a variable: neither holds an expression
-                }
                 case Template(String text) -> templates.add(text);
-                case Expression(String text) -> expressions.add(text);
-                case String text -> templates.add(text);
-                case Map<?, ?> map -> map.forEach((key, entry) -> {
-                    read(key);
-                    read(entry);
-                });
+                // an expression of the model is the source of a ${...}, as the compile reads it
+                case Expression(String text) -> expressions.add("${" + text + "}");
+                // the cursor's variable is read as an expression, as the compile reads it
+                case Cursor(String _, String variable) -> expressions.add("${" + variable + "}");
+                case LanguageQuery query -> {
+                    // a query's text is not a template, and a binding names a variable: neither holds an expression
+                    queries.computeIfAbsent(query.language(), _ -> new TreeSet<>()).add(query.text());
+                    read(query.input());
+                }
+                case Map<?, ?> map -> map.values().forEach(this::read);
                 case Collection<?> collection -> collection.forEach(this::read);
-                case Record node -> components(node);
+                case Record part -> components(part);
                 default -> {
-                    // an enum or a number holds no text
+                    // a name, an enum or a number holds no text
                 }
             }
         }
