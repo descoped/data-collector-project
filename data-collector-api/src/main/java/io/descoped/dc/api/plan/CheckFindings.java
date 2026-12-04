@@ -44,7 +44,7 @@ final class CheckFindings {
      * @param message the message, which names ids and names only
      */
     void warning(String code, StepAddress address, String field, String message) {
-        diagnostics.add(new Diagnostic(Diagnostic.Severity.WARNING, code, address, field, null, message, null));
+        diagnostics.add(Diagnostic.warning(code, address, field, message));
     }
 
     /**

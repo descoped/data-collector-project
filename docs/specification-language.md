@@ -522,12 +522,12 @@ probably a mistake.
 |---|---|---|
 | `check.no-start-function` | error | The start of the specification is not one of its functions. No address; the field is `start`. |
 | `check.unknown-function` | error | A call, a step or the page of a paginate, names a function the specification does not have. The field is `target`. |
-| `check.cycle` | error | Functions call each other in a cycle. Reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`); the cycle is not followed. |
+| `check.cycle` | error | Functions that the start function reaches call each other in a cycle. Reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`); the cycle is not followed. |
 | `check.unknown-identity` | error | A `body ... sign` names an identity the specification does not have. The address is the request's `body`, the field `sign`. |
 | `check.more-than-one-items` | error | A request has more than one `items` step directly in it; each one after the first is reported. |
 | `check.nested-items` | error | An `items` step is inside another `items` or an `each`, in its function or through the calls that reach it. |
 | `check.nested-next` | error | A `next` step is inside `items` or `each`, and not directly in its function. |
-| `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. |
+| `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. A function the start function does not reach is not followed: it is reported as unreachable only. |
 | `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request: a key, a variable, an argument, an `each`, a `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
 | `check.unreachable-function` | warning | No call path from the start function reaches a function, so it never runs. |
 | `check.header-case` | warning | Two headers of one request, or of the specification, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |

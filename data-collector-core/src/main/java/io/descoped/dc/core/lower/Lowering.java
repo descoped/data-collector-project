@@ -57,7 +57,9 @@ import java.util.TreeMap;
  * of the lowering relies on a checked model: every call names a function of the specification, every signed body an
  * identity of it, every store is inside items on every call path, and every next step is directly in its function.
  * <p>
- * What today's nodes cannot hold is a diagnostic, with a code of {@link LoweringCodes}, never an exception. A
+ * What today's nodes cannot hold is a diagnostic, with a code of {@link LoweringCodes}, never an exception. (Where
+ * the lowering relies on the checks it guards itself with an {@code IllegalStateException}, which a model that
+ * went through {@link #lower} cannot reach.) A
  * diagnostic's address is in the model's terms, as the source map of a text reads it: the function's id, then the
  * index path of the step through the {@code steps} of the function and of the items and each blocks it is in (the
  * call of a paginate is its {@code page}, index 0), then the parts down to what is wrong, such as
