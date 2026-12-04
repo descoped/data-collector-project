@@ -124,7 +124,7 @@ class DurableStreamTest {
     }
 
     // three runs, each stopped once the stream holds STOPS[n] entries, then a run to the end
-    void stopAndResume(String resume) throws Exception {
+    List<Long> stopAndResume(String resume) throws Exception {
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
             for (long stop : STOPS) {
                 EngineCase.Run run = engineCase.start(specification(resume));
@@ -142,7 +142,6 @@ class DurableStreamTest {
             List<Long> entries = numbers(engineCase.positions(TOPIC));
             long last = entries.isEmpty() ? 0 : entries.getLast();
             assertTrue(last >= ENTRIES - 1, () -> THE_STREAM_REACHES_ITS_END + difference(entries));
-            assertEquals(LongStream.rangeClosed(1, last).boxed().toList(), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
 
             List<Long> pages = numbers(engineCase.positions(PAGES));
             assertInOrder(pages);
@@ -150,7 +149,13 @@ class DurableStreamTest {
             assertEquals(pages.getLast() + 9, last, () -> "the stream ends with its last complete page: " + difference(entries));
             assertEquals(1L, pages.getFirst());
             assertTrue(pages.getLast() <= last, () -> "no empty page: " + pages.getLast() + " after the last entry " + last);
+            return entries;
         }
+    }
+
+    // each position from 1 to the last of the entries, once, in order
+    static List<Long> onceEach(List<Long> entries) {
+        return LongStream.rangeClosed(1, entries.isEmpty() ? 0 : entries.getLast()).boxed().toList();
     }
 
     static void assertInOrder(List<Long> pages) {
@@ -179,7 +184,7 @@ class DurableStreamTest {
     // a run the entry limit stops is a stop like any other: the page it cut is not complete, so it is not committed,
     // and the next run writes the rest of it. The limit counts pages and entries, so 26 cuts the third page of ten
     // after four entries, and 22 cuts a page before its first entry. Each cut run completes before the feed's end.
-    void cutByTheEntryLimitAndResume(String resume) throws Exception {
+    List<Long> cutByTheEntryLimitAndResume(String resume) throws Exception {
         int end = 100;
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, end))) {
             for (int limit : new int[]{26, 22}) {
@@ -191,27 +196,30 @@ class DurableStreamTest {
             List<Long> entries = numbers(engineCase.positions(TOPIC));
             long last = entries.isEmpty() ? 0 : entries.getLast();
             assertTrue(last >= end, () -> THE_STREAM_REACHES_ITS_END + difference(entries));
-            assertEquals(LongStream.rangeClosed(1, last).boxed().toList(), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
             assertInOrder(numbers(engineCase.positions(PAGES)));
+            return entries;
         }
     }
 
     @Test
     @Timeout(120)
     void thatARunCutByTheEntryLimitResumesAfterTheLastEntry() throws Exception {
-        cutByTheEntryLimitAndResume(RESUME_AFTER_THE_LAST_ENTRY);
+        List<Long> entries = cutByTheEntryLimitAndResume(RESUME_AFTER_THE_LAST_ENTRY);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     @Test
     @Timeout(120)
     void thatARunCutByTheEntryLimitResumesAtTheNextPage() throws Exception {
-        cutByTheEntryLimitAndResume(RESUME_AT_THE_NEXT_PAGE);
+        List<Long> entries = cutByTheEntryLimitAndResume(RESUME_AT_THE_NEXT_PAGE);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     @Test
     @Timeout(120)
     void thatARunCutByTheEntryLimitResumesAtTheLastPage() throws Exception {
-        cutByTheEntryLimitAndResume(RESUME_AT_THE_LAST_PAGE);
+        List<Long> entries = cutByTheEntryLimitAndResume(RESUME_AT_THE_LAST_PAGE);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     // the case stopAndResume allows for: a run on a multiple of 10 ends at ENTRIES - 1, as its next page is empty
@@ -227,19 +235,22 @@ class DurableStreamTest {
     @Test
     @Timeout(120)
     void thatAResumeAfterTheLastEntryIsDurable() throws Exception {
-        stopAndResume(RESUME_AFTER_THE_LAST_ENTRY);
+        List<Long> entries = stopAndResume(RESUME_AFTER_THE_LAST_ENTRY);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     @Test
     @Timeout(120)
     void thatAResumeAtTheNextPageIsDurable() throws Exception {
-        stopAndResume(RESUME_AT_THE_NEXT_PAGE);
+        List<Long> entries = stopAndResume(RESUME_AT_THE_NEXT_PAGE);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     @Test
     @Timeout(120)
     void thatAResumeAtTheLastPageIsDurable() throws Exception {
-        stopAndResume(RESUME_AT_THE_LAST_PAGE);
+        List<Long> entries = stopAndResume(RESUME_AT_THE_LAST_PAGE);
+        assertEquals(onceEach(entries), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
     }
 
     // the feed's last page grows between runs, and the specification resumes on it: the entries it gained are
