@@ -126,6 +126,11 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **The server runs with JDK 27's preview features on.** `java` starts the server and the check of the image with
+  `--enable-preview` (`docker/java.args` and `docker/check.args`, so all three images), and `build-and-run.sh` does
+  too. Whoever starts the server's jars with a `java` of their own must give it `--enable-preview`. The build turns
+  them on as well: javac, Javadoc and every test JVM. dc uses them only for structured concurrency
+  (`StructuredTaskScope`).
 - **The handlers are found from an explicit table.** `Handlers` maps each node type to its handler's constructor, and
   the document parsers to theirs. Start-up scans nothing and creates no handler by reflection. A node type without a
   handler fails with an `IllegalStateException` that names the type.

@@ -145,7 +145,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine}
+                        @{argLine} ${preview.argLine}
                         --add-modules java.net.http
                         --add-reads io.descoped.dc.application=java.net.http
                     </argLine>

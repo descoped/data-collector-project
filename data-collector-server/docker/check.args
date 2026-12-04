@@ -1,3 +1,4 @@
+--enable-preview
 --add-modules ALL-MODULE-PATH
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*

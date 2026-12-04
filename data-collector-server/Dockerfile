@@ -25,7 +25,8 @@
 # It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
 # configuration JAVA_TOOL_OPTIONS names.
 #
-# The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. The bases are Google's distroless
+# The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
+# features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. The bases are Google's distroless
 # images of Debian 13 (glibc, which the native libraries of jffi and lmdbjava need; CA certificates, time zones). Every
 # image the build starts from is named by its digest, so a build of the same commit starts from the same images;
 # Renovate moves the digests.
