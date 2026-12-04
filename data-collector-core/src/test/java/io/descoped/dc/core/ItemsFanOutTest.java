@@ -7,6 +7,7 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -165,8 +166,10 @@ class ItemsFanOutTest {
         assertEquals(List.of(), engineCase.positions(TOPIC));
     }
 
-    // the pagination joins the page's entries, so a failing entry fails the run
+    // the pagination joins the page's entries, so a failing entry fails the run. D6: only inside a paginate is the
+    // failure wrapped in a CompletionException (three causes here, two outside a paginate, in the test below)
     @Test
+    @Tag("odd")
     @Timeout(120)
     void thatAFailingEntryFailsThePagination() throws Exception {
         try (EngineCase engineCase = feedCase()) {
@@ -217,8 +220,9 @@ class ItemsFanOutTest {
 
     // each run counts its own entries against its own limit (#66): a second run, after the first has counted past the
     // limit, ends at the same position. The limit of 12 counts the five entries of the first page, one for the second
-    // page and its five entries, and one for the third page: ten entries are published
+    // page and its five entries, and one for the third page: ten entries are published (E14, X9)
     @Test
+    @Tag("odd")
     @Timeout(120)
     void thatEachWorkerCountsItsOwnIterations() throws Exception {
         List<String> first = limitedRun();

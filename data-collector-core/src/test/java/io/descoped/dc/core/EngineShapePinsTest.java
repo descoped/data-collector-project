@@ -157,7 +157,9 @@ class EngineShapePinsTest {
         }
     }
 
-    // a list split into entries under a paginate; each entry stores its item, not the whole answer
+    // a list split into entries under a paginate; each entry stores its item, not the whole answer. X14: what a store
+    // stores depends on the path to it; the other half of this pin (a function with items called from an entry stores
+    // the whole answer) is in OldEngineOnlyPinsTest
     @Test
     @Tag("odd")
     @Timeout(120)
