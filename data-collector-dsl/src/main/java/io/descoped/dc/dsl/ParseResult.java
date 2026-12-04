@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 
 import java.util.List;
@@ -10,10 +9,10 @@ import java.util.List;
  * mistakes in the text.
  *
  * @param tree        the syntax tree; after a mistake, a node may lack a part the grammar requires
- * @param diagnostics the mistakes, in the order of the text, each an error with a code of {@link SyntaxCodes}; empty
- *                    when the text is a specification
+ * @param diagnostics the mistakes, in the order of the text, each with a code of {@link SyntaxCodes}; empty when the
+ *                    text is a specification
  */
-public record ParseResult(SpecificationFile tree, List<Diagnostic> diagnostics) {
+public record ParseResult(SpecificationFile tree, List<SyntaxDiagnostic> diagnostics) {
 
     /**
      * Creates the result; the list is copied.

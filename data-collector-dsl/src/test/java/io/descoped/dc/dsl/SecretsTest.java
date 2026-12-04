@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -39,9 +38,9 @@ class SecretsTest {
                   }
                 }
                 """;
-        List<Diagnostic> diagnostics = SpecificationParser.parse("secrets.dc", text).diagnostics();
+        List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc", text).diagnostics();
         assertEquals(15, diagnostics.size(), () -> Texts.diagnostics(new ParseResult(null, diagnostics)));
-        for (Diagnostic diagnostic : diagnostics) {
+        for (SyntaxDiagnostic diagnostic : diagnostics) {
             assertFalse(diagnostic.message().contains(SECRET), diagnostic.message());
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
         }
@@ -49,7 +48,7 @@ class SecretsTest {
 
     @Test
     void aTokenIsNamedByItsKind() {
-        List<Diagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
+        List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
                 "specification S \"s\" {\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n  get f \"u\" {}\n}").diagnostics();
         assertEquals("expected a header (topic, limit, certificate, header, var, identity) or a function (get, post,"
                 + " put, delete, paginate), found a string", diagnostics.getFirst().message());

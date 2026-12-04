@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Request;
@@ -44,9 +43,9 @@ class LimitsTest {
     void sixtyFiveNestedBlocksAreRefusedAtTheDeepestOnce() {
         ParseResult result = SpecificationParser.parse("deep.dc", nested(LIMIT + 1));
         assertEquals(1, result.diagnostics().size(), () -> Texts.diagnostics(result));
-        Diagnostic diagnostic = result.diagnostics().getFirst();
+        SyntaxDiagnostic diagnostic = result.diagnostics().getFirst();
         assertEquals(SyntaxCodes.TOO_DEEP, diagnostic.code());
-        assertEquals(LIMIT + 3, diagnostic.origin().line());
+        assertEquals(LIMIT + 3, diagnostic.span().line());
         assertEquals("blocks nest too deep here: at most 64 items and each blocks can be nested in one another",
                 diagnostic.message());
     }
@@ -65,15 +64,15 @@ class LimitsTest {
             text.append("    next n =\n");
         }
         ParseResult result = SpecificationParser.parse("many.dc", text.append(TAIL).toString());
-        List<Diagnostic> diagnostics = result.diagnostics();
+        List<SyntaxDiagnostic> diagnostics = result.diagnostics();
         assertEquals(SpecificationParser.MAX_DIAGNOSTICS + 1, diagnostics.size());
         assertTrue(diagnostics.subList(0, 100).stream().allMatch(d -> d.code().equals(SyntaxCodes.EXPECTED)));
-        assertEquals(4, diagnostics.get(0).origin().line());
-        assertEquals(103, diagnostics.get(99).origin().line());
-        Diagnostic last = diagnostics.getLast();
+        assertEquals(4, diagnostics.get(0).span().line());
+        assertEquals(103, diagnostics.get(99).span().line());
+        SyntaxDiagnostic last = diagnostics.getLast();
         assertEquals(SyntaxCodes.TOO_MANY_MISTAKES, last.code());
         assertEquals("more than 100 mistakes: the rest are not reported", last.message());
-        assertEquals(104, last.origin().line());
+        assertEquals(104, last.span().line());
     }
 
     @Test
@@ -123,8 +122,8 @@ class LimitsTest {
             String text = change(documents.get(random.nextInt(documents.size())), random, alphabet);
             ParseResult result = assertDoesNotThrow(() -> SpecificationParser.parse("changed.dc", text));
             assertTrue(result.diagnostics().size() <= SpecificationParser.MAX_DIAGNOSTICS + 1);
-            for (Diagnostic diagnostic : result.diagnostics()) {
-                assertTrue(diagnostic.range().start() >= 0 && diagnostic.range().end() <= text.length(), text);
+            for (SyntaxDiagnostic diagnostic : result.diagnostics()) {
+                assertTrue(diagnostic.span().start() >= 0 && diagnostic.span().end() <= text.length(), text);
             }
         }
     }

@@ -97,8 +97,8 @@ class LexerTest {
     void anyOtherBackslashIsAMistake() {
         ParseResult result = SpecificationParser.parse("test.dc", "specification S \"a\\nb\" { get f \"u\" {} }");
         assertEquals(List.of(SyntaxCodes.UNKNOWN_ESCAPE), codes(result));
-        assertEquals(18, result.diagnostics().getFirst().range().start());
-        assertEquals(20, result.diagnostics().getFirst().range().end());
+        assertEquals(18, result.diagnostics().getFirst().span().start());
+        assertEquals(20, result.diagnostics().getFirst().span().end());
     }
 
     @Test
@@ -191,8 +191,8 @@ class LexerTest {
         ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  topic \"open\n"
                 + "  get f \"u\" {}\n}");
         assertEquals(List.of(SyntaxCodes.UNCLOSED_STRING), codes(result));
-        assertEquals(2, result.diagnostics().getFirst().origin().line());
-        assertEquals(9, result.diagnostics().getFirst().origin().column());
+        assertEquals(2, result.diagnostics().getFirst().span().line());
+        assertEquals(9, result.diagnostics().getFirst().span().column());
         assertEquals(1, result.tree().specification().functions().size());
     }
 

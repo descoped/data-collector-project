@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -12,7 +11,6 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,21 +38,25 @@ class MistakesTest {
     }
 
     @TestFactory
-    Stream<DynamicTest> everyDiagnosticIsASyntaxErrorWithARangeAndAnOriginAndNoAddress() {
+    Stream<DynamicTest> everyDiagnosticHasACodeTheFileAndASpanInTheText() {
         return mistakes().stream().map(file -> DynamicTest.dynamicTest(Texts.name(file), () -> {
             String name = file.getFileName().toString();
             String text = Texts.read(file);
-            for (Diagnostic diagnostic : SpecificationParser.parse(name, text).diagnostics()) {
-                assertTrue(diagnostic.isError());
+            for (SyntaxDiagnostic diagnostic : SpecificationParser.parse(name, text).diagnostics()) {
                 assertTrue(SyntaxCodes.ALL.contains(diagnostic.code()), diagnostic.code());
-                assertNull(diagnostic.address());
-                assertNull(diagnostic.field());
-                assertEquals(name, diagnostic.origin().file());
-                assertTrue(diagnostic.range().start() <= diagnostic.range().end());
-                assertTrue(diagnostic.range().end() <= text.length());
-                assertEquals(diagnostic.origin().line(), lineOf(text, diagnostic.range().start()));
+                assertEquals(name, diagnostic.file());
+                assertTrue(diagnostic.span().start() <= diagnostic.span().end());
+                assertTrue(diagnostic.span().end() <= text.length());
+                assertEquals(diagnostic.span().line(), lineOf(text, diagnostic.span().start()));
             }
         }));
+    }
+
+    @Test
+    void aDiagnosticPrintsAsFileLineColumnCodeAndMessage() {
+        SyntaxDiagnostic diagnostic = SpecificationParser.parse("empty.dc", "").diagnostics().getFirst();
+        assertEquals("empty.dc:1:1 syntax.expected: expected 'specification' at the start of the file, found the end"
+                + " of the file", diagnostic.toString());
     }
 
     @Test

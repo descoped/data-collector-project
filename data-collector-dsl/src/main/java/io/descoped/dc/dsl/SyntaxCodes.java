@@ -3,9 +3,8 @@ package io.descoped.dc.dsl;
 import java.util.List;
 
 /**
- * The codes of the diagnostics that {@link SpecificationParser} gives: each names what is wrong in the text. Every
- * such diagnostic is an error, has a range (offsets in the text) and an origin (the file, the line and the column),
- * and has no step address and no field.
+ * The codes of the diagnostics that {@link SpecificationParser} gives ({@link SyntaxDiagnostic#code()}): each names
+ * what is wrong in the text.
  */
 public final class SyntaxCodes {
 

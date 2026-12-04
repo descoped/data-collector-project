@@ -4,7 +4,8 @@ dc has a text language for specifications. This document describes it: the lexic
 tree, and the mistakes the parser reports.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
-reports the mistakes in it. Nothing else uses it yet: the server still takes a specification as JSON (see
+reports the mistakes in it. It stands alone: it depends on nothing but the JDK, and knows nothing of dc's model, plan
+or engine. Nothing else uses it yet: the server still takes a specification as JSON (see
 [Specification DSL](specification-dsl.md)).
 
 - [An example](#an-example)
@@ -130,7 +131,7 @@ Elsewhere they are names like any other word.
 ```java
 ParseResult result = SpecificationParser.parse("enhetsregisteret.dc", text);
 SpecificationFile tree = result.tree();        // as much of the tree as could be read
-List<Diagnostic> mistakes = result.diagnostics(); // empty when the text is a specification
+List<SyntaxDiagnostic> mistakes = result.diagnostics(); // empty when the text is a specification
 ```
 
 `SpecificationParser.parse` never throws for a mistake in the text, whatever the text is: an empty text, a text of
@@ -184,9 +185,11 @@ lines).
 
 ## Mistakes
 
-Each mistake is an `io.descoped.dc.api.plan.Diagnostic`: an error, with a code that starts with `syntax.`, the range
-(the offsets in the text), the origin (the file, the line and the column, from 1) and a message for people. It has no
-step address and no field. The diagnostics come in the order of the text.
+Each mistake is a `SyntaxDiagnostic` (`io.descoped.dc.dsl`): a code that starts with `syntax.`, the file, the span
+(the offsets in the text, and the line and the column of its start, from 1) and a message for people. Every syntax
+diagnostic is a mistake, so it has no severity. Its `toString()` is `file:line:column code: message`. The diagnostics
+come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan.Diagnostic` maps each
+`SyntaxDiagnostic` to it.
 
 | Code | What is wrong |
 |---|---|

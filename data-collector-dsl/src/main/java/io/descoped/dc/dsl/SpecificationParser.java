@@ -30,7 +30,7 @@ public final class SpecificationParser {
     /**
      * Reads a text.
      *
-     * @param file the name of the file the text comes from, for the origin of each diagnostic
+     * @param file the name of the file the text comes from, which each diagnostic names
      * @param text the text
      * @return the syntax tree and the mistakes
      * @throws NullPointerException if the file or the text is {@code null}

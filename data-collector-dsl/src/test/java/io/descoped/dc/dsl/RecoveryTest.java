@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import org.junit.jupiter.api.Test;
@@ -96,7 +95,7 @@ class RecoveryTest {
         return SpecificationParser.parse("recover.dc", text).diagnostics().stream().map(RecoveryTest::place).toList();
     }
 
-    private static String place(Diagnostic diagnostic) {
-        return diagnostic.origin().line() + ":" + diagnostic.origin().column() + " " + diagnostic.code();
+    private static String place(SyntaxDiagnostic diagnostic) {
+        return diagnostic.span().line() + ":" + diagnostic.span().column() + " " + diagnostic.code();
     }
 }

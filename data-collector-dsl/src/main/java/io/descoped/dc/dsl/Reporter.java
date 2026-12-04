@@ -1,6 +1,6 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,8 +16,8 @@ final class Reporter {
     static final int SHOWN = 40;
 
     private final String file;
-    private final List<Diagnostic> diagnostics = new ArrayList<>();
-    private Diagnostic tooMany;
+    private final List<SyntaxDiagnostic> diagnostics = new ArrayList<>();
+    private SyntaxDiagnostic tooMany;
     private int attempts;
 
     Reporter(String file) {
@@ -37,9 +37,8 @@ final class Reporter {
         diagnostics.add(diagnostic(code, start, end, line, column, message));
     }
 
-    private Diagnostic diagnostic(String code, int start, int end, int line, int column, String message) {
-        return new Diagnostic(Diagnostic.Severity.ERROR, code, null, null, new Diagnostic.Range(start, end), message,
-                new Diagnostic.Origin(file, line, column));
+    private SyntaxDiagnostic diagnostic(String code, int start, int end, int line, int column, String message) {
+        return new SyntaxDiagnostic(code, file, new Span(start, end, line, column), message);
     }
 
     /** Whether the limit is reached: nothing more is reported, and the parse ends. */
@@ -53,9 +52,9 @@ final class Reporter {
     }
 
     /** The diagnostics in the order of the text, and the last one when there were too many. */
-    List<Diagnostic> diagnostics() {
-        List<Diagnostic> sorted = new ArrayList<>(diagnostics);
-        sorted.sort(Comparator.comparingInt(diagnostic -> diagnostic.range().start()));
+    List<SyntaxDiagnostic> diagnostics() {
+        List<SyntaxDiagnostic> sorted = new ArrayList<>(diagnostics);
+        sorted.sort(Comparator.comparingInt(diagnostic -> diagnostic.span().start()));
         if (tooMany != null) {
             sorted.add(tooMany);
         }

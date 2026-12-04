@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.api.plan.Diagnostic;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -66,9 +65,9 @@ final class Texts {
         return result.diagnostics().stream().map(Texts::line).collect(Collectors.joining("\n"));
     }
 
-    static String line(Diagnostic diagnostic) {
-        return diagnostic.origin().line() + ":" + diagnostic.origin().column() + " [" + diagnostic.range().start()
-                + "-" + diagnostic.range().end() + "] " + diagnostic.code() + ": " + diagnostic.message();
+    static String line(SyntaxDiagnostic diagnostic) {
+        return diagnostic.span().line() + ":" + diagnostic.span().column() + " [" + diagnostic.span().start()
+                + "-" + diagnostic.span().end() + "] " + diagnostic.code() + ": " + diagnostic.message();
     }
 
     static void assertGolden(String actual, Path goldenFile) {

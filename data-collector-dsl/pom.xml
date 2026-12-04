@@ -13,14 +13,9 @@
     <packaging>jar</packaging>
 
     <name>Data Collector DSL</name>
-    <description>Reads the text language of specifications: a lexer and a parser that give a syntax tree, which keeps the comments, and the mistakes in the text as diagnostics.</description>
+    <description>Reads the text language of specifications: a lexer and a parser that give a syntax tree, which keeps the comments, and the mistakes in the text as diagnostics. It stands alone: it depends on nothing but the JDK.</description>
 
     <dependencies>
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-api</artifactId>
-            <version>${project.version}</version>
-        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
