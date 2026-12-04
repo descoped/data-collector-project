@@ -28,6 +28,13 @@ public final class PrintCodes {
     public static final String UNBALANCED_EXPRESSION = "print.unbalanced-expression";
 
     /**
+     * A text that the lexer would not read back as itself from a string or a raw literal, for a reason other than a
+     * line break. No text has another such reason today; the code keeps the printer from giving a wrong text should
+     * the lexer change.
+     */
+    public static final String NOT_WRITABLE = "print.not-writable";
+
+    /**
      * A duration that no unit of the language (<code>ms</code>, <code>s</code>, <code>m</code>, <code>h</code>)
      * gives in a whole number: a part of a millisecond.
      */
@@ -72,8 +79,8 @@ public final class PrintCodes {
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, UNBALANCED_EXPRESSION, INEXACT_DURATION,
-            OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, TOO_DEEP);
+    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, UNBALANCED_EXPRESSION, NOT_WRITABLE,
+            INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, TOO_DEEP);
 
     private PrintCodes() {
     }

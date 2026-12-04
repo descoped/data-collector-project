@@ -18,9 +18,14 @@ public record PrintResult(String text, List<Diagnostic> diagnostics) {
      *
      * @param text        the text, or {@code null}
      * @param diagnostics what the text cannot say
+     * @throws NullPointerException     if the diagnostics are {@code null} or hold {@code null}
+     * @throws IllegalArgumentException if there is both a text and a diagnostic, or neither
      */
     public PrintResult {
         diagnostics = List.copyOf(diagnostics);
+        if ((text == null) == diagnostics.isEmpty()) {
+            throw new IllegalArgumentException("a result has a text or diagnostics, never both and never neither");
+        }
     }
 
     /**

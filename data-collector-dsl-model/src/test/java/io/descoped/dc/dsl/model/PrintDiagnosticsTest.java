@@ -17,6 +17,10 @@ import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.StringLiteral;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -24,6 +28,7 @@ import org.junit.jupiter.api.TestFactory;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -35,7 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * What the text cannot say, one golden pair for each code of {@link PrintCodes}: a small model built here, and its
  * diagnostics, each with the exact code, the address of the model's record, the field and the message, as
- * {@code code address (field): message}, {@code -} for no address. Such a model gives no text.
+ * {@code code address (field): message}, {@code -} for no address. Such a model gives no text. The one code that no
+ * model reaches today, {@code print.not-writable}, is tested at its seam in the writers.
  */
 class PrintDiagnosticsTest {
 
@@ -115,11 +121,47 @@ class PrintDiagnosticsTest {
     }
 
     @Test
-    void theCasesCoverEveryCode() {
+    void theCasesAndTheSeamCoverEveryCode() {
         Set<String> codes = new TreeSet<>();
         cases().forEach(test -> codes.add(test.code()));
+        codes.add(PrintCodes.NOT_WRITABLE);
         assertEquals(new TreeSet<>(PrintCodes.ALL), codes);
         assertEquals(PrintCodes.ALL.size(), Set.copyOf(PrintCodes.ALL).size());
+    }
+
+    // No model reaches print.not-writable today: Tokens.string and Tokens.raw give nothing only for a text with a line
+    // break. The fallback is tested at its seam, the methods that take what Tokens gave, with the empty result a later
+    // lexer could give for a text without a line break: it is a diagnostic, never the stand-in printed silently.
+    @Test
+    void aTextThatTokensCannotWriteForAnotherReasonIsNotWritable() {
+        Printing printing = new Printing();
+        StepAddress query = StepAddress.of(F).step("steps", 0).part("query");
+        assertEquals(Printing.STAND_IN_STRING, ValueWriter.plain(printing, Optional.empty(), "plain", null, "topic",
+                "the topic"));
+        assertEquals(Printing.STAND_IN_RAW, QueryWriter.raw(printing, Optional.empty(), ".x", query));
+        assertEquals("""
+                print.not-writable - (topic): the topic cannot be written as a string
+                print.not-writable f#0:query (text): the text of the query cannot be written as a raw literal""",
+                Printed.diagnostics(printing.diagnostics()));
+    }
+
+    @Test
+    void aLineBreakAtTheSeamIsALineBreak() {
+        Printing printing = new Printing();
+        ValueWriter.plain(printing, Optional.empty(), "a\nb", null, "topic", "the topic");
+        QueryWriter.raw(printing, Optional.empty(), "a\nb", StepAddress.of(F));
+        assertEquals(List.of(PrintCodes.LINE_BREAK, PrintCodes.LINE_BREAK),
+                printing.diagnostics().stream().map(Diagnostic::code).toList());
+    }
+
+    @Test
+    void whatTokensGivesAtTheSeamIsWhatIsPrinted() {
+        Printing printing = new Printing();
+        StringLiteral string = Tokens.string("plain").orElseThrow();
+        RawLiteral raw = Tokens.raw(".x").orElseThrow();
+        assertEquals(string, ValueWriter.plain(printing, Optional.of(string), "plain", null, "topic", "the topic"));
+        assertEquals(raw, QueryWriter.raw(printing, Optional.of(raw), ".x", StepAddress.of(F)));
+        assertEquals(List.of(), printing.diagnostics());
     }
 
     @Test

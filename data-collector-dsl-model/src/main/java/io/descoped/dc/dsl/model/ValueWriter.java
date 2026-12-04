@@ -68,11 +68,21 @@ final class ValueWriter {
      * @param what what the text is, for the message ("the topic")
      */
     static StringLiteral plain(Printing printing, String text, StepAddress address, String field, String what) {
-        Optional<StringLiteral> string = Tokens.string(text);
+        return plain(printing, Tokens.string(text), text, address, field, what);
+    }
+
+    /**
+     * The string {@link Tokens#string(String)} gave for plain text, or, when it gave none, a stand-in and a
+     * diagnostic: a line break, or that the text cannot be written as a string for another reason.
+     */
+    static StringLiteral plain(Printing printing, Optional<StringLiteral> string, String text, StepAddress address,
+                               String field, String what) {
         if (string.isPresent()) {
             return string.get();
         }
-        lineBreak(printing, text, address, field, what);
+        if (!lineBreak(printing, text, address, field, what)) {
+            printing.report(PrintCodes.NOT_WRITABLE, address, field, what + " cannot be written as a string");
+        }
         return Printing.STAND_IN_STRING;
     }
 

@@ -299,8 +299,10 @@ of each sealed family, every enum constant, every field filled and every optiona
 the document formatted without its comments and blank lines (one document writes `read-ahead 0`, which the printer
 leaves out). `PrintedGoldenTest` compares the text of a model built with every kind with
 `src/test/resources/printer/every-kind.dc`; `PrintDiagnosticsTest` has a model and its exact diagnostics for each
-code of `PrintCodes`; `PrintSecretsTest` and `PrintLimitsTest` check that no message shows a text, and the sizes and
-the nesting the printer takes. In data-collector-dsl, `TokensTest` checks the escapes of each kind of token.
+code of `PrintCodes`, but `print.not-writable`, which no model reaches today and which it tests at its seam in the
+writers; `PrintSecretsTest` and `PrintLimitsTest` check that no message shows a text, and the sizes and the nesting
+the printer takes; `ResultsTest` checks that a print result and a read result hold their contracts. In
+data-collector-dsl, `TokensTest` checks the escapes of each kind of token.
 
 **Text and JSON give the same run.** Every golden run of data-collector-core is a parameterized test that runs twice,
 once for each `SpecificationSource`: `JSON` reads the example from `examples/specs` (or the server's

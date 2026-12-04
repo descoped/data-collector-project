@@ -23,9 +23,18 @@ public record ReadResult(Specification specification, List<Diagnostic> diagnosti
      * @param specification the model, or {@code null}
      * @param diagnostics   the mistakes
      * @param sourceMap     the source map, or {@code null}
+     * @throws NullPointerException     if the diagnostics are {@code null} or hold {@code null}
+     * @throws IllegalArgumentException if there is a model without its source map or a source map without its model,
+     *                                  or both a model and a diagnostic, or neither
      */
     public ReadResult {
         diagnostics = List.copyOf(diagnostics);
+        if ((specification == null) != (sourceMap == null)) {
+            throw new IllegalArgumentException("a model and its source map go together");
+        }
+        if ((specification == null) == diagnostics.isEmpty()) {
+            throw new IllegalArgumentException("a result has a model or diagnostics, never both and never neither");
+        }
     }
 
     /**

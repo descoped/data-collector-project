@@ -35,6 +35,8 @@ final class QueryWriter {
     private static final String INPUT = "input";
     private static final String LANGUAGE = "language";
     private static final String BINDINGS = "bindings";
+    private static final String TEXT = "text";
+    private static final String TEXT_OF_QUERY = "the text of the query";
     // the words that are terms of a query, never the name of a language
     private static final Set<String> TERMS = Set.of("body", "json-items", "xml-items");
 
@@ -88,13 +90,26 @@ final class QueryWriter {
         } else {
             language = name(printing, query.language(), place, LANGUAGE, "the query language");
         }
-        Optional<RawLiteral> text = Tokens.raw(query.text());
-        if (text.isEmpty()) {
-            // a line break is the only text a raw literal cannot hold
-            ValueWriter.lineBreak(printing, query.text(), place.address(), "text", "the text of the query");
+        Optional<RawLiteral> written = Tokens.raw(query.text());
+        RawLiteral text = written.isPresent() ? written.get()
+                : raw(printing, written, query.text(), place.address());
+        return new LanguageTerm(Printing.NO_SPAN, language, text, bindings(printing, query.bindings(), place), as);
+    }
+
+    /**
+     * The raw literal {@link Tokens#raw(String)} gave for the text of a query, or, when it gave none, a stand-in and a
+     * diagnostic: a line break, or that the text cannot be written as a raw literal for another reason.
+     *
+     * @param at the address of the query
+     */
+    static RawLiteral raw(Printing printing, Optional<RawLiteral> raw, String text, StepAddress at) {
+        if (raw.isPresent()) {
+            return raw.get();
         }
-        return new LanguageTerm(Printing.NO_SPAN, language, text.orElse(Printing.STAND_IN_RAW),
-                bindings(printing, query.bindings(), place), as);
+        if (!ValueWriter.lineBreak(printing, text, at, TEXT, TEXT_OF_QUERY)) {
+            printing.report(PrintCodes.NOT_WRITABLE, at, TEXT, TEXT_OF_QUERY + " cannot be written as a raw literal");
+        }
+        return Printing.STAND_IN_RAW;
     }
 
     private static List<Binding> bindings(Printing printing, Map<String, String> bindings, Place place) {

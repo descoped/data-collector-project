@@ -494,6 +494,7 @@ never shows the text of a template, an expression or a query: it names the field
 | `print.not-a-name` | A name or an id that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; an entry of a store's state named `get`, `post`, `put`, `delete` or `paginate`, which starts its line, where these words start a function. |
 | `print.line-break` | A text with a line break (`\n`): no string, raw literal or expression holds one, and the language has no escape for it. |
 | `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
+| `print.not-writable` | A text that the lexer would not read back as itself from a string or a raw literal, for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
 | `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
 | `print.out-of-range` | A duration in milliseconds, its only exact unit, past the largest `long`. |
 | `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |
