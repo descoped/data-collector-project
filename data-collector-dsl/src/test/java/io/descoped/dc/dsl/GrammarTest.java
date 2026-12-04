@@ -104,8 +104,13 @@ class GrammarTest {
         assertEquals(List.of(), smallest.headers());
         assertEquals(1, smallest.functions().size());
 
-        Specification full = specification("specification S \"s\" {\n  topic \"t\"\n  var a\n  get f \"u\" {}\n"
-                + "  paginate p { call f() }\n}");
+        Specification full = specification("""
+                specification S "s" {
+                  topic "t"
+                  var a
+                  get f "u" {}
+                  paginate p { call f() }
+                }""");
         assertEquals(2, full.headers().size());
         assertEquals(2, full.functions().size());
         assertEquals(0, full.span().start());
@@ -113,8 +118,14 @@ class GrammarTest {
 
     @Test
     void header() {
-        Specification specification = specification(wrap("topic \"t\"\nlimit 5 entries\ncertificate \"b\"\n"
-                + "header accept = \"application/json\"\nvar a = \"1\"\nvar b\nidentity id jwt {}"));
+        Specification specification = specification(wrap("""
+                topic "t"
+                limit 5 entries
+                certificate "b"
+                header accept = "application/json"
+                var a = "1"
+                var b
+                identity id jwt {}"""));
         var headers = specification.headers();
         assertEquals("\"t\"", assertInstanceOf(Topic.class, headers.get(0)).topic().written());
         assertEquals(5, assertInstanceOf(Limit.class, headers.get(1)).entries().value());
@@ -142,9 +153,16 @@ class GrammarTest {
 
     @Test
     void jwtLine() {
-        Identity identity = (Identity) specification(wrap("identity id jwt {\n bundle \"b\"\n issuer ${i}\n"
-                + " audience \"a\"\n scope \"s\"\n ttl \"30\"\n claim resource = \"r\"\n issuer \"i\"\n}"))
-                .headers().getFirst();
+        Identity identity = (Identity) specification(wrap("""
+                identity id jwt {
+                 bundle "b"
+                 issuer ${i}
+                 audience "a"
+                 scope "s"
+                 ttl "30"
+                 claim resource = "r"
+                 issuer "i"
+                }""")).headers().getFirst();
         var lines = identity.lines();
         assertEquals("\"b\"", assertInstanceOf(Bundle.class, lines.get(0)).bundle().written());
         assertEquals("${i}", written(assertInstanceOf(Issuer.class, lines.get(1)).value()));
@@ -190,9 +208,15 @@ class GrammarTest {
 
     @Test
     void requestLine() {
-        List<RequestLine> lines = request("header a = ${b}\nbody form \"f\"\nbody text ${t}\n"
-                + "body form sign id as JWT \"x\"\npart p = \"v\"\npart q file \"f.txt\" = ${v} charset \"UTF-8\"\n"
-                + "retry while 404 every 15s\naccept 200").lines();
+        List<RequestLine> lines = request("""
+                header a = ${b}
+                body form "f"
+                body text ${t}
+                body form sign id as JWT "x"
+                part p = "v"
+                part q file "f.txt" = ${v} charset "UTF-8"
+                retry while 404 every 15s
+                accept 200""").lines();
         assertEquals("a", assertInstanceOf(HeaderLine.class, lines.get(0)).name().text());
         Body form = assertInstanceOf(Body.class, lines.get(1));
         assertEquals(BodyEncoding.FORM, form.encoding());
@@ -217,8 +241,11 @@ class GrammarTest {
 
     @Test
     void codes() {
-        List<RequestLine> lines = request("accept 200\naccept 200, 404, 500\n"
-                + "accept 404 when xpath '/e' is \"A\"\naccept 410, 412 when jq '.c' is \"B\", \"C\", \"D\"").lines();
+        List<RequestLine> lines = request("""
+                accept 200
+                accept 200, 404, 500
+                accept 404 when xpath '/e' is "A"
+                accept 410, 412 when jq '.c' is "B", "C", "D\"""").lines();
         Accept one = (Accept) lines.get(0);
         assertEquals(1, one.codes().size());
         assertNull(one.when());
@@ -246,17 +273,29 @@ class GrammarTest {
         assertEquals(List.of(), smallest.lines());
         assertEquals("f", smallest.call().function().text());
 
-        Paginate full = (Paginate) specification(wrap("paginate p {\n cursor a = b\n until b is null\n"
-                + " read-ahead 3\n keep-pages\n call f() require a\n}")).functions().getFirst();
+        Paginate full = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor a = b
+                 until b is null
+                 read-ahead 3
+                 keep-pages
+                 call f() require a
+                }""")).functions().getFirst();
         assertEquals(4, full.lines().size());
         assertEquals(1, full.call().require().size());
     }
 
     @Test
     void paginateLine() {
-        Paginate paginate = (Paginate) specification(wrap("paginate p {\n cursor fromPage = nextPage\n"
-                + " until nextPage is null\n until ${a > b}\n read-ahead 30\n keep-pages\n call f()\n}"))
-                .functions().getFirst();
+        Paginate paginate = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor fromPage = nextPage
+                 until nextPage is null
+                 until ${a > b}
+                 read-ahead 30
+                 keep-pages
+                 call f()
+                }""")).functions().getFirst();
         var lines = paginate.lines();
         Cursor cursor = assertInstanceOf(Cursor.class, lines.get(0));
         assertEquals("fromPage", cursor.name().text());
@@ -269,8 +308,14 @@ class GrammarTest {
 
     @Test
     void step() {
-        List<Step> steps = steps("call f()\nitems body key body {}\neach jq '.a' {}\nstore x\nnext n = body\n"
-                + "console\nprocess \"p\"");
+        List<Step> steps = steps("""
+                call f()
+                items body key body {}
+                each jq '.a' {}
+                store x
+                next n = body
+                console
+                process "p\"""");
         assertInstanceOf(Call.class, steps.get(0));
         assertInstanceOf(Items.class, steps.get(1));
         assertInstanceOf(Each.class, steps.get(2));
@@ -282,8 +327,12 @@ class GrammarTest {
 
     @Test
     void call() {
-        List<Step> steps = steps("call f()\ncall g(a = body)\ncall h(a = body, b = jq '.b', c = ${c})\n"
-                + "call i() require x\ncall j(a = body) require x, y, z");
+        List<Step> steps = steps("""
+                call f()
+                call g(a = body)
+                call h(a = body, b = jq '.b', c = ${c})
+                call i() require x
+                call j(a = body) require x, y, z""");
         Call smallest = (Call) steps.get(0);
         assertEquals("f", smallest.function().text());
         assertEquals(List.of(), smallest.arguments());
@@ -310,8 +359,12 @@ class GrammarTest {
         assertEquals(List.of(), smallest.variables());
         assertEquals(List.of(), smallest.steps());
 
-        Items full = (Items) steps("items jq '.a[]' key jq '.id' | regex '[0-9]+' {\n var a = jq '.a'\n"
-                + " var b = body\n store entry\n}").getFirst();
+        Items full = (Items) steps("""
+                items jq '.a[]' key jq '.id' | regex '[0-9]+' {
+                 var a = jq '.a'
+                 var b = body
+                 store entry
+                }""").getFirst();
         assertEquals(2, full.key().terms().size());
         assertEquals(List.of("a", "b"), full.variables().stream().map(variable -> variable.name().text()).toList());
         assertEquals(1, full.steps().size());
@@ -327,8 +380,15 @@ class GrammarTest {
 
     @Test
     void store() {
-        List<Step> steps = steps("store entry\nstore \"file-${id}\"\nstore ${key}\nstore entry with {}\n"
-                + "store entry with {\n a = ${a}\n b = \"b\"\n}");
+        List<Step> steps = steps("""
+                store entry
+                store "file-${id}"
+                store ${key}
+                store entry with {}
+                store entry with {
+                 a = ${a}
+                 b = "b"
+                }""");
         Store name = (Store) steps.get(0);
         assertEquals("entry", name.name().text());
         assertNull(name.value());
@@ -414,12 +474,21 @@ class GrammarTest {
 
     @Test
     void theGrammarDoesNotMakeALineOrABlockUnique() {
-        Request request = request("retry while 404 every 1s\nretry while 500 every 2s\n"
-                + "items body key body {}\nitems body key body {}");
+        Request request = request("""
+                retry while 404 every 1s
+                retry while 500 every 2s
+                items body key body {}
+                items body key body {}""");
         assertEquals(2, request.lines().size());
         assertEquals(2, request.steps().size());
-        Paginate paginate = (Paginate) specification(wrap("paginate p {\n cursor a = b\n cursor c = d\n"
-                + " until b is null\n until d is null\n call f()\n}")).functions().getFirst();
+        Paginate paginate = (Paginate) specification(wrap("""
+                paginate p {
+                 cursor a = b
+                 cursor c = d
+                 until b is null
+                 until d is null
+                 call f()
+                }""")).functions().getFirst();
         assertEquals(4, paginate.lines().size());
     }
 

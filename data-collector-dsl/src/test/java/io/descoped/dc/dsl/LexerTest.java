@@ -61,7 +61,14 @@ class LexerTest {
 
     @Test
     void aHyphenInAVariableNameIsNoMistakeOfTheSyntax() {
-        Texts.valid("specification S \"s\" {\n  var my-var = \"x\"\n  get f \"u\" {\n    next next- = body\n  }\n}");
+        ParseResult result = SpecificationParser.parse("test.dc", """
+                specification S "s" {
+                  var my-var = "x"
+                  get f "u" {
+                    next next- = body
+                  }
+                }""");
+        assertEquals(List.of(), result.diagnostics());
     }
 
     @Test
@@ -188,8 +195,11 @@ class LexerTest {
 
     @Test
     void anUnclosedTokenIsReportedAtItsStartAndTheNextLineIsReadAsItIs() {
-        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  topic \"open\n"
-                + "  get f \"u\" {}\n}");
+        ParseResult result = SpecificationParser.parse("test.dc", """
+                specification S "s" {
+                  topic "open
+                  get f "u" {}
+                }""");
         assertEquals(List.of(SyntaxCodes.UNCLOSED_STRING), codes(result));
         assertEquals(2, result.diagnostics().getFirst().span().line());
         assertEquals(9, result.diagnostics().getFirst().span().column());
@@ -208,9 +218,14 @@ class LexerTest {
 
     @Test
     void everyWordCanAlsoBeAName() {
-        Request request = (Request) Texts.valid("specification store \"s\" {\n  get items \"u\" {\n"
-                + "    header accept = \"x\"\n    store file\n    call items(body = body)\n  }\n}")
-                .tree().specification().functions().getFirst();
+        Request request = (Request) Texts.valid("""
+                specification store "s" {
+                  get items "u" {
+                    header accept = "x"
+                    store file
+                    call items(body = body)
+                  }
+                }""").tree().specification().functions().getFirst();
         assertEquals("items", request.name().text());
         assertEquals("accept", ((HeaderLine) request.lines().getFirst()).name().text());
         assertEquals("file", ((Store) request.steps().getFirst()).name().text());
@@ -220,9 +235,12 @@ class LexerTest {
 
     @Test
     void bodyJsonItemsAndXmlItemsAsATermAreNeverALanguage() {
-        Items items = (Items) ((Request) Texts.valid("specification S \"s\" {\n  get f \"u\" {\n"
-                + "    items json-items key jq '.id' {}\n  }\n}").tree().specification().functions().getFirst())
-                .steps().getFirst();
+        Items items = (Items) ((Request) Texts.valid("""
+                specification S "s" {
+                  get f "u" {
+                    items json-items key jq '.id' {}
+                  }
+                }""").tree().specification().functions().getFirst()).steps().getFirst();
         assertEquals("JsonItemsTerm", items.split().terms().getFirst().getClass().getSimpleName());
         ParseResult language = parseRequestLine("call f(a = body '.x')");
         assertFalse(language.diagnostics().isEmpty());
@@ -262,8 +280,12 @@ class LexerTest {
     }
 
     private static ParseResult parseRequestLine(String line) {
-        return SpecificationParser.parse("test.dc", "specification S \"s\" {\n  get f \"u\" {\n    " + line
-                + "\n  }\n}");
+        return SpecificationParser.parse("test.dc", """
+                specification S "s" {
+                  get f "u" {
+                    %s
+                  }
+                }""".formatted(line));
     }
 
     private static List<String> codes(ParseResult result) {

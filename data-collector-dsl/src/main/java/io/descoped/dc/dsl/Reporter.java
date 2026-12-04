@@ -9,11 +9,11 @@ import java.util.List;
 /**
  * Collects the diagnostics of one parse: at most {@link SpecificationParser#MAX_DIAGNOSTICS}, then one that says the
  * rest are not reported. After that it is full, and the parser stops. It also shows a word, a name, a number or a
- * sign in a message: at most {@link #SHOWN} characters of it, with control characters written as their code.
+ * sign in a message: at most {@link #MAX_SHOWN} characters of it, with control characters written as their code.
  */
 final class Reporter {
 
-    static final int SHOWN = 40;
+    static final int MAX_SHOWN = 40;
 
     private final String file;
     private final List<SyntaxDiagnostic> diagnostics = new ArrayList<>();
@@ -66,7 +66,7 @@ final class Reporter {
         StringBuilder shown = new StringBuilder();
         int count = 0;
         for (int i = 0; i < text.length(); i += Character.charCount(text.codePointAt(i))) {
-            if (count == SHOWN) {
+            if (count == MAX_SHOWN) {
                 return shown.append("...").toString();
             }
             shown.append(character(text.codePointAt(i)));
