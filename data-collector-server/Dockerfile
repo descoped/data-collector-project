@@ -26,16 +26,23 @@
 # configuration JAVA_TOOL_OPTIONS names.
 #
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
-# features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. The bases are
-# Google's distroless images of Debian 13 (glibc, which the native libraries of jffi and lmdbjava need; CA
-# certificates, time zones). Every image the build starts from is named by its digest, so a build of the same commit
-# starts from the same images; Renovate moves the digests.
+# features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. java gives the
+# secrets client native access (--enable-native-access=io.descoped.secrets.api, in java.args and check.args): it keeps
+# secret values in guarded native memory, and refuses to start without it. The bases are Google's distroless images of
+# Debian 13 (glibc, which the native libraries of jffi and lmdbjava need; CA certificates, time zones) with OpenSSL 3
+# (libssl.so.3, libcrypto.so.3), through which the Google Secret Manager and AWS Secrets Manager providers of the
+# secrets client speak TLS and sign: the base images, not the nossl ones. Every image the build starts from is named
+# by its digest, so a build of the same commit starts from the same images; Renovate moves the digests.
+#
+# The secrets client locks its memory (mlock). A container whose locked-memory limit is too small for it fails with
+# "Cannot lock": raise the limit (docker run --ulimit memlock=...), or give the provider secrets.memory.lock=preferred
+# (rawdata.encryption.secrets.memory.lock, data.collector.sslBundle.secrets.memory.lock), which accepts swap.
 
-# No shell, no package manager, no program.
-FROM gcr.io/distroless/base-nossl-debian13:latest@sha256:3a2dbf10c2fdafe5865e2b03a4a3b9b23f2e280229a81730415379b76dc70592 AS base-distroless
+# No shell, no package manager, no program; OpenSSL 3's libraries.
+FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04e1bc61ce268caf3f2cbae765fa8fd4fd3e8 AS base-distroless
 
 # The same, with busybox in /busybox: sh, wget, ls, ps, top, vi, ...
-FROM gcr.io/distroless/base-nossl-debian13:debug@sha256:2548abf86d3e319cdfd0184dce7417a61087724c94ca29daf9b4bddba677f5f5 AS base-shell
+FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f336736b9279e301f5a9755c74907d951f060 AS base-shell
 
 # The server's jars, split into a module path and a class path the way Maven Surefire runs the tests, and the Java
 # runtimes. jdeps finds the modules of the JDK that dc and its libraries use, in the classes of every jar taken out

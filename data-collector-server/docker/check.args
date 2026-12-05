@@ -1,4 +1,5 @@
 --enable-preview
+--enable-native-access=io.descoped.secrets.api
 --add-modules ALL-MODULE-PATH
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*
