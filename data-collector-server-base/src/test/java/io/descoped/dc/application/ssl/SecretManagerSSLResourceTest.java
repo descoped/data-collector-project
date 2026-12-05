@@ -108,6 +108,18 @@ class SecretManagerSSLResourceTest {
     }
 
     @Test
+    void thatABundleWithAnUnknownProviderIsRefusedWithTheSettingsName() {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .values(Map.of("data.collector.sslBundle.name", "a-bundle",
+                        "data.collector.sslBundle.secrets.provider", "no-such-provider"))
+                .build();
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
+        assertEquals("The certificate bundle's secrets provider cannot be made: no secrets provider has the name in "
+                + "data.collector.sslBundle.secrets.provider", e.getMessage());
+        assertNull(e.getCause(), "the provider's own message is not carried");
+    }
+
+    @Test
     void thatOnlyTheSecretsKeysArePassedToTheProvider() {
         assertEquals(Map.of("secrets.provider", "google-secret-manager", "secrets.project-id", "a-project"),
                 SecretManagerSSLResource.secretsConfiguration(Map.of(

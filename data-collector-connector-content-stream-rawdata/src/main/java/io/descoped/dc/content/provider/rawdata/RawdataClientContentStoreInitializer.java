@@ -85,13 +85,23 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
         }
         LOG.info("Rawdata encryption: key and salt from the secrets provider {}", secretsConfiguration.get("secrets.provider"));
 
+        // the rawdata client is opened before the secrets are read, so the callbacks below only derive the key; it is
+        // closed when the store is not made
+        RawdataClient rawdataClient = RawdataClient.create(configuration);
         try (SecretManagerClient secrets = client(secretsConfiguration);
              Secret key = read(secrets, keyName, "key");
              Secret salt = read(secrets, saltName, "salt")) {
             // the password and the salt reach the heap only as the arrays of these callbacks, which the library
             // wipes when they return: the JDK derives the content key from a char[] and a byte[] (PBEKeySpec)
             return key.withChars(password -> salt.withBytes(saltBytes ->
-                    new RawdataClientContentStore(RawdataClient.create(configuration), password, saltBytes, limits)));
+                    new RawdataClientContentStore(rawdataClient, password, saltBytes, limits)));
+        } catch (RuntimeException | Error e) {
+            try {
+                rawdataClient.close();
+            } catch (RuntimeException closing) {
+                e.addSuppressed(closing);
+            }
+            throw e;
         }
     }
 

@@ -5,6 +5,7 @@ import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
+import io.descoped.service.provider.api.ProviderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,7 +46,17 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
             throw new IllegalStateException("The certificate bundle has no secrets provider: " + PROVIDER_KEY + " is not set");
         }
         LOG.info("Create BusinessSSL resource provider: {}", provider);
-        this.secretManagerClient = SecretManagerClient.create(secretsConfiguration);
+        this.secretManagerClient = client(secretsConfiguration);
+    }
+
+    // a provider name no secrets provider has is refused with the setting's name, never the provider's own message
+    private static SecretManagerClient client(Map<String, String> secretsConfiguration) {
+        try {
+            return SecretManagerClient.create(secretsConfiguration);
+        } catch (ProviderException _) {
+            throw new IllegalStateException("The certificate bundle's secrets provider cannot be made: no secrets "
+                    + "provider has the name in " + PROVIDER_KEY);
+        }
     }
 
     // the configuration of the secrets client: every data.collector.sslBundle.secrets.* key, as secrets.*
@@ -126,7 +137,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
         }
     }
 
-    // as chars, for the archive; a key that is not set, or a secret that is not found, is null
+    // as bytes, for the archive; a key that is not set, or a secret that is not found, is null
     private byte[] bytes(String key) {
         String name = configuration.find(key).orElse(null);
         if (name == null) {
