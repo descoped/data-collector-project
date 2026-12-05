@@ -64,7 +64,8 @@ class TaskControllerTest {
         WorkerService workerService = recordingWorkerService(testServer.getConfiguration(), creatingThread, created);
         CountDownLatch authenticated = new CountDownLatch(1);
         Set<Thread> ioThreads = ConcurrentHashMap.newKeySet();
-        AuthenticationHandler authentication = new AuthenticationHandler(passing(authenticated), new TaskController(workerService));
+        AuthenticationHandler authentication = new AuthenticationHandler(passing(authenticated),
+                new TaskController(testServer.getConfiguration(), workerService));
         Undertow server = Undertow.builder()
                 .addHttpListener(0, "localhost")
                 .setHandler(exchange -> {
@@ -118,7 +119,7 @@ class TaskControllerTest {
         WorkerService workerService = new WorkerService(testServer.getConfiguration(), HealthResourceFactory.create(), null,
                 recordingContentStore(testServer.getConfiguration(), storeCalls));
         NavigableMap<String, Controller> controllers = new TreeMap<>(Map.of(
-                "/tasks", new TaskController(workerService),
+                "/tasks", new TaskController(testServer.getConfiguration(), workerService),
                 "/specifications", new SpecificationController(testServer.getConfiguration())));
         Undertow server = Undertow.builder()
                 .addHttpListener(0, "localhost")

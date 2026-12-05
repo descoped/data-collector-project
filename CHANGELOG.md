@@ -363,6 +363,10 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- **The server limits the body of a specification.** `PUT /tasks`, `POST /specifications/validate` and
+  `POST /specifications/dry-run` read at most `http.max-body-bytes` (16 MiB when not set) and answer a larger body
+  `413`, whether its length is given or it comes in chunks, with a message that shows nothing of it. Before, the
+  server read a body of any size into memory.
 - **The server works on a machine with one or two processors.** The run of a task, an integrity check, a recovery
   and the export of a topic to files (`data.collector.rawdata.dump`) each run on a thread of their own
   (`dc-worker-<id>`, `dc-integrity-check-<topic>`, `dc-recovery-<topic>`, `dc-rawdata-export-<topic>`). Before, they

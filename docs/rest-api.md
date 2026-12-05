@@ -124,6 +124,7 @@ method and the full path itself.
 | No controller has the first segment as its context path (for example `/`, `/api` or `/abc` in the image) | `404`, empty body |
 | A controller gets a method or path it does not handle | `400`, empty body |
 | A specification sent to `PUT /tasks` is refused | `400` with the diagnostics as JSON ([PUT /tasks](#put-tasks)) |
+| The body of `PUT /tasks`, `POST /specifications/validate` or `POST /specifications/dry-run` is larger than `http.max-body-bytes` (16 MiB when not set) | `413` with `{"message":"The body is larger than the server reads for a specification"}`; the body is not read further, and nothing of it is in the answer or the log |
 | An exception escapes the task, specification, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
 | An exception in the recovery controller, including a path or method it has no binding for | `400`, empty body; the error is logged |
 

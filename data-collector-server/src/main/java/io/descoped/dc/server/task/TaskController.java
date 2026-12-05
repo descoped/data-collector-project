@@ -1,5 +1,6 @@
 package io.descoped.dc.server.task;
 
+import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.util.JsonParser;
@@ -26,14 +27,17 @@ public class TaskController implements Controller {
     private static final String TASKS = "/tasks";
     private static final Logger LOG = LoggerFactory.getLogger(TaskController.class);
 
+    private final int maxBodyBytes;
     private final WorkerService workerService;
 
     /**
      * Creates the controller.
      *
+     * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES})
      * @param workerService the worker service
      */
-    public TaskController(WorkerService workerService) {
+    public TaskController(DynamicConfiguration configuration, WorkerService workerService) {
+        this.maxBodyBytes = SpecificationBody.maxBodyBytes(configuration);
         this.workerService = workerService;
     }
 
@@ -69,7 +73,7 @@ public class TaskController implements Controller {
 
 
     private void createWorkerTask(HttpServerExchange exchange) {
-        SpecificationBody.receive(exchange, this::createWorkerTask);
+        SpecificationBody.receive(exchange, maxBodyBytes, this::createWorkerTask);
     }
 
     // a specification that is refused creates no task: the answer lists why, with the warnings of the check
