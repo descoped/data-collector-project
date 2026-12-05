@@ -208,8 +208,9 @@ class RunPinsTest {
     @Test
     @Timeout(3600)
     void thatTheBrregDownloadIsReadWithJsonItems() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer);
-             ContentStore dropping = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of())) {
+        // the store first, so it is closed last: the case stops a run that still writes before its store closes
+        try (ContentStore dropping = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of());
+             EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings()
                     .configure("data.collector.http.client.timeout.seconds", "3600")
                     .configure("data.collector.http.request.timeout.seconds", "3600");
