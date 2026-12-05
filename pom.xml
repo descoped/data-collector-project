@@ -50,6 +50,11 @@
              them only for StructuredTaskScope, each use with @SuppressWarnings("preview"). A module that gives
              surefire an argLine of its own starts it with @{argLine} ${preview.argLine}. -->
         <preview.argLine>--enable-preview</preview.argLine>
+        <!-- secrets-client keeps secret values in guarded native memory, which it reaches through the Foreign Function
+             and Memory API: a JVM that creates a secrets client needs native access for its API module, or the
+             client refuses to start. Every test JVM gets it, after the preview flag, as the server's java does,
+             except in the modules whose tests create no secrets client (they set it empty). -->
+        <native-access.argLine>--enable-native-access=io.descoped.secrets.api</native-access.argLine>
         <!-- Tests tagged "live" call real public APIs (brreg). The default build leaves them out; -P live runs only
              them. -->
         <surefire.groups/>
@@ -62,8 +67,8 @@
              move between majors together. -->
         <service-provider-api.version>3.1.1</service-provider-api.version>
         <dynamic-configuration.version>3.2.0</dynamic-configuration.version>
-        <secrets-client-api.version>3.0.0</secrets-client-api.version>
-        <secrets-provider.version>3.0.0</secrets-provider.version>
+        <secrets-client-api.version>3.1.0</secrets-client-api.version>
+        <secrets-provider.version>3.1.0</secrets-provider.version>
         <encryption-util.version>3.0.1</encryption-util.version>
         <rawdata-client.version>3.2.1</rawdata-client.version>
 
@@ -250,7 +255,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.6.1</version>
                     <configuration>
-                        <argLine>@{argLine} ${preview.argLine}</argLine>
+                        <argLine>@{argLine} ${preview.argLine} ${native-access.argLine}</argLine>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                     </configuration>

@@ -9,6 +9,7 @@ import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
+import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,7 @@ public class GetFregXsdTest {
     void getBrsvXsd() throws IOException {
         Map<String, String> providerConfig = Map.of(
                 "secrets.provider", "google-secret-manager",
-                "secrets.projectId", "descoped-team",
-                "secrets.serviceAccountKeyPath", configuration.find("gcp.service-account.file").orElse(null)
+                "secrets.project-id", "descoped-team"
         );
         sslContext.set(getBusinessSSLContext(providerConfig));
         authToken.set(getAccessToken());
@@ -116,14 +116,19 @@ public class GetFregXsdTest {
             throw new UnsupportedOperationException();
         }
 
+        // copies, which the certificate factory wipes once the bundle's SSLContext is built
         @Override
         public byte[] archiveCertificate() {
-            return client.readBytes("ssb-prod-p12-certificate");
+            try (Secret archive = client.read("ssb-prod-p12-certificate")) {
+                return archive.withBytes(byte[]::clone);
+            }
         }
 
         @Override
         public char[] passphrase() {
-            return client.readChars("ssb-prod-p12-passphrase");
+            try (Secret passphrase = client.read("ssb-prod-p12-passphrase")) {
+                return passphrase.withChars(char[]::clone);
+            }
         }
 
         @Override

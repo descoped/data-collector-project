@@ -15,6 +15,12 @@
     <name>Data Collector API</name>
     <description>The data collector's contracts: the model of a specification and its checks, and the service interfaces for HTTP, content stores, processors, health, engine observers and expression functions.</description>
 
+    <properties>
+        <!-- no test of this module creates a secrets client, and io.descoped.secrets.api is not a named module
+             of its test JVM -->
+        <native-access.argLine/>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.descoped.spi</groupId>

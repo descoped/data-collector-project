@@ -54,9 +54,16 @@
             <version>${rawdata-client.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the key and the salt of the tests: a directory of secret files, and a secrets file -->
         <dependency>
             <groupId>io.descoped.secrets</groupId>
-            <artifactId>secrets-provider-dynamic-configuration</artifactId>
+            <artifactId>secrets-provider-mounted</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-safe-configuration</artifactId>
             <version>${secrets-provider.version}</version>
             <scope>test</scope>
         </dependency>

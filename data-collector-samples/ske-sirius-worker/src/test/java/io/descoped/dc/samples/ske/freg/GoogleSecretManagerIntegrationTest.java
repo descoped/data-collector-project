@@ -1,48 +1,33 @@
 package io.descoped.dc.samples.ske.freg;
 
-import io.descoped.config.DynamicConfiguration;
+import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GoogleSecretManagerIntegrationTest {
 
-    static final Logger LOG = LoggerFactory.getLogger(GoogleSecretManagerIntegrationTest.class);
-
+    // Application Default Credentials (gcloud auth application-default login), or the metadata server on Google Cloud
     @Disabled("Needs Google Cloud credentials for Secret Manager")
     @Test
     void loadSecrets() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .classpath("application-override.properties")
-                .build();
-
         Map<String, String> providerConfiguration = Map.of(
                 "secrets.provider", "google-secret-manager",
-                "secrets.projectId", "descoped-team",
-                "secrets.serviceAccountKeyPath", getServiceAccountFile(configuration)
+                "secrets.project-id", "descoped-team"
         );
 
         try (SecretManagerClient client = SecretManagerClient.create(providerConfiguration)) {
-            assertNotNull(client.readBytes("ssb-prod-p12-certificate"));
-            assertNotNull(client.readBytes("ssb-prod-p12-passphrase"));
-            assertNotNull(client.readBytes("rawdata-prod-freg-encryption-key"));
-            assertNotNull(client.readBytes("rawdata-prod-freg-encryption-salt"));
+            for (String name : List.of("ssb-prod-p12-certificate", "ssb-prod-p12-passphrase",
+                    "rawdata-prod-freg-encryption-key", "rawdata-prod-freg-encryption-salt")) {
+                try (Secret secret = client.read(name)) {
+                    assertTrue(secret.length() > 0, name);
+                }
+            }
         }
-    }
-
-    static String getServiceAccountFile(DynamicConfiguration configuration) {
-        String path = configuration.find("gcp.service-account.file").orElse(null);
-        if (path == null || !Files.isReadable(Paths.get(path))) {
-            throw new RuntimeException("Missing 'application-override.properties'-file with required property 'gcp.service-account.file'");
-        }
-        return path;
     }
 }

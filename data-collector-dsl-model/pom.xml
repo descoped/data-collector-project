@@ -15,6 +15,12 @@
     <name>Data Collector DSL Model</name>
     <description>Reads the text of a specification into the model of data-collector-api: it parses the text with data-collector-dsl, turns the syntax tree into the model's records, reports what the model cannot hold as diagnostics with their places in the text, and gives a source map from the model's functions, steps and fields to the text. And prints a model as text: it builds the syntax tree, formats it with data-collector-dsl, and reports what the text cannot say as diagnostics.</description>
 
+    <properties>
+        <!-- no test of this module creates a secrets client, and io.descoped.secrets.api is not a named module
+             of its test JVM -->
+        <native-access.argLine/>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.descoped.dc</groupId>

@@ -14,17 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.function.Supplier;
 
 // runs examples/specs/altinn3-test-spec.dc, the text core's golden run (AltinnGoldenRunTest) replays
 class AltinnStagingWorkerTest {
 
     static final Logger LOG = LoggerFactory.getLogger(AltinnStagingWorkerTest.class);
-
-    static final DynamicConfiguration.Builder securityConfiguration = DynamicConfiguration.builder()
-            .classpath("application-override.properties");
 
     static final Supplier<DynamicConfiguration.Builder> configurationBuilder = () -> DynamicConfiguration.builder()
             .classpath("application-override.properties") // gitignored
@@ -43,17 +38,15 @@ class AltinnStagingWorkerTest {
             .value("avro-file.sync.interval", Long.toString(200))
             .value("listing.min-interval-seconds", "0")
 
-            .value("data.collector.sslBundle.provider", "google-secret-manager")
-            .value("data.collector.sslBundle.gcp.projectId", "descoped-team")
-            .value("data.collector.sslBundle.gcp.serviceAccountKeyPath", getServiceAccountFile(securityConfiguration.build()))
+            .value("data.collector.sslBundle.secrets.provider", "google-secret-manager")
+            .value("data.collector.sslBundle.secrets.project-id", "descoped-team")
             .value("data.collector.sslBundle.type", "p12")
             .value("data.collector.sslBundle.name", "ssb-test-certs")
             .value("data.collector.sslBundle.archiveCertificate", "ssb-test-p12-certificate")
             .value("data.collector.sslBundle.passphrase", "ssb-test-p12-passphrase")
 
-//            .value("rawdata.encryption.provider", "google-secret-manager")
-//            .value("rawdata.encryption.gcp.serviceAccountKeyPath", getServiceAccountFile(securityConfiguration.build()))
-//            .value("rawdata.encryption.gcp.projectId", "descoped-team")
+//            .value("rawdata.encryption.secrets.provider", "google-secret-manager")
+//            .value("rawdata.encryption.secrets.project-id", "descoped-team")
 //            .value("rawdata.encryption.key", "rawdata-staging-altinn3-encryption-key")
 //            .value("rawdata.encryption.salt", "rawdata-staging-altinn3-encryption-salt")
             ;
@@ -90,13 +83,4 @@ class AltinnStagingWorkerTest {
         Thread.sleep(1000);
         testServer.stop();
     }
-
-    static String getServiceAccountFile(DynamicConfiguration configuration) {
-        String path = configuration.find("gcp.service-account.file").orElse(null);
-        if (path == null || !Files.isReadable(Paths.get(path))) {
-            throw new RuntimeException("Missing 'application-override.properties'-file with required property 'gcp.service-account.file'");
-        }
-        return path;
-    }
-
 }

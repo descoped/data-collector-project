@@ -49,12 +49,6 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.secrets</groupId>
-            <artifactId>secrets-provider-dynamic-configuration</artifactId>
-            <version>${secrets-provider.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
             <groupId>com.github.mizosoft.methanol</groupId>
             <artifactId>methanol</artifactId>
             <version>${methanol.version}</version>
@@ -157,7 +151,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine} ${preview.argLine}
+                        @{argLine} ${preview.argLine} ${native-access.argLine}
                         -Xmx1500m
                     </argLine>
                 </configuration>

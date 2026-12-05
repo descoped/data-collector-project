@@ -12,53 +12,36 @@ import static io.descoped.dc.content.provider.rawdata.RawdataClientContentStoreI
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The encryption configuration keeps the rules of 2.x on secrets-client 3 and encryption-util 3.
+ * The secrets client is configured from the rawdata.encryption.secrets.* keys, and the content key is derived as
+ * encryption-util 2.0.1 derived it.
  */
 public class EncryptionConfigurationTest {
 
     @Test
-    void thatNoProviderAndNoKeyAndSaltMeansNoEncryption() {
-        assertTrue(secretsConfiguration(null, Map.of()).isEmpty());
-        assertTrue(secretsConfiguration(null, Map.of("rawdata.encryption.key", "password")).isEmpty());
+    void thatNoSecretsKeyMeansAnEmptySecretsConfiguration() {
+        assertTrue(secretsConfiguration(Map.of()).isEmpty());
+        assertTrue(secretsConfiguration(Map.of("rawdata.encryption.key", "key", "rawdata.encryption.salt", "salt")).isEmpty());
     }
 
+    // every rawdata.encryption.secrets.* key is the provider's own secrets.* key, and nothing else is passed
     @Test
-    void thatKeyAndSaltFromTheConfigurationAreInlineSecrets() {
-        assertEquals(Map.of(
-                "secrets.provider", "dynamic-configuration",
-                "secrets.values.rawdata.encryption.key", "password",
-                "secrets.values.rawdata.encryption.salt", "salt"), secretsConfiguration(null, Map.of(
-                "rawdata.encryption.key", "password", "rawdata.encryption.salt", "salt")));
-    }
-
-    @Test
-    void thatTheDynamicProviderKeepsIts2xName() {
-        Map<String, String> configuration = Map.of("rawdata.encryption.key", "password", "rawdata.encryption.salt", "salt");
-        Map<String, String> expected = Map.of(
-                "secrets.provider", "dynamic-configuration",
-                "secrets.values.rawdata.encryption.key", "password",
-                "secrets.values.rawdata.encryption.salt", "salt");
-        assertEquals(expected, secretsConfiguration("dynamic-secret-configuration", configuration));
-        assertEquals(expected, secretsConfiguration("dynamic-configuration", configuration));
-        assertEquals(Map.of(
-                "secrets.provider", "dynamic-configuration",
-                "secrets.property-resource-path", "/secrets/rawdata.properties"), secretsConfiguration("dynamic-secret-configuration", Map.of(
-                "rawdata.encryption.gcp.serviceAccountKeyPath", "/secrets/rawdata.properties")));
-    }
-
-    @Test
-    void thatGoogleSecretManagerUsesTheNewKeyNames() {
+    void thatTheSecretsKeysArePassedToTheProvider() {
         assertEquals(Map.of(
                 "secrets.provider", "google-secret-manager",
                 "secrets.project-id", "my-project",
-                "secrets.service-account-key-path", "/secrets/sa.json"), secretsConfiguration("google-secret-manager", Map.of(
-                "rawdata.encryption.gcp.projectId", "my-project",
-                "rawdata.encryption.gcp.serviceAccountKeyPath", "/secrets/sa.json")));
-        assertThrows(RuntimeException.class, () -> secretsConfiguration("google-secret-manager", Map.of()));
+                "secrets.credentials", "metadata",
+                "secrets.memory.lock", "preferred"), secretsConfiguration(Map.of(
+                "rawdata.client.provider", "memory",
+                "rawdata.encryption.key", "key-secret",
+                "rawdata.encryption.salt", "salt-secret",
+                "rawdata.encryption.secrets.provider", "google-secret-manager",
+                "rawdata.encryption.secrets.project-id", "my-project",
+                "rawdata.encryption.secrets.credentials", "metadata",
+                "rawdata.encryption.secrets.memory.lock", "preferred",
+                "secrets.provider", "safe-configuration")));
     }
 
     @Test

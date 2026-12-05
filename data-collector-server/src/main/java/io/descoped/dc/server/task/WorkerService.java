@@ -186,7 +186,7 @@ public class WorkerService implements Service {
     private static void requireNoCertificateBundle(Specification specification) {
         if (specification.certificate() != null) {
             throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE, "Unable to resolve certificate bundle: "
-                    + specification.certificate() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.provider");
+                    + specification.certificate() + ". The server has no " + CERTS_DIRECTORY + " and no data.collector.sslBundle.secrets.provider");
         }
     }
 

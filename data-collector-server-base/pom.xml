@@ -78,6 +78,13 @@
             <version>${slf4j.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the certificate bundle of the tests: a directory of secret files -->
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-mounted</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
             <artifactId>log4j-core</artifactId>
@@ -145,7 +152,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine} ${preview.argLine}
+                        @{argLine} ${preview.argLine} ${native-access.argLine}
                         --add-modules java.net.http
                         --add-reads io.descoped.dc.application=java.net.http
                     </argLine>
