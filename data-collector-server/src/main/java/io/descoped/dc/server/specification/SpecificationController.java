@@ -34,13 +34,16 @@ public class SpecificationController implements Controller {
     private static final String FUNCTION = "function";
 
     private final Map<String, String> dryRunConfiguration;
+    private final int maxBodyBytes;
 
     /**
      * Creates the controller.
      *
-     * @param configuration the server's configuration, of which a dry run reads the secret headers only
+     * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES}),
+     *                      and the secret headers, the only part a dry run reads
      */
     public SpecificationController(DynamicConfiguration configuration) {
+        this.maxBodyBytes = SpecificationBody.maxBodyBytes(configuration);
         Map<String, String> dryRun = new LinkedHashMap<>();
         String secretHeaders = configuration.asMap().get(Masking.SECRET_HEADERS_KEY);
         if (secretHeaders != null) {
@@ -62,11 +65,11 @@ public class SpecificationController implements Controller {
     @Override
     public void handleRequest(HttpServerExchange exchange) {
         if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && VALIDATE.equals(exchange.getRequestPath())) {
-            SpecificationBody.receive(exchange, SpecificationController::validate);
+            SpecificationBody.receive(exchange, maxBodyBytes, SpecificationController::validate);
             return;
         }
         if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && DRY_RUN.equals(exchange.getRequestPath())) {
-            SpecificationBody.receive(exchange, this::dryRun);
+            SpecificationBody.receive(exchange, maxBodyBytes, this::dryRun);
             return;
         }
         exchange.setStatusCode(400);

@@ -71,6 +71,7 @@ Read by `data-collector-server-base` at start-up.
 |---|---|---|---|
 | `http.host` | `0.0.0.0` | `localhost` | Address the HTTP listener binds to. |
 | `http.port` | `9990` | none, required | HTTP port. |
+| `http.max-body-bytes` | not set | `16777216` (16 MiB) | The largest body the server reads for a specification (`PUT /tasks`, `POST /specifications/validate`, `POST /specifications/dry-run`); a larger one is answered `413` without being read further. A whole number from 1 to 2147483647; the server does not start with any other value. |
 | `http.authentication.provider` | not set | `bearer` | The authenticator every request passes: the name of a provider of `io.descoped.dc.application.spi.Authenticator`. The server does not start when no provider has the name. |
 | `http.authentication.bearer.token` | not set | none, required by `bearer` | The token of the `bearer` provider: a request is authenticated by `Authorization: Bearer <token>`. The server does not start without it, or with a token shorter than 32 characters (`openssl rand -hex 16` gives 32). Give it as `DC_http.authentication.bearer.token`, or in `/conf/application-override.properties`; never in a file of the image. |
 | `http.cors.allow.origin` | not set | not set: CORS is off | Comma-separated regular expressions. An `Origin` that one of them matches in full is allowed. Setting it turns CORS on. |
