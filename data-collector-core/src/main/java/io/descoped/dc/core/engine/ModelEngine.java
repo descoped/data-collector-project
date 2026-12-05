@@ -153,6 +153,12 @@ public final class ModelEngine {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
+        } catch (RuntimeException e) {
+            // a stopped run ends with the stop's failure, whichever of its threads was first to end on the stop
+            if (control.isStopped()) {
+                throw control.stopped();
+            }
+            throw e;
         }
     }
 
@@ -163,7 +169,8 @@ public final class ModelEngine {
                 setup.contentStore(), events);
         Settings settings = Settings.of(setup.configuration());
         QueryRunner queries = new QueryRunner(setup.queries(), expressions);
-        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events);
+        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
+                control);
         GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
         RequestSender sender = new RequestSender(setup.client(), settings, setup.model().headers(),
                 setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),

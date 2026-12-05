@@ -15,7 +15,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,6 +144,53 @@ class StopPinsTest {
             assertEquals(Status.CANCELED, ending.status());
             assertTrue(ending.isStopped(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // a stop holds from the moment it has returned: 1's document is not answered until the source itself has stopped
+    // the run, while the items after it are busy asking for theirs, so nothing can be written before the stop. The
+    // answer then comes to an item of a stopped run: it starts no step, and nothing is written at all. Ten runs, since
+    // an engine that only passes the stop on to its threads, one after the other, loses this race now and then on a
+    // busy machine, and writes after the stop
+    @Test
+    @Timeout(120)
+    void thatNothingIsWrittenOnceAStopHasReturned() throws Exception {
+        String list = IntStream.rangeClosed(1, 400).mapToObj(id -> "{\"id\": \"" + id + "\"}")
+                .collect(Collectors.joining(", ", "{\"items\": [", "]}"));
+        for (int round = 1; round <= 10; round++) {
+            try (EngineCase engineCase = EngineCase.of(testServer)) {
+                engineCase.configure(THREADS, "8");
+                CompletableFuture<EngineCase.Run> started = new CompletableFuture<>();
+                engineCase.source().script(request -> {
+                    if ("/doc/1".equals(request.path())) {
+                        EngineCase.await(() -> engineCase.source().requests().size() >= 200, "the items are under way");
+                        started.join().stop();
+                    }
+                    return Answer.json("/list".equals(request.path()) ? list : DOC);
+                });
+                EngineCase.Run run = engineCase.start("""
+                        specification STOP "items" {
+                          topic "stop"
+
+                          get list "https://source.test/list" {
+                            items jq '.items[]' key jq '.id' {
+                              call doc(id = jq '.id')
+                              store item
+                            }
+                          }
+
+                          get doc "https://source.test/doc/${id}" {
+                          }
+                        }
+                        """);
+                started.complete(run);
+                Ending ending = run.awaitEnd();
+
+                String message = "round " + round + ": " + ending.causes();
+                assertEquals(Status.CANCELED, ending.status(), message);
+                assertTrue(ending.isStopped(), message);
+                assertEquals(List.of(), engineCase.positions(TOPIC), message);
+            }
         }
     }
 
