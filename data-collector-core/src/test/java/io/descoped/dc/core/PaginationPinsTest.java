@@ -675,6 +675,34 @@ class PaginationPinsTest {
         }
     }
 
+    // N3a: a page without items ends the stream, but on today's engine the until is evaluated first, on the page's
+    // next values: the last page of a feed has no items and no next, and when the cursor's start value is an
+    // expression, an until expression that reads the next value finds the null and fails the run. On the engine that
+    // runs the model (N3a in docs/new-engine.md), the page without items ends the paging, and the until is not
+    // evaluated. Found by the comparison of the engines (EngineComparisonTest), on the resume of a feed whose last
+    // page was all that was left, with the start value read from the stream
+    @Test
+    @Tag("odd")
+    @Timeout(120)
+    void thatAnUntilExpressionFailsOnAPageWithoutItems() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> Answer.json("""
+                    {"items": []}"""));
+            Ending ending = engineCase.run(UNTIL.formatted("${cast.toLong(nextPage) > 5}")
+                    .replace("var nextPage = \"0\"", "var nextPage = ${cast.toLong(\"0\")}"));
+
+            assertEquals(get(pageTarget(0)), engineCase.source().lines());
+            assertEquals(List.of(), engineCase.positions(TOPIC));
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+                return;
+            }
+            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(List.of(COMPLETION, "JexlException", "NullOperand"), ending.kinds(), ending.causes()::toString);
+            assertTrue(ending.causes().get(1).endsWith("error caused by null operand"), ending.causes()::toString);
+        }
+    }
+
     // C3, question 2: the cursor of the first page is the start value as evaluated, a number; later cursors are the
     // next values, text. The URL adds one to the cursor: 0 + 1 is 1, and "1" + 1 is "11"
     @Test

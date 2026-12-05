@@ -146,6 +146,13 @@ jobs:
       - name: Build and test on the engine that runs the model
         run: ./mvnw --batch-mode --no-transfer-progress verify -Ddc.engine=model -Djacoco.skip=true
 
+      - name: Compare the engines on one processor
+        env:
+          JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Ddc.engine=model
+          -Djacoco.skip=true -Dtest='EngineComparisonTest,GeneratedCasesTest' -Dsurefire.failIfNoSpecifiedTests=false
+
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on
   # any other branch as X.Y.Z-<branch>-SNAPSHOT, so it never replaces master's. Never on a pull request or a tag. The

@@ -115,6 +115,7 @@ class TestsThatStayTest {
                 CORE + "health/InterruptedRequestTest.java"));
         goes.put("tests that name what they forbid or compare with today's engine", List.of(
                 CORE + "TestsThatStayTest.java",
+                CORE + "EngineComparisonTest.java",
                 CORE + "compile/CompiledModelEqualityTest.java",
                 CORE + "compile/ModelPathBoundaryTest.java",
                 CORE + "engine/EngineBoundaryTest.java",
