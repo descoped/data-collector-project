@@ -1,8 +1,8 @@
 package io.descoped.dc.core.security;
 
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.security.BusinessSSLResource;
+import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.Worker;
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
@@ -26,9 +26,6 @@ import java.security.KeyStore;
 import java.util.Map;
 import java.util.Set;
 
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.security;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -218,10 +215,15 @@ class CertificateScannerTest {
 
     static Worker.WorkerBuilder workerWithBundle(String bundleName) {
         return Worker.newBuilder()
-                .specification(Specification.start("test", "secured", "page")
-                        .configure(context().topic("topic"))
-                        .configure(security().sslBundleName(bundleName))
-                        .function(get("page").url("https://localhost/")));
+                .specification(TextModels.read("""
+                        specification test "secured" {
+                          topic "topic"
+                          certificate "%s"
+
+                          get page "https://localhost/" {
+                          }
+                        }
+                        """.formatted(bundleName)));
     }
 
     @Test

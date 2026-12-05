@@ -1,7 +1,5 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.context.ExecutionContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,9 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class ExpressionSandboxTest {
 
     static ExpressionScope scope(Map<String, Object> variables, Map<String, String> configuration) {
-        ExecutionContext context = new ExecutionContext.Builder().variables(variables).build();
-        context.services().register(ConfigurationMap.class, new ConfigurationMap(configuration));
-        return ExpressionScope.of(context);
+        return Scopes.of(variables, configuration);
     }
 
     static ExpressionScope scope() {

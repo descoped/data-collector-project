@@ -10,6 +10,8 @@ import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.node.builder.GetBuilder;
 import io.descoped.dc.api.node.builder.ParallelBuilder;
 import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
@@ -99,6 +101,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   written as a string holds an expression"), and ${...} there is its syntax.expected.
  * - A state value that is a number and not text, 10 (in the same test): a state value of the text is a template, so
  *   ${10} is stored as the text "10", where the node stored the number.
+ * - A binding with an empty name (from CompiledQueriesTest): a binding's name in the text is a name, never empty, and
+ *   the model's query refuses a blank one ("bindings is blank").
  */
 @ExtendWith(TestServerExtension.class)
 class OldEngineOnlyPinsTest {
@@ -626,6 +630,28 @@ class OldEngineOnlyPinsTest {
 
         assertEquals(Set.of("1", "2", "3"), contentStore.stateByPosition.keySet());
         assertEquals(Map.of("key-2", "2", "constant", 10), contentStore.stateByPosition.get("2"));
+    }
+
+    // moved from CompiledQueriesTest, whose binding name a-b the text can say: a binding with an empty name refuses
+    // the specification with the name a query cannot read
+    @Test
+    void thatABindingWithAnEmptyNameIsOneDiagnostic() {
+        Worker.WorkerBuilder builder = Worker.newBuilder().specification(Specification.start("QUERIES", "queries", "start")
+                .configure(context().topic("queries"))
+                .function(get("start")
+                        .url(ORIGIN + "/items")
+                        .pipe(sequence(jqpath(".items[] | select(.path == $root)").bind("root").bind("a-b", "root").bind("", "root"))
+                                .expected(jqpath(ID))))
+                .end());
+
+        List<Diagnostic> diagnostics = assertThrows(PlanException.class, builder::build).diagnostics();
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        assertEquals("query.binding-name", diagnostics.getFirst().code());
+        assertEquals("start#0:splitToListQuery", diagnostics.getFirst().address().toString());
+        assertEquals("bindings", diagnostics.getFirst().field());
+        assertEquals("A query reads a binding as $name, so its name is a letter or an underscore, then letters, digits"
+                + " and underscores: [a-b, ]", diagnostics.getFirst().message());
     }
 
     /*

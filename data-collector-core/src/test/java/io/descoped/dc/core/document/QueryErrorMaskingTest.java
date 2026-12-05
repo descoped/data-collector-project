@@ -1,8 +1,6 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.node.XPath;
-import io.descoped.dc.api.node.XmlToken;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -18,12 +16,12 @@ class QueryErrorMaskingTest {
 
     @Test
     void thatAFailedXPathParseGivesTheDocumentBySizeOnly() {
-        thatAFailedParseGivesTheDocumentBySizeOnly(Queries.parserFor(XPath.class));
+        thatAFailedParseGivesTheDocumentBySizeOnly(new XPathParser());
     }
 
     @Test
     void thatAFailedXmlTokenParseGivesTheDocumentBySizeOnly() {
-        thatAFailedParseGivesTheDocumentBySizeOnly(Queries.parserFor(XmlToken.class));
+        thatAFailedParseGivesTheDocumentBySizeOnly(new XmlTokenParser());
     }
 
     private static void thatAFailedParseGivesTheDocumentBySizeOnly(DocumentParserFeature parser) {

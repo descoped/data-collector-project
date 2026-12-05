@@ -1,12 +1,9 @@
 package io.descoped.dc.api.http;
 
-import io.descoped.dc.api.node.HttpStatusValidation;
-import io.descoped.dc.api.node.builder.HttpStatusValidationBuilder;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static io.descoped.dc.api.Builders.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,19 +19,10 @@ class HttpStatusListsTest {
         assertEquals(HttpStatus.okCodes(), HttpStatus.okCodes());
     }
 
-    // A7: two codes are a list of two codes; a range has its own name
+    // A7: a range holds the known codes between its two ends, both ends included
     @Test
-    void thatTwoCodesAreAListAndARangeHasItsOwnName() {
-        HttpStatusValidationBuilder list = status().success(204, 404);
-        HttpStatusValidationBuilder range = status().successRange(204, 404);
-
-        assertEquals(status().success(204).success(404).<HttpStatusValidation>build(), list.<HttpStatusValidation>build());
-        HttpStatusValidationBuilder known = status();
-        HttpStatus.range(204, 404).forEach(code -> known.success(code.code()));
-        assertEquals(known.<HttpStatusValidation>build(), range.<HttpStatusValidation>build());
+    void thatARangeHoldsTheKnownCodesBetween() {
         assertTrue(HttpStatus.range(204, 404).size() > 2, "the range holds the known codes between");
-
-        assertEquals(status().fail(400).fail(500).<HttpStatusValidation>build(), status().fail(400, 500).<HttpStatusValidation>build());
         assertEquals(List.of(500, 501, 502, 503, 504, 505), HttpStatus.range(500, 599).stream().map(HttpStatus::code).toList());
     }
 

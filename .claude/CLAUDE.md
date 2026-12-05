@@ -145,6 +145,14 @@ owner's notes; the work goes PR by PR.
   difference is in the table of `docs/new-engine.md`; a difference that is not there is a defect of the new engine.
   CI runs the classes that must pass on the new engine in a step of its own (`MODEL_ENGINE_TESTS` in `ci.yml`). A
   shape the text cannot say keeps its node-built pin in `OldEngineOnlyPinsTest`, which goes with today's engine.
+- Every test file is one of two kinds, which `TestsThatStayTest` (data-collector-core) holds: a file that stays names
+  nothing of today's engine (a node, a builder, `Builders`, the node-built `Specification`, an execution context, the
+  plan of nodes, a handler, the lowering, `Executor`, `FixedThreadPool`, `WorkerTasks`, `SpecificationRun`,
+  `NodeEngineRun`, `ModelDump`, `NodeWalker`) and passes on both engines; a file that goes with today's engine is on
+  the test's list, under its reason. A test of something that stays takes its input from the text of a specification
+  (`EngineCase`, or `TextModels` for a model) or calls the thing with plain values, as the engine that runs the model
+  calls it. Nothing is added to the list, or to the test's second list of files that read a worker's services through
+  `Worker.context()`.
 - An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine
   does not fix (two requests that two threads send at the same time: assert them sorted, or as a set and a count), and
   a test whose outcome depends on how many threads are free sets `data.collector.worker.threads` itself, because the

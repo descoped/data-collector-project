@@ -38,7 +38,7 @@ class ExampleLoweringTest {
     @TestFactory
     Stream<DynamicTest> eachExampleLowersToItsGoldenDump() {
         return SpecificationSource.documents().stream().map(document -> DynamicTest.dynamicTest(name(document),
-                () -> StreamSnapshot.assertGolden(ModelDump.dump(SpecificationSource.lowered(document)),
+                () -> StreamSnapshot.assertGolden(ModelDump.dump(LoweredExamples.lowered(document)),
                         GOLDEN.resolve(name(document) + ".txt"))));
     }
 

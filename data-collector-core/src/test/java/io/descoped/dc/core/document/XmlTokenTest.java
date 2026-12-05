@@ -1,12 +1,11 @@
-package io.descoped.dc.core.handler;
+package io.descoped.dc.core.document;
 
-import io.descoped.dc.api.Builders;
 import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.QueryFeature;
-import io.descoped.dc.api.node.XmlToken;
-import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
 
+import javax.xml.xpath.XPathExpressionException;
+import javax.xml.xpath.XPathFactory;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,33 +19,37 @@ class XmlTokenTest {
 
     static final String XML = "<feed><entry><id>1</id></entry><entry><id>2</id></entry></feed>";
 
+    // the text an XPath query finds in an entry, which is a document of its own
+    static String xpath(String query, Object entry) throws XPathExpressionException {
+        return XPathFactory.newInstance().newXPath().evaluate(query, (Document) entry);
+    }
+
     @Test
-    void xmlTokenParser() {
-        DocumentParserFeature parser = Queries.parserFor(XmlToken.class);
+    void xmlTokenParser() throws XPathExpressionException {
+        DocumentParserFeature parser = new XmlTokenParser();
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(new ByteArrayInputStream(XML.getBytes()), entries::add);
         // each child element of the root is an entry, read as a document of its own
         assertEquals(2, entries.size());
-        QueryFeature id = Queries.from(PlanSteps.of(Builders.xpath("/entry/id").build()));
-        assertEquals("1", id.evaluateStringLiteral(entries.get(0)));
-        assertEquals("2", id.evaluateStringLiteral(entries.get(1)));
+        assertEquals("1", xpath("/entry/id", entries.get(0)));
+        assertEquals("2", xpath("/entry/id", entries.get(1)));
     }
 
     @Test
-    void thatNamespacesAttributesAndTextAreKept() {
+    void thatNamespacesAttributesAndTextAreKept() throws XPathExpressionException {
         String xml = """
                 <?xml version='1.0' encoding='UTF-8'?>
                 <hendelser xmlns="urn:no:example">
                   <hendelse type="a"><sekvensnummer>41</sekvensnummer><tekst><![CDATA[x < y]]></tekst></hendelse>
                   <hendelse type="b"><sekvensnummer>42</sekvensnummer></hendelse>
                 </hendelser>""";
-        DocumentParserFeature parser = Queries.parserFor(XmlToken.class);
+        DocumentParserFeature parser = new XmlTokenParser();
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), entries::add);
         assertEquals(2, entries.size());
-        assertEquals("41", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/sekvensnummer").build())).evaluateStringLiteral(entries.get(0)));
-        assertEquals("b", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/@type").build())).evaluateStringLiteral(entries.get(1)));
-        assertEquals("x < y", Queries.from(PlanSteps.of(Builders.xpath("/hendelse/tekst").build())).evaluateStringLiteral(entries.get(0)));
+        assertEquals("41", xpath("/hendelse/sekvensnummer", entries.get(0)));
+        assertEquals("b", xpath("/hendelse/@type", entries.get(1)));
+        assertEquals("x < y", xpath("/hendelse/tekst", entries.get(0)));
         String serialized = new String(parser.serialize(entries.get(1)), StandardCharsets.UTF_8);
         // the entry carries the root's namespace declaration
         assertTrue(serialized.contains("<hendelse xmlns=\"urn:no:example\" type=\"b\"><sekvensnummer>42</sekvensnummer></hendelse>"), serialized);
@@ -58,7 +61,7 @@ class XmlTokenTest {
     void thatPrefixedNamesAreKeptAsDeserializeKeepsThem() {
         String xml = "<a:hendelser xmlns:a=\"urn:a\"><a:hendelse a:type=\"x\"><a:id>1</a:id></a:hendelse></a:hendelser>";
         String element = "<a:hendelse a:type=\"x\" xmlns:a=\"urn:a\"><a:id>1</a:id></a:hendelse>";
-        DocumentParserFeature parser = Queries.parserFor(XmlToken.class);
+        DocumentParserFeature parser = new XmlTokenParser();
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), entries::add);
         assertEquals(1, entries.size());
@@ -71,7 +74,7 @@ class XmlTokenTest {
     @Test
     void thatADoctypeFails() {
         String xml = "<!DOCTYPE feed [<!ENTITY x \"y\">]><feed><entry/></feed>";
-        DocumentParserFeature parser = Queries.parserFor(XmlToken.class);
+        DocumentParserFeature parser = new XmlTokenParser();
         List<Object> entries = new ArrayList<>();
         byte[] source = xml.getBytes(StandardCharsets.UTF_8);
         ByteArrayInputStream stream = new ByteArrayInputStream(source);
@@ -82,7 +85,7 @@ class XmlTokenTest {
 
     @Test
     void thatAnEmptyRootGivesNoEntries() {
-        DocumentParserFeature parser = Queries.parserFor(XmlToken.class);
+        DocumentParserFeature parser = new XmlTokenParser();
         List<Object> entries = new ArrayList<>();
         parser.tokenDeserializer(new ByteArrayInputStream("<feed/>".getBytes(StandardCharsets.UTF_8)), entries::add);
         assertTrue(entries.isEmpty());

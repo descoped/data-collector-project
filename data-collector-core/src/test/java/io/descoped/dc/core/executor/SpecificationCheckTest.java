@@ -1,6 +1,5 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.ModelDump;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
@@ -17,9 +16,6 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The check of the model of a specification, and a worker built from a model: the checks on the model and the
  * lowering come first, with addresses in the model's terms, and the compile of the nodes after, with addresses in the
  * nodes' terms; the builder refuses what the check finds an error in, with the same diagnostics. On the engine that
- * runs the model ({@code -Ddc.engine=model}) the check is the compile of the model: no lowering and no plan, and
- * every diagnostic, also of a text, is one of the model.
+ * runs the model ({@code -Ddc.engine=model}) the check is the compile of the model, and every diagnostic, also of a
+ * text, is one of the model. What the check makes for today's engine is SpecificationCheckOldEngineTest's.
  */
 class SpecificationCheckTest {
 
@@ -56,6 +52,19 @@ class SpecificationCheckTest {
             }
             """;
 
+    // a store's key that does not parse, in a step under the items
+    static final String NESTED = """
+            specification nested "a wrong key" {
+              topic "nested"
+
+              get list "http://localhost/list" {
+                items jq '.items[]' key jq '.id' {
+                  store "${id +}"
+                }
+              }
+            }
+            """;
+
     static Specification model(String text) {
         ReadResult read = SpecificationReader.read("test.dc", text);
         assertEquals(List.of(), read.diagnostics());
@@ -72,13 +81,8 @@ class SpecificationCheckTest {
                 document.getFileName().toString(), () -> {
                     SpecificationCheck check = SpecificationCheck.of(SpecificationSource.model(document));
                     assertEquals(List.of(), check.diagnostics());
-                    if (EngineSwitch.runsTheModel()) {
-                        assertNull(check.specification(), "nothing is lowered");
-                        assertNotNull(check.compiledModel());
-                    } else {
-                        assertEquals(ModelDump.dump(SpecificationSource.lowered(document)),
-                                ModelDump.dump(check.specification()));
-                    }
+                    assertEquals(EngineSwitch.runsTheModel(), check.compiledModel() != null,
+                            "the compile of the model, on the engine that runs the model");
                 }));
     }
 
@@ -105,28 +109,16 @@ class SpecificationCheckTest {
     // a text in a step: today's path names the node it was lowered to, the compile of the model the store's key
     @Test
     void aTextOfAStepHasTheAddressOfItsPartOfTheModelOnTheEngineThatRunsTheModel() {
-        SpecificationCheck check = SpecificationCheck.of(model("""
-                specification nested "a wrong key" {
-                  topic "nested"
-
-                  get list "http://localhost/list" {
-                    items jq '.items[]' key jq '.id' {
-                      store "${id +}"
-                    }
-                  }
-                }
-                """));
+        SpecificationCheck check = SpecificationCheck.of(model(NESTED));
 
         assertEquals(List.of("expression.syntax"), codes(check.diagnostics()));
         Diagnostic key = check.diagnostics().getFirst();
         if (EngineSwitch.runsTheModel()) {
             assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
             assertEquals("key", key.field());
-            assertNull(check.plan(), "no plan is made");
         } else {
             assertEquals("list#1.0", key.address().toString());
             assertEquals("contentKey", key.field());
-            assertNotNull(check.plan());
         }
     }
 
@@ -138,17 +130,6 @@ class SpecificationCheckTest {
         assertEquals(List.of(ModelCheckCodes.UNKNOWN_FUNCTION), codes(check.diagnostics()));
         assertEquals(check.diagnostics(), check.modelDiagnostics());
         assertEquals(List.of(), check.compileDiagnostics());
-        assertNull(check.specification());
-        assertNull(check.plan());
-    }
-
-    @Test
-    void aCheckOfNodesHasNoDiagnosticOfAModel() {
-        SpecificationCheck check = SpecificationCheck.of(SpecificationSource.lowered(SpecificationSource.PAGE_TEST));
-
-        assertFalse(check.hasErrors());
-        assertEquals(List.of(), check.modelDiagnostics());
-        assertEquals(check.diagnostics(), check.compileDiagnostics());
     }
 
     @Test
@@ -169,7 +150,6 @@ class SpecificationCheckTest {
                 .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST));
         Worker worker = builder.build();
 
-        assertNull(builder.getSpecification(), "the builder holds the model, not nodes");
         assertEquals("TEST", worker.getSpecificationId());
         assertEquals("paging", worker.getSpecificationName());
         assertEquals("topic", worker.topic());

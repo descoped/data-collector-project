@@ -4,7 +4,14 @@ import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.node.BodyPublisher;
+import io.descoped.dc.api.node.FormEncoding;
+import io.descoped.dc.api.node.Security;
 import io.descoped.dc.api.node.builder.BodyPublisherBuilder;
+import io.descoped.dc.api.node.builder.BuildContext;
+import io.descoped.dc.api.node.builder.JwtClaims;
+import io.descoped.dc.api.node.builder.JwtHeaderClaims;
+import io.descoped.dc.api.node.builder.JwtIdentityBuilder;
+import io.descoped.dc.api.node.builder.SecurityBuilder;
 import io.descoped.dc.core.executor.Executor;
 import io.descoped.dc.test.plan.PlanSteps;
 import org.junit.jupiter.api.Test;
@@ -14,6 +21,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.Flow;
 
 import static io.descoped.dc.api.Builders.bodyPublisher;
+import static io.descoped.dc.api.Builders.jwtToken;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -72,5 +80,27 @@ class BodyPublisherHandlerTest {
         ExecutionContext output = Executor.execute(PlanSteps.of(node), ExecutionContext.empty());
 
         assertNull(output.state(BodyPublisher.BODY_PUBLISHER_RESULT));
+    }
+
+    // moved from PostTest: the body publishers a builder makes
+    @Test
+    void buildBodyPublisher() {
+        BodyPublisherBuilder builder = bodyPublisher();
+        builder.urlEncoded("foo=bar&foobar=baz");
+        BodyPublisher bodyPublisher = builder.build(null);
+        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
+    }
+
+    @Test
+    void buildIdentityBodyPublisher() {
+        BodyPublisherBuilder bodyPublisherBuilder = bodyPublisher();
+        bodyPublisherBuilder.urlEncoded(jwtToken().identityId("test").bindTo("JWT_GRANT").token("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"));
+
+        Security securityNode = new SecurityBuilder().identity(new JwtIdentityBuilder("test", new JwtHeaderClaims(), new JwtClaims())).build();
+        BuildContext buildContext = BuildContext.of(securityNode);
+
+        BodyPublisher bodyPublisher = bodyPublisherBuilder.build(buildContext);
+
+        assertEquals(FormEncoding.APPLICATION_X_WWW_FORM_URLENCODED, bodyPublisher.encoding());
     }
 }

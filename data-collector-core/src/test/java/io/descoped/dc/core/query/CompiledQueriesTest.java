@@ -1,38 +1,28 @@
 package io.descoped.dc.core.query;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.handler.QueryFeature;
-import io.descoped.dc.api.node.Query;
-import io.descoped.dc.api.node.builder.QueryBuilder;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.api.plan.Plans;
-import io.descoped.dc.core.compile.CompiledPlan;
-import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.handler.Queries;
-import io.descoped.dc.test.plan.PlanSteps;
+import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.document.XPathParser;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.forEach;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.regex;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -42,7 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * The queries of a specification: jq and regular expressions compiled once into the run's table, a query text that is
  * not a template, the values a binding gives a query, and the diagnostics of a query that does not compile, of a
- * <code>${</code> in a query text and of a binding no variable of the run reaches.
+ * <code>${</code> in a query text and of a binding no variable of the run reaches. A query is evaluated as the engine
+ * that runs the model evaluates it: jq from the table in the scope of its bindings ({@link QueryBindings#jq}), XPath
+ * with the variable resolver of its bindings ({@link QueryBindings#xpath}).
  */
 class CompiledQueriesTest {
 
@@ -50,95 +42,128 @@ class CompiledQueriesTest {
     static final String JSON = "{\"items\": [{\"path\": \"/a\", \"id\": 1}, {\"path\": \"/b\", \"id\": 2}]}";
     static final String XML = "<a><b id=\"1\">one</b><b id=\"2\">two</b></a>";
     static final ObjectMapper MAPPER = new ObjectMapper();
+    static final CompiledQueries NONE = CompiledQueries.of(Map.of(), Map.of());
+    static final String SYNTAX = "query.syntax";
+    static final String TEXT = "text";
+    static final String BINDINGS = "bindings";
+    static final String SPLIT = "start#0:split";
+    static final String ID = ".id";
+    static final String LETTERS = "[a-z]+";
+    static final String BY_ID = "/a/b[@id = $id]";
+    static final String BY_POSITION = "/a/b[$n]";
+    // the binding of BY_ID and the variable of the same name; and of BY_POSITION
+    static final String ID_VARIABLE = "id";
+    static final String N_VARIABLE = "n";
+    static final String TWO = "2";
 
-    // a specification whose start function is the function start
-    static SpecificationBuilder start() {
-        return Specification.start("QUERIES", "queries", "start").configure(context().topic("queries"));
+    // a specification of one function, start, with the steps given
+    static String start(String steps) {
+        return """
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                %s
+                  }
+                }
+                """.formatted(steps);
     }
 
-    // the diagnostics a worker's build refuses a specification with
-    static List<Diagnostic> refused(SpecificationBuilder specification) {
-        Worker.WorkerBuilder builder = Worker.newBuilder().specification(specification.end());
-        return assertThrows(PlanException.class, builder::build).diagnostics();
+    // the diagnostics of the compile of a model, which a worker's build refuses it with
+    static List<Diagnostic> refused(Specification model) {
+        return CompiledModel.compile(model).diagnostics();
     }
 
-    // a query evaluated in a context with the variables and the table of a compiled specification
-    static QueryFeature query(QueryBuilder query, CompiledQueries queries, Map<String, Object> variables) {
-        ExecutionContext context = new ExecutionContext.Builder().variables(new HashMap<>(variables)).build();
-        context.services().register(CompiledQueries.class, queries);
-        return Queries.from(context, PlanSteps.of(query.<Query>build()));
+    // the results of a jq query on the JSON document, in the scope of its bindings
+    static List<JsonNode> jq(String query, Map<String, String> bindings, Map<String, Object> variables) throws Exception {
+        List<JsonNode> results = new ArrayList<>();
+        NONE.jq(query).apply(QueryBindings.jq(bindings, variables), MAPPER.readTree(JSON), results::add);
+        return results;
     }
 
-    static QueryFeature query(QueryBuilder query, Map<String, Object> variables) {
-        return query(query, CompiledQueries.of(Map.of(), Map.of()), variables);
+    // the text of the first result of a jq query: a number or a text gives its text, anything else null
+    static String jqText(String query, Map<String, String> bindings, Map<String, Object> variables) throws Exception {
+        List<JsonNode> results = jq(query, bindings, variables);
+        return results.isEmpty() || !(results.getFirst().isNumber() || results.getFirst().isTextual())
+                ? null : results.getFirst().asText();
+    }
+
+    // the text of the first node an XPath query finds in the XML document, with the variables of its bindings
+    static String xpathText(String query, Map<String, String> bindings, Map<String, Object> variables) throws Exception {
+        Document document = (Document) new XPathParser().deserialize(XML.getBytes(StandardCharsets.UTF_8));
+        XPath xpath = XPathFactory.newInstance().newXPath();
+        xpath.setXPathVariableResolver(QueryBindings.xpath(bindings, variables));
+        return ((Node) xpath.compile(query).evaluate(document, XPathConstants.NODE)).getTextContent();
     }
 
     @Test
     void thatTheTableHoldsEachQueryOnce() {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(start()
-                .function(get("start")
-                        .url(URL)
-                        .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
-                        .pipe(parallel(jqpath(".items[]"))
-                                .variable("position", jqpath(".id"))
-                                .variable("short", regex(jqpath(".path"), "[a-z]+"))
-                                .variable("again", regex(xpath("/a/b"), "[a-z]+"))
-                                .pipe(publish("${position}"))))
-                .end()).orElseThrow());
+        CompiledModel compiled = CompiledModel.compile(TextModels.read(start("""
+                    items jq '.items[]' key jq '.id' {
+                      var short = jq '.path' | regex '[a-z]+'
+                      var again = xpath '/a/b' | regex '[a-z]+'
+                      var id    = jq '.id'
+                      store entry
+                    }
+                """)));
 
         assertEquals(List.of(), compiled.diagnostics());
         CompiledQueries queries = compiled.queries();
-        assertEquals(Set.of(".items[]", ".id", ".path"), queries.jqTexts());
-        assertEquals(Set.of("[a-z]+"), queries.regexTexts());
-        assertSame(queries.jq(".id"), queries.jq(".id"));
-        assertSame(queries.regex("[a-z]+"), queries.regex("[a-z]+"));
+        assertEquals(Set.of(".items[]", ID, ".path"), queries.jqTexts());
+        assertEquals(Set.of(LETTERS), queries.regexTexts());
+        assertSame(queries.jq(ID), queries.jq(ID));
+        assertSame(queries.regex(LETTERS), queries.regex(LETTERS));
         // a query the table does not hold is compiled each time and not kept
         assertNotSame(queries.jq(".other"), queries.jq(".other"));
-        assertEquals(Set.of(URL), compiled.texts().templateTexts(), "a query's text is not a template");
+        assertEquals(Set.of(URL, "entry"), compiled.texts().templateTexts(), "a query's text is not a template");
     }
 
     // a text, a number, a boolean, null and a JSON value, each as its own kind
     @Test
     void thatJqReadsABoundVariableTyped() throws Exception {
         Map<String, Object> variables = new HashMap<>();
-        variables.put("text", "a");
+        variables.put(TEXT, "a");
         variables.put("number", 2L);
         variables.put("flag", true);
         variables.put("nothing", null);
         variables.put("json", MAPPER.readTree("{\"k\": [1, \"v\"]}"));
-        QueryFeature query = query(jqpath("[$text, $number + 1, $flag, $nothing, $json, ($text | type), ($number | type)]")
-                .bind("text").bind("number").bind("flag").bind("nothing").bind("json"), variables);
+        Map<String, String> bindings = new LinkedHashMap<>();
+        for (String name : List.of(TEXT, "number", "flag", "nothing", "json")) {
+            bindings.put(name, name);
+        }
 
         assertEquals(MAPPER.readTree("[\"a\", 3, true, null, {\"k\": [1, \"v\"]}, \"string\", \"number\"]"),
-                query.evaluateObject(JSON));
+                jq("[$text, $number + 1, $flag, $nothing, $json, ($text | type), ($number | type)]", bindings, variables)
+                        .getFirst());
     }
 
     // a binding gives a name in the query a variable of another name; the moveit example's query reads the folder
     @Test
-    void thatJqSelectsWithABinding() {
-        QueryFeature query = query(jqpath(".items[] | select(.path == $rootFolder) | .id").bind("rootFolder", "folder"),
-                Map.of("folder", "/b"));
-
-        assertEquals("2", query.evaluateStringLiteral(JSON));
+    void thatJqSelectsWithABinding() throws Exception {
+        String folder = "folder";
+        assertEquals(TWO, jqText(".items[] | select(.path == $rootFolder) | .id", Map.of("rootFolder", folder),
+                Map.of(folder, "/b")));
     }
 
     // a text compares as text; a number is a position, which a text in a predicate is not
     @Test
-    void thatXPathReadsABoundVariableTyped() {
-        assertEquals("two", query(xpath("/a/b[@id = $id]").bind("id"), Map.of("id", "2")).evaluateStringLiteral(XML));
-        assertEquals("two", query(xpath("/a/b[$n]").bind("n"), Map.of("n", 2L)).evaluateStringLiteral(XML));
-        assertEquals("one", query(xpath("/a/b[$n]").bind("n"), Map.of("n", "2")).evaluateStringLiteral(XML));
+    void thatXPathReadsABoundVariableTyped() throws Exception {
+        Map<String, String> id = Map.of(ID_VARIABLE, ID_VARIABLE);
+        Map<String, String> n = Map.of(N_VARIABLE, N_VARIABLE);
+        assertEquals("two", xpathText(BY_ID, id, Map.of(ID_VARIABLE, TWO)));
+        assertEquals("two", xpathText(BY_POSITION, n, Map.of(N_VARIABLE, 2L)));
+        assertEquals("one", xpathText(BY_POSITION, n, Map.of(N_VARIABLE, TWO)));
     }
 
     @Test
     void thatABoundVariableTheRunHasNotSetFailsNamingItAndTheBinding() {
-        QueryFeature jq = query(jqpath(".items[] | select(.path == $root) | .id").bind("root", "rootFolder"), Map.of());
-        QueryException jqFailure = assertThrows(QueryException.class, () -> jq.evaluateStringLiteral(JSON));
+        QueryException jqFailure = assertThrows(QueryException.class,
+                () -> jqText(".items[] | select(.path == $root) | .id", Map.of("root", "rootFolder"), Map.of()));
         assertEquals("The binding $root of the jq query is the variable rootFolder, which the run has not set",
                 jqFailure.getMessage());
 
-        QueryFeature xml = query(xpath("/a/b[@id = $id]").bind("id"), Map.of());
-        QueryException xmlFailure = assertThrows(QueryException.class, () -> xml.evaluateStringLiteral(XML));
+        QueryException xmlFailure = assertThrows(QueryException.class,
+                () -> xpathText(BY_ID, Map.of(ID_VARIABLE, ID_VARIABLE), Map.of()));
         assertEquals("The binding $id of the XPath query is the variable id, which the run has not set",
                 xmlFailure.getMessage());
     }
@@ -147,39 +172,39 @@ class CompiledQueriesTest {
     void thatANullVariableFailsInXPath() {
         Map<String, Object> variables = new HashMap<>();
         variables.put("secret", null);
-        QueryFeature xml = query(xpath("/a/b[@id = $id]").bind("id", "secret"), variables);
 
-        QueryException failure = assertThrows(QueryException.class, () -> xml.evaluateStringLiteral(XML));
+        QueryException failure = assertThrows(QueryException.class,
+                () -> xpathText(BY_ID, Map.of(ID_VARIABLE, "secret"), variables));
         assertEquals("The binding $id of the XPath query is the variable secret, which is null: XPath has no null",
                 failure.getMessage());
     }
 
     // a value of the run is never part of a query: a ${ in the text is the text
     @Test
-    void thatAQueryRunWithoutAWorkerDoesNotFillATemplate() {
-        QueryFeature query = query(jqpath(".items[] | select(.path == \"${folder}\") | .id"), Map.of("folder", "/b"));
-
-        assertNull(query.evaluateStringLiteral(JSON));
+    void thatAQueryDoesNotFillATemplate() throws Exception {
+        assertNull(jqText(".items[] | select(.path == \"${folder}\") | .id", Map.of(), Map.of("folder", "/b")));
     }
 
     @Test
     void thatAJqQueryThatDoesNotCompileIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(sequence(jqpath(".items[] |")).expected(jqpath(".id ]")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start("""
+                    items jq '.items[] |' key jq '.id ]' {
+                      store entry
+                    }
+                """)));
 
         assertEquals(2, diagnostics.size(), diagnostics::toString);
         Diagnostic end = diagnostics.getFirst();
         assertEquals(Diagnostic.Severity.ERROR, end.severity());
-        assertEquals("query.syntax", end.code());
-        assertEquals("start#0:splitToListQuery", end.address().toString());
-        assertEquals("expression", end.field());
+        assertEquals(SYNTAX, end.code());
+        assertEquals(SPLIT, end.address().toString());
+        assertEquals(TEXT, end.field());
         assertEquals(new Diagnostic.Range(10, 10), end.range(), "the end of the text");
         assertEquals("The jq query \".items[] |\" does not compile: Encountered \"<EOF>\" at line 1, column 10.",
                 end.message());
 
         Diagnostic token = diagnostics.get(1);
-        assertEquals("start#0:expectedQuery", token.address().toString());
+        assertEquals("start#0:key", token.address().toString());
         assertEquals(new Diagnostic.Range(4, 5), token.range(), "the ]");
         assertEquals("The jq query \".id ]\" does not compile: Encountered \" \"]\" \"] \"\" at line 1, column 5.",
                 token.message());
@@ -187,15 +212,17 @@ class CompiledQueriesTest {
 
     @Test
     void thatAnXPathQueryThatDoesNotCompileIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(sequence(xpath("/feed/entry[")).expected(xpath("/entry/ns:id")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start("""
+                    items xpath '/feed/entry[' key xpath '/entry/ns:id' {
+                      store entry
+                    }
+                """)));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
-        assertEquals("query.syntax", diagnostic.code());
-        assertEquals("start#0:splitToListQuery", diagnostic.address().toString());
-        assertEquals("expression", diagnostic.field());
+        assertEquals(SYNTAX, diagnostic.code());
+        assertEquals(SPLIT, diagnostic.address().toString());
+        assertEquals(TEXT, diagnostic.field());
         assertNull(diagnostic.range(), "the library does not say where");
         assertEquals("The XPath query \"/feed/entry[\" does not compile: A location path was expected, but the end of"
                 + " the XPath expression was found instead.", diagnostic.message());
@@ -203,15 +230,15 @@ class CompiledQueriesTest {
 
     @Test
     void thatARegularExpressionThatDoesNotCompileIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(nextPage().output("next", regex(jqpath(".next"), "position=([0-9]+")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start("""
+                    next next = jq '.next' | regex 'position=([0-9]+'
+                """)));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
-        assertEquals("query.syntax", diagnostic.code());
-        assertEquals("start#0:outputs[next]", diagnostic.address().toString());
-        assertEquals("expression", diagnostic.field());
+        assertEquals(SYNTAX, diagnostic.code());
+        assertEquals("start#0:query", diagnostic.address().toString());
+        assertEquals(TEXT, diagnostic.field());
         assertEquals(new Diagnostic.Range(16, 16), diagnostic.range());
         assertEquals("The regular expression \"position=([0-9]+\" does not compile: Unclosed group near index 16",
                 diagnostic.message());
@@ -219,72 +246,97 @@ class CompiledQueriesTest {
 
     @Test
     void thatAQueryTextWithATemplateIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(sequence(jqpath(".items[] | select(.path == \"${rootFolder}\")"))
-                        .expected(xpath("/entry[@id = '${id}']/name")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start("""
+                    items jq '.items[] | select(.path == "${rootFolder}")' key xpath '/entry[@id = ''${id}'']/name' {
+                      store entry
+                    }
+                """)));
 
         assertEquals(2, diagnostics.size(), diagnostics::toString);
         Diagnostic jq = diagnostics.getFirst();
         assertEquals("query.template", jq.code());
-        assertEquals("start#0:splitToListQuery", jq.address().toString());
-        assertEquals("expression", jq.field());
+        assertEquals(SPLIT, jq.address().toString());
+        assertEquals(TEXT, jq.field());
         assertEquals(new Diagnostic.Range(28, 41), jq.range(), "the ${rootFolder}");
         assertEquals("A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given"
                 + " to a query with a binding, which the query reads as $name", jq.message());
 
         Diagnostic xml = diagnostics.get(1);
         assertEquals("query.template", xml.code());
-        assertEquals("start#0:expectedQuery", xml.address().toString());
+        assertEquals("start#0:key", xml.address().toString());
         assertEquals(new Diagnostic.Range(14, 19), xml.range(), "the ${id}");
     }
 
-    // the split query of a ForEach is evaluated without the run's variables, and so are the queries under it
+    // the split of an each is evaluated without the run's variables, and so are the queries under it
     @Test
-    void thatABindingOnTheSplitOfAForEachIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(forEach(jqpath(".items[] | select(.path == $root)").bind("root", "rootFolder"))
-                        .pipe(execute("item").inputVariable("id", jqpath(".id == $id").bind("id"))))
-                .pipe(execute("item")))
-                .function(get("item").url(URL)));
+    void thatABindingOnTheSplitOfAnEachIsOneDiagnostic() {
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    each jq '.items[] | select(.path == $root)' with { root = rootFolder } {
+                      call item(id = jq '.id == $id' with { id })
+                    }
+                    call item()
+                  }
+
+                  get item "https://api.example.test/items" {
+                  }
+                }
+                """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
         assertEquals("query.binding-out-of-scope", diagnostic.code());
-        assertEquals("start#0:splitToListQuery", diagnostic.address().toString());
-        assertEquals("bindings", diagnostic.field());
+        assertEquals(SPLIT, diagnostic.address().toString());
+        assertEquals(BINDINGS, diagnostic.field());
         assertNull(diagnostic.range());
         assertEquals("The query is the split query of a ForEach, or under it, which is evaluated without the run's"
                 + " variables: its bindings [$root] can have no value", diagnostic.message());
     }
 
-    // a query reads a binding as $name: a name jq or XPath would read as something else refuses the specification
+    // a query reads a binding as $name: a name jq or XPath would read as something else refuses the specification; a
+    // binding with an empty name, which neither the text nor the model can hold, is OldEngineOnlyPinsTest's
     @Test
     void thatABindingWithANameAQueryCannotReadIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(URL)
-                .pipe(sequence(jqpath(".items[] | select(.path == $root)").bind("root").bind("a-b", "root").bind("", "root"))
-                        .expected(jqpath(".id")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start("""
+                    items jq '.items[] | select(.path == $root)' with { root, a-b = root } key jq '.id' {
+                      store entry
+                    }
+                """)));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
         assertEquals("query.binding-name", diagnostic.code());
-        assertEquals("start#0:splitToListQuery", diagnostic.address().toString());
-        assertEquals("bindings", diagnostic.field());
+        assertEquals(SPLIT, diagnostic.address().toString());
+        assertEquals(BINDINGS, diagnostic.field());
         assertNull(diagnostic.range());
         assertEquals("A query reads a binding as $name, so its name is a letter or an underscore, then letters, digits"
-                + " and underscores: [a-b, ]", diagnostic.message());
+                + " and underscores: [a-b]", diagnostic.message());
     }
 
-    // the function is reached from two places, so its query is at two addresses: reported once, at the first
+    // the function is called from two places, and compiled once: reported once
     @Test
     void thatAWrongQueryInAFunctionCalledFromTwoPlacesIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start()
-                .function(get("start").url(URL).pipe(execute("items")).pipe(execute("items")))
-                .function(get("items").url(URL).pipe(sequence(jqpath(".items[")).expected(jqpath(".id")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    call items()
+                    call items()
+                  }
+
+                  get items "https://api.example.test/items" {
+                    items jq '.items[' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("start#0/items#0:splitToListQuery", diagnostics.getFirst().address().toString());
+        assertEquals("items#0:split", diagnostics.getFirst().address().toString());
     }
 }

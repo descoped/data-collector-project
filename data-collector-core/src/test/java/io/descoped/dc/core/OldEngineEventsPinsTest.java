@@ -403,6 +403,31 @@ class OldEngineEventsPinsTest {
         return counts;
     }
 
+    // RecordedSourceTest's specification of the recording, built with today's node builders
+    static SpecificationBuilder recordedSpecification() {
+        return Specification.start("SAMPLE-ITEMS", "items", "loop")
+                .configure(context()
+                        .topic("sample-items")
+                        .header("accept", "application/json")
+                        .variable("nextPage", "${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}"))
+                .function(paginate("loop")
+                        .variable("fromPage", "${nextPage}")
+                        .addPageContent("fromPage")
+                        .iterate(execute("page"))
+                        .prefetchThreshold(5)
+                        .until(whenVariableIsNull("nextPage")))
+                .function(get("page")
+                        .url("https://api.example.test/api/items?page=${fromPage}&size=2")
+                        .validate(status().success(200))
+                        .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
+                        .pipe(nextPage().output("nextPage", eval(jqpath(".page.number"), "currentPage", "${cast.toLong(currentPage) + 1}")))
+                        .pipe(parallel(jqpath(".items[]"))
+                                .variable("position", jqpath(".id"))
+                                .pipe(addContent("${position}", "item"))
+                                .pipe(publish("${position}")))
+                        .returnVariables("nextPage"));
+    }
+
     // the node types of the run of WorkerHealthPinTest, the "type" label values of dc_node_duration whose count rose;
     // the request node ran three times
     @Test
@@ -417,7 +442,7 @@ class OldEngineEventsPinsTest {
         Map<String, Double> before = nodeDurationCounts();
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             Worker.newBuilder()
-                    .specification(RecordedSourceTest.specification())
+                    .specification(recordedSpecification())
                     .configuration(configuration)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)

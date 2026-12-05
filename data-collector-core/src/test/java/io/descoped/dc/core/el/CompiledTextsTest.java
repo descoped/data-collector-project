@@ -1,12 +1,9 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.api.plan.Plans;
-import io.descoped.dc.core.compile.CompiledPlan;
+import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -20,80 +17,82 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.eval;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.whenExpressionIsTrue;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The table of compiled texts of a run: each text of a specification compiled once, shared by the threads of a run and
- * by the runs of one specification; a text that holds an expression that is not valid refuses the specification when
- * the worker is built, with a diagnostic at the step's address and the field.
+ * by the runs of one specification; a text that holds an expression that is not valid refuses the specification, with
+ * a diagnostic at the place of the text in the model and its field. The compile is the compile of the model
+ * ({@link CompiledModel}); a worker's build refuses what it finds an error in (SpecificationCheckTest).
  */
 class CompiledTextsTest {
 
     static final String URL = "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}";
     static final String START_URL = "https://api.example.test/start";
+    static final String SYNTAX = "expression.syntax";
+    static final String HEADER = "headers[Authorization]";
+    static final String NEXT_PAGE = "${nextPage}";
+    static final String FIELD = "url";
+    static final String PLACEHOLDER = "PLACEHOLDER";
 
-    // the function items is executed from two places, and ${position} is the position of addContent and of publish
+    // the function items is called from two places, and compiled once
+    static final String SPECIFICATION = """
+            specification TEXTS "compiled texts" {
+              topic "texts"
+              var pageSize = "10"
+              var first    = ${cast.toLong(pageSize) + 1}
+
+              get start "https://api.example.test/start" {
+                call loop()
+                call items()
+              }
+
+              paginate loop {
+                cursor fromPage = nextPage
+                until nextPage is null
+                call items()
+              }
+
+              get items "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}" {
+                header x-page-size = "${pageSize}"
+                items jq '.items[]' key jq '.id' {
+                  store entry
+                }
+                next nextPage = jq '.next'
+              }
+            }
+            """;
+
     static Specification specification() {
-        return Specification.start("TEXTS", "compiled texts", "start")
-                .configure(context()
-                        .topic("texts")
-                        .variable("pageSize", "10")
-                        .variable("first", "${cast.toLong(pageSize) + 1}"))
-                .function(get("start")
-                        .url(START_URL)
-                        .pipe(execute("loop"))
-                        .pipe(execute("items")))
-                .function(paginate("loop")
-                        .variable("fromPage", "${nextPage}")
-                        .iterate(execute("items"))
-                        .until(whenVariableIsNull("nextPage")))
-                .function(get("items")
-                        .url(URL)
-                        .header("x-page-size", "${pageSize}")
-                        .pipe(sequence(jqpath(".items[]")).expected(jqpath(".id")))
-                        .pipe(parallel(jqpath(".items[]"))
-                                .variable("position", jqpath(".id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}")))
-                        .pipe(nextPage().output("nextPage", jqpath(".next")))
-                        .returnVariables("nextPage"))
-                .end();
+        return TextModels.read(SPECIFICATION);
     }
 
-    static CompiledTexts texts(Specification specification) {
-        CompiledPlan compiled = CompiledPlan.compile(Plans.compile(specification).orElseThrow());
+    static CompiledTexts texts(Specification model) {
+        CompiledModel compiled = CompiledModel.compile(model);
         assertEquals(List.of(), compiled.diagnostics());
         return compiled.texts();
     }
 
-    // the diagnostics a worker's build refuses a specification with
-    static List<Diagnostic> refused(SpecificationBuilder specification) {
-        Specification built = specification.end();
-        Worker.WorkerBuilder builder = Worker.newBuilder().specification(built);
-        return assertThrows(PlanException.class, builder::build).diagnostics();
+    // the diagnostics of the compile of a model, which a worker's build refuses it with
+    static List<Diagnostic> refused(Specification model) {
+        return CompiledModel.compile(model).diagnostics();
     }
 
-    // a specification whose start function is the function start
-    static SpecificationBuilder start() {
-        return Specification.start("BROKEN", "a broken expression", "start").configure(context().topic("broken"));
+    // a specification of one function, start, that requests the URL and has the lines given
+    static String start(String url, String lines) {
+        return """
+                specification BROKEN "a broken expression" {
+                  topic "broken"
+
+                  get start "%s" {
+                %s
+                  }
+                }
+                """.formatted(url, lines);
     }
 
     @Test
@@ -101,29 +100,31 @@ class CompiledTextsTest {
         CompiledTexts texts = texts(specification());
 
         assertEquals(Set.of(START_URL, URL, "${pageSize}", "entry", "nextPage"), texts.templateTexts(),
-                "the URLs, the header, the content key, the until variable; a query's text is not a template");
-        assertEquals(Set.of("${position}", "${nextPage}", "10", "${cast.toLong(pageSize) + 1}"),
-                texts.expressionTexts(), "the position, the paginate's variable, the specification's variables");
+                "the URLs, the header, the store's key, the until variable; a query's text is not a template");
+        assertEquals(Set.of(NEXT_PAGE, "10", "${cast.toLong(pageSize) + 1}"), texts.expressionTexts(),
+                "the cursor's variable, the specification's variables");
 
         assertSame(texts.template(URL), texts.template(URL));
-        assertSame(texts.expression("${position}"), texts.expression("${position}"));
+        assertSame(texts.expression(NEXT_PAGE), texts.expression(NEXT_PAGE));
         // a text the table does not hold is compiled each time and not kept
         assertNotSame(texts.template("${pageSize}-x"), texts.template("${pageSize}-x"));
         assertEquals(5, texts.templateTexts().size());
     }
 
     // a variable given to the worker is a value, never evaluated: its text is not looked at, and the worker is built
-    // with a text that would not parse as an expression
+    // with a text that would not parse as an expression, with the table of a worker built without it
     @Test
     void thatAVariableGivenToTheWorkerIsNeverCompiled() {
         Worker worker = Worker.newBuilder()
                 .specification(specification())
                 .variable("password", "pa${ss +}word")
                 .build();
+        Worker without = Worker.newBuilder().specification(specification()).build();
 
         CompiledTexts texts = worker.context().services().get(CompiledTexts.class);
-        assertEquals(texts(specification()).templateTexts(), texts.templateTexts());
-        assertEquals(texts(specification()).expressionTexts(), texts.expressionTexts());
+        CompiledTexts expected = without.context().services().get(CompiledTexts.class);
+        assertEquals(expected.templateTexts(), texts.templateTexts());
+        assertEquals(expected.expressionTexts(), texts.expressionTexts());
     }
 
     // the threads of two runs evaluate one compiled template at once, each in its own scope; two workers of one
@@ -143,10 +144,7 @@ class CompiledTextsTest {
                     start.await();
                     List<String> filled = new ArrayList<>();
                     for (int page = 0; page < 1000; page++) {
-                        ExecutionContext context = new ExecutionContext.Builder()
-                                .variables(Map.of("fromPage", page, "pageSize", pageSize))
-                                .build();
-                        filled.add(url.text(ExpressionScope.of(context), "url"));
+                        filled.add(url.text(Scopes.of(Map.of("fromPage", page, "pageSize", pageSize)), FIELD));
                     }
                     return filled;
                 }));
@@ -161,19 +159,19 @@ class CompiledTextsTest {
         }
     }
 
-    // the URL of the start function does not parse: the worker is not built; the diagnostic names the step, the field,
-    // and the + in the URL that lacks its operand, as JEXL found it at line 1, column 19 of the expression
+    // the URL of the start function does not parse: the diagnostic names the request, the field, and the + in the URL
+    // that lacks its operand, as JEXL found it at line 1, column 19 of the expression
     @Test
-    void thatABrokenExpressionRefusesTheSpecificationWhenTheWorkerIsBuilt() {
+    void thatABrokenExpressionRefusesTheSpecification() {
         String url = "https://api.example.test/${cast.toLong(page) +}";
-        List<Diagnostic> diagnostics = refused(start().function(get("start").url(url)));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start(url, "")));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
         assertEquals(Diagnostic.Severity.ERROR, diagnostic.severity());
-        assertEquals("expression.syntax", diagnostic.code());
+        assertEquals(SYNTAX, diagnostic.code());
         assertEquals("start", diagnostic.address().toString());
-        assertEquals("url", diagnostic.field());
+        assertEquals(FIELD, diagnostic.field());
         assertEquals(new Diagnostic.Range(45, 46), diagnostic.range());
         assertEquals('+', url.charAt(diagnostic.range().start()));
         assertEquals("The expression ${cast.toLong(page) +} does not parse: parsing error in '+', at line 1, column 19"
@@ -181,39 +179,49 @@ class CompiledTextsTest {
         assertNull(diagnostic.origin());
     }
 
+    // the text cannot say an expression without its closing brace: the model holds it in the place of a placeholder
     @Test
     void thatAWrongHeaderValueIsOneDiagnosticWithItsHeader() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(START_URL)
-                .header("Accept", "application/json")
-                .header("x-page-size", "${pageSize")));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start(START_URL, """
+                    header Accept = "application/json"
+                    header x-page-size = "PLACEHOLDER"
+                """), PLACEHOLDER, "${pageSize"));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         assertEquals("expression.unterminated", diagnostics.getFirst().code());
-        assertEquals("start", diagnostics.getFirst().address().toString());
-        assertEquals("headers[x-page-size]", diagnostics.getFirst().field());
+        assertEquals("start:headers[x-page-size][0]", diagnostics.getFirst().address().toString());
+        assertNull(diagnostics.getFirst().field());
         assertEquals(new Diagnostic.Range(0, 10), diagnostics.getFirst().range());
         assertEquals("The expression that starts at offset 0 is not closed: it has no closing brace", diagnostics.getFirst().message());
     }
 
+    // the text cannot say a name of the state that is an expression: the model holds it in the place of a placeholder
     @Test
     void thatAWrongStateKeyIsOneDiagnosticWithItsKey() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(START_URL)
-                .pipe(addContent("${position}", "entry").storeState("${a +}", "value"))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start(START_URL, """
+                    items jq '.items[]' key jq '.id' {
+                      store entry with { PLACEHOLDER = "value" }
+                    }
+                """), PLACEHOLDER, "${a +}"));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("start#0", diagnostics.getFirst().address().toString());
-        assertEquals("state[${a +}]", diagnostics.getFirst().field());
+        assertEquals("start#0.0:state[${a +}]", diagnostics.getFirst().address().toString());
+        assertNull(diagnostics.getFirst().field());
         assertEquals(new Diagnostic.Range(4, 5), diagnostics.getFirst().range());
     }
 
     // a variable of the specification has no step
     @Test
     void thatAWrongSpecificationVariableIsOneDiagnosticWithoutAnAddress() {
-        List<Diagnostic> diagnostics = refused(Specification.start("BROKEN", "a broken variable", "start")
-                .configure(context().topic("broken").variable("first", "${cast.toLong(pageSize) +}"))
-                .function(get("start").url(START_URL)));
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken variable" {
+                  topic "broken"
+                  var first = ${cast.toLong(pageSize) +}
+
+                  get start "https://api.example.test/start" {
+                  }
+                }
+                """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         assertNull(diagnostics.getFirst().address());
@@ -224,72 +232,105 @@ class CompiledTextsTest {
     }
 
     // a header of the specification is a template and has no step; the same wrong header of a step is its own
-    // diagnostic, at the step's address
+    // diagnostic, at the place of the header's value
     @Test
     void thatAWrongSpecificationHeaderIsOneDiagnosticWithoutAnAddress() {
-        String wrong = "Bearer ${token +}";
-        List<Diagnostic> diagnostics = refused(Specification.start("BROKEN", "a broken header", "start")
-                .configure(context().topic("broken").header("Authorization", wrong))
-                .function(get("start").url(START_URL).header("Authorization", wrong)));
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken header" {
+                  topic "broken"
+                  header Authorization = "Bearer ${token +}"
+
+                  get start "https://api.example.test/start" {
+                    header Authorization = "Bearer ${token +}"
+                  }
+                }
+                """));
 
         assertEquals(2, diagnostics.size(), diagnostics::toString);
-        assertEquals("start", diagnostics.getFirst().address().toString());
-        String field = "headers[Authorization]";
-        assertEquals(field, diagnostics.getFirst().field());
+        assertEquals("start:headers[Authorization][0]", diagnostics.getFirst().address().toString());
+        assertNull(diagnostics.getFirst().field());
         assertNull(diagnostics.get(1).address());
-        assertEquals(field, diagnostics.get(1).field());
+        assertEquals(HEADER, diagnostics.get(1).field());
         assertEquals(new Diagnostic.Range(15, 16), diagnostics.get(1).range());
-        assertEquals("ERROR expression.syntax (specification) (" + field + ") [15-16]: The expression ${token +}"
+        assertEquals("ERROR expression.syntax (specification) (" + HEADER + ") [15-16]: The expression ${token +}"
                         + " does not parse: parsing error in '+', at line 1, column 7 of the expression",
                 diagnostics.get(1).toString());
     }
 
     @Test
     void thatAWrongEvalIsOneDiagnosticAtItsQuery() {
-        List<Diagnostic> diagnostics = refused(start().function(get("start")
-                .url(START_URL)
-                .pipe(nextPage().output("next", eval("${a +}")))));
+        List<Diagnostic> diagnostics = refused(TextModels.read(start(START_URL, """
+                    next next = ${a +}
+                """)));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("start#0:outputs[next]", diagnostics.getFirst().address().toString());
+        assertEquals("start#0:query", diagnostics.getFirst().address().toString());
         assertEquals("expression", diagnostics.getFirst().field());
         assertEquals(new Diagnostic.Range(4, 5), diagnostics.getFirst().range());
     }
 
-    // the condition's text is compiled as an expression and, for the paginate's log line, as a template: one problem
+    // the condition's text is compiled as an expression and as a template: one problem
     @Test
     void thatAWrongConditionIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(Specification.start("BROKEN", "a broken condition", "loop")
-                .configure(context().topic("broken"))
-                .function(paginate("loop")
-                        .iterate(execute("page"))
-                        .until(whenExpressionIsTrue("${nextPage >}")))
-                .function(get("page").url(START_URL)));
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken condition" {
+                  topic "broken"
+
+                  paginate loop {
+                    cursor fromPage = nextPage
+                    until ${nextPage >}
+                    call page()
+                  }
+
+                  get page "https://api.example.test/start" {
+                  }
+                }
+                """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("loop:condition", diagnostics.getFirst().address().toString());
+        assertEquals("loop:until", diagnostics.getFirst().address().toString());
         assertEquals("expression", diagnostics.getFirst().field());
     }
 
-    // the function is reached from two places, so its URL is at two addresses: reported once, at the first
+    // the function is called from two places, and compiled once: reported once
     @Test
     void thatAWrongTextInAFunctionCalledFromTwoPlacesIsOneDiagnostic() {
-        List<Diagnostic> diagnostics = refused(start()
-                .function(get("start").url(START_URL).pipe(execute("items")).pipe(execute("items")))
-                .function(get("items").url("${a +}")));
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken expression" {
+                  topic "broken"
+
+                  get start "https://api.example.test/start" {
+                    call items()
+                    call items()
+                  }
+
+                  get items "${a +}" {
+                  }
+                }
+                """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("start#0/items", diagnostics.getFirst().address().toString());
-        assertEquals("url", diagnostics.getFirst().field());
+        assertEquals("items", diagnostics.getFirst().address().toString());
+        assertEquals(FIELD, diagnostics.getFirst().field());
     }
 
+    // the text cannot say an expression without its closing brace: the model holds it in the place of a placeholder
     @Test
-    void thatTwoWrongTextsAreTwoDiagnosticsInThePlansOrder() {
-        List<Diagnostic> diagnostics = refused(start()
-                .function(get("start").url("${a +}").pipe(execute("next")))
-                .function(get("next").url("${b")));
+    void thatTwoWrongTextsAreTwoDiagnosticsInTheOrderOfTheCalls() {
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken expression" {
+                  topic "broken"
 
-        assertEquals(List.of("expression.syntax start (url)", "expression.unterminated start#0/next (url)"),
+                  get start "${a +}" {
+                    call next()
+                  }
+
+                  get next "PLACEHOLDER" {
+                  }
+                }
+                """, PLACEHOLDER, "${b"));
+
+        assertEquals(List.of("expression.syntax start (url)", "expression.unterminated next (url)"),
                 diagnostics.stream().map(d -> d.code() + " " + d.address() + " (" + d.field() + ")").toList());
     }
 }
