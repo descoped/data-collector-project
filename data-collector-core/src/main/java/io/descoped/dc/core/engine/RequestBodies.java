@@ -1,9 +1,11 @@
 package io.descoped.dc.core.engine;
 
+import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Text;
@@ -19,12 +21,16 @@ import java.util.concurrent.Flow;
  * The body of a request, made once before its first attempt, as today's engine makes it: a text is the template
  * filled in, in the platform's charset, with no {@code Content-Type}; a form is the same with the {@code Content-Type}
  * {@code application/x-www-form-urlencoded}, its values not encoded. A signed body is filled with the grant of its
- * identity under its name. A request without a body sends an empty one.
+ * identity under its name. A multipart body sends its parts as written, with the {@code Content-Type}
+ * {@code multipart/form-data} and a random boundary: a value and a file name are not filled in, a text part is sent in
+ * UTF-8 whatever charset it names, and a file part is the value in the platform's charset, with no
+ * {@code Content-Type} of its own. A request without a body sends an empty one.
  */
 final class RequestBodies {
 
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String FORM = "application/x-www-form-urlencoded";
+    private static final String MULTIPART = "multipart/form-data;boundary=";
 
     private final Map<String, JwtIdentity> identities = new LinkedHashMap<>();
     private final Expressions expressions;
@@ -37,7 +43,7 @@ final class RequestBodies {
     }
 
     /**
-     * The body of a request; a form's {@code Content-Type} is set on the builder.
+     * The body of a request; the {@code Content-Type} of a form or a multipart body is set on the builder.
      *
      * @param body      the body, or {@code null}
      * @param variables the variables
@@ -52,9 +58,25 @@ final class RequestBodies {
                 builder.header(CONTENT_TYPE, FORM);
                 yield bytes(form.value(), form.sign(), variables);
             }
-            case Multipart _ -> throw new UnsupportedOperationException(
-                    "The engine that runs the model does not send a multipart body yet");
+            case Multipart multipart -> multipart(multipart, builder);
         };
+    }
+
+    // the parts as written, each value and file name as its text
+    private static Flow.Publisher<ByteBuffer> multipart(Multipart multipart, Request.Builder builder) {
+        MultipartBodyPublisher.Builder parts = MultipartBodyPublisher.newBuilder();
+        for (Part part : multipart.parts()) {
+            String value = Expressions.text(part.value());
+            if (part.file() == null) {
+                parts.textPart(part.name(), value);
+            } else {
+                parts.formPart(part.name(), Expressions.text(part.file()),
+                        HttpRequest.BodyPublishers.ofByteArray(value.getBytes()));
+            }
+        }
+        MultipartBodyPublisher body = parts.build();
+        builder.header(CONTENT_TYPE, MULTIPART + body.boundary());
+        return body;
     }
 
     private Flow.Publisher<ByteBuffer> bytes(Value value, Sign sign, Map<String, Object> variables) {

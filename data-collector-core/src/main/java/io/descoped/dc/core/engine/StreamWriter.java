@@ -20,21 +20,24 @@ import java.util.Map;
  * ({@link CommittedPositions}) is discarded instead of published, and a slot that stored nothing is no message and
  * holds nothing back. Once a release fails, nothing more is released and every later item that is done fails; what is
  * still buffered is the worker's to discard. A page document goes to the page topic at once, when its paginate says
- * so.
+ * so. Each release that holds a stored position is told, in the order of the stream, with its first and last stored
+ * position.
  */
 final class StreamWriter {
 
     private final ContentStore contentStore;
     private final String topic;
     private final CommittedPositions committed;
+    private final EngineEvents events;
     private final Object lock = new Object();
     private final ArrayDeque<Slot> slots = new ArrayDeque<>();
     private Throwable failure;
 
-    StreamWriter(ContentStore contentStore, String topic, CommittedPositions committed) {
+    StreamWriter(ContentStore contentStore, String topic, CommittedPositions committed, EngineEvents events) {
         this.contentStore = contentStore;
         this.topic = topic;
         this.committed = committed;
+        this.events = events;
     }
 
     /**
@@ -95,12 +98,14 @@ final class StreamWriter {
     // the slots in order: a committed one is discarded, one that stored nothing is passed over, and the others are
     // published, all in one publish
     private void write(List<Slot> head) {
+        List<String> stored = new ArrayList<>();
         contentStore.lock(topic);
         try {
             List<String> discarded = new ArrayList<>();
             List<String> published = new ArrayList<>();
             for (Slot slot : head) {
                 if (slot.isStored()) {
+                    stored.add(slot.position());
                     (committed.take(slot.position()) ? discarded : published).add(slot.position());
                 }
             }
@@ -112,6 +117,9 @@ final class StreamWriter {
             }
         } finally {
             contentStore.unlock(topic);
+        }
+        if (!stored.isEmpty()) {
+            events.positionsReleased(topic, stored.getFirst(), stored.getLast());
         }
     }
 

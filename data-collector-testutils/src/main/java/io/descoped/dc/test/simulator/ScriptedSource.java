@@ -1,5 +1,7 @@
 package io.descoped.dc.test.simulator;
 
+import io.undertow.connector.PooledByteBuffer;
+import io.undertow.server.AbstractServerConnection;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.HeaderValues;
 import io.undertow.util.Headers;
@@ -36,7 +38,8 @@ import java.util.function.Predicate;
  * <p>
  * The source keeps a record of every request it got, in order: the method, the path and query, the headers, the body,
  * when it came, and how many requests were in flight at that moment, itself included. A request is in flight from
- * when it comes until its answer is sent, a held or delayed one too.
+ * when it comes until its answer is sent, a held or delayed one too. It also keeps the requests the client gave up on
+ * before the source answered them ({@link #abandoned()}).
  * <p>
  * The state is shared by every test in the JVM, which is safe while test classes run one at a time: a test calls
  * {@link #reset()} before it scripts the source.
@@ -56,6 +59,7 @@ public final class ScriptedSource implements SimulatedSource {
 
     private final Object lock = new Object();
     private final List<Received> requests = new ArrayList<>();
+    private final List<Received> abandoned = new ArrayList<>();
     private final Map<String, Integer> repeats = new HashMap<>();
     private final List<Hold> holds = new CopyOnWriteArrayList<>();
     private final AtomicReference<Function<Received, Answer>> script = new AtomicReference<>(NOTHING_SCRIPTED);
@@ -76,6 +80,7 @@ public final class ScriptedSource implements SimulatedSource {
         answerHeaders.set(NO_HEADERS);
         synchronized (lock) {
             requests.clear();
+            abandoned.clear();
             repeats.clear();
             maxInFlight = inFlight;
         }
@@ -119,6 +124,23 @@ public final class ScriptedSource implements SimulatedSource {
     public List<Received> requests() {
         synchronized (lock) {
             return List.copyOf(requests);
+        }
+    }
+
+    /**
+     * The requests since the last {@link #reset()}, in the order they were answered, that the client had given up on
+     * when the source was about to answer them: the client closed the connection while the request was held or
+     * delayed. Undertow does not read a connection while a request on it runs, so the source reads it once, without
+     * waiting, just before it answers: on a connection the client closed, the read ends at once. The client sends
+     * nothing more on an HTTP/1.1 connection before it has its answer; a byte that came all the same is kept for the
+     * connection's next request. A request on another protocol, or on a connection that holds bytes of a next
+     * request, is never counted.
+     *
+     * @return the requests
+     */
+    public List<Received> abandoned() {
+        synchronized (lock) {
+            return List.copyOf(abandoned);
         }
     }
 
@@ -196,8 +218,12 @@ public final class ScriptedSource implements SimulatedSource {
             Thread.currentThread().interrupt();
             answer = Answer.text(503, "Interrupted");
         } finally {
+            boolean closed = closedByTheClient(exchange);
             synchronized (lock) {
                 inFlight--;
+                if (closed) {
+                    abandoned.add(request);
+                }
             }
         }
         exchange.setStatusCode(answer.status());
@@ -206,6 +232,29 @@ public final class ScriptedSource implements SimulatedSource {
         }
         answerHeaders.get().apply(request).forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
         exchange.getResponseSender().send(ByteBuffer.wrap(answer.body()));
+    }
+
+    // whether the client has closed the connection: a read that does not wait ends at once on a closed connection
+    private static boolean closedByTheClient(HttpServerExchange exchange) {
+        if (!(exchange.getConnection() instanceof AbstractServerConnection connection) || connection.getExtraBytes() != null) {
+            return false;
+        }
+        PooledByteBuffer pooled = connection.getByteBufferPool().allocate();
+        try {
+            int read = connection.getOriginalSourceConduit().read(pooled.getBuffer());
+            if (read > 0) {
+                pooled.getBuffer().flip();
+                connection.setExtraBytes(pooled);
+                pooled = null;
+            }
+            return read < 0;
+        } catch (IOException e) {
+            return true;
+        } finally {
+            if (pooled != null) {
+                pooled.close();
+            }
+        }
     }
 
     private Received received(String method, String target, Map<String, List<String>> headers, byte[] body) {

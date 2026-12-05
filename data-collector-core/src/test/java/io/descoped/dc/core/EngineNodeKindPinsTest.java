@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -33,15 +34,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * ske-freg-brsv-bulk-uttrekk, in BrregGoldenRunTest and FregGoldenRunTest): a step after it reads the response as
  * before it, which those runs show.
  *
- * The processor of the process step implements today's Processor, whose method takes and gives an ExecutionContext:
- * that is the interface a caller writes a processor to, so this test names it, and a new engine with another
- * interface for processors changes this test on purpose.
+ * The processor of the process step implements both methods of Processor, which do the same: the one that takes and
+ * gives an ExecutionContext, which today's engine calls, and the one on plain values, which the engine that runs the
+ * model calls. That is the interface a caller writes a processor to, so this test names it.
  */
 @ExtendWith(TestServerExtension.class)
 class EngineNodeKindPinsTest {
 
     static final String CONTENT_TYPE = "Content-Type";
     static final Pattern BOUNDARY = Pattern.compile("boundary=([^;\\s]+)");
+    static final String FROM_PROCESSOR = "fromProcessor";
+    static final String PROCESSED = "processed";
 
     @Inject
     TestServer testServer;
@@ -181,6 +184,38 @@ class EngineNodeKindPinsTest {
         }
     }
 
+    // H3a: a called function gives back what its process step sets, as it gives back its next values: the call after
+    // it sees fromProcessor. On the engine that runs the model (H3a in docs/new-engine.md), a call gives nothing back
+    @Test
+    @Timeout(120)
+    void thatACalledFunctionGivesBackWhatItsProcessSets() throws Exception {
+        try (EngineCase engineCase = captureCase()) {
+            engineCase.settings().processor(Recorder.class);
+            assertEquals(Status.COMPLETED, engineCase.run("""
+                    specification KINDS "process given back" {
+                      topic "kinds"
+                      var fromProcessor = "unset"
+
+                      get start "https://source.test/start" {
+                        call middle()
+                        call after()
+                      }
+
+                      get middle "https://source.test/middle" {
+                        process "io.descoped.dc.core.EngineNodeKindPinsTest$Recorder" yields fromProcessor
+                      }
+
+                      get after "https://source.test/after?seen=${fromProcessor}" {
+                      }
+                    }
+                    """).status());
+
+            assertEquals(List.of("GET /start", "GET /middle",
+                            "GET /after?seen=" + (EngineCase.onTheModelEngine() ? "unset" : PROCESSED)),
+                    engineCase.source().lines());
+        }
+    }
+
     /**
      * Writes down the body of the response it is given and the names of the variables it sees, and returns the
      * variable {@code fromProcessor}.
@@ -196,10 +231,19 @@ class EngineNodeKindPinsTest {
 
         @Override
         public ExecutionContext process(ExecutionContext input) {
-            Response response = input.state(Response.class);
+            seen(input.state(Response.class), input.variables());
+            return ExecutionContext.empty().variable(FROM_PROCESSOR, PROCESSED);
+        }
+
+        @Override
+        public Map<String, Object> process(Input input) {
+            seen(input.response(), input.variables());
+            return Map.of(FROM_PROCESSOR, PROCESSED);
+        }
+
+        static void seen(Response response, Map<String, Object> variables) {
             SEEN.add("body " + (response == null ? null : new String(response.body(), StandardCharsets.UTF_8)));
-            SEEN.add("variables " + new TreeSet<>(input.variables().keySet()));
-            return ExecutionContext.empty().variable("fromProcessor", "processed");
+            SEEN.add("variables " + new TreeSet<>(variables.keySet()));
         }
     }
 }

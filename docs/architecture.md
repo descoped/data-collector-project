@@ -295,7 +295,9 @@ those of the texts and queries, so the server places each at its text. See
    the `ProcessorProvider`s (found with `ServiceLoader`) and the classes registered with `WorkerBuilder.processor(Class)`
    (each under its qualified name). The classes are registered as a `ProcessorRegistry`, which `ProcessHandler` reads.
    A name that is neither fails `build()` with an `UnresolvedNameException` (code `process.unknown-processor`); a
-   name is never turned into a class by loading it.
+   name is never turned into a class by loading it. For the engine that runs the model, the worker makes a function
+   from a name to a new processor out of the same registry and its services, and the engine calls the processor's
+   method on plain values, `process(Processor.Input)`.
 4. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, redirect policy,
    connect timeout and, when a certificate bundle is selected, its `SSLContext`. A bundle name that is not among the
    bundles loaded fails `build()` with an `UnresolvedNameException` (code `security.unknown-bundle`). See

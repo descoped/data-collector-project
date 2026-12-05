@@ -32,6 +32,7 @@ class ModelPathBoundaryTest {
             CORE.resolve("compile/ModelTexts.java"),
             CORE.resolve("compile/TextTable.java"),
             CORE.resolve("executor/ModelEngineRun.java"),
+            CORE.resolve("executor/EngineObserverEvents.java"),
             CORE.resolve("executor/MaskedModel.java"));
 
     static final Pattern FORBIDDEN = Pattern.compile(

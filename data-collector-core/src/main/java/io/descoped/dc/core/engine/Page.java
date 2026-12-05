@@ -34,7 +34,6 @@ final class Page implements Slot.Owner {
         void changed();
     }
 
-    private final int index;
     private final Map<String, Object> variables;
     private final Object cursor;
     private final boolean kept;
@@ -45,19 +44,16 @@ final class Page implements Slot.Owner {
     private volatile boolean cut;
     private volatile Map<String, Object> next = Map.of();
     private volatile boolean stepsDone;
+    // read and written by the thread of the paginate alone
+    private boolean stepsTold;
     private volatile boolean complete;
     private volatile Throwable failure;
 
-    Page(int index, Map<String, Object> variables, Object cursor, boolean kept, Listener listener) {
-        this.index = index;
+    Page(Map<String, Object> variables, Object cursor, boolean kept, Listener listener) {
         this.variables = variables;
         this.cursor = cursor;
         this.kept = kept;
         this.listener = listener;
-    }
-
-    int index() {
-        return index;
     }
 
     /**
@@ -136,6 +132,15 @@ final class Page implements Slot.Owner {
             this.stepsDone = true;
             listener.changed();
         }
+    }
+
+    boolean isStepsTold() {
+        return stepsTold;
+    }
+
+    // the paginate told that the page's steps are done
+    void stepsTold() {
+        this.stepsTold = true;
     }
 
     boolean isComplete() {

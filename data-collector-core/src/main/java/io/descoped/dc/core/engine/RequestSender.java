@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +33,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
  * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
  * and an interrupted attempt is not tried again.
+ * <p>
+ * A {@code put} sends its body as a {@code post} does; a {@code delete} sends none. The body of a {@code get} that
+ * splits an item stream goes to a temporary file, which is deleted when the request fails; otherwise the function
+ * that fetched it deletes it when its steps end ({@link Fetched#deleteFile()}). Each failed attempt is told
+ * ({@link EngineEvents#attemptFailed}), each attempt that is tried again, and the end of the request; a {@code get}
+ * that fails tells that too.
  */
 final class RequestSender {
 
@@ -70,32 +77,69 @@ final class RequestSender {
      */
     Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
+        Request request = null;
+        try {
+            request = request(function, variables);
+            return fetch(function, request, variables, retry,
+                    toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
+        } catch (RuntimeException e) {
+            if (function.method() == Method.GET) {
+                events.getFailed(request == null ? "" : Masking.url(request.url()), e);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * The kind of a request function, as its method: {@code Get}, {@code Post}, {@code Put} or {@code Delete}.
+     *
+     * @param function the function
+     * @return the kind
+     */
+    static String kind(io.descoped.dc.api.model.Request function) {
+        String method = function.method().name();
+        return method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    // the request: its method and body, its headers, its URL filled in
+    private Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
         Request.Builder builder = Request.newRequestBuilder();
         switch (function.method()) {
             case GET -> builder.GET();
             case POST -> builder.POST(bodies.body(function.body(), variables, builder));
-            case PUT, DELETE -> throw new UnsupportedOperationException(
-                    "The engine that runs the model does not send a " + function.method() + " yet");
+            case PUT -> builder.PUT(bodies.body(function.body(), variables, builder));
+            case DELETE -> builder.DELETE();
         }
         headers(builder, variables, function.headers());
-        String url = expressions.fill(function.url(), variables, "url");
-        builder.url(url);
-        Request request = builder.build();
-        Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-        Attempts attempts = new Attempts(request, acceptance, variables, retry,
-                toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
+        builder.url(expressions.fill(function.url(), variables, "url"));
+        return builder.build();
+    }
+
+    // the attempts of the request; the file of an item stream is deleted when the request fails
+    private Fetched fetch(io.descoped.dc.api.model.Request function, Request request, Map<String, Object> variables,
+                          Retry retry, FileBodyHandler file) {
+        Attempts attempts = null;
         long started = System.currentTimeMillis();
-        Response response = attempts.send();
+        Response response;
+        try {
+            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
+            attempts = new Attempts(function, request, acceptance, variables, retry, file);
+            response = attempts.send();
+        } catch (RuntimeException | Error e) {
+            Fetched.delete(attempts == null ? file : attempts.file);
+            throw e;
+        }
         long duration = System.currentTimeMillis() - started;
-        events.requestAnswered(url, response == null ? -1 : response.statusCode(), Duration.ofMillis(duration));
+        events.requestDone(kind(function), function.id(), Duration.ofMillis(duration));
         if (response == null) {
+            Fetched.delete(attempts.file);
             // the failure of the last attempt is the cause, so the run's failure says why
             throw new IllegalStateException("No response received. An unhandled error occurred: "
                     + Masking.url(request.url()), attempts.lastFailure);
         }
         Masking masking = settings.masking();
-        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), url, response.statusCode(),
-                masking.headers(request.headers()), masking.headers(response.headers()), duration));
+        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), request.url(), response.statusCode(),
+                masking.headers(request.headers()), masking.headers(response.headers()), duration), attempts.file);
     }
 
     // the specification's headers, each a template, or else the worker's, as given; then the request's own
@@ -116,6 +160,7 @@ final class RequestSender {
 
     // the attempts of one request
     private final class Attempts {
+        private final io.descoped.dc.api.model.Request function;
         private final Request request;
         private final Acceptance acceptance;
         private final Map<String, Object> variables;
@@ -123,8 +168,9 @@ final class RequestSender {
         private FileBodyHandler file;
         private Exception lastFailure;
 
-        Attempts(Request request, Acceptance acceptance, Map<String, Object> variables, Retry retry,
-                 FileBodyHandler file) {
+        Attempts(io.descoped.dc.api.model.Request function, Request request, Acceptance acceptance,
+                 Map<String, Object> variables, Retry retry, FileBodyHandler file) {
+            this.function = function;
             this.request = request;
             this.acceptance = acceptance;
             this.variables = variables;
@@ -144,6 +190,7 @@ final class RequestSender {
                         throw e;
                     }
                     lastFailure = e;
+                    failed(attempt + 1, count);
                     if (LOG.isErrorEnabled()) {
                         LOG.error("Request error occurred - retrying {} of {}: {}", attempt + 1, count,
                                 Masking.url(request.url()));
@@ -152,6 +199,14 @@ final class RequestSender {
                 }
             }
             return null;
+        }
+
+        // tells that an attempt failed, and that it is tried again when attempts are left
+        private void failed(int attempt, int count) {
+            events.attemptFailed(kind(function), function.id(), attempt);
+            if (attempt < count) {
+                events.requestRetried(Masking.url(request.url()), attempt);
+            }
         }
 
         // sent again after the rule's wait while the answer has the rule's status; then checked
@@ -172,7 +227,6 @@ final class RequestSender {
         // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
         // wait's, or the refusal of the answer
         private Response attempt(boolean check) {
-            events.requestSent(request.url());
             AtomicReference<Throwable> failure = new AtomicReference<>();
             CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {

@@ -538,8 +538,8 @@ it exists so that the same tests run on both engines, and it goes when the new e
 
 Surefire passes the property to each forked test JVM (core, server and samples). A test of a behaviour in which the
 engines differ on purpose asserts each engine's own outcome with `EngineCase.onTheModelEngine()`, never a weaker
-assertion that both pass; the difference is in the table of `docs/new-engine.md`. CI runs the classes that must pass
-on the new engine in a step of its own (`ci.yml`, the build job).
+assertion that both pass; the difference is in the table of `docs/new-engine.md`. CI runs every test of every module
+on the new engine too, in a job of its own beside the build (`ci.yml`, the job `model-engine`).
 
 ## Using dc as a library
 

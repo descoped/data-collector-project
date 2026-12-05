@@ -185,6 +185,11 @@ may change. Every such change is listed here.
 - **The node interfaces are data only.** A node has its properties and nothing that acts. `Base` has one member,
   `kind()`: the simple name of the node's record (`Get`, `JqPath`), which the node metrics use as their `type` label,
   as before.
+- **A `Processor` has a second method, on plain values.** `process(Processor.Input)` is given the response of the
+  function the `process` step is in and the variables the step sees (`Processor.Input`, a record, so it can grow),
+  and returns the variables it sets as a map. The engine that runs the model calls it; today's engine calls
+  `process(ExecutionContext)`, as before. Both methods are abstract, so a processor implements both, doing the same
+  in each.
 - **A `Process` names its processor and holds no class.** `processor()` is the name of the processor's provider, or,
   for `process(Class)` with a class no provider registers, the class's qualified name (before: its simple name). The
   worker resolves every name once, when it is built, among the `ProcessorProvider`s and the classes registered with

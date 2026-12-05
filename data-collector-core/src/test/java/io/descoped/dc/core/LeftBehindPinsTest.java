@@ -34,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * threads it started (by name, compared with those that lived before it), the content it buffered in the store and
  * did not publish, and the files it wrote to the temporary directory. The test server's own threads (XNIO) start
  * when it needs them, so they are not the run's and are left out. Open connections to the source cannot be seen:
- * the scripted source sees requests, not connections.
+ * the scripted source sees requests, not connections. The engine that runs the model deletes the file of an item
+ * stream when the steps of its function have ended, however they end (X4 in docs/new-engine.md): the tests of the
+ * files assert each engine's own outcome.
  */
 @ExtendWith(TestServerExtension.class)
 class LeftBehindPinsTest {
@@ -73,8 +75,10 @@ class LeftBehindPinsTest {
         COMPLETED, FAILED, STOPPED
     }
 
-    // threads that are not a run's: the test server's, and those the JVM starts by itself at any time
-    static final List<String> NOT_A_RUNS = List.of("XNIO", "Attach Listener", "ForkJoinPool.commonPool", "Common-Cleaner");
+    // threads that are not a run's: the test server's, and those the JVM starts by itself at any time, among them the
+    // carriers of virtual threads (ForkJoinPool-N-worker-N), which it starts when a virtual thread needs one and keeps
+    static final List<String> NOT_A_RUNS = List.of("XNIO", "Attach Listener", "ForkJoinPool.commonPool", "ForkJoinPool-",
+            "Common-Cleaner");
 
     // the threads alive now that were not alive before, but those that are not a run's; each name with its numbers
     // as N
@@ -153,7 +157,8 @@ class LeftBehindPinsTest {
     }
 
     // K1, X4: a body streamed for xml-items is left in the temporary directory after a run that completed: one file,
-    // readable and writable by its owner only, that holds the body as it came. The test deletes it
+    // readable and writable by its owner only, that holds the body as it came. The test deletes it. The engine that
+    // runs the model leaves none
     @Test
     @Tag("odd")
     @Timeout(60)
@@ -169,17 +174,21 @@ class LeftBehindPinsTest {
             left = LeftBehindFiles.holding(before, body);
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(1, left.size(), left::toString);
-            assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
-            assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
-                    Files.getPosixFilePermissions(left.getFirst()));
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(List.of(), left);
+            } else {
+                assertEquals(1, left.size(), left::toString);
+                assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
+                assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+                        Files.getPosixFilePermissions(left.getFirst()));
+            }
         } finally {
             LeftBehindFiles.delete(left);
         }
     }
 
     // K1, X4: a body streamed for json-items is left in the temporary directory after a run that was stopped too.
-    // The test deletes it
+    // The test deletes it. The engine that runs the model leaves none
     @Test
     @Tag("odd")
     @Timeout(60)
@@ -203,8 +212,12 @@ class LeftBehindPinsTest {
             left = LeftBehindFiles.holding(before, body);
 
             assertEquals(Status.CANCELED, ending.status(), ending.causes()::toString);
-            assertEquals(1, left.size(), left::toString);
-            assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
+            if (EngineCase.onTheModelEngine()) {
+                assertEquals(List.of(), left);
+            } else {
+                assertEquals(1, left.size(), left::toString);
+                assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
+            }
         } finally {
             LeftBehindFiles.delete(left);
         }

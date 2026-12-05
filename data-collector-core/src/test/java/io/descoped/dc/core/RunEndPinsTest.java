@@ -52,7 +52,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * A response body streamed to a file (items split with json-items) is never deleted (K1, X4): the file stays in the
  * temporary directory after the run, whether the run completed, retried the request or failed. A defect, I believe:
- * a long-running server fills its disk with every feed it downloaded.
+ * a long-running server fills its disk with every feed it downloaded. The engine that runs the model deletes it when
+ * the steps of its function have ended, or when its request fails (X4 in docs/new-engine.md).
  */
 @ExtendWith(TestServerExtension.class)
 class RunEndPinsTest {
@@ -268,20 +269,23 @@ class RunEndPinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure() throws Exception {
+        // the files each run leaves: one on today's engine, none on the engine that runs the model
+        int left = EngineCase.onTheModelEngine() ? 0 : 1;
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(RunEndPinsTest::array);
 
             String completed = UUID.randomUUID().toString();
             assertEquals(Status.COMPLETED, download(engineCase, completed, 0));
-            assertEquals(1, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
+            assertEquals(left, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
 
             String retried = UUID.randomUUID().toString();
             assertEquals(Status.COMPLETED, download(engineCase, retried, 1));
-            assertEquals(1, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
+            assertEquals(left, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
 
             String failed = UUID.randomUUID().toString();
             assertEquals(Status.FAILED, download(engineCase, failed, 3));
-            assertEquals(1, countAndDelete(tempFilesHolding(failed)), "a run whose request is refused on every attempt leaves its file");
+            assertEquals(left, countAndDelete(tempFilesHolding(failed)),
+                    "a run whose request is refused on every attempt leaves its file");
 
             assertEquals(List.of("1", "2"), engineCase.positions("run-end-0"));
             assertEquals(List.of("1", "2"), engineCase.positions("run-end-1"));

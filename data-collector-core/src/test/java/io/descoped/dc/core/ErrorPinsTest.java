@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -491,6 +492,51 @@ class ErrorPinsTest {
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get("/feed?page=0"), engineCase.source().lines());
+            assertEquals(List.of(), engineCase.positions(TOPIC));
+        }
+    }
+
+    // six items ask for their documents at once, and the source refuses them all at once: several items fail at the
+    // same moment, and the run fails with the failure of an item, never with an error of the engine's own counting
+    @Test
+    @Timeout(120)
+    void thatItemsThatFailAtOnceFailTheRunWithAnItemsFailure() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure(THREADS, "6").configure("data.collector.http.request.retryCount", "1");
+            CountDownLatch arrived = new CountDownLatch(6);
+            engineCase.source().script(request -> {
+                if (!request.path().startsWith("/doc/")) {
+                    return Answer.json("""
+                            {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "4"}, {"id": "5"}, {"id": "6"}]}""");
+                }
+                arrived.countDown();
+                try {
+                    arrived.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return Answer.json(404, NOT_FOUND);
+            });
+            Ending ending = engineCase.run("""
+                    specification ERRORS "items that fail at once" {
+                      topic "errors"
+
+                      get list "https://source.test/items" {
+                        items jq '.items[]' key jq '.id' {
+                          call doc(id = jq '.id')
+                          store item
+                        }
+                      }
+
+                      get doc "https://source.test/doc/${id}" {
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertTrue(ending.failure() instanceof RuntimeException, ending.causes()::toString);
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("No response received")),
+                    ending.causes()::toString);
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
     }

@@ -4,6 +4,8 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.context.ExecutionContext;
 
+import java.util.Map;
+
 /**
  * Providers registered in this module's test resources, as a deployment registers its own.
  */
@@ -19,6 +21,11 @@ public final class TestProviders {
         @Override
         public ExecutionContext process(ExecutionContext input) {
             return ExecutionContext.empty().variable("next", "42");
+        }
+
+        @Override
+        public Map<String, Object> process(Input input) {
+            return Map.of("next", "42");
         }
     }
 

@@ -2,14 +2,24 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.http.Response;
+import io.descoped.dc.core.document.FileBodyHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Files;
 
 /**
- * A response a function fetched, with what the content store writes in a manifest about its request.
+ * A response a function fetched, with what the content store writes in a manifest about its request, and the
+ * temporary file its body went to, for an item stream.
  *
  * @param response the response
  * @param info     the request's URL, status, masked headers and duration
+ * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
  */
-record Fetched(Response response, HttpRequestInfo info) {
+record Fetched(Response response, HttpRequestInfo info, FileBodyHandler file) {
+
+    private static final Logger LOG = LoggerFactory.getLogger(Fetched.class);
 
     /**
      * The body, read into memory; empty when the body went to a file.
@@ -18,5 +28,30 @@ record Fetched(Response response, HttpRequestInfo info) {
      */
     byte[] body() {
         return response.body();
+    }
+
+    /**
+     * Deletes the file the body went to, if it did.
+     */
+    void deleteFile() {
+        delete(file);
+    }
+
+    /**
+     * Stops a handler of a temporary file, so it writes no more, and deletes its file. A file that cannot be deleted
+     * is logged, by its name only, and does not fail the run.
+     *
+     * @param file the handler, or {@code null}
+     */
+    static void delete(FileBodyHandler file) {
+        if (file == null) {
+            return;
+        }
+        file.stop();
+        try {
+            Files.deleteIfExists(file.getFile());
+        } catch (IOException e) {
+            LOG.warn("A temporary file could not be deleted: {}", file.getFile().getFileName());
+        }
     }
 }

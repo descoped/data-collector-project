@@ -37,7 +37,10 @@ import java.util.stream.Collectors;
  * <p>
  * A {@code store} directly in an item stores the item, with its state, under the item's slot; anywhere else under the
  * item (in an {@code each}, or in a called function) it stores the response of its function. The {@code next} values
- * of a function are read after its items are counted, or where the first {@code next} is when it has no items.
+ * of a function are read after its items are counted, or where the first {@code next} is when it has no items. A
+ * {@code process} step sets variables of the later steps of its function ({@link Processes}).
+ * <p>
+ * The temporary file of an item stream is deleted when the steps of its function have ended, however they end.
  */
 final class Functions {
 
@@ -50,13 +53,14 @@ final class Functions {
     private final ItemFanOut items;
     private final StreamWriter writer;
     private final CommittedPositions committed;
+    private final Processes processes;
     private final Masking masking;
     private final EngineEvents events;
     private final RunControl control;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Expressions expressions,
-              ItemFanOut items, StreamWriter writer, CommittedPositions committed, Masking masking,
-              EngineEvents events, RunControl control) {
+              ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
+              Masking masking, EngineEvents events, RunControl control) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -64,6 +68,7 @@ final class Functions {
         this.items = items;
         this.writer = writer;
         this.committed = committed;
+        this.processes = processes;
         this.masking = masking;
         this.events = events;
         this.control = control;
@@ -107,6 +112,7 @@ final class Functions {
 
     private void paginate(Paginate paginate, Map<String, Object> variables, Frame caller) {
         control.paginateStarted();
+        events.paginateStarted(paginate.id(), paginate.readAhead());
         try {
             new PageLoop(paginate, caller, this, writer, committed, expressions, events).run(variables);
         } catch (InterruptedException e) {
@@ -131,18 +137,15 @@ final class Functions {
         return variables;
     }
 
-    // a request function: its request, then its steps on its response
+    // a request function: its request, then its steps on its response; then the file of an item stream is deleted
     private void request(Request request, Map<String, Object> variables, Frame caller, Page page) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, variables, retry, streamsItems(request));
-        if (page != null) {
-            if (page.isKept() && page.cursor() == null) {
-                throw new ExecutionException(String.format("Unable to resolve position for function %s.addPageContent(%s)!",
-                        request.id(), "cursor"));
-            }
-            page.fetched(fetched);
+        try {
+            steps(request, caller.function(variables, fetched, retry), page);
+        } finally {
+            fetched.deleteFile();
         }
-        steps(request, caller.function(variables, fetched, retry), page);
     }
 
     private static boolean streamsItems(Request request) {
@@ -154,16 +157,36 @@ final class Functions {
         boolean hasItems = request.steps().stream().anyMatch(Items.class::isInstance);
         Map<String, Object> next = new LinkedHashMap<>();
         try (TaskGroup group = hasItems ? TaskGroup.failFast() : null) {
-            runSteps(request, frame, group, page, next);
-            if (page != null) {
-                page.stepsDone(next);
-            }
+            ownSteps(request, frame, group, page, next);
             if (group != null) {
                 group.join();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);
+        }
+    }
+
+    // the steps that run on the function's thread, which are a page's when it has one; a failure of one of them is the
+    // failure of a get, and one of an item is not
+    private void ownSteps(Request request, Frame frame, TaskGroup group, Page page, Map<String, Object> next) {
+        try {
+            if (page != null) {
+                if (page.isKept() && page.cursor() == null) {
+                    throw new ExecutionException(String.format(
+                            "Unable to resolve position for function %s.addPageContent(%s)!", request.id(), "cursor"));
+                }
+                page.fetched(frame.response());
+            }
+            runSteps(request, frame, group, page, next);
+            if (page != null) {
+                page.stepsDone(next);
+            }
+        } catch (RuntimeException e) {
+            if (request.method() == Method.GET) {
+                events.getFailed(Masking.url(frame.response().info().getUrl()), e);
+            }
+            throw e;
         }
     }
 
@@ -174,7 +197,8 @@ final class Functions {
         for (Step step : request.steps()) {
             if (step instanceof Items itemsStep) {
                 nextRead = true;
-                if (!items.run(itemsStep, frame, group, page, () -> next(request, frame, next), item -> item(itemsStep, item))) {
+                if (!items.run(itemsStep, request.id(), frame, group, page, () -> next(request, frame, next),
+                        item -> item(itemsStep, item))) {
                     return;
                 }
             } else if (!(step instanceof Next)) {
@@ -210,8 +234,7 @@ final class Functions {
             case Store store -> store(store, frame);
             case Each each -> each(each, frame);
             case Console _ -> console(frame);
-            case ProcessStep _ -> throw new UnsupportedOperationException(
-                    "The engine that runs the model does not run a process yet");
+            case ProcessStep process -> processes.run(process, frame);
             case Items _, Next _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
         }
     }

@@ -25,6 +25,9 @@ import java.util.concurrent.locks.ReentrantLock;
  * the stream or whose {@code until} holds, seeing that page's {@code next} values only, as text. When no page is asked
  * for once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A page
  * that failed fails the paginate, in a {@link CompletionException}, when it is the oldest page not complete.
+ * <p>
+ * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
+ * page tells when it starts, and the positions it expects and those the writer released.
  */
 final class PageLoop implements Page.Listener {
 
@@ -43,7 +46,6 @@ final class PageLoop implements Page.Listener {
     private long expectedTotal;
     private long releasedTotal;
     private int pending = 1;
-    private int count;
 
     PageLoop(Paginate paginate, Frame caller, Functions functions, StreamWriter writer, CommittedPositions committed,
              Expressions expressions, EngineEvents events) {
@@ -78,7 +80,7 @@ final class PageLoop implements Page.Listener {
         Page head;
         lock.lockInterruptibly();
         try {
-            while (!readyToReadAhead() && !isDone(pages.peekFirst())) {
+            while (!readyToReadAhead() && !changed(pages.peekFirst())) {
                 changed.await();
             }
             readAhead = readyToReadAhead();
@@ -92,6 +94,7 @@ final class PageLoop implements Page.Listener {
         if (readAhead) {
             readAhead(group);
         }
+        stepsDone(head);
         if (head.failure() != null) {
             throw new CompletionException(head.failure());
         }
@@ -115,6 +118,19 @@ final class PageLoop implements Page.Listener {
 
     private static boolean isDone(Page page) {
         return page.isComplete() || page.failure() != null;
+    }
+
+    // the page is done, or its steps are done and that is not told yet
+    private static boolean changed(Page page) {
+        return isDone(page) || page.isStepsDone() && !page.isStepsTold();
+    }
+
+    // tells once that the steps of the oldest page not complete are done
+    private void stepsDone(Page head) {
+        if (head.isStepsDone() && !head.isStepsTold()) {
+            head.stepsTold();
+            events.pageStepsDone(paginate.id());
+        }
     }
 
     private void removeHead() {
@@ -165,7 +181,7 @@ final class PageLoop implements Page.Listener {
         Page page;
         lock.lock();
         try {
-            page = new Page(count++, variables, cursor(variables), paginate.keepPages(), this);
+            page = new Page(variables, cursor(variables), paginate.keepPages(), this);
             pages.add(page);
             last = page;
             // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it
@@ -176,6 +192,7 @@ final class PageLoop implements Page.Listener {
         Map<String, Object> pageVariables = new LinkedHashMap<>(variables);
         pageVariables.put(paginate.cursor().alias(), page.cursor());
         group.fork(() -> {
+            events.pageStarted(paginate.id());
             try {
                 functions.page(paginate.page(), pageVariables, document, body, caller, page);
                 page.complete();
@@ -200,7 +217,7 @@ final class PageLoop implements Page.Listener {
         if (page.isKept() && page.expected() > 0 && !page.isCut() && !committed.isCommittedPage(page.cursor())) {
             writer.page(page.cursor().toString(), page.fetched().body(), page.fetched().info());
         }
-        events.pageDone(paginate.id(), page.index());
+        events.pageComplete(paginate.id());
     }
 
     // the until of a page sees that page's next values only, as text, without ENV. A failure of the expression is
@@ -226,6 +243,7 @@ final class PageLoop implements Page.Listener {
         lock.lock();
         try {
             expectedTotal += positions;
+            events.positionsExpected(paginate.id(), positions);
             pending--;
             if (pending < 0) {
                 throw new IllegalStateException("count-after-decrement < 0");
@@ -241,6 +259,7 @@ final class PageLoop implements Page.Listener {
         lock.lock();
         try {
             releasedTotal += positions;
+            events.positionsCompleted(paginate.id(), positions);
             if (pending == 0) {
                 readAheadBelow();
             }
