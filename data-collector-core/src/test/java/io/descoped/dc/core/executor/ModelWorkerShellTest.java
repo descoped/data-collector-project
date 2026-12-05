@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The shell of a worker built from a model. On the engine that runs the model ({@code -Ddc.engine=model}) the builder
  * makes nothing that only today's engine uses: no thread pool, no tasks, no termination flag, no counters, no
- * reordering and no run value of the nodes; the services both engines use are there, and {@link Worker#context()}
+ * reordering and no run value of the nodes; the services both engines use are there, and {@link Worker#services()}
  * gives them. The rest of the build is ModelWorkerBuildTest's.
  */
 class ModelWorkerShellTest {
@@ -37,7 +37,7 @@ class ModelWorkerShellTest {
                 .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST))
                 .configuration(Map.of("content.stream.connector", "discarding"))
                 .build();
-        Services services = worker.context().services();
+        Services services = worker.services();
 
         BOTH_ENGINES.forEach(type -> assertTrue(services.contains(type), type::getName));
         boolean onTheModel = EngineSwitch.runsTheModel();

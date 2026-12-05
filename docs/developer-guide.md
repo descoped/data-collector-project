@@ -460,7 +460,7 @@ the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEnd
 `WorkerHealthPinTest`, `WorkerHealthEventsTest`, `EngineEventsPinTest`, `EngineObserverMetricsTest`,
 `IterationLimitPinsTest`, `CommittedPositionsPinsTest`, `GetTest`, `PostTest`, `MockDataTest`,
 `RunStartVariablesTest`, `TemplateNullTest`, `SharedSpecificationTest`, `ExpressionCallSitePinsTest` and
-`WorkerPageTopicTest` are written this way (`GetTest` keeps a few unit tests of today's classes beside them), and
+`WorkerPageTopicTest` are written this way, and
 so are the pins of what the engine does with the stream: `StorePinsTest`,
 `PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, with
 `NestedFetchTest` (the owner's case of nested fetches), and of what unit
@@ -477,12 +477,16 @@ stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
 Every test file is one of two kinds, and `TestsThatStayTest` (core) holds it: a file that stays names nothing of
 today's engine (a node, a builder, the node-built `Specification`, an execution context, the plan of nodes, a handler,
 the lowering, `Executor`, `FixedThreadPool`, `WorkerTasks`, `SpecificationRun`, `NodeEngineRun`, `ModelDump`,
-`NodeWalker`), so it runs on both engines; a file that goes with today's engine is in the test's list, by the reason it
-goes. A test of something that stays builds its input from the text of a specification (`EngineCase`, or
-`TextModels` for a model), or calls the thing with plain values, as the engine that runs the model calls it
-(`ExpressionScope.of(configuration, variables, positions)`, `CorrelationIds.create()`, the parsers of
-`io.descoped.dc.core.document`, `CompiledModel.compile(model)`, `QueryBindings`). The few files that stay and read a
-worker's services through `Worker.context()` are in a second list of the test.
+`NodeWalker`, a call of `context()`), so it runs on both engines; a file that goes with today's engine is in the
+test's list, by the reason it goes. A test of something that stays builds its input from the text of a specification
+(`EngineCase`, or `TextModels` for a model), or calls the thing with plain values, as the engine that runs the model
+calls it (`ExpressionScope.of(configuration, variables, positions)`, `CorrelationIds.create()`, the parsers of
+`io.descoped.dc.core.document`, `CompiledModel.compile(model)`, `QueryBindings`); it reads a worker's services through
+`Worker.services()`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils), which
+a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`): a processor implements
+`process(ExecutionContext)` for today's engine beside `process(Input)`, so the two files are in a second list of the
+test, which lets them name an execution context and nothing else of today's engine; the swap deletes that method from
+each processor.
 
 `start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
 `start(text, beforeStart)` gives the run's worker id to the test before the run starts, so the test can listen for

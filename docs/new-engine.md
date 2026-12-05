@@ -73,19 +73,21 @@ model, checks, compile of the model, engine. With the switch at `model`:
    `ModelEngineRun` gives the engine the worker's events (`EngineObserverEvents`, with the worker's id), which tell
    the engine observers what the engine does.
 
-`Worker.context()` still gives an execution context on the new path, with the services both engines have (the
-configuration, the content store, the client, the certificates, the processors, the compiled tables and the committed
-positions) and the builder's variables and state; the new engine never reads it. Its callers, and those of
-`run()` and `runAsync()`, which return an execution context:
+`Worker.services()` gives the worker's services on both paths; on the new path they are the services both engines
+have (the configuration, the content store, the client, the certificates, the processors, the compiled tables and the
+committed positions). `Worker.context()` still gives an execution context on the new path, with those services and
+the builder's variables and state; the new engine never reads it. The callers of `services()` and `context()`, and
+those of `run()` and `runAsync()`, which return an execution context:
 
 | Method | Caller | What it reads |
 |---|---|---|
 | `Worker.run()` | the tests that run a worker, `runAsync()` | nothing of the returned context |
 | `Worker.runAsync()` | the server's `WorkManager.run` | only the failure, in `whenComplete`; `WorkManagerTest` asserts the future's value is not `null` |
-| `Worker.context()` | `CompiledTextsTest`, `CompiledRun` (core's tests) | the `CompiledTexts` and `CompiledQueries` services |
-| `Worker.context()` | `ProcessorRegistryTest` | the `ProcessorRegistry` service |
-| `Worker.context()` | `CertificateScannerTest`, `WorkerTest`, `ModelWorkerBuildTest` | the `CertificateFactory` and `Client` services |
-| `Worker.context()` | `WorkerOldEngineTest`, `ModelWorkerShellTest` (they go with today's engine) | the global state of a worker built from nodes; which services a worker of each engine has |
+| `Worker.services()` | `CompiledTextsTest`, `CompiledRun` (core's tests) | the `CompiledTexts` and `CompiledQueries` services |
+| `Worker.services()` | `ProcessorRegistryTest` | the `ProcessorRegistry` service |
+| `Worker.services()` | `CertificateScannerTest`, `WorkerTest`, `ModelWorkerBuildTest` | the `CertificateFactory` and `Client` services |
+| `Worker.services()` | `ModelWorkerShellTest` (it goes with today's engine) | which services a worker of each engine has |
+| `Worker.context()` | `WorkerOldEngineTest` (it goes with today's engine) | the global state of a worker built from nodes |
 | `Worker.topic()` | the server (`WorkManager`), tests | the topic in the context's global state |
 | `WorkerObservable.context()` | none | |
 
@@ -145,7 +147,7 @@ engine inventory.
 | B2 | A fault of a query is reported at each node the lowering makes of its part: the split and the key of items twice, the when query of an accept once for each status code and value. | Once. | The same fault reported many times. | `CompiledModelEqualityTest.aFaultTodaysPathReportsAtEachNodeOfAPartIsReportedOnce` |
 | B3 | A model whose functions call each other so often that the plan, which expands a function at every place that calls it, has more than 100 000 steps is refused (`plan.too-large`), though the checks on the model accept it. | It is compiled, each function once, and runs. | A refusal of a model the checks accept. | `CompiledModelEqualityTest.aModelWhosePlanWouldBeTooLargeIsCompiled` |
 | B4 | `WorkerBuilder.printConfiguration()` logs the dump of the nodes, with secret values masked, when the lowering gives nodes. | It logs the canonical text of the model, with the same values masked, when the check finds no error. | There are no nodes. | `MaskedModelTest` |
-| B5 | `Worker.context()` holds every service of today's engine. | It holds the services both engines use: no thread pool, tasks, termination flag, counters, reordering or run value of the nodes. | The new engine uses none of them. | `ModelWorkerShellTest.aWorkerOfAModelHasTheServicesOfItsEngine` |
+| B5 | `Worker.services()`, and the services of `Worker.context()`, hold every service of today's engine. | They hold the services both engines use: no thread pool, tasks, termination flag, counters, reordering or run value of the nodes. | The new engine uses none of them. | `ModelWorkerShellTest.aWorkerOfAModelHasTheServicesOfItsEngine` |
 
 ## Copied for now
 

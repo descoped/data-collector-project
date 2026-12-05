@@ -25,12 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * outlives today's engine; or it goes with today's engine, and is in {@link #GOES}. The test reads the test sources of
  * every module (and the main sources of data-collector-testutils, which only tests use) and fails when a file that is
  * not in {@link #GOES} names a node, a builder, the node-built specification, an execution context, the plan of
- * nodes, a handler, the lowering or a class of today's executor. When today's engine is deleted, the files of
- * {@link #GOES} are deleted with it, and this test too.
+ * nodes, a handler, the lowering, a class of today's executor or a call of {@code context()}. When today's engine is
+ * deleted, the files of {@link #GOES} are deleted with it, and this test too.
  * <p>
- * {@link #WORKER_CONTEXT} is the list of the files that stay and read a worker's services through
- * {@code Worker.context()}, which gives an execution context: the one way to a worker's services until the worker
- * gives them without a context.
+ * {@link #PROCESSORS} is the list of the files that stay and hold processors: a processor implements
+ * {@code process(ExecutionContext)}, which today's engine calls, until that method goes from {@code Processor}. Such
+ * a file names nothing else of today's engine; when today's engine is deleted, that method is deleted from each
+ * processor of the file.
  */
 class TestsThatStayTest {
 
@@ -48,12 +49,11 @@ class TestsThatStayTest {
                     + "|\\b(Builders|ExecutionContext|Executor|Plans|Plan|PlanStep|PlanSteps|Compilation|CompiledPlan"
                     + "|FixedThreadPool|WorkerTasks|SpecificationRun|NodeEngineRun|ModelDump|NodeWalker"
                     + "|Lowering|LoweredSpecification|LoweredExamples)\\b"
-                    + "|\\.getSpecification\\(\\)|\\.plan\\(\\)");
+                    + "|\\.getSpecification\\(\\)|\\.plan\\(\\)|\\.context\\(\\)");
 
-    /**
-     * An execution context read from what holds one, a worker or its observable: a call of {@code context()}.
-     */
-    static final Pattern CONTEXT_SERVICES = Pattern.compile("\\.context\\(\\)");
+    // what a processor names of today's engine: the method that takes and gives an execution context
+    private static final Pattern PROCESSOR_METHOD = Pattern.compile(
+            " (ExecutionContext|io\\.descoped\\.dc\\.api\\.context)$");
 
     // a file of the package of the node-built specification names it without an import
     private static final Pattern API_PACKAGE = Pattern.compile("(?m)^package io\\.descoped\\.dc\\.api;");
@@ -70,14 +70,11 @@ class TestsThatStayTest {
     static final Map<String, List<String>> GOES = goes();
 
     /**
-     * The files that stay and read a worker's services through {@code Worker.context()}.
+     * The files that stay and hold processors, whose method of today's engine goes with it.
      */
-    static final List<String> WORKER_CONTEXT = List.of(
-            CORE + "CompiledRun.java",
-            CORE + "el/CompiledTextsTest.java",
-            CORE + "executor/ModelWorkerBuildTest.java",
-            CORE + "executor/WorkerTest.java",
-            CORE + "security/CertificateScannerTest.java");
+    static final List<String> PROCESSORS = List.of(
+            CORE + "TestProcessors.java",
+            TESTUTILS + "test/java/io/descoped/dc/test/providers/TestProviders.java");
 
     private static Map<String, List<String>> goes() {
         Map<String, List<String>> goes = new LinkedHashMap<>();
@@ -97,6 +94,7 @@ class TestsThatStayTest {
                 CORE + "handler/HandlersTest.java",
                 CORE + "handler/HttpStatusValidationHandlerTest.java",
                 CORE + "handler/PrefetchAlgorithmTest.java",
+                CORE + "handler/ProcessHandlerTest.java",
                 CORE + "handler/QueriesTest.java",
                 CORE + "handler/QueryResultHandlersTest.java",
                 CORE + "handler/RegExHandlerTest.java",
@@ -121,11 +119,6 @@ class TestsThatStayTest {
                 CORE + "compile/ModelPathBoundaryTest.java",
                 CORE + "engine/EngineBoundaryTest.java",
                 CORE + "executor/ModelWorkerShellTest.java"));
-        goes.put("another pull request", List.of(
-                CORE + "EngineNodeKindPinsTest.java",
-                CORE + "GetTest.java",
-                CORE + "executor/ProcessorRegistryTest.java",
-                TESTUTILS + "test/java/io/descoped/dc/test/providers/TestProviders.java"));
         return goes;
     }
 
@@ -169,6 +162,11 @@ class TestsThatStayTest {
         return named;
     }
 
+    // what a file of processors names of today's engine besides the method of today's engine
+    static List<String> namedBesidesTheProcessorMethod(String file) throws IOException {
+        return named(file, TODAYS_ENGINE).stream().filter(named -> !PROCESSOR_METHOD.matcher(named).find()).toList();
+    }
+
     // whether a file of the package io.descoped.dc.api names Specification and does not import the model's: it names
     // the node-built one, which needs no import there
     static boolean namesTheNodeBuiltSpecification(String source) {
@@ -184,24 +182,13 @@ class TestsThatStayTest {
 
         List<String> named = new ArrayList<>();
         for (String file : sources) {
-            if (!goes.contains(file)) {
+            if (PROCESSORS.contains(file)) {
+                named.addAll(namedBesidesTheProcessorMethod(file));
+            } else if (!goes.contains(file)) {
                 named.addAll(named(file, TODAYS_ENGINE));
                 if (namesTheNodeBuiltSpecification(Files.readString(BrregGoldenRunTest.REPOSITORY.resolve(file)))) {
                     named.add(file + " Specification of the package io.descoped.dc.api");
                 }
-            }
-        }
-        assertEquals(List.of(), named);
-    }
-
-    @Test
-    void aTestThatStaysReadsAWorkersServicesThroughItsContextOnlyWhenListed() throws IOException {
-        List<String> goes = GOES.values().stream().flatMap(List::stream).toList();
-
-        List<String> named = new ArrayList<>();
-        for (String file : sources()) {
-            if (!goes.contains(file) && !WORKER_CONTEXT.contains(file)) {
-                named.addAll(named(file, CONTEXT_SERVICES));
             }
         }
         assertEquals(List.of(), named);
@@ -213,17 +200,18 @@ class TestsThatStayTest {
         List<String> sources = sources();
         List<String> listed = new ArrayList<>();
         GOES.values().forEach(listed::addAll);
-        listed.addAll(WORKER_CONTEXT);
+        listed.addAll(PROCESSORS);
         assertEquals(listed.size(), new TreeSet<>(listed).size(), "a file is listed once");
 
         for (String file : listed) {
             assertTrue(sources.contains(file), file);
         }
         for (String file : GOES.values().stream().flatMap(List::stream).toList()) {
-            assertFalse(named(file, TODAYS_ENGINE).isEmpty() && named(file, CONTEXT_SERVICES).isEmpty(), file);
+            assertFalse(named(file, TODAYS_ENGINE).isEmpty(), file);
         }
-        for (String file : WORKER_CONTEXT) {
-            assertFalse(named(file, CONTEXT_SERVICES).isEmpty(), file);
+        for (String file : PROCESSORS) {
+            assertTrue(named(file, TODAYS_ENGINE).stream().anyMatch(named -> PROCESSOR_METHOD.matcher(named).find()),
+                    file);
         }
     }
 
@@ -261,7 +249,10 @@ class TestsThatStayTest {
                 "LoweredSpecification lowered;",
                 "LoweredExamples.lowered(document);",
                 "builder.getSpecification();",
-                "check.plan();");
+                "check.plan();",
+                "worker.context().services().get(Client.class)",
+                "ExecutionContext context = worker.context();",
+                "observable.context().state(key)");
         for (String line : lines) {
             assertTrue(TODAYS_ENGINE.matcher(line).find(), line);
         }
@@ -273,14 +264,15 @@ class TestsThatStayTest {
                 "import java.util.concurrent.ExecutorService;",
                 "void thatOneSpecificationRunsTwiceInARow() {",
                 "ModelDumpTest.class",
-                "SpecificationSource.model(document);")) {
+                "SpecificationSource.model(document);",
+                "worker.services().get(Client.class)",
+                "engineCase.source().requests()",
+                "certificates.getCertificateContext(name)")) {
             assertFalse(TODAYS_ENGINE.matcher(line).find(), line);
         }
-        assertTrue(CONTEXT_SERVICES.matcher("worker.context().services().get(Client.class)").find());
-        assertTrue(CONTEXT_SERVICES.matcher("ExecutionContext context = worker.context();").find());
-        assertTrue(CONTEXT_SERVICES.matcher("observable.context().state(key)").find());
-        assertFalse(CONTEXT_SERVICES.matcher("engineCase.source().requests()").find());
-        assertFalse(CONTEXT_SERVICES.matcher("certificates.getCertificateContext(name)").find());
+        assertTrue(PROCESSOR_METHOD.matcher("TestProcessors.java:6 io.descoped.dc.api.context").find());
+        assertTrue(PROCESSOR_METHOD.matcher("TestProcessors.java:54 ExecutionContext").find());
+        assertFalse(PROCESSOR_METHOD.matcher("TestProcessors.java:54 Builders").find());
         assertTrue(namesTheNodeBuiltSpecification("package io.descoped.dc.api;\n\nSpecification specification;\n"));
         assertFalse(namesTheNodeBuiltSpecification("package io.descoped.dc.api;\n\n" + MODEL_SPECIFICATION
                 + "\n\nSpecification specification;\n"));

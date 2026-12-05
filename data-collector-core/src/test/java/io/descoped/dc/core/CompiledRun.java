@@ -38,9 +38,9 @@ final class CompiledRun {
         if (!EngineCase.onTheModelEngine()) {
             return;
         }
-        assertEquals(0, worker.context().services().get(CompiledTexts.class).misses(),
+        assertEquals(0, worker.services().get(CompiledTexts.class).misses(),
                 "texts the run compiled because its table did not hold them");
-        assertEquals(0, worker.context().services().get(CompiledQueries.class).misses(),
+        assertEquals(0, worker.services().get(CompiledQueries.class).misses(),
                 "queries the run compiled because its table did not hold them");
     }
 }

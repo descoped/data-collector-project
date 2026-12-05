@@ -1,22 +1,10 @@
 package io.descoped.dc.core;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.plan.PlanStep;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.executor.Executor;
-import io.descoped.dc.core.executor.ProcessorRegistry;
-import io.descoped.dc.core.handler.Queries;
+import io.descoped.dc.core.TestProcessors.ReturnNextPagePosition;
 import io.descoped.dc.core.metrics.MetricSamples;
-import io.descoped.dc.test.plan.PlanSteps;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -30,26 +18,19 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static io.descoped.dc.api.Builders.process;
-import static io.descoped.dc.api.Builders.xpath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Runs of a GET: a process step, a page of entries each with its own document, an empty feed, a request timeout of
  * zero, a 404 accepted by its body, retry while, a paginate cut by its entry limit and resumed, and a paginate whose
  * entries fan out in batches. Each run is the text of a specification (EngineCase) against a feed the test scripts
- * (feed below), as the test server's mock feed answers. The unit tests at the end run a process step and the XPath
- * query on today's classes: they go with today's engine.
+ * (feed below), as the test server's mock feed answers. The processor of the process step is
+ * TestProcessors$ReturnNextPagePosition.
  */
 @ExtendWith(TestServerExtension.class)
 class GetTest {
@@ -59,7 +40,6 @@ class GetTest {
     static final String XML = "application/xml";
     static final String ACCEPT = "Accept";
     static final String FROM_POSITION = "fromPosition";
-    static final String NEXT_POSITION = "nextPosition";
     static final String EVENTS = "/events";
     static final String EVENT_DOC = "event-doc";
     static final String ENTRY = "entry";
@@ -101,20 +81,6 @@ class GetTest {
               }
             }
             """;
-
-    final String xml =
-            "<?xml version=\"1.0\"?>" +
-                    "<feed>" +
-                    "    <entry>" +
-                    "        <id>1</id>" +
-                    "    </entry>" +
-                    "    <entry>" +
-                    "        <id>2</id>" +
-                    "    </entry>" +
-                    "    <entry>" +
-                    "        <id>3</id>" +
-                    "    </entry>" +
-                    "</feed>";
 
     @Inject
     TestServer testServer;
@@ -169,7 +135,7 @@ class GetTest {
                       topic "get"
 
                       get list "https://source.test/events?position=${fromPosition}&pageSize=10&json" {
-                        process "io.descoped.dc.core.GetTest$ReturnNextPagePosition" yields nextPosition
+                        process "io.descoped.dc.core.TestProcessors$ReturnNextPagePosition" yields nextPosition
                         call next()
                       }
 
@@ -193,7 +159,7 @@ class GetTest {
                   topic "get"
 
                   get list "https://source.test/events?position=1&pageSize=1&json" {
-                    process "io.descoped.dc.core.GetTest$ReturnNextPagePosition"%s
+                    process "io.descoped.dc.core.TestProcessors$ReturnNextPagePosition"%s
                     call next()
                   }
 
@@ -413,130 +379,4 @@ class GetTest {
             assertEquals(List.of("1", "21", "41", "61"), engineCase.positions(PAGES));
         }
     }
-
-    // the context of a run, with ReturnNextPagePosition registered as a worker registers it, and the response
-    static ExecutionContext processInput(String body) {
-        ExecutionContext input = ExecutionContext.empty().state(Response.class,
-                new MockResponse("http://example.com", new Headers(), 200, body.getBytes()));
-        input.services().register(ProcessorRegistry.class, ProcessorRegistry.resolve(
-                Set.of(ReturnNextPagePosition.class.getName()), Set.of(ReturnNextPagePosition.class)));
-        return input;
-    }
-
-    @Test
-    void thatProcessorReturnsNextPagePosition() {
-        ExecutionContext input = processInput("[{\"id\": \"1\"}, {\"id\": \"2\"}]");
-
-        ExecutionContext output = Executor.execute(PlanSteps.of(process(ReturnNextPagePosition.class).output(NEXT_POSITION).build()), input);
-        assertNotNull(output);
-
-        assertEquals(3L, output.variables().get(NEXT_POSITION));
-    }
-
-    @Test
-    void thatProcessorWithoutRequiredOutputFails() {
-        ExecutionContext input = processInput("[{\"id\": \"1\"}]");
-        PlanStep step = PlanSteps.of(process(ReturnNextPagePosition.class).output("missing").build());
-
-        assertThrows(IllegalStateException.class, () -> Executor.execute(step, input));
-    }
-
-    // #57: every required output must be present, and a process without required outputs passes the check
-    @Test
-    void thatEveryRequiredOutputMustBePresent() {
-        ExecutionContext input = processInput("[{\"id\": \"1\"}]");
-        PlanStep oneOfTwo = PlanSteps.of(process(ReturnNextPagePosition.class).output(NEXT_POSITION).output("missing").build());
-        PlanStep none = PlanSteps.of(process(ReturnNextPagePosition.class).build());
-
-        assertThrows(IllegalStateException.class, () -> Executor.execute(oneOfTwo, input));
-        assertNotNull(Executor.execute(none, input));
-    }
-
-    @Test
-    void thatXpathReturnsList() {
-        List<?> list = Queries.from(PlanSteps.of(xpath("/feed/entry").build())).evaluateList(xml.getBytes());
-
-        assertEquals(3, list.size());
-    }
-
-    @Test
-    void thatXpathReturnsItem() {
-        List<?> list = Queries.from(PlanSteps.of(xpath("/feed/entry").build())).evaluateList(xml.getBytes());
-        List<String> positionsList = list.stream().map(item -> Queries.from(PlanSteps.of(xpath("/entry/id").build())).evaluateStringLiteral(item)).toList();
-
-        assertEquals(3, positionsList.size());
-    }
-
-    static class MockResponse implements Response {
-
-        private final String url;
-        private final Headers headers;
-        private final int statusCode;
-        private final byte[] payload;
-        private final Response previousResponse;
-
-        public MockResponse(String url, Headers headers, int statusCode, byte[] payload) {
-            this.url = url;
-            this.headers = headers;
-            this.statusCode = statusCode;
-            this.payload = payload;
-            this.previousResponse = null;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public Headers headers() {
-            return headers;
-        }
-
-        @Override
-        public int statusCode() {
-            return statusCode;
-        }
-
-        @Override
-        public byte[] body() {
-            return payload;
-        }
-
-        @Override
-        public <R> Optional<BodyHandler<R>> bodyHandler() {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Response> previousResponse() {
-            return Optional.ofNullable(previousResponse);
-        }
-    }
-
-    /**
-     * Sets {@code nextPosition} to the id of the last entry of a JSON list, plus one.
-     */
-    public static class ReturnNextPagePosition implements Processor {
-
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            ExecutionContext output = ExecutionContext.empty();
-            output.variables().put(NEXT_POSITION, nextPosition(input.state(Response.class)));
-            return output;
-        }
-
-        @Override
-        public Map<String, Object> process(Input input) {
-            return Map.of(NEXT_POSITION, nextPosition(input.response()));
-        }
-
-        static long nextPosition(Response response) {
-            String body = new String(response.body(), StandardCharsets.UTF_8);
-            ArrayNode nodeList = JsonParser.createJsonParser().fromJson(body, ArrayNode.class);
-            JsonNode lastNode = nodeList.get(nodeList.size() - 1);
-            return lastNode.get("id").asLong() + 1L;
-        }
-    }
-
 }

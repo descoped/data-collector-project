@@ -121,8 +121,8 @@ class CompiledTextsTest {
                 .build();
         Worker without = Worker.newBuilder().specification(specification()).build();
 
-        CompiledTexts texts = worker.context().services().get(CompiledTexts.class);
-        CompiledTexts expected = without.context().services().get(CompiledTexts.class);
+        CompiledTexts texts = worker.services().get(CompiledTexts.class);
+        CompiledTexts expected = without.services().get(CompiledTexts.class);
         assertEquals(expected.templateTexts(), texts.templateTexts());
         assertEquals(expected.expressionTexts(), texts.expressionTexts());
     }

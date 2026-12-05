@@ -51,7 +51,7 @@ class WorkerTest {
                 .printConfiguration()
                 .build();
 
-        Client client = worker.context().services().get(Client.class);
+        Client client = worker.services().get(Client.class);
         assertEquals(Client.Version.HTTP_1_1, client.version());
         assertEquals("test", worker.getSpecificationId());
     }
@@ -62,7 +62,7 @@ class WorkerTest {
         Worker worker = Worker.newBuilder()
                 .specification(specification(EVENTS))
                 .build();
-        java.net.http.HttpClient httpClient = (java.net.http.HttpClient) worker.context().services().get(Client.class).getDelegate();
+        java.net.http.HttpClient httpClient = (java.net.http.HttpClient) worker.services().get(Client.class).getDelegate();
         assertFalse(httpClient.isTerminated());
 
         worker.run();

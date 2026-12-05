@@ -65,7 +65,7 @@ class ModelWorkerBuildTest {
                 .buildCertificateFactory(certificates)
                 .build();
 
-        assertTrue(worker.context().services().contains(Client.class));
+        assertTrue(worker.services().contains(Client.class));
         assertEquals("topic", worker.topic());
     }
 }
