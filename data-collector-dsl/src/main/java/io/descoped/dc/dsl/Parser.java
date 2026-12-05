@@ -631,7 +631,7 @@ final class Parser {
             Token open;
             try {
                 name = name("the name of the function after '" + first.text() + "'");
-                url = value("the URL (a string or ${...}) after the name of the function");
+                url = value("the URL (a string, ${...}, a whole number, true or false) after the name of the function");
                 open = openBlock(TO_OPEN + "request");
             } catch (Failure failure) {
                 open = skipToOpen(failure);
@@ -684,7 +684,7 @@ final class Parser {
                 Name variable = name("the name of a variable after 'as'");
                 sign = new Sign(span(signWord), identity, variable);
             }
-            Value value = value("the body (a string or ${...})");
+            Value value = value("the body (" + A_VALUE.substring("a value (".length()));
             return new Body(span(first), sink.trivia(), encoding, sign, value);
         });
     }
@@ -695,7 +695,7 @@ final class Parser {
             Value file = null;
             if (isWord("file")) {
                 advance();
-                file = value("the name of the file (a string or ${...}) after 'file'");
+                file = value("the name of the file (a string, ${...}, a whole number, true or false) after 'file'");
             }
             expect(Kind.EQUALS, file == null ? EQUALS_AFTER + "part" : "'=' after the name of the file");
             Value value = value(A_VALUE + AFTER_EQUALS);
@@ -961,7 +961,7 @@ final class Parser {
             if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE)) {
                 name = name("a content key");
             } else {
-                value = value("a content key (a name, a string or ${...}) after 'store'");
+                value = value("a content key (a name, a string, ${...} or a whole number) after 'store'");
             }
             State state = isWord("with") ? state(sink) : null;
             return new Store(span(first), sink.trivia(), name, value, state);
