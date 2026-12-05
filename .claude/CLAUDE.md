@@ -50,7 +50,11 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   server's `java.args` and `check.args`, `build-and-run.sh`, `sonar.java.enablePreview`), for the structured
   concurrency of the engine. They are used only for `StructuredTaskScope` and its types, each use
   with `@SuppressWarnings("preview")`, and only in `io.descoped.dc.core.engine.TaskGroup`, which names the API by
-  its full name (an import of a preview API cannot carry the suppression).
+  its full name (an import of a preview API cannot carry the suppression). The secrets client keeps secrets in guarded
+  native memory and needs native access: `--enable-native-access=io.descoped.secrets.api` in every Surefire `argLine`
+  after `${preview.argLine}` as `${native-access.argLine}` (empty in the modules whose tests make no secrets client,
+  `ALL-UNNAMED` in the samples, which run on the class path), in the server's `java.args` and `check.args`, and in
+  `build-and-run.sh`.
 - **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the modernisation
   is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message per position, in
   the source's order, each position once, also after a resume; nothing after a refused publish; a page in
@@ -75,8 +79,8 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
 - **The Descoped libraries move together.** service-provider-api, dynamic-configuration, secrets-client,
   encryption-util and rawdata-client are on 3.x; a later major moves all of them in one pull request (rawdata-client 3
   needs service-provider-api 3 under the JPMS module name 2 used). Renovate groups their majors. Their providers
-  (rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `dynamic-configuration`,
-  `google-secret-manager`) are `runtime` dependencies, never `requires`d: the API modules declare `uses`.
+  (rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`,
+  `aws-secrets-manager`) are `runtime` dependencies, never `requires`d: the API modules declare `uses`.
 - **Content stores behave the same.** Every content store provider's tests extend `ContentStoreContract`
   (data-collector-testutils) and pass. A difference a caller can see is either in the by-design table of
   `docs/architecture.md` (*Content store connectors*) or a defect; a provider gets no limit or feature of its own.
@@ -103,7 +107,10 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   a specification are never loaded by name; every server endpoint requires authentication, and CORS and JMX are off by
   default; TLS chains are verified, never trusted by comparing certificates; topic names and positions are validated and
   never spliced into file paths, SQL or object names; encryption fails closed when a key or secret is missing; secrets,
-  `Authorization` headers and configuration values never reach logs, exception messages or health output. (Known
+  `Authorization` headers and configuration values never reach logs, exception messages or health output. Secret
+  values (the encryption key and salt, a certificate bundle's secrets) are read with the secrets client into guarded
+  memory, used inside a `Secret`'s callback and closed; they are never in dc's configuration, whose
+  `rawdata.encryption.*` and `data.collector.sslBundle.*` keys name the secrets and configure the provider. (Known
   violations in the 2.x code are being fixed PR by PR; new code must not add any.)
 - **Always the latest stable version** of every library, plugin, action, base image and engine (PostgreSQL 18), except
   where a rule above or in `renovate.json` holds one back. Pre-releases only on request. Old and outdated code and
@@ -115,7 +122,8 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   `release`, checks the version, the dated `CHANGELOG.md` section, that no dependency is a SNAPSHOT and that CI passed,
   then pushes the three variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign) and makes the
   tag and the GitHub release. The image follows LDS's scheme: one `Dockerfile`, a `jlink` runtime of Temurin 27 on
-  distroless Debian 13, every base pinned by digest, `java` as the container's process, no remote access on in any
+  distroless Debian 13 with OpenSSL 3 (the `base` images, not `base-nossl`: the Google and AWS secret stores need
+  `libssl.so.3`), every base pinned by digest, `java` as the container's process, no remote access on in any
   variant (`JAVA_TOOL_OPTIONS` turns it on). CI builds and starts the three images on every build.
 - **SNAPSHOTs go to Descoped's AWS CodeArtifact repository** only (read publicly at `https://maven.descoped.io/`),
   from CI's job `snapshot`: on a push to `master`, and on a run by hand on a branch under `X.Y.Z-<branch>-SNAPSHOT`.
