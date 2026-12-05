@@ -195,7 +195,12 @@ final class CaseRunner {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AFTER_STOP_SECONDS);
         int seen = -1;
         int quiet = 0;
-        while (quiet < SETTLED_CHECKS && System.nanoTime() < deadline) {
+        while (quiet < SETTLED_CHECKS) {
+            if (System.nanoTime() > deadline) {
+                // read on, and a late request would be counted in the next run: say what happened instead
+                throw new AssertionError("the source still gets requests " + AFTER_STOP_SECONDS
+                        + " s after a run that ended early: " + source.inFlight() + " in flight, " + seen + " got");
+            }
             int got = source.requests().size();
             quiet = source.inFlight() == 0 && got == seen ? quiet + 1 : 0;
             seen = got;
@@ -242,6 +247,11 @@ final class CaseRunner {
             thread.interrupt();
             thread.join(TimeUnit.SECONDS.toMillis(AFTER_STOP_SECONDS));
         }
+        if (thread.isAlive()) {
+            // what it still sends and writes would reach the cases after it: end here, with the cause
+            throw new AssertionError("a run did not end, " + BOUND.toSeconds() + " s and then a stop and an interrupt"
+                    + " after it started: its thread still runs");
+        }
         return CaseRun.HUNG;
     }
 
@@ -265,7 +275,8 @@ final class CaseRunner {
     }
 
     /**
-     * The messages of a topic, in stream order. The runs have ended, so every message is there: none is waited for.
+     * The messages of a topic, in stream order. The runs have ended (a run whose thread does not end fails the test
+     * in {@code await}), so every message is there: none is waited for.
      *
      * @param store the store
      * @param topic the topic
