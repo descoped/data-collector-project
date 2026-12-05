@@ -70,6 +70,8 @@ public final class TextModels {
         };
     }
 
+    // through the canonical constructor on purpose: a record that refuses the replacement fails the test, and some
+    // cases are about the model refusing a value
     private static Record record(Record record, String placeholder, String replacement) {
         RecordComponent[] components = record.getClass().getRecordComponents();
         Object[] values = new Object[components.length];

@@ -3,7 +3,7 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.SpecificationSource;
-import io.descoped.dc.dsl.model.SpecificationReader;
+import io.descoped.dc.core.TextModels;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,7 +23,7 @@ class ModelWorkerBuildTest {
 
     @Test
     void aProcessorNoProviderGivesIsRefusedWithTheSameMessage() {
-        Specification model = SpecificationReader.read("process.dc", """
+        Specification model = TextModels.read("""
                 specification processing "an unknown processor" {
                   topic "processing"
 
@@ -36,7 +36,7 @@ class ModelWorkerBuildTest {
                     process "com.example.Second" yields value
                   }
                 }
-                """).specification();
+                """);
 
         UnresolvedNameException refused = assertThrows(UnresolvedNameException.class,
                 () -> Worker.newBuilder().specification(model).build());

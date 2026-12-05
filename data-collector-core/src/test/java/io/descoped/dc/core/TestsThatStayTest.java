@@ -3,8 +3,11 @@ package io.descoped.dc.core;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +15,6 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,16 +44,21 @@ class TestsThatStayTest {
                     + "|io\\.descoped\\.dc\\.core\\.handler\\b"
                     + "|io\\.descoped\\.dc\\.core\\.lower\\b"
                     + "|\\bSpecification\\.start\\("
-                    + "|\\bExecutor\\.execute\\b|io\\.descoped\\.dc\\.core\\.executor\\.Executor\\b"
-                    + "|\\b(Builders|ExecutionContext|Plans|Plan|PlanStep|PlanSteps|Compilation|CompiledPlan"
+                    + "|import (static )?io\\.descoped\\.dc\\.(api|core\\.executor)\\.\\*;"
+                    + "|\\b(Builders|ExecutionContext|Executor|Plans|Plan|PlanStep|PlanSteps|Compilation|CompiledPlan"
                     + "|FixedThreadPool|WorkerTasks|SpecificationRun|NodeEngineRun|ModelDump|NodeWalker"
                     + "|Lowering|LoweredSpecification|LoweredExamples)\\b"
                     + "|\\.getSpecification\\(\\)|\\.plan\\(\\)");
 
     /**
-     * A worker's services read through its execution context.
+     * An execution context read from what holds one, a worker or its observable: a call of {@code context()}.
      */
-    static final Pattern CONTEXT_SERVICES = Pattern.compile("\\.context\\(\\)\\.services\\(\\)|\\bworker\\.context\\(\\)");
+    static final Pattern CONTEXT_SERVICES = Pattern.compile("\\.context\\(\\)");
+
+    // a file of the package of the node-built specification names it without an import
+    private static final Pattern API_PACKAGE = Pattern.compile("(?m)^package io\\.descoped\\.dc\\.api;");
+    private static final Pattern SPECIFICATION = Pattern.compile("\\bSpecification\\b");
+    private static final String MODEL_SPECIFICATION = "import io.descoped.dc.api.model.Specification;";
 
     private static final String API = "data-collector-api/src/test/java/io/descoped/dc/api/";
     private static final String CORE = "data-collector-core/src/test/java/io/descoped/dc/core/";
@@ -123,17 +130,29 @@ class TestsThatStayTest {
     }
 
     // the test sources of every module, and the main sources of testutils, as paths from the repository's root
+    // a folder whose name starts with a dot, and a folder of build output, is not walked into
     static List<String> sources() throws IOException {
         Path root = BrregGoldenRunTest.REPOSITORY;
         List<String> sources = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(root)) {
-            walk.filter(Files::isRegularFile)
-                    .map(file -> root.relativize(file).toString().replace('\\', '/'))
-                    .filter(file -> file.endsWith(".java"))
-                    .filter(file -> !file.startsWith(".") && !file.contains("/target/"))
-                    .filter(file -> file.contains("/src/test/java/") || file.startsWith(TESTUTILS + "main/java/"))
-                    .forEach(sources::add);
-        }
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
+                String name = folder.getFileName().toString();
+                boolean skipped = !folder.equals(root)
+                        && (name.startsWith(".") || name.equals("target") || name.equals("node_modules"));
+                return skipped ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path path, BasicFileAttributes attributes) {
+                String file = root.relativize(path).toString().replace('\\', '/');
+                if (file.endsWith(".java")
+                        && (file.contains("/src/test/java/") || file.startsWith(TESTUTILS + "main/java/"))) {
+                    sources.add(file);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
         return sources.stream().sorted().toList();
     }
 
@@ -150,6 +169,13 @@ class TestsThatStayTest {
         return named;
     }
 
+    // whether a file of the package io.descoped.dc.api names Specification and does not import the model's: it names
+    // the node-built one, which needs no import there
+    static boolean namesTheNodeBuiltSpecification(String source) {
+        return API_PACKAGE.matcher(source).find() && SPECIFICATION.matcher(source).find()
+                && !source.contains(MODEL_SPECIFICATION);
+    }
+
     @Test
     void aTestThatStaysNamesNothingOfTodaysEngine() throws IOException {
         List<String> sources = sources();
@@ -160,6 +186,9 @@ class TestsThatStayTest {
         for (String file : sources) {
             if (!goes.contains(file)) {
                 named.addAll(named(file, TODAYS_ENGINE));
+                if (namesTheNodeBuiltSpecification(Files.readString(BrregGoldenRunTest.REPOSITORY.resolve(file)))) {
+                    named.add(file + " Specification of the package io.descoped.dc.api");
+                }
             }
         }
         assertEquals(List.of(), named);
@@ -219,6 +248,10 @@ class TestsThatStayTest {
                 "import io.descoped.dc.core.lower.Lowering;",
                 "Executor.execute(step, context);",
                 "import io.descoped.dc.core.executor.Executor;",
+                "Executor executor;",
+                "import io.descoped.dc.api.*;",
+                "import static io.descoped.dc.api.*;",
+                "import io.descoped.dc.core.executor.*;",
                 "FixedThreadPool pool;",
                 "WorkerTasks tasks;",
                 "SpecificationRun run;",
@@ -245,6 +278,12 @@ class TestsThatStayTest {
         }
         assertTrue(CONTEXT_SERVICES.matcher("worker.context().services().get(Client.class)").find());
         assertTrue(CONTEXT_SERVICES.matcher("ExecutionContext context = worker.context();").find());
+        assertTrue(CONTEXT_SERVICES.matcher("observable.context().state(key)").find());
         assertFalse(CONTEXT_SERVICES.matcher("engineCase.source().requests()").find());
+        assertFalse(CONTEXT_SERVICES.matcher("certificates.getCertificateContext(name)").find());
+        assertTrue(namesTheNodeBuiltSpecification("package io.descoped.dc.api;\n\nSpecification specification;\n"));
+        assertFalse(namesTheNodeBuiltSpecification("package io.descoped.dc.api;\n\n" + MODEL_SPECIFICATION
+                + "\n\nSpecification specification;\n"));
+        assertFalse(namesTheNodeBuiltSpecification("package io.descoped.dc.api.ids;\n\nSpecification model;\n"));
     }
 }
