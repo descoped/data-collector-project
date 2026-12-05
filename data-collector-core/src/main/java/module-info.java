@@ -7,9 +7,9 @@ import io.descoped.dc.api.http.Response;
  * the expression language, the HTTP client, client certificates and metrics.
  */
 module io.descoped.dc.core {
-    requires io.descoped.dynamic.config;
+    requires io.descoped.dynamic.config; // the tests, compiled into this module, use it
     requires io.descoped.service.provider.api;
-    requires io.descoped.rawdata.api;
+    requires io.descoped.rawdata.api; // the tests, compiled into this module, use it
     requires transitive io.descoped.dc.api;
     requires io.descoped.secrets.api;
 

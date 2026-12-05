@@ -89,7 +89,7 @@ final class ModelEngineRun {
                 : -1;
         int threads = configured == -1 ? Runtime.getRuntime().availableProcessors() + 2 : configured;
         if (threads < 1) {
-            throw new IllegalArgumentException();
+            throw new IllegalArgumentException(WORKER_THREADS + " is less than 1 and not -1");
         }
         return threads;
     }
