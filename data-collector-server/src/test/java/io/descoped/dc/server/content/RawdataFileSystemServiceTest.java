@@ -4,11 +4,14 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.test.client.TestClient;
+import io.descoped.dc.test.server.BusyCommonPool;
 import io.descoped.dc.test.server.TestServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,9 +38,15 @@ class RawdataFileSystemServiceTest {
             .build();
     static TestServer server;
     static TestClient client;
+    // The exporter follows its topic for as long as the server runs. It once ran in the JVM's common pool, which has
+    // one thread on a machine with one or two processors: it held that thread, and nothing else given to the pool
+    // ever started. So the pool is held by other work before the server starts, on any machine, and the export must
+    // still happen
+    static BusyCommonPool busyCommonPool;
 
     @BeforeAll
-    static void beforeAll() {
+    static void beforeAll() throws InterruptedException {
+        busyCommonPool = BusyCommonPool.hold();
         server = TestServer.create(configuration);
         client = TestClient.create(server);
         server.start();
@@ -45,7 +54,11 @@ class RawdataFileSystemServiceTest {
 
     @AfterAll
     static void afterAll() {
-        server.stop();
+        try {
+            busyCommonPool.close();
+        } finally {
+            server.stop();
+        }
     }
 
     static void produceMessages(ContentStoreComponent contentStoreComponent) {
@@ -60,9 +73,11 @@ class RawdataFileSystemServiceTest {
     }
 
     @Test
+    @Timeout(120)
     void exportData() {
         ContentStoreComponent contentStoreComponent = server.getApplication().unwrap(ContentStoreComponent.class);
-        CompletableFuture<Void> producerFuture = CompletableFuture.runAsync(() -> produceMessages(contentStoreComponent));
+        CompletableFuture<Void> producerFuture = CompletableFuture.runAsync(() -> produceMessages(contentStoreComponent),
+                OwnThread.named("test-producer"));
 
         RawdataFileSystemService service = server.getApplication().unwrap(RawdataFileSystemService.class);
 

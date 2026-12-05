@@ -314,8 +314,8 @@ those of the texts and queries, so the server places each at its text. See
    makes its own, and the worker closes it when the run ends.
 7. Builds the root `ExecutionContext`.
 
-`Worker.run()` executes the plan's root step, the start function, on the calling thread. `Worker.runAsync()` runs it with
-`CompletableFuture.supplyAsync`, on the common fork-join pool. A run:
+`Worker.run()` executes the plan's root step, the start function, on the calling thread. `Worker.runAsync()` runs it on
+a thread of its own (`dc-worker-<worker id>`), never on the JVM's common pool. A run:
 
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
 2. Tells the engine observers that the run starts (`runStarted`), with its settings.

@@ -5,6 +5,7 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.content.TopicClaims;
@@ -189,7 +190,7 @@ public class IntegrityCheckService implements Service {
                     return job;
                 }
             }
-        }).whenComplete((job, throwable) -> {
+        }, OwnThread.named("dc-integrity-check-" + topic)).whenComplete((job, throwable) -> {
             cancelWhenRegistered.remove(topic);
             topicClaims.release(Set.of(topic));
             active.remove(topic);

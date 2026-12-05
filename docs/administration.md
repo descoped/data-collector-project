@@ -596,7 +596,8 @@ also occurs earlier does not end it there), when no message arrives within
 
 `<location>` is `data.collector.integrityCheck.database.location` ([reference](#integrity-check-and-recovery-settings)); in
 the image, by default, `/opt/dc/lmdb`, inside the container. The topic is used as a directory name as it is given in
-the path. One check per topic runs at a time; checks of different topics run in parallel on the common fork-join pool.
+the path. One check per topic runs at a time; checks of different topics run in parallel, each on a thread of its own
+(`dc-integrity-check-<topic>`).
 The server keeps checks started since it started in memory; after a restart, only their directories are listed.
 
 ### Recovery

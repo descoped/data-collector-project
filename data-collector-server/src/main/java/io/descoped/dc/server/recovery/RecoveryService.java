@@ -3,6 +3,7 @@ package io.descoped.dc.server.recovery;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.content.TopicClaims;
@@ -155,7 +156,7 @@ public class RecoveryService implements Service {
             recoveryWorker.recover(fromTopic, toTopic);
             LOG.trace("Completed Recovery!");
             return recoveryWorker;
-        }).whenComplete((recoveryWorker, throwable) -> {
+        }, OwnThread.named("dc-recovery-" + fromTopic)).whenComplete((recoveryWorker, throwable) -> {
             cancelWhenRegistered.remove(fromTopic);
             topicClaims.release(topics);
             active.remove(fromTopic);

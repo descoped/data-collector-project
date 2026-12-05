@@ -388,6 +388,12 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- **The server works on a machine with one or two processors.** The run of a task, an integrity check, a recovery
+  and the export of a topic to files (`data.collector.rawdata.dump`) each run on a thread of their own
+  (`dc-worker-<id>`, `dc-integrity-check-<topic>`, `dc-recovery-<topic>`, `dc-rawdata-export-<topic>`). Before, they
+  shared the JVM's common pool, which has one thread on a machine or in a container with one or two processors: the
+  first task, or the export, which never ends, held that thread, and every task, check and recovery started after it
+  waited for ever. `Worker.runAsync()` no longer uses the common pool.
 - **A text that `cast` cannot turn into a number is no longer in the failure's message.** `cast.toLong`,
   `cast.toInteger`, `cast.toFloat` and `cast.toDouble` throw a `NumberFormatException` that says what the text is not
   (`The text is not a number of the type Long`). Before, the message was the JDK's, which holds the text, so a value such as a secret

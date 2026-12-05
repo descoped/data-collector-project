@@ -7,6 +7,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.core.util.OwnThread;
 import io.descoped.rawdata.api.RawdataTopics;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
@@ -138,7 +139,7 @@ public class RawdataFileSystemService implements Service {
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
-        });
+        }, OwnThread.named("dc-rawdata-export-" + topic));
     }
 
     private static void writeBuffer(ContentStreamBuffer buffer, Path targetPath, Detector detector, Metadata metadata) throws IOException {
