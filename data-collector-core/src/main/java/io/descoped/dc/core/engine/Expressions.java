@@ -57,6 +57,15 @@ final class Expressions {
     }
 
     /**
+     * What {@code ENV} holds in the run: the configuration's keys under {@code spec.}, without the prefix.
+     *
+     * @return the keys and their values
+     */
+    Map<String, String> environment() {
+        return ExpressionScope.environment(configuration);
+    }
+
+    /**
      * A text compiled as a template.
      *
      * @param text the text

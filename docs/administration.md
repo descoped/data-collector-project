@@ -216,13 +216,15 @@ stops the start.
 The defaults of a task's settings, which `PUT /tasks?limit=…&read-ahead=…&debug=…` gives each task
 ([REST API](rest-api.md#put-tasks)). A task that gives a setting uses its own; one that does not uses these. A
 `Worker` built in Java reads them from its configuration, and its builder's `stopAtNumberOfIterations`, `readAhead`
-and `debug` win over them.
+and `debug` win over them. The server checks the three when it starts: a value its key does not take (a limit below
+1, a read-ahead below 0, a debug other than `true` or `false`) stops the start with a message that names the key, never
+the value. A blank value is not set.
 
 | Key | Code default | Meaning |
 |---|---|---|
 | `data.collector.task.limit` | not set | The entry limit: the stream ends early, once the count of entries started and of `items` steps after the first reaches it. A whole number from 1. Not set: no limit. |
-| `data.collector.task.read-ahead` | 0 | How many positions a feed reads ahead of what is published: the next page is asked for while fewer than this are counted and not yet published. 0 asks for the next page once a page is complete. |
-| `data.collector.task.debug` | `false` | `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the variables (secret values masked) and the document. |
+| `data.collector.task.read-ahead` | 0 | How many positions a feed reads ahead of what is published: the next page is asked for while fewer than this are counted and not yet published. A whole number from 0; 0 asks for the next page once a page is complete. |
+| `data.collector.task.debug` | `false` | `true` or `false`. `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the variables (secret values masked) and the document. |
 
 ### Secrets in logs, messages and health
 

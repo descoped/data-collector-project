@@ -34,12 +34,12 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     stop when jq '.page' >= jq '.pages'
   }
 
-  feed until ${cursorURL} {
-    start cursorURL = get "${baseURL}/first" jq '.next'
+  feed links ${nextURL} {
+    start nextURL = get "${baseURL}/first" jq '.next'
     items jq '.items[]' key jq '.id' {
       store entry
     }
-    next cursorURL = jq '.next'
+    next nextURL = jq '.next'
   }
 
   get page "${baseURL}/items?page=${fromPage}" {

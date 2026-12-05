@@ -1,5 +1,6 @@
 package io.descoped.dc.server.task;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
@@ -9,7 +10,6 @@ import io.descoped.dc.server.specification.CheckedSpecification;
 import io.descoped.dc.server.specification.DiagnosticsAnswer;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.specification.SpecificationBody;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 import org.slf4j.Logger;

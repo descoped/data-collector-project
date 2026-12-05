@@ -27,6 +27,14 @@ import java.util.TreeMap;
  * after it, or {@code null} when the feed ended at this page. A paging value keeps its type: a number is a number, a
  * text a text. A later run starts the feed from {@code next}, or, when the feed ended at the page, from the page
  * itself, which an earlier run then committed.
+ * <p>
+ * Exactly these count in {@code values}, read from the texts of the feed's URL and of its own headers: each variable
+ * they read, by its name and its text, or as unset; and each key of {@code ENV} they read, by its key and its value
+ * ({@code ENV[name]} and a method of {@code ENV} read every key). Left out are the paging value; a header whose name
+ * is secret, with all it reads; and a variable or a key whose name is secret
+ * ({@link io.descoped.dc.api.security.Masking#isSecret}, which holds for every header a login gives). So no digest of
+ * a secret is written to the stream, and a new key or token does not start the feed over. The specification's and
+ * the worker's headers do not count.
  *
  * @param feed   the id of the feed
  * @param values the hash of the values the feed's request reads besides its paging value
@@ -47,7 +55,7 @@ public record PageMark(String feed, String values, Object page, Object next) {
 
     /**
      * The hash of the values a feed's request reads besides its paging value: each name and the text of its value, in
-     * the order of the names.
+     * the order of the names. The caller gives only what counts (see the class), never a secret.
      *
      * @param values the values by name; a value may be {@code null}
      * @return the hash, 16 hex digits

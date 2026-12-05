@@ -584,7 +584,8 @@ public class Worker {
          * in is not kept, so a later run writes the rest of it. Without it, the limit is the configuration's
          * {@value #TASK_LIMIT}, or none.
          *
-         * @param numberOfIterations the limit of the count, or {@code null} for the configuration's
+         * @param numberOfIterations the limit of the count, 1 or more, or {@code null} for the configuration's; a
+         *                           limit less than 1 is refused when the worker is built
          * @return this builder
          */
         public WorkerBuilder stopAtNumberOfIterations(Integer numberOfIterations) {
@@ -597,7 +598,8 @@ public class Worker {
          * not yet released, so that pages are fetched while items run. Without it, the read-ahead is the
          * configuration's {@value #TASK_READ_AHEAD}, or 0, which asks for the next page once a page is complete.
          *
-         * @param readAhead the read-ahead, 0 or more, or {@code null} for the configuration's
+         * @param readAhead the read-ahead, 0 or more, or {@code null} for the configuration's; a read-ahead less than
+         *                  0 is refused when the worker is built
          * @return this builder
          */
         public WorkerBuilder readAhead(Integer readAhead) {
@@ -705,12 +707,16 @@ public class Worker {
 
             // the task's settings, or the configuration's defaults. A process step gets a new processor of its name,
             // created with the worker's services; the events are given when the run starts
-            Integer limit = numberOfIterations != null ? numberOfIterations : setting(TASK_LIMIT, 1);
-            Integer ahead = readAhead != null ? readAhead : setting(TASK_READ_AHEAD, 0);
-            if (ahead != null && ahead < 0) {
+            if (numberOfIterations != null && numberOfIterations < 1) {
+                throw new IllegalArgumentException("The limit is less than 1");
+            }
+            if (readAhead != null && readAhead < 0) {
                 throw new IllegalArgumentException("The read-ahead is less than 0");
             }
-            boolean logs = debug != null ? debug : Boolean.parseBoolean(configurationMap.get(TASK_DEBUG));
+            Map<String, String> configured = configurationMap.asMap();
+            Integer limit = numberOfIterations != null ? numberOfIterations : taskNumber(configured, TASK_LIMIT, 1);
+            Integer ahead = readAhead != null ? readAhead : taskNumber(configured, TASK_READ_AHEAD, 0);
+            boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
                     services.get(CertificateFactory.class), variables, headers.asMap(),
@@ -720,16 +726,53 @@ public class Worker {
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 
-        // a number of the configuration, or null when it is not set
-        private Integer setting(String key, int least) {
-            if (!configurationMap.contains(key) || configurationMap.get(key).isBlank()) {
+        /**
+         * Checks the defaults of a task the configuration gives: {@value #TASK_LIMIT}, a whole number from 1;
+         * {@value #TASK_READ_AHEAD}, a whole number from 0; and {@value #TASK_DEBUG}, {@code true} or {@code false}.
+         * A key that is not set, or is blank, gives no default. A server checks them when it starts, so that a wrong
+         * default fails then, not when a task is built.
+         *
+         * @param configuration the configuration
+         * @throws IllegalArgumentException when a default is not one its key takes; the message names the key and what
+         *                                  it takes, never the value
+         */
+        public static void requireTaskDefaults(Map<String, String> configuration) {
+            taskNumber(configuration, TASK_LIMIT, 1);
+            taskNumber(configuration, TASK_READ_AHEAD, 0);
+            taskDebug(configuration);
+        }
+
+        // a whole number of the configuration, at least the least, or null when it is not set
+        private static Integer taskNumber(Map<String, String> configuration, String key, int least) {
+            String text = configuration.get(key);
+            if (text == null || text.isBlank()) {
                 return null;
             }
-            int value = Integer.parseInt(configurationMap.get(key).trim());
+            int value;
+            try {
+                value = Integer.parseInt(text.strip());
+            } catch (NumberFormatException _) {
+                value = least - 1;
+            }
             if (value < least) {
-                throw new IllegalArgumentException(key + " is less than " + least);
+                throw new IllegalArgumentException("The configuration key " + key + " takes a whole number from "
+                        + least);
             }
             return value;
+        }
+
+        // whether the configuration's default logs each response: true or false, and off when it is not set
+        private static boolean taskDebug(Map<String, String> configuration) {
+            String text = configuration.get(TASK_DEBUG);
+            if (text == null || text.isBlank()) {
+                return false;
+            }
+            return switch (text.strip()) {
+                case "true" -> true;
+                case "false" -> false;
+                default -> throw new IllegalArgumentException("The configuration key " + TASK_DEBUG
+                        + " takes true or false");
+            };
         }
 
         private static Function<String, Processor> processors(Services services) {

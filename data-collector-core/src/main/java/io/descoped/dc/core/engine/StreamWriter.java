@@ -157,6 +157,15 @@ final class StreamWriter {
     }
 
     /**
+     * The most bytes a position of the content store holds, in UTF-8.
+     *
+     * @return the limit
+     */
+    int maxPositionBytes() {
+        return contentStore.limits().maxPositionBytes();
+    }
+
+    /**
      * Writes a page document to the topic's page topic.
      *
      * @param position the page's position, its {@code PageMark}

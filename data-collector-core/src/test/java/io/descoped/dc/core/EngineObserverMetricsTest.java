@@ -97,7 +97,7 @@ class EngineObserverMetricsTest {
     @Test
     @Timeout(60)
     void thatARunOfAFeedIsCounted() throws Exception {
-        String specification = "observer-paginate";
+        String specification = "observer-feed";
         String topic = "observer-topic";
         List<Sample> samples = List.of(
                 Sample.of("dc_worker_started_total", SPECIFICATION, specification),
@@ -121,7 +121,7 @@ class EngineObserverMetricsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(WorkerHealthEventsTest::events);
             rise = rise(samples, () -> assertEquals(Status.COMPLETED, engineCase.run("""
-                    specification observer-paginate "paginate" {
+                    specification observer-feed "feed" {
                       topic "observer-topic"
                       var nextPosition = "1"
 

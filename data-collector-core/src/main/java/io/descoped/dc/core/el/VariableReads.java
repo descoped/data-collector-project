@@ -64,6 +64,25 @@ final class VariableReads {
         return Collections.unmodifiableSet(reads);
     }
 
+    /**
+     * The keys of a bound object an expression reads by name: {@code ENV.folder}, {@code ENV.'folder'} and
+     * {@code ENV['folder']} read {@code folder}. A read whose key the text does not name ({@code ENV[name]}, a method
+     * of the object, the object itself) is told as {@code null} among the keys.
+     *
+     * @param parsed the expression, as the sandbox's engine parsed it, or {@code null}
+     * @param object the name of the bound object
+     * @return the keys, in the order JEXL gives them, with {@code null} for a read of any key; empty when it reads none
+     */
+    static Set<String> keys(JexlExpression parsed, String object) {
+        if (!(parsed instanceof JexlScript script)) {
+            return Collections.emptySet();
+        }
+        Set<String> keys = new LinkedHashSet<>();
+        script.getVariables().stream().filter(path -> object.equals(path.getFirst()))
+                .forEach(path -> keys.add(path.size() > 1 ? path.get(1) : null));
+        return Collections.unmodifiableSet(keys);
+    }
+
     // whether the evaluation of a variable's place fails when the variable is not set
     private static boolean failsWhenUnset(ASTIdentifier identifier) {
         JexlNode parent = identifier.jjtGetParent();

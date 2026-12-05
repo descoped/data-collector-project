@@ -225,7 +225,9 @@ public final class ModelEngine {
                 page = new Page(variables, value, false, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions()), page).position();
+                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions(), parts.masking()),
+                            page).position();
+                    FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
                 }
                 if (!page.isEndOfStream()) {
                     ends = page.ends();
@@ -241,7 +243,7 @@ public final class ModelEngine {
     }
 
     // what runs the functions of the run, or of a dry run
-    private record Parts(Expressions expressions, Logins logins, Functions functions) {
+    private record Parts(Expressions expressions, Logins logins, Functions functions, Masking masking) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
@@ -262,7 +264,7 @@ public final class ModelEngine {
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
                 setup.committed(), new Processes(setup.processors()), settings.masking(), events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(expressions, logins, functions);
+        return new Parts(expressions, logins, functions, settings.masking());
     }
 
     // the specification's variables, each evaluated once, in the written order, a later one reading an earlier one;

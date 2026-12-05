@@ -708,11 +708,17 @@ feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
   value, under its name.
 - **`next name = query`** reads the paging value of the next page from the page, with its type. The name is the
   start's: a feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
-- **`stop when value op value`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`. Two numbers
-  compare as numbers, whatever their types (`10 >= 9` holds, and `2` equals `2.0`); two texts compare as texts, by
-  their characters; booleans and `null` compare only with `=` and `!=`. A number and a text, or any other mix, are
-  never equal, and another sign than `=` and `!=` on them fails the page. A value that no call path sets refuses the
-  specification (`variable.unset`).
+- **`stop when value op value`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`, by one rule
+  whatever query gave them. A number is a number of any type (`2` equals `2.0`), and so is a text that reads as one:
+  an optional minus, digits, and an optional decimal part after a point (`"10"`, `"-2.5"`), spaces around it left
+  out. XPath, regex and CSS give text, and their `"10"` is the number 10, so `"10" >= "9"` holds and `"2" >= "10"`
+  does not.
+  - `<`, `<=`, `>` and `>=` compare numbers only. A value that is not a number (a text that does not read as one, a
+    boolean, `null`, a list) fails the page, with a message that names the feed and the side, never the value.
+  - `=` and `!=` compare two numbers as numbers (`"2"` equals `2`), and any other two values as they are: a text
+    equals the same text, a boolean the same boolean, `null` only `null`.
+
+  A value that no call path sets refuses the specification (`variable.unset`).
 
 **A feed ends** at the first of these, and only there:
 
@@ -1216,13 +1222,30 @@ of every page before it, is published. Its position is its **page mark**, a JSON
 ```
 
 - `feed`: the id of the feed;
-- `values`: a hash (16 hex digits of a SHA-256) of the values the feed's URL and headers read besides its paging value,
-  so that the same feed for another folder or another account is another feed;
+- `values`: a hash (16 hex digits of a SHA-256) of the values the feed's request reads besides its paging value, so
+  that the same feed for another folder or another account is another feed. Exactly these count, read from the text
+  of the feed's URL and of its own `header` lines:
+  - each variable they read (an argument of the call, a `var` of the specification, a variable the worker is given),
+    by its name and its value as text, or as unset;
+  - each key of `ENV` they read (`${ENV.'folder'}`), by its key and its value; `ENV[name]` and a method of `ENV` read
+    every key of it.
+
+  Left out: the paging value; a header whose name is secret (`Authorization`, a header a login gives, the
+  [secret headers](administration.md#secrets-in-logs-messages-and-health)) with all it reads; and a variable or a key of
+  `ENV` whose name is secret (it holds `key`, `token`, `secret`, `signature` or `password`, or is a secret header's).
+  So no digest of a secret is written to the stream, and a new key or token resumes the feed instead of starting it
+  over. The specification's and the worker's headers, and an `auth`, do not count;
 - `page`: the paging value of the page, with its type (a number is a number, a text a text);
 - `next`: the paging value of the page after it, or `null` when the feed ended at the page.
 
 A page without items, a failed page and a page the entry limit cut are not kept, so the last page mark is always that
 of the last complete page.
+
+A page mark is a position, and is at most as long as a position of the content store may be
+(`rawdata.limits.max-position-bytes`, 2,000 bytes in UTF-8 by default). It holds two paging values, so a feed that
+pages by a continuation token needs a token of less than about half that: a mark that is longer fails the feed at that
+page, with a message that names the feed and the limit, never the token. The page's entries are written; the page and
+the pages after it are not, and a later run that meets the same token fails the same way.
 
 ### Resuming
 

@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 
 /**
  * Prints the result of a dry run of one page as text an author can read: the request, each item with what it would
- * store and the calls it would make, the calls outside the items, the {@code next} values, how the page ends, and a
+ * store and the calls it would make, the calls outside the items, the next paging value, how the page ends, and a
  * failure. A stored content that the result shows as text is printed under its line, each line after {@code | }.
  * <pre>
  * dry run of page
@@ -20,9 +20,9 @@ import java.util.stream.Collectors;
  *     | {"id":"1"}
  *   call doc(id = 1)
  *     request GET https://source.test/doc/1
- * next more = 2
- * until false
- * keep page 1
+ * next 2
+ * ends false
+ * keep page {"feed":"page","values":"e3b0c44298fc1c14","page":1,"next":2}
  * </pre>
  */
 public final class DryRunPrinter {

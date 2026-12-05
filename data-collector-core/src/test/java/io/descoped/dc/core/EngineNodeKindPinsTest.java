@@ -24,9 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * form body and with a multipart body, and a process step. Each test is the text of a specification (EngineCase)
  * against the scripted source, which answers each request with {"method": ..., "target": ...}, and looks at what
  * the source got (the method, the target, the Content-Type, the header x-pin and the body) and at what a step after
- * the request read of its answer. A console step is used by the golden runs (enhetsregisteret-updates and
- * ske-freg-brsv-bulk-uttrekk, in BrregGoldenRunTest and FregGoldenRunTest): a step after it reads the response as
- * before it, which those runs show. The processor of the process step is TestProcessors$Recorder.
+ * the request read of its answer. The processor of the process step is TestProcessors$Recorder.
  */
 @ExtendWith(TestServerExtension.class)
 class EngineNodeKindPinsTest {

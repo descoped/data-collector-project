@@ -511,18 +511,44 @@ class PaginationPinsTest {
         }
     }
 
-    // C8: a stop that orders two values of different kinds, a number and a boolean, fails the page: only = and !=
-    // compare them
-    @Test
+    // C8: <, <=, > and >= order numbers only: a stop that orders a value that is not a number (a boolean, a text that
+    // does not read as a number) fails the page, with a message that names the feed and the side, never the value
+    @ParameterizedTest
+    @ValueSource(strings = {"jq '.page' > ${true}", "jq '.page' > jq '.word'", "jq '.word' <= jq '.word'"})
     @Timeout(120)
-    void thatAStopThatOrdersValuesOfDifferentKindsFails() throws Exception {
+    void thatAStopThatOrdersAValueThatIsNotANumberFails(String stop) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(STOP.formatted("jq '.page' > ${true}"));
+            engineCase.source().script(request -> Answer.json("""
+                    {"items": [{"id": "1"}], "next": "1", "page": 0, "word": "secret-word"}"""));
+            Ending ending = engineCase.run(STOP.formatted(stop));
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            String causes = ending.causes().toString();
+            String side = stop.startsWith("jq '.word'") ? "two values that are not numbers" : "a right value";
+            assertTrue(causes.contains("The stop of the feed 'loop' orders " + side), causes);
+            assertTrue(causes.contains("compares numbers only"), causes);
+            assertTrue(!causes.contains("secret-word") && !causes.contains("true"), causes);
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
             assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not kept");
+        }
+    }
+
+    // = and != compare two numbers as numbers, also a text that reads as one: the text "2" of jq equals the number 2,
+    // and the page that holds it ends the feed
+    @Test
+    @Timeout(120)
+    void thatAStopComparesATextThatReadsAsANumberAsANumber() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> {
+                int page = Integer.parseInt(request.query(PAGE));
+                return Answer.json("""
+                        {"items": [{"id": "%d"}], "next": "%d", "page": "%d.0"}""".formatted(page + 1, page + 1, page));
+            });
+            Ending ending = engineCase.run(STOP.formatted("jq '.page' = ${2}"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
+            assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }
     }
 
@@ -561,6 +587,43 @@ class PaginationPinsTest {
                     engineCase.source().lines());
             assertEquals(pages, engineCase.positions(TOPIC));
             assertEquals(pages, engineCase.pages(TOPIC));
+        }
+    }
+
+    // XPath gives text: its "2" and "10" are read as the numbers they are, so with 2 pages and with 10 the run asks for
+    // every page and no more. As texts, "2" >= "10" would hold at the first page, and "10" >= "2" would not hold at
+    // the last
+    @ParameterizedTest
+    @ValueSource(ints = {2, 10})
+    @Timeout(120)
+    void thatAnXPathStopComparesTextsThatReadAsNumbersAsNumbers(int totalPages) throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> {
+                int page = Integer.parseInt(request.query(PAGE));
+                return Answer.xml("""
+                        <page><item><id>%d</id></item><number>%d</number><total>%d</total></page>"""
+                        .formatted(page, page, totalPages));
+            });
+            Ending ending = engineCase.run("""
+                    specification PAGINATION "xpath" {
+                      topic "pagination"
+
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = 1
+                        items xpath '/page/item' key xpath '/item/id' {
+                          store item
+                        }
+                        next fromPage = xpath '/page/number' as lastPage | ${cast.toLong(lastPage) + 1}
+                        stop when xpath '/page/number' >= xpath '/page/total'
+                      }
+                    }
+                    """);
+
+            List<String> pages = IntStream.rangeClosed(1, totalPages).mapToObj(Integer::toString).toList();
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(get(pages.stream().map(page -> "/items?page=" + page).toArray(String[]::new)),
+                    engineCase.source().lines());
+            assertEquals(pages, engineCase.positions(TOPIC));
         }
     }
 

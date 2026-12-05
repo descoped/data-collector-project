@@ -180,8 +180,8 @@ public final class DryRun {
      * @param endOfStream whether the page found no items, which ends the stream
      * @param ends        whether the feed ends at the page (its next value is {@code null}, or its {@code stop}
      *                    holds), or {@code null} when the function is no feed, or the page ended the stream or failed
-     * @param keptPage    the position the page's document would be kept at in the page topic, its mark, or
-     *                    {@code null}
+     * @param keptPage    the position the page's document would be kept at in the page topic, its mark, with its
+     *                    {@code page} and {@code next} masked when the paging value's name is secret, or {@code null}
      * @param failure     the failure that ended the steps, its message and those of its causes, or {@code null}: what
      *                    the steps did before it is in the other fields
      */
@@ -340,7 +340,8 @@ public final class DryRun {
         }
         return new Result(function, sent(client.answered(), firstRequest(model, function).login(), masking),
                 List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), masking),
-                outcome.endOfStream(), outcome.ends(), outcome.keptPage(), failure(outcome.failure()));
+                outcome.endOfStream(), outcome.ends(),
+                keptPage(model.functions().get(function), outcome.keptPage(), masking), failure(outcome.failure()));
     }
 
     // the next paging value of a feed, masked when its name is secret
@@ -351,6 +352,16 @@ public final class DryRun {
         Map<String, Object> named = new LinkedHashMap<>();
         named.put(feed.start().name(), next);
         return masking.variables(named).get(feed.start().name());
+    }
+
+    // the mark of the kept page, its paging values masked as the next value is when their name is secret
+    private static String keptPage(Function function, String keptPage, Masking masking) {
+        if (keptPage == null || !(function instanceof Feed feed) || !masking.isSecret(feed.start().name())) {
+            return keptPage;
+        }
+        PageMark mark = PageMark.parse(keptPage);
+        return new PageMark(mark.feed(), mark.values(), Masking.MASK, mark.next() == null ? null : Masking.MASK)
+                .position();
     }
 
     private static SentRequest sent(io.descoped.dc.api.http.Request request, String auth, Masking masking) {

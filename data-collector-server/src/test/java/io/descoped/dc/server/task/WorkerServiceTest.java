@@ -1,5 +1,6 @@
 package io.descoped.dc.server.task;
 
+import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.application.health.HealthResourceFactory;
@@ -102,5 +103,21 @@ class WorkerServiceTest {
         assertEquals("security.unknown-bundle", diagnostic.code());
         assertTrue(diagnostic.message().contains("a-bundle") && diagnostic.message().contains("data.collector.certs.directory"), diagnostic.message());
         assertTrue(workerService.list().isEmpty());
+    }
+
+    // the defaults of a task are checked when the service is made, when the server starts: a wrong one fails then,
+    // with a message that names the key, never the value
+    @Test
+    void thatAWrongTaskDefaultFailsTheServiceWhenItIsMade() {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .values(testServer.getConfiguration().asMap())
+                .value("data.collector.task.read-ahead", "ahead-4711")
+                .build();
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> new WorkerService(
+                configuration, HealthResourceFactory.create(), null, ContentStoreComponent.create(configuration)));
+
+        assertEquals("The configuration key data.collector.task.read-ahead takes a whole number from 0",
+                refused.getMessage());
     }
 }

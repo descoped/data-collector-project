@@ -1,12 +1,18 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.el.CompiledTemplate;
 import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.PageMark;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +49,7 @@ final class FeedLoop implements Page.Listener {
     private final CommittedPositions committed;
     private final EngineEvents events;
     private final int readAhead;
+    private final Masking masking;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final ArrayDeque<Page> pages = new ArrayDeque<>();
@@ -54,7 +61,7 @@ final class FeedLoop implements Page.Listener {
     private int pending = 1;
 
     FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, CommittedPositions committed,
-             EngineEvents events, int readAhead) {
+             EngineEvents events, int readAhead, Masking masking) {
         this.feed = feed;
         this.caller = caller;
         this.functions = functions;
@@ -62,6 +69,7 @@ final class FeedLoop implements Page.Listener {
         this.committed = committed;
         this.events = events;
         this.readAhead = readAhead;
+        this.masking = masking;
     }
 
     /**
@@ -72,7 +80,7 @@ final class FeedLoop implements Page.Listener {
      * @throws InterruptedException when the thread is interrupted while it waits for a page
      */
     void run(Map<String, Object> variables, Expressions expressions) throws InterruptedException {
-        values = values(feed, variables, expressions);
+        values = values(feed, variables, expressions, masking);
         PageMark mark = committed.resume(feed.id(), values);
         Object first = mark != null ? mark.resume() : functions.start(feed, variables, caller);
         if (first == null) {
@@ -88,24 +96,49 @@ final class FeedLoop implements Page.Listener {
     }
 
     /**
-     * The hash of the values a feed's request reads besides its paging value: the variables its URL and its own
-     * headers read, by their text. The same feed with other such values (another folder, another job) is another feed
-     * to a later run.
+     * The hash of the values a feed's request reads besides its paging value, which {@link PageMark#values()} holds.
+     * What counts is read from the texts of the feed's URL and of its own headers, except a header whose name is
+     * secret: each variable they read, by its name and its text ({@code null} when it is not set), and each key of
+     * {@code ENV} they read, by its key and its value ({@code ENV[name]} and a method of {@code ENV} read every key).
+     * A variable or a key whose name is secret ({@link Masking#isSecret}, which holds for every header a login gives)
+     * is left out, so no digest of a secret reaches the stream and a new key or token does not start the feed over.
+     * The paging value, the specification's and the worker's headers, and the bound functions do not count. The same
+     * feed with other such values (another folder, another job) is another feed to a later run.
      *
      * @param feed        the feed
      * @param variables   the variables the feed starts with
      * @param expressions the expressions of the run
+     * @param masking     what tells a secret name
      * @return the hash ({@link PageMark#hash})
      */
-    static String values(Feed feed, Map<String, Object> variables, Expressions expressions) {
-        Set<String> names = new LinkedHashSet<>(expressions.template(Expressions.text(feed.url())).variables());
-        feed.headers().values().forEach(headerValues -> headerValues.forEach(value ->
-                names.addAll(expressions.template(Expressions.text(value)).variables())));
+    static String values(Feed feed, Map<String, Object> variables, Expressions expressions, Masking masking) {
+        List<CompiledTemplate> texts = new ArrayList<>();
+        texts.add(expressions.template(Expressions.text(feed.url())));
+        feed.headers().forEach((header, headerValues) -> {
+            if (!masking.isSecret(header)) {
+                headerValues.forEach(value -> texts.add(expressions.template(Expressions.text(value))));
+            }
+        });
+        Set<String> names = new LinkedHashSet<>();
+        Set<String> keys = new LinkedHashSet<>();
+        Map<String, String> environment = expressions.environment();
+        for (CompiledTemplate text : texts) {
+            names.addAll(text.variables());
+            keys.addAll(text.readsAnyEnvironmentKey() ? environment.keySet() : text.environmentKeys());
+        }
         names.removeAll(ExpressionScope.boundNames(true));
         names.remove(feed.start().name());
         Map<String, String> read = new LinkedHashMap<>();
         for (String name : names) {
-            read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
+            if (!masking.isSecret(name)) {
+                read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
+            }
+        }
+        for (String key : keys) {
+            if (!masking.isSecret(key)) {
+                // a variable's name has no point, so a key of ENV never meets one
+                read.put("ENV." + key, environment.get(key));
+            }
         }
         return PageMark.hash(read);
     }
@@ -243,9 +276,29 @@ final class FeedLoop implements Page.Listener {
     // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last
     private void complete(Page page) {
         if (isKept(page)) {
-            writer.page(mark(feed, values, page).position(), page.fetched().body(), page.fetched().info());
+            String position = mark(feed, values, page).position();
+            requireMarkFits(feed, position, writer.maxPositionBytes());
+            writer.page(position, page.fetched().body(), page.fetched().info());
         }
         events.pageComplete(feed.id());
+    }
+
+    /**
+     * Refuses a page mark that is longer than a position of the content store may be: a later run could not resume
+     * from it. The message names the feed and the limit, never the mark, whose paging values may be secret.
+     *
+     * @param feed     the feed
+     * @param position the mark's position
+     * @param limit    the most bytes a position holds, in UTF-8
+     * @throws ExecutionException if the mark is longer
+     */
+    static void requireMarkFits(Feed feed, String position, int limit) {
+        int bytes = position.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > limit) {
+            throw new ExecutionException("The page mark of the feed '" + feed.id() + "' is " + bytes
+                    + " bytes, and a position of the content store is at most " + limit + " bytes ('"
+                    + ContentStoreLimits.MAX_POSITION_BYTES + "'): its paging values are too long to resume from");
+        }
     }
 
     /**

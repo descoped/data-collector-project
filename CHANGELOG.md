@@ -159,7 +159,10 @@ may change. Every such change is listed here.
   `data.collector.task.debug` (`false`). A setting that is not one, given twice or with a value it does not take is
   answered `400` with a message, and the body is not read. `WorkerBuilder` has `readAhead(Integer)` and
   `debug(Boolean)` beside `stopAtNumberOfIterations(Integer)`, which now takes `null` for the configuration's
-  default. See [REST API](docs/rest-api.md#put-tasks).
+  default; a limit below 1 and a read-ahead below 0 are refused when the worker is built. The server checks the three
+  defaults when it starts (`WorkerBuilder.requireTaskDefaults`): a limit below 1, a read-ahead below 0 or a debug other
+  than `true` or `false` stops it with a message that names the key, never the value. See
+  [REST API](docs/rest-api.md#put-tasks).
 
 ### Changed
 
@@ -385,8 +388,10 @@ may change. Every such change is listed here.
 - **A feed replaces `paginate` and the request it called.** `feed name "url" { request lines; start name = value;
   steps; next name = query; stop when value op value }` asks for a source page by page: the URL reads the paging
   value, `start` gives the first one (or `start name = get "url" query` asks for it), `next` reads the next one from
-  the page, and the optional `stop when` compares two values of the page with `=`, `!=`, `<`, `<=`, `>` or `>=`, two
-  numbers as numbers. A feed ends where its `next` gives `null`, where a page has no items, or where its `stop when`
+  the page, and the optional `stop when` compares two values of the page with `=`, `!=`, `<`, `<=`, `>` or `>=`. A
+  text that reads as a number (XPath, regex and CSS give text) is that number, so `"2" >= "10"` does not hold; `<`,
+  `<=`, `>` and `>=` compare numbers only, and fail the page on any other value with a message that names the feed and
+  the side, never the value; `=` and `!=` compare two numbers as numbers and anything else as it is. A feed ends where its `next` gives `null`, where a page has no items, or where its `stop when`
   holds, and nowhere else. A feed's variables are those of the call of it, the same on every page. The model has
   `Feed`, `Start`, `Stop` and `Comparison` (`io.descoped.dc.api.model`); the syntax tree `Feed`, `Start`, `Next`,
   `Stop` and `Comparison`; the reader, the printer, the formatter, the source map (`loop:start`, `loop:next:query`,
@@ -397,9 +402,12 @@ may change. Every such change is listed here.
   [Specification language](docs/specification-language.md#feeds).
 - **Resuming is dc's.** Each complete page of a feed is kept in `<topic>-pages` under its page mark, a JSON object of
   the feed's id, a hash of the values its request reads besides its paging value, the page's paging value and the
-  next one (`{"feed":"enheter","values":"…","page":4,"next":5}`); the content key stays `page`. A later run of the same
-  feed with the same values starts from the mark's next paging value, or from the page itself when the feed ended
-  there, and writes nothing twice. Before, a specification computed where to resume with `contentStream` in a
+  next one (`{"feed":"enheter","values":"…","page":4,"next":5}`); the content key stays `page`. The values are the
+  variables and the `ENV` keys the feed's URL and its own headers read, by their values; a header, a variable or a key
+  whose name is secret is left out, so no digest of a secret reaches the stream and a new token resumes the feed. A
+  later run of the same feed with the same values starts from the mark's next paging value, or from the page itself
+  when the feed ended there, and writes nothing twice. A mark longer than a position of the content store
+  (`rawdata.limits.max-position-bytes`) fails the feed at its page, with a message that names the feed and the limit. Before, a specification computed where to resume with `contentStream` in a
   variable, and the page topic's positions were the cursor's values. A feed always keeps its pages. The golden files
   of the pages have the new positions, and the resumed golden runs of FREG and Sirius give the stream of a fresh run;
   those of the HTML list and MoveIt resume at the page after the last one kept, not on it.
@@ -412,7 +420,7 @@ may change. Every such change is listed here.
 - **The dry run of a feed** tries one page of it (`function=<feed id>`): its paging value is the variable of its name,
   when given, or its start's value; a feed whose start is a request needs it given. The answer has `next`, the next
   paging value, and `ends`, whether the feed ends at the page, in place of the `next` values by name and `until`;
-  `keptPage` is the page mark.
+  `keptPage` is the page mark, its `page` and `next` masked as `next` is when the paging value's name is secret.
 - **A start of `null` asks for no page.** Before, a paginate whose cursor was `null` asked for its first page all the
   same, and failed there, since a `null` cannot be written into a URL.
 

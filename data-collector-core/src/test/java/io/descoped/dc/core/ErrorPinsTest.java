@@ -65,7 +65,7 @@ class ErrorPinsTest {
     static final String THE_RUN_FAILS = "the run fails";
 
     // the feed, read ahead as the blank says; each item asks for its document, then stores itself
-    static final String PAGINATE = """
+    static final String FEED = """
             specification ERRORS "errors" {
               topic "errors"
               var nextPage = "0"
@@ -125,7 +125,7 @@ class ErrorPinsTest {
     void thatAFailedItemCancelsTheRequestOfAnItemBeforeIt() throws Exception {
         try (EngineCase engineCase = feedCase(PAGES, 4)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
-            EngineCase.Run run = engineCase.start(PAGINATE.formatted(1));
+            EngineCase.Run run = engineCase.start(FEED.formatted(1));
             assertAFailureCancelsTheRequestsInFlight(engineCase, run, first);
         }
     }
@@ -179,7 +179,7 @@ class ErrorPinsTest {
         Map<String, String> fivePages = Map.of(PAGE_0, """
                 {"items": [{"id": "1001"}, {"id": "1002"}, {"id": "1003"}, {"id": "1004"}, {"id": "1005"}], "next": "1"}""");
         try (EngineCase engineCase = feedCase(fivePages, 1)) {
-            Ending ending = engineCase.run(PAGINATE.formatted(1));
+            Ending ending = engineCase.run(FEED.formatted(1));
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(PAGE_0, DOC_1001, DOC_1002, DOC_1002, DOC_1002), engineCase.source().lines(),
@@ -197,7 +197,7 @@ class ErrorPinsTest {
         try (EngineCase engineCase = feedCase(PAGES, 2)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
             ScriptedSource.Hold readAhead = engineCase.source().hold(GET, DOC_2001);
-            EngineCase.Run run = engineCase.start(PAGINATE.formatted(10));
+            EngineCase.Run run = engineCase.start(FEED.formatted(10));
             assertNothingIsSentAfterAFailure(engineCase, run, first, readAhead);
         }
     }

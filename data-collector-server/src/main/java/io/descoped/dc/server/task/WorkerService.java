@@ -81,6 +81,8 @@ public class WorkerService implements Service {
      * @param contentStoreComponent        the content store
      * @param printSpecification           whether each specification is logged as its model dump
      * @param workerLifecycleCallback      called around each worker's start and finish, or {@code null}
+     * @throws IllegalArgumentException when the stop timeout, or a default of a task
+     *                                  ({@link Worker.WorkerBuilder#requireTaskDefaults}), is not one its key takes
      */
     public WorkerService(DynamicConfiguration configuration,
                          HealthResourceFactory healthResourceFactory,
@@ -90,6 +92,7 @@ public class WorkerService implements Service {
                          Consumer<WorkerLifecycleCallback> workerLifecycleCallback) {
         this.configuration = configuration;
         this.stopTimeout = ServerStop.timeout(configuration);
+        Worker.WorkerBuilder.requireTaskDefaults(configuration.asMap());
         this.healthResourceFactory = healthResourceFactory;
         this.businessSSLResourceComponent = businessSSLResourceComponent;
         this.printSpecification = printSpecification;

@@ -179,7 +179,8 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead).run(variables, expressions);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking)
+                    .run(variables, expressions);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -248,7 +249,7 @@ final class Functions {
                 if (!page.isEndOfStream()) {
                     next.run();
                     stop = feed != null && feed.stop() != null
-                            && Stops.holds(feed.stop(), queries, frame.document(), frame.body(), frame.variables());
+                            && Stops.holds(feed, queries, frame.document(), frame.body(), frame.variables());
                 }
                 page.stepsDone(next.value, stop);
             }

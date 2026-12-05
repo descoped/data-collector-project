@@ -472,7 +472,9 @@ A stream is durable, and a position committed in the store is never written agai
 - **A page is kept when it is complete.** A feed completes its pages in order, each when every item of it is done;
   its items, and those of every page before it, are then published. Only then does `StreamWriter` write the page's
   document to `<topic>-pages`, under its page mark (`PageMark`: the feed's id, a hash of the values its request reads
-  besides its paging value, the page's paging value and the next one, as a JSON object). A page in flight, a failed
+  besides its paging value, the page's paging value and the next one, as a JSON object). The hash leaves out every
+  value under a secret name (`FeedLoop.values`), and a mark longer than a position of the store fails the feed there
+  (`FeedLoop.requireMarkFits`). A page in flight, a failed
   page, a page with no items and a page the entry limit cut are not kept, so the page topic's last position is always
   the mark of the last complete page. The page's body is held in memory until then, for every page that is read
   ahead.

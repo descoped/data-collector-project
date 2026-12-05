@@ -152,6 +152,34 @@ class DryRunTest {
         assertEquals(mark("31", "3"), byAlias.keptPage());
     }
 
+    // a paging value of a secret name is masked in the next value and in the page mark alike: the mark shows neither
+    // the page's continuation token nor the next one
+    @Test
+    @Timeout(60)
+    void thatThePagingValuesOfASecretNameAreMaskedInTheMark() {
+        String text = """
+                specification DRY "a secret paging value" {
+                  topic "dry"
+
+                  feed page "https://source.test/list?token=${pageToken}" {
+                    start pageToken = "first-token"
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                    next pageToken = jq '.next'
+                  }
+                }
+                """;
+        DryRun.Result result = dryRun(text, PAGE, json(200, """
+                {"items": [{"id": "1"}], "next": "next-token"}"""));
+
+        assertEquals("****", result.next());
+        assertEquals("{\"feed\":\"page\",\"values\":\"e3b0c44298fc1c14\",\"page\":\"****\",\"next\":\"****\"}",
+                result.keptPage());
+        String printed = DryRunPrinter.print(result);
+        assertFalse(printed.contains("next-token"), printed);
+    }
+
     // the last page: no next value, so the feed ends there; a page without items ends the stream, and whether the feed
     // ends is not asked
     @Test

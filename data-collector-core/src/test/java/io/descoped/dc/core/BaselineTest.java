@@ -63,7 +63,7 @@ class BaselineTest {
                   topic "baseline-durable"
                   header accept = "application/xml"
 
-                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+                  var nextPosition = 1
 
                   feed loop "%s" {
                     start fromPosition = ${nextPosition}

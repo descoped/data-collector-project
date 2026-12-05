@@ -78,7 +78,7 @@ class PrintedGoldenTest {
         variables.put("below", new Literal(Long.MIN_VALUE));
         variables.put("verbose", new Literal(true));
         Map<String, Function> functions = new LinkedHashMap<>();
-        for (Function function : List.of(grant(), loop(), until(), page(), download(), upload(), remove())) {
+        for (Function function : List.of(grant(), loop(), links(), page(), download(), upload(), remove())) {
             functions.put(function.id(), function);
         }
         return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", "every-kind",
@@ -107,11 +107,11 @@ class PrintedGoldenTest {
     }
 
     // a feed whose start is a request and whose pages end only when next gives nothing
-    private static Feed until() {
-        return new Feed("until", new Expression("cursorURL"), null, Map.of(), null, List.of(),
-                Start.get("cursorURL", new Template("${baseURL}/first"), jq(".next")),
+    private static Feed links() {
+        return new Feed("links", new Expression("nextURL"), null, Map.of(), null, List.of(),
+                Start.get("nextURL", new Template("${baseURL}/first"), jq(".next")),
                 List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
-                        Map.of())))), new Next("cursorURL", jq(".next")), null);
+                        Map.of())))), new Next("nextURL", jq(".next")), null);
     }
 
     private static Request page() {

@@ -524,10 +524,10 @@ The answer of a page:
 | `request` | the function's request, which the saved response answered: `method`, `url` (filled in), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a variable it reads is not set. A dry run runs no login: each header of the request's login is `****` |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a feed's first page) |
-| `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text. `null` for a request function. The `arguments` of a call are written the same way |
+| `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
 | `endOfStream` | `true` when the page found no items, which ends the stream |
 | `ends` | whether the feed ends at the page: its `next` is `null`, or its `stop when` holds; `null` for a request function, or when the page ended the stream or failed |
-| `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](specification-language.md#page-documents)), or `null` |
+| `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](specification-language.md#page-documents)), its `page` and `next` `****` when the paging value's name is secret, or `null` |
 | `failure` | the failure that ended the steps, its message and those of its causes, one per line, as a run reports them; `null` when none. What the steps did before it is in the other fields |
 | `diagnostics` | the warnings of the check |
 

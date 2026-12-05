@@ -20,7 +20,7 @@ import java.util.Set;
  */
 public final class ExpressionScope {
 
-    private static final String ENV = "ENV";
+    static final String ENV = "ENV";
     private static final String CAST = "cast";
     private static final String CONVERT = "convert";
 
@@ -60,6 +60,16 @@ public final class ExpressionScope {
         names.addAll(Sandbox.functions().keySet());
         names.addAll(List.of(CAST, CONVERT));
         return Collections.unmodifiableSet(names);
+    }
+
+    /**
+     * What {@code ENV} holds in a scope with a configuration: its keys under {@code spec.}, without the prefix.
+     *
+     * @param configuration the configuration, or {@code null}
+     * @return the keys and their values; empty for {@code null}
+     */
+    public static Map<String, String> environment(ConfigurationMap configuration) {
+        return configuration == null ? Map.of() : Sandbox.environment(configuration.asMap());
     }
 
     // the JEXL context of one evaluation: the copied variables with the bound objects set over them
