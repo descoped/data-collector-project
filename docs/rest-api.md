@@ -202,10 +202,10 @@ Start a task.
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | A running task writes to the task's topic, filled with the parameters' values, or its page topic (`<topic>-pages`): a topic has one writer. This is looked at after the worker is built, which opens no topic. |
+| `409 Conflict` | A running task writes to the task's topic, filled with the parameters' values, or its page topic (`<topic>-pages`): a topic has one writer. This is looked at before anything of the worker is built: no HTTP client and no certificate factory. |
 | `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found, and the warnings of the check with them. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
 | `400 Bad Request` | A query parameter is given twice, or a setting has a value it does not take: `{"message":"..."}`, which names the setting or the parameter and what a setting takes. The body is not read, and no task is created. |
-| `400 Bad Request` | The default of a parameter of the specification cannot be evaluated: `{"message":"..."}`, which names the parameter and shows no value. No topic is opened. |
+| `400 Bad Request` | The default of a parameter of the specification cannot be evaluated, or the topic the values fill in holds a null or is not a topic name: `{"message":"..."}`, which names the parameter or the topic and shows no value. No topic is opened. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
 | `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
 
@@ -247,8 +247,9 @@ The server reads the body in steps, and each step runs only when the ones before
    of dc are looked at only when the checks found no error, and the texts and queries only when the limits found
    none. A warning alone does not stop a task.
    The values the request gives the parameters are checked here too.
-4. The worker is built: a processor or a certificate bundle the server does not have refuses the specification. The
-   parameters are evaluated and the topic filled in.
+4. The parameters are evaluated and the topic filled in, which must be a topic name; a running task that writes to
+   it is `409`.
+5. The worker is built: a processor or a certificate bundle the server does not have refuses the specification.
 
 A specification is refused for:
 
@@ -444,7 +445,7 @@ diagnostic as a line of text ([Administration: checking a specification file](ad
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | the values of the specification's parameters, as `PUT /tasks` takes them: each is checked as a task's is |
+| Query parameters | read as `PUT /tasks` reads them: `limit`, `read-ahead` and `debug` are settings, each checked, and every other name a value of a parameter of the specification, checked as a task's is; each at most once |
 | Request body | the text of a specification, as for `PUT /tasks` |
 | Response | `200 OK`, `Content-Type: application/json`: `{"valid":...,"diagnostics":[...]}` |
 
@@ -456,6 +457,7 @@ diagnostic as a line of text ([Administration: checking a specification file](ad
 | Status | When |
 |---|---|
 | `200 OK` | The request was understood, whether the specification is valid or not, and whether the text reads or not. |
+| `400 Bad Request` | A query parameter is given twice, or a setting has a value it does not take: `{"message":"..."}`, as for `PUT /tasks`. The body is not read. |
 | `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
 
 ```sh

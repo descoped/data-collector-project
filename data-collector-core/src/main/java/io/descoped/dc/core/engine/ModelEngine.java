@@ -227,7 +227,8 @@ public final class ModelEngine {
                 page = new Page(variables, value, false, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions(), parts.masking()), page).position();
+                    String values = FeedLoop.values(feed, variables, parts.expressions(), parts.masking());
+                    kept = FeedLoop.mark(feed, values, page).position();
                     FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
                 }
                 if (!page.isEndOfStream()) {
@@ -304,9 +305,9 @@ public final class ModelEngine {
         GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
         String source = setup.model().source() == null ? null
                 : expressions.fill(setup.model().source().url(), setup.parameters(), "source.url");
+        RequestBodies bodies = new RequestBodies(setup.model().identities(), expressions, signer);
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
-                setup.parameters(), setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
-                queries, logins, events);
+                setup.parameters(), setup.workerHeaders(), expressions, bodies, queries, logins, events);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());

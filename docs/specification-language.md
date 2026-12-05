@@ -670,7 +670,7 @@ fills in its topic, then runs the start function, the first function of the text
   parameter's default (a whole number, `true` or `false`, or any text), never evaluated, and its parameter's default
   is then not evaluated at all; a name the specification has no parameter of is refused
   (`variable.unknown-parameter`), and so is a value its type does not take (`variable.parameter-type`). An evaluation
-  that fails fails the build, with an `IllegalArgumentException` that names the parameter and shows no value. Every
+  that fails fails the build, with a `ParameterException` that names the parameter and shows no value. Every
   function sees the parameters, and so does every login.
 - **`topic`** is the topic the run publishes to, a template that the parameters fill in when the worker is built
   (`topic "sirius-person-${event}"`): one text collects to one topic for each value a task gives. A topic given to the

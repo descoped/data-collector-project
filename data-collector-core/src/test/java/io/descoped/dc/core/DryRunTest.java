@@ -446,8 +446,8 @@ class DryRunTest {
                                 + " sending the request again after PT15S: a dry run has one answer; save the answer"
                                 + " that ends the retry",
                         "The function 'list' has a process step ('io.descoped.Reader'): a dry run runs no processor,"
-                                + " which is code dc does not see into and could send or store; try a function without"
-                                + " one, and give what a processor yields as its arguments",
+                                + " which is code dc does not see into and could send or store; try a function it"
+                                + " calls, with what the processor yields given as its arguments",
                         "The function 'token' signs its body with the grant of identity 'grant': a dry run loads no"
                                 + " certificate bundle and signs nothing",
                         "The function 'list' calls 'refresh', whose request 'refresh' signs its body with the grant of"

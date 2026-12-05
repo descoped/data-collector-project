@@ -4,6 +4,7 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
@@ -121,6 +122,60 @@ public class Worker {
      */
     public static WorkerBuilder newBuilder() {
         return new WorkerBuilder();
+    }
+
+    /**
+     * The topic a worker built from a model, with these values given for its parameters, publishes to, found without
+     * building one: the model is checked ({@link SpecificationCheck#of(Specification, Map)}), the defaults of the
+     * other parameters are evaluated, and the topic is filled in with the values, as {@link WorkerBuilder#build()}
+     * does. It makes no HTTP client, opens no topic and resolves no processor or certificate bundle, so a server can
+     * learn a task's topic before it decides to run it.
+     *
+     * @param model         the model of the specification
+     * @param parameters    the values given for its parameters, as text
+     * @param configuration the configuration, which an expression reads as {@code ENV}
+     * @return the topic, a topic name
+     * @throws PlanException      when the check finds an error in the model
+     * @throws ParameterException when the default of a parameter cannot be evaluated, or the topic filled in is null
+     *                            somewhere or is not a topic name
+     */
+    public static String topic(Specification model, Map<String, String> parameters, Map<String, String> configuration) {
+        SpecificationCheck check = SpecificationCheck.of(model, parameters);
+        if (check.hasErrors()) {
+            throw new PlanException(check.diagnostics());
+        }
+        CompiledTexts texts = check.compiledModel().texts();
+        ConfigurationMap configurationMap = new ConfigurationMap(new LinkedHashMap<>(configuration));
+        return filledTopic(model, texts, configurationMap, parameterValues(model, texts, configurationMap, parameters));
+    }
+
+    // the values of the parameters: those given, read as the types of their defaults, and the others' defaults, each
+    // evaluated once
+    static Map<String, Object> parameterValues(Specification model, CompiledTexts texts,
+                                               ConfigurationMap configuration, Map<String, String> given) {
+        try {
+            return ModelEngine.parameters(model, texts, configuration, WorkerBuilder.typed(model, given));
+        } catch (EvaluationException e) {
+            throw new ParameterException(e.getMessage(), e);
+        }
+    }
+
+    // the specification's topic filled in with the values of the parameters, which must make a topic name; the
+    // message does not show it
+    static String filledTopic(Specification model, CompiledTexts texts, ConfigurationMap configuration,
+                              Map<String, Object> values) {
+        String topic;
+        try {
+            topic = ModelEngine.topic(model, texts, configuration, values);
+        } catch (EvaluationException e) {
+            throw new ParameterException(e.getMessage(), e);
+        }
+        try {
+            return ContentTopics.requireValid(topic);
+        } catch (IllegalArgumentException e) {
+            throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name:"
+                    + " 1 to 100 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
+        }
     }
 
     /**
@@ -666,8 +721,10 @@ public class Worker {
          *                                  registered ({@link #processor(Class)}), or the certificate bundle the
          *                                  specification or the builder names is not among the bundles loaded
          * @throws IllegalStateException    when no specification is set
-         * @throws IllegalArgumentException when the default of a parameter cannot be evaluated: the message names the
-         *                                  parameter and shows no value, and no topic is opened
+         * @throws ParameterException       when the default of a parameter cannot be evaluated, or the topic filled
+         *                                  in with the values is null somewhere or is not a topic name: the message
+         *                                  names the parameter or the field and shows no value, and no topic is
+         *                                  opened
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -709,14 +766,9 @@ public class Worker {
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)
-            Map<String, Object> values;
-            try {
-                values = ModelEngine.parameters(model, compiled.texts(), configurationMap, typed(model, parameters));
-            } catch (EvaluationException e) {
-                throw new IllegalArgumentException(e.getMessage(), e);
-            }
+            Map<String, Object> values = parameterValues(model, compiled.texts(), configurationMap, parameters);
             String runTopic = topicName != null ? topicName
-                    : ModelEngine.topic(model, compiled.texts(), configurationMap, values);
+                    : filledTopic(model, compiled.texts(), configurationMap, values);
 
             boolean madeContentStore = contentStore();
 

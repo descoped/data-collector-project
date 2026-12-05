@@ -66,8 +66,8 @@ final class RequestSender {
     private final EngineEvents events;
 
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
-                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Expressions expressions, RequestBodies bodies,
-                  QueryRunner queries, Logins logins, EngineEvents events) {
+                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Expressions expressions,
+                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events) {
         this.client = client;
         this.settings = settings;
         this.source = source;

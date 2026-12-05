@@ -19,8 +19,9 @@ import java.util.Objects;
  * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
  * @param steps   the steps run on the response, in order
  */
-public record Request(String id, List<String> parameters, Method method, Value url, String login, Map<String, List<Value>> headers,
-                      RequestBody body, Retry retry, List<Accept> accept, List<Step> steps) implements Function {
+public record Request(String id, List<String> parameters, Method method, Value url, String login,
+                      Map<String, List<Value>> headers, RequestBody body, Retry retry, List<Accept> accept,
+                      List<Step> steps) implements Function {
 
     /**
      * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
@@ -68,7 +69,7 @@ public record Request(String id, List<String> parameters, Method method, Value u
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + ", parameters=" + parameters + ", method=" + method + (login == null ? "" : ", login=" + login) + ", headers="
-                + headers.keySet() + "]";
+        return kind() + "[id=" + id + ", parameters=" + parameters + ", method=" + method
+                + (login == null ? "" : ", login=" + login) + ", headers=" + headers.keySet() + "]";
     }
 }

@@ -55,12 +55,13 @@ import java.util.Set;
  *   <li>an item: its {@code key} and its {@code var} lines, each seeing those before it;</li>
  *   <li>a call: its arguments are read in the scope of the step it is in;</li>
  *   <li>a {@code process} step: anything, so no read after it in its function is a finding;</li>
- *   <li>the specification: its topic and the URL of its source read its parameters; the default of a parameter reads
- *       the parameters written before it; one a task gives is a value and is not read;</li>
+ *   <li>the specification: its topic, the URL of its source and the source's headers read its parameters, and only
+ *       them, as the engine fills them in; the default of a parameter reads the parameters written before it; one a
+ *       task gives is a value and is not read;</li>
  *   <li>a login, which runs apart from the request that uses it: the specification's parameters; a request of a login
  *       sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of a request
  *       those of its request before it too, and the login's headers all of them. Each login a reached function uses
- *       is checked once, the source's headers it sends too.</li>
+ *       is checked once.</li>
  * </ul>
  * What a text reads is its JEXL variables ({@link CompiledTemplate#variables()}), less the bound names
  * ({@link ExpressionScope#boundNames(boolean)}); a binding and a {@link Reference} read their name.
@@ -77,6 +78,8 @@ final class ModelVariables {
     private static final String KEY = "key";
     private static final String IN_A_FUNCTION = ": a function sees the parameters of the specification and its own,"
             + " its paging value in a feed, and the key and the variables of an item; nothing of its caller";
+    private static final String IN_THE_SPECIFICATION = ": the topic, the source and its headers see the parameters"
+            + " of the specification, and nothing else";
     private static final String IN_A_LOGIN = ": a login sees the parameters of the specification and the next values"
             + " of its requests before it";
 
@@ -209,14 +212,22 @@ final class ModelVariables {
         return List.copyOf(reached.values());
     }
 
-    // the topic and the URL of the source read the parameters; a default reads the parameters before it, and one a
-    // task gives is not read
+    // the topic, the URL of the source and its headers read the parameters, which is all the engine fills them in
+    // with; a default reads the parameters before it, and one a task gives is not read
     private void specification() {
+        notSeen = IN_THE_SPECIFICATION;
         Scope parameters = new Scope(model.parameters().keySet(), false);
         template(model.topic(), null, "topic", parameters, "the topic");
         if (model.source() != null) {
             template(model.source().url(), null, "source.url", parameters, "the URL of the source");
         }
+        model.sourceHeaders().forEach((name, values) -> {
+            String field = "source.headers[" + name + "]";
+            for (int i = 0; i < values.size(); i++) {
+                template(values.get(i), null, values.size() == 1 ? field : field + "[" + i + "]", parameters,
+                        "the source's header " + name);
+            }
+        });
         Set<String> before = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
             CompiledExpression expression = table.compiledExpression(TextTable.text(value));
@@ -231,9 +242,10 @@ final class ModelVariables {
             }
             before.add(name);
         });
+        notSeen = IN_A_FUNCTION;
     }
 
-    // a request reads its names, the source's headers among them; its steps then read its response
+    // a request reads its names; its steps then read its response
     private void request(Request request, StepAddress at, Scope scope) {
         if (request.login() != null) {
             logins.add(request.login());
@@ -243,20 +255,13 @@ final class ModelVariables {
         steps(request.steps(), at, scope);
     }
 
-    // what a request sends, the source's headers among them, and the when queries of its accepts
+    // what a request sends, and the when queries of its accepts
     private void sending(Value url, Map<String, List<Value>> headers, RequestBody body,
                          List<io.descoped.dc.api.model.Accept> accept, StepAddress at, Scope scope, String request) {
         template(url, at, "url", scope, "the URL of " + request);
         headers.forEach((name, values) -> {
             for (int i = 0; i < values.size(); i++) {
                 template(values.get(i), at.part("headers").key(name).index(i), null, scope, "the header " + name);
-            }
-        });
-        model.sourceHeaders().forEach((name, values) -> {
-            String field = "source.headers[" + name + "]";
-            for (int i = 0; i < values.size(); i++) {
-                template(values.get(i), null, values.size() == 1 ? field : field + "[" + i + "]", scope,
-                        "the source's header " + name + ", sent with " + request);
             }
         });
         switch (body) {

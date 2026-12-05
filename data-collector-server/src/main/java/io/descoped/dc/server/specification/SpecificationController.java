@@ -7,6 +7,7 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
+import io.descoped.dc.server.task.TaskSettings;
 import io.undertow.server.HttpServerExchange;
 
 import java.util.Deque;
@@ -65,7 +66,7 @@ public class SpecificationController implements Controller {
     @Override
     public void handleRequest(HttpServerExchange exchange) {
         if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && VALIDATE.equals(exchange.getRequestPath())) {
-            SpecificationBody.receive(exchange, maxBodyBytes, SpecificationController::validate);
+            validate(exchange);
             return;
         }
         if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && DRY_RUN.equals(exchange.getRequestPath())) {
@@ -75,13 +76,25 @@ public class SpecificationController implements Controller {
         exchange.setStatusCode(400);
     }
 
+    // the query is read as PUT /tasks reads it: limit, read-ahead and debug are settings, every other name a value of
+    // a parameter of the specification, and a name given twice, or a setting with a value it does not take, is 400
+    // with a message, before the body is read
+    private void validate(HttpServerExchange exchange) {
+        TaskSettings settings;
+        try {
+            settings = TaskSettings.of(exchange.getQueryParameters());
+        } catch (IllegalArgumentException e) {
+            DryRunAnswer.refused(exchange, e.getMessage());
+            return;
+        }
+        SpecificationBody.receive(exchange, maxBodyBytes, (received, body) -> validate(received, body, settings));
+    }
+
     // the request was understood whatever the text is, so the answer is 200, also for a body that does not read; the
-    // query parameters are values of the specification's parameters, checked as a task's are
-    private static void validate(HttpServerExchange exchange, String body) {
-        Map<String, String> parameters = new LinkedHashMap<>();
-        exchange.getQueryParameters().forEach((name, values) -> parameters.put(name, values.getLast()));
-        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body, parameters)
-                .diagnostics());
+    // values of the parameters are checked as a task's are
+    private static void validate(HttpServerExchange exchange, String body, TaskSettings settings) {
+        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body,
+                settings.parameters()).diagnostics());
     }
 
     // the body is read, the text checked as PUT /tasks checks it, and the function tried; a text the check refuses is

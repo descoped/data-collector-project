@@ -336,6 +336,30 @@ class SpecificationAnswerTest {
         assertFalse(unknown.toString().contains("s3cr3t") || typed.toString().contains("s3cr3t"), typed::toString);
     }
 
+    // the query of validate is read as PUT /tasks reads it: limit, read-ahead and debug are settings, not parameters,
+    // and a name given twice, or a setting with a value it does not take, is 400 with a message
+    @Test
+    @Timeout(60)
+    void thatValidateReadsTheQueryAsATaskDoes() {
+        String text = """
+                specification parameters "parameters" {
+                  topic "parameters-${event}"
+                  parameter event = "utkast"
+
+                  get list "http://localhost/list" {
+                  }
+                }
+                """;
+
+        JsonNode settings = json(client.post(VALIDATE + "?limit=5&read-ahead=2&debug=true&event=fastsatt", text)
+                .expect200Ok().body());
+        assertTrue(settings.get("valid").booleanValue(), settings::toString);
+        JsonNode twice = json(client.post(VALIDATE + "?event=a&event=b", text).expect400BadRequest().body());
+        assertEquals("The parameter event is given more than once", twice.get("message").textValue());
+        JsonNode wrong = json(client.post(VALIDATE + "?limit=0", text).expect400BadRequest().body());
+        assertEquals("The setting limit takes a whole number from 1", wrong.get("message").textValue());
+    }
+
     // the answer and the log say what kind of mistake the body has and where, never what the body holds
     @Test
     void thatAMistakeOfTheTextIsOneDiagnosticWithItsPlaceThatDoesNotShowTheBody() {

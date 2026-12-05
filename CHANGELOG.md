@@ -170,7 +170,8 @@ may change. Every such change is listed here.
   a message that names the type, never the value. The three settings of a task are no parameter's name
   (`check.reserved-name`), so a query parameter is a setting or a parameter, never both. In Java,
   `WorkerBuilder.parameter(name, text)` and `SpecificationCheck.of(model, parameters)`; `POST
-  /specifications/validate` takes the parameters as query parameters, and the dry run as `parameters`. The topic is a
+  /specifications/validate` reads its query as `PUT /tasks` does, the settings apart and a name given twice refused,
+  and the dry run takes the values as `parameters`. The topic is a
   template the parameters fill (`topic "sirius-person-${event}"`), so one text collects to one topic for each value.
   See [Specification language](docs/specification-language.md#the-specification).
 - **A specification has a source.** `source "https://api.example.org" { header ..., certificate ... }` holds the
@@ -458,13 +459,17 @@ may change. Every such change is listed here.
   `values` hashes, and the same pages; the golden streams are unchanged.
 - **The server runs one task per topic, not per specification.** A task whose topic, filled with its parameters, or
   page topic a running task writes to is answered `409`; the same text runs for two topics at once
-  (`?event=utkast`, `?event=fastsatt`). The worker is built, which opens no topic, before the topic is looked at.
+  (`?event=utkast`, `?event=fastsatt`). The topic is found without building the worker
+  (`Worker.topic(model, parameters, configuration)`), so a task that is refused builds nothing.
 - **A parameter's default is evaluated when the worker is built**, not when the run starts: one that fails fails
-  `WorkerBuilder.build()` with an `IllegalArgumentException` that names the parameter and shows no value, and the
-  server answers `PUT /tasks` `400` with that message; a dry run refuses it. No topic is opened.
+  `WorkerBuilder.build()` with a `ParameterException` (an `IllegalArgumentException`) that names the parameter and
+  shows no value, and the server answers `PUT /tasks` `400` with that message; a dry run refuses it. No topic is
+  opened. So does a topic that the values fill in with a null, or make no topic name; that message does not show the
+  topic. Any other failure of the build, a wrong `data.collector.*` value among them, is still `500`.
 - **The source's headers read the parameters only.** Before, a header of the specification was filled in the scope
   of each request, with the request's variables. A header that needs a value of the request is a header of the
-  request.
+  request. The check finds a source header that reads any other name (`variable.unset`, field
+  `source.headers[<name>]`).
 - **The dry run's body** has `parameters`, the values of the specification's parameters as a task gives them, and
   `arguments`, the function's arguments and a feed's paging value, in place of `variables`. A parameter of the
   function no argument gives, and an argument it does not take, refuse the dry run.

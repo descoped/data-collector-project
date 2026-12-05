@@ -8,6 +8,7 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
+import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
@@ -163,13 +164,15 @@ public class WorkerService implements Service {
      * @param specification the model of the specification
      * @param settings      how the task runs: its entry limit, read-ahead and debug, each the configuration's default
      *                      when it is not given, and the values of the specification's parameters
-     * @return the worker's id, or {@code null} if the task was rejected: a running task writes to the topic
+     * @return the worker's id, or {@code null} if the task was rejected: a running task writes to the topic, and
+     *         nothing is built
      * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, the limits of
      *                                       dc or the compile of its texts and queries find an error, or it names a processor or a certificate
      *                                       bundle the server does not have; then no worker is built and no topic is
      *                                       opened
-     * @throws IllegalArgumentException      when the default of a parameter cannot be evaluated; the message names the
-     *                                       parameter, and no topic is opened
+     * @throws ParameterException            when the default of a parameter cannot be evaluated, or the topic the
+     *                                       values fill in is null somewhere or is not a topic name; the message
+     *                                       names the parameter or the field, and nothing is built
      */
     public String createOrRejectTask(Specification specification, TaskSettings settings) {
         // the store keeps what is buffered by topic, so a topic has one writer: a task on a topic a running one writes
@@ -197,6 +200,14 @@ public class WorkerService implements Service {
     }
 
     private String createOrReject(Specification specification, TaskSettings settings) {
+        // the topic, filled in with the values of the parameters and a topic name, is found without a worker, so a
+        // task that is refused builds nothing: no HTTP client and no certificate factory
+        String topic = Worker.topic(specification, settings.parameters(), configuration.asMap());
+        if (workManager.isWritten(WorkManager.topics(topic))) {
+            LOG.warn("The specification '{}' is refused: a running task writes to its topic '{}'", specification.id(),
+                    topic);
+            return null;
+        }
         workManager.lock(specification.id());
         try {
             Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
@@ -227,13 +238,7 @@ public class WorkerService implements Service {
                 workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
             }
 
-            // the worker is built, which opens no topic, to learn its topic, filled with the parameters' values
-            Worker worker = workerBuilder.build();
-            if (workManager.isWritten(WorkManager.topics(worker.topic()))) {
-                LOG.warn("The specification '{}' is refused: a running task writes to its topic '{}'", specification.id(), worker.topic());
-                return null;
-            }
-            return workManager.run(worker).workerId.toString();
+            return workManager.run(workerBuilder.build()).workerId.toString();
         } finally {
             workManager.unlock(specification.id());
         }

@@ -6,6 +6,7 @@ import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.server.specification.CheckedSpecification;
 import io.descoped.dc.server.specification.DiagnosticsAnswer;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
@@ -99,8 +100,10 @@ public class TaskController implements Controller {
             exchange.setStatusCode(statusCode);
         } catch (RefusedSpecificationException e) {
             refuse(exchange, e);
-        } catch (IllegalArgumentException e) {
-            // a default of a parameter that cannot be evaluated: the message names the parameter, never a value
+        } catch (ParameterException e) {
+            // a fault of the parameters: a default that cannot be evaluated, or a topic they fill in that is null
+            // somewhere or no topic name; the message names the parameter or the field, never a value. Any other
+            // failure, of the configuration among them, is the server's
             LOG.info("{}", e.getMessage());
             refuse(exchange, e.getMessage());
         }

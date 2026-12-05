@@ -25,8 +25,9 @@ import java.util.Objects;
  * @param next    the paging value of the page after a page, read from its answer
  * @param stop    the comparison that ends the feed at a page, or {@code null} for none
  */
-public record Feed(String id, List<String> parameters, Value url, String login, Map<String, List<Value>> headers, Retry retry,
-                   List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop) implements Function {
+public record Feed(String id, List<String> parameters, Value url, String login, Map<String, List<Value>> headers,
+                   Retry retry, List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop)
+        implements Function {
 
     /**
      * Creates the feed, with unmodifiable copies of its maps and lists, in the order given.
@@ -85,8 +86,8 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
      * @return the request, or {@code null} when the start is a value
      */
     public Request startRequest() {
-        return start.isRequest() ? new Request(id, parameters, Method.GET, start.url(), login, headers, null, retry, accept,
-                List.of()) : null;
+        return start.isRequest() ? new Request(id, parameters, Method.GET, start.url(), login, headers, null, retry,
+                accept, List.of()) : null;
     }
 
     /**
@@ -97,7 +98,7 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + ", parameters=" + parameters + (login == null ? "" : ", login=" + login) + ", headers=" + headers.keySet()
-                + ", paging=" + start.name() + "]";
+        return kind() + "[id=" + id + ", parameters=" + parameters + (login == null ? "" : ", login=" + login)
+                + ", headers=" + headers.keySet() + ", paging=" + start.name() + "]";
     }
 }

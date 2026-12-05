@@ -19,9 +19,10 @@ import java.util.stream.Collectors;
  * {@code name []} when it is empty; a map is {@code name} with one line per entry, in the map's order, the key quoted
  * and its value or record after it or one level deeper, or {@code name {}} when it is empty. A list of names is on one
  * line, {@code name ["a", "b"]}. A {@link Value} is one line, its kind and its text: {@code Template "..."} or
- * {@code Expression "..."}, and so is a {@link Reference}, {@code Reference "name"}. Text is quoted with {@code "}, with a backslash, a {@code "}, line breaks, tabs and other
- * control characters escaped; numbers and booleans are bare, as are the names of constants ({@code GET}) and
- * durations ({@code PT15S}); a missing part is {@code null}. Every field is printed, also when it is empty or
+ * {@code Expression "..."}, and so is a {@link Reference}, {@code Reference "name"}. Text is quoted with
+ * {@code "}, with a backslash, a {@code "}, line breaks, tabs and other control characters escaped; numbers and
+ * booleans are bare, as are the names of constants ({@code GET}) and durations ({@code PT15S}); a missing part is
+ * {@code null}. Every field is printed, also when it is empty or
  * missing, so that a field added later shows in a diff. The functions of a specification are printed in their order,
  * each as its record, since the key of each is its id.
  */

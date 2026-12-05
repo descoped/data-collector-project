@@ -19,8 +19,9 @@ import java.util.List;
 
 /**
  * Functions, the mirror of {@link FunctionReader}: the start function first, since the text starts at its first
- * function, then the others in their order, each with its parameters; a request with its lines ({@link RequestLineWriter}) and its steps, and a
- * feed with its request lines, its start, its steps, its next and, when it has one, its stop.
+ * function, then the others in their order, each with its parameters; a request with its lines
+ * ({@link RequestLineWriter}) and its steps, and a feed with its request lines, its start, its steps, its next and,
+ * when it has one, its stop.
  */
 final class FunctionWriter {
 

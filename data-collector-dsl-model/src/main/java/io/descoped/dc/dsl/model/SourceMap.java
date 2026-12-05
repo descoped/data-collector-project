@@ -16,10 +16,10 @@ import java.util.Set;
  * Where the parts of a model are in the text it was read from. It is plain data and cannot be changed.
  * <p>
  * The parts of the specification are found by kind: {@link #topic()}, {@link #parameter(String)},
- * {@link #source()}, {@link #header(String, int)}, {@link #identity(String)} and the others; each gives the line the author wrote. The
- * functions, their steps and the fields of both are found by a {@link StepAddress}, as a compiler's diagnostic names
- * them ({@link #find(StepAddress)}), or by the function's id and the step's index path ({@link #step(String, int,
- * int...)}):
+ * {@link #source()}, {@link #header(String, int)}, {@link #identity(String)} and the others; each gives the line the
+ * author wrote. The functions, their steps and the fields of both are found by a {@link StepAddress}, as a
+ * compiler's diagnostic names them ({@link #find(StepAddress)}), or by the function's id and the step's index path
+ * ({@link #step(String, int, int...)}):
  * <ul>
  *   <li>a function is {@code StepAddress.of(id)}, its whole text; its parameters are
  *       {@code .part("parameters").index(i)}, each the name;</li>

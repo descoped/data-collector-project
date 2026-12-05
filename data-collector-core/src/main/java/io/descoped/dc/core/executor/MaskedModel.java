@@ -55,7 +55,8 @@ final class MaskedModel {
         Map<String, Function> functions = new LinkedHashMap<>();
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
         Source source = model.source() == null ? null
-                : new Source(url(model.source().url()), headers(model.source().headers()), model.source().certificate());
+                : new Source(url(model.source().url()), headers(model.source().headers()),
+                model.source().certificate());
         return new Specification(model.id(), model.name(), model.topic(), values(model.parameters()), source,
                 model.identities().stream().map(this::identity).toList(),
                 model.logins().stream().map(this::login).toList(), functions, model.start());

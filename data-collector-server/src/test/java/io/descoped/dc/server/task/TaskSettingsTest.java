@@ -122,4 +122,31 @@ class TaskSettingsTest {
 
         client.put("/tasks?pages=2", specification).expect201Created();
     }
+
+    // PUT /tasks with a value that makes the topic no topic name, or a default of null that the topic reads: 400 with
+    // a message that names the topic and does not show the value, and no task
+    @Test
+    @Timeout(60)
+    void thatATaskWhoseTopicIsNoTopicNameIsRefused() throws Exception {
+        String specification = """
+                specification topics "topics" {
+                  topic "topics-${event}"
+                  parameter event = "utkast"
+                  parameter none  = ${null}
+
+                  get list "%s" {
+                  }
+                }
+                """.formatted(server.testURL("/api/events?position=1&pageSize=1"));
+
+        JsonNode invalid = JSON.readTree(client.put("/tasks?event=a/b", specification).expect400BadRequest().body());
+        assertEquals("The topic, filled in with the values of the parameters, is not a topic name: 1 to 100 of"
+                + " A-Z a-z 0-9 _ . -, starting with a letter or a digit", invalid.get("message").textValue());
+        assertFalse(invalid.toString().contains("a/b"), invalid::toString);
+
+        JsonNode nothing = JSON.readTree(client.put("/tasks",
+                specification.replace("${event}", "${none}")).expect400BadRequest().body());
+        assertEquals("The expression ${none} in topic is null: a null cannot be written into a text",
+                nothing.get("message").textValue());
+    }
 }

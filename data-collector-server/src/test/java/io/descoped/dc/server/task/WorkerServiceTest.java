@@ -70,6 +70,31 @@ class WorkerServiceTest {
         }
     }
 
+    // a task on a topic a running one writes to is refused before anything of its worker is built: the second
+    // specification names a certificate bundle this server does not have, which building its worker would refuse, and
+    // it is answered as a topic that is written (409), not as a bundle that is not found
+    @Test
+    void thatATaskOnAWrittenTopicBuildsNothing() throws InterruptedException {
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(),
+                HealthResourceFactory.create(),
+                null,
+                ContentStoreComponent.create(testServer.getConfiguration()));
+        Specification specification = specification(testServer.testURL(""), "");
+        Specification namesABundle = SpecificationTexts.read(SpecificationTexts.eventFeed(testServer.testURL(""), "",
+                "?type=event").replace("    header accept = ", "    certificate \"a-bundle\"\n    header accept = "));
+        assertEquals("a-bundle", namesABundle.certificate());
+
+        String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
+        try {
+            assertNull(workerService.createOrRejectTask(namesABundle, TaskSettings.DEFAULTS),
+                    "a running task writes to the topic");
+        } finally {
+            workerService.cancelTask(workerId);
+        }
+        Thread.sleep(2000);
+        assertTrue(workerService.list().isEmpty(), "Task list should be empty!");
+    }
+
     @Test
     void testServiceAlive() {
         client.get("/health/alive").expect200Ok();

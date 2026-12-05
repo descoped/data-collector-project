@@ -20,7 +20,6 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
-import io.descoped.dc.core.el.EvaluationException;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
@@ -235,13 +234,13 @@ public final class DryRun {
         DryRunStore store = new DryRunStore();
         // no entry limit, no read-ahead and no log of the response
         Map<String, Object> values;
+        String topic;
         try {
-            values = ModelEngine.parameters(model, compiled.texts(), configurationMap,
-                    Worker.WorkerBuilder.typed(model, parameters));
-        } catch (EvaluationException e) {
-            throw new DryRunRefusedException(e.getMessage() + ": give it as a parameter of the dry run");
+            values = Worker.parameterValues(model, compiled.texts(), configurationMap, parameters);
+            topic = Worker.filledTopic(model, compiled.texts(), configurationMap, values);
+        } catch (ParameterException e) {
+            throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
         }
-        String topic = ModelEngine.topic(model, compiled.texts(), configurationMap, values);
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
                 compiled.texts(), compiled.queries(), null, values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
@@ -286,7 +285,7 @@ public final class DryRun {
             if (step instanceof ProcessStep process) {
                 throw new DryRunRefusedException("The function '" + id + "' has a process step ('" + process.processor()
                         + "'): a dry run runs no processor, which is code dc does not see into and could send or store;"
-                        + " try a function without one, and give what a processor yields as its arguments");
+                        + " try a function it calls, with what the processor yields given as its arguments");
             }
         }
         Sign sign = sign(request.body());

@@ -60,9 +60,9 @@ public final class ModelCodes {
 
     /**
      * A second line of a kind a block has at most one of: <code>topic</code> and <code>source</code> in the
-     * specification, <code>certificate</code> in the source, <code>auth</code>, <code>body</code> and <code>retry</code> in a request or a feed,
-     * <code>expires</code> in a request of a login, <code>start</code>, <code>next</code> and <code>stop</code> in a
-     * feed, and each line but <code>claim</code> in an identity.
+     * specification, <code>certificate</code> in the source, <code>auth</code>, <code>body</code> and
+     * <code>retry</code> in a request or a feed, <code>expires</code> in a request of a login, <code>start</code>,
+     * <code>next</code> and <code>stop</code> in a feed, and each line but <code>claim</code> in an identity.
      */
     public static final String REPEATED_LINE = "model.repeated-line";
 

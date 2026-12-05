@@ -16,8 +16,8 @@ import java.util.List;
  * @param steps  the steps, in order
  * @param close  the comments and blank lines before its closing <code>}</code>
  */
-public record Feed(Span span, Trivia trivia, Name name, List<Name> parameters, Value url, List<RequestLine> lines, List<FeedLine> paging,
-        List<Step> steps, Leading close)
+public record Feed(Span span, Trivia trivia, Name name, List<Name> parameters, Value url, List<RequestLine> lines,
+        List<FeedLine> paging, List<Step> steps, Leading close)
         implements Function {
 
     /**

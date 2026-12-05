@@ -385,6 +385,25 @@ class ModelVariablesTest {
                 """));
     }
 
+    // the engine fills the source's headers with the specification's parameters only: a header that reads the paging
+    // value of the one feed that sends it, which its URL sees, is found, once, with no address
+    @Test
+    void aSourceHeaderDoesNotSeeAFunctionsNames() {
+        Diagnostic header = only(specification("""
+                source "https://source.test" {
+                  header X-Id = "${id}"
+                }
+                """, """
+                feed loop "/page/${id}" {
+                  start id = 1
+                  next id = jq '.next'
+                }
+                """), "id");
+        assertNull(header.address());
+        assertEquals("source.headers[X-Id]", header.field());
+        assertTrue(header.message().contains("the source's header X-Id"), header.message());
+    }
+
     // a default of a parameter reads the parameters written before it
     @Test
     void aParameterOfTheSpecification() {

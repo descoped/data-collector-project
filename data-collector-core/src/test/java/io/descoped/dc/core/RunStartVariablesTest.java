@@ -5,6 +5,8 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.executor.ParameterException;
+import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -142,7 +145,7 @@ class RunStartVariablesTest {
     @Timeout(120)
     void thatAFailedCastOfADefaultShowsNoValue() {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            IllegalArgumentException failed = assertThrows(IllegalArgumentException.class, () -> engineCase.run("""
+            ParameterException failed = assertThrows(ParameterException.class, () -> engineCase.run("""
                     specification VARIABLES "a failing cast" {
                       topic "variables"
                       parameter secret = ${ENV.token}
@@ -159,6 +162,35 @@ class RunStartVariablesTest {
             assertTrue(stackTrace.contains("The text is not a number of the type Long"), stackTrace);
             assertEquals(List.of(), engineCase.source().lines());
         }
+    }
+
+    // the topic a task's values fill in, found without building a worker: a value that makes it no topic name, and a
+    // default of null in it, are faults of the parameters, and neither message shows the value
+    @Test
+    void thatTheTopicIsFilledInAndCheckedWithoutAWorker() {
+        String text = """
+                specification TOPICS "a topic of a parameter" {
+                  topic "events-${event}"
+                  parameter event = "utkast"
+                  parameter none  = ${null}
+
+                  get start "https://source.test/start" {
+                  }
+                }
+                """;
+        assertEquals("events-utkast", Worker.topic(EngineCase.read(text), Map.of(), Map.of()));
+        assertEquals("events-fastsatt", Worker.topic(EngineCase.read(text), Map.of("event", "fastsatt"), Map.of()));
+
+        ParameterException invalid = assertThrows(ParameterException.class,
+                () -> Worker.topic(EngineCase.read(text), Map.of("event", "a/b"), Map.of()));
+        assertTrue(invalid.getMessage().startsWith("The topic, filled in with the values of the parameters, is not a"
+                + " topic name"), invalid.getMessage());
+        assertFalse(invalid.getMessage().contains("a/b"), invalid.getMessage());
+
+        ParameterException nothing = assertThrows(ParameterException.class,
+                () -> Worker.topic(EngineCase.read(text.replace("${event}", "${none}")), Map.of(), Map.of()));
+        assertEquals("The expression ${none} in topic is null: a null cannot be written into a text",
+                nothing.getMessage());
     }
 
     // two feeds start in one run, the second after the first published 1001 and 1002: both start from the variable
