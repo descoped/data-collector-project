@@ -6,15 +6,19 @@ specification (`io.descoped.dc.api.model`) into the nodes of `io.descoped.dc.api
 data-collector-core (not exported), runs the model directly. It names no node, no builder, no execution context and
 no handler; `EngineBoundaryTest` reads its sources and fails if one does.
 
-The new engine reuses what both engines need: the expression language and its sandbox (`io.descoped.dc.core.el`),
-the query engines and the item streams (`io.descoped.dc.core.document`, `io.descoped.dc.core.query`), the HTTP
-client (`io.descoped.dc.core.http`), the certificates, `CommittedPositions` and the content store. Everything that
-runs at once runs in a structured task scope (`java.util.concurrent.StructuredTaskScope`, a preview API of JDK 27), on
-virtual threads: the run is a scope, a paginate is a scope that reads its pages ahead, and the items of a page are a
-scope. A stop or a failure cancels everything the run started, every wait ends then, and when the run returns nothing
-of it still runs. One writer owns every write of the stream. The most items worked on at once is
-`data.collector.worker.threads` (default: the processors plus two); an item holds its place while everything it calls
-runs, to any depth, so a run never waits for a place it cannot get.
+The new engine reuses what both engines need: the expression language and its sandbox (`io.descoped.dc.core.el`), the
+query engines and the item streams (`io.descoped.dc.core.document`, `io.descoped.dc.core.query`), the HTTP client
+(`io.descoped.dc.core.http`), the certificates, `CommittedPositions` and the content store. Everything that runs at
+once runs in a structured task scope (`java.util.concurrent.StructuredTaskScope`, a preview API of JDK 27), on virtual
+threads: the run is a scope, a paginate is a scope that reads its pages ahead, and the items of a page are a scope. A
+stop or a failure cancels everything the run started, every wait ends then, and when the run returns nothing of it
+still runs. The cancel reaches the run's threads one after the other, so a stop does not rely on it for what must not
+happen after it: every thread of the run asks whether the run is stopped before it starts a step and before it writes
+to the stream (`RunControl.check()`). From the moment the stop has returned, no step starts and nothing more is
+written; a write that had begun ends. A stopped run ends as stopped whichever of its threads was first to end on the
+stop (`StopPinsTest.thatNothingIsWrittenOnceAStopHasReturned`). One writer owns every write of the stream. The most
+items worked on at once is `data.collector.worker.threads` (default: the processors plus two); an item holds its place
+while everything it calls runs, to any depth, so a run never waits for a place it cannot get.
 
 `Worker` stays the one entry. A worker built from a model runs on the new engine when the development switch
 `dc.engine` is `model`; the default, `nodes`, runs today's engine. A worker built from nodes or from a

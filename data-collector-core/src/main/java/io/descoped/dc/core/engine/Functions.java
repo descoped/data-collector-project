@@ -95,6 +95,7 @@ final class Functions {
      * @param page      the page
      */
     void page(Call call, Map<String, Object> variables, Doc document, byte[] body, Frame caller, Page page) {
+        control.check();
         Map<String, Object> arguments = arguments(call, variables, document, body);
         if (functions.get(call.target()) instanceof Request request) {
             request(request, arguments, caller, page);
@@ -227,7 +228,9 @@ final class Functions {
         }
     }
 
+    // a step starts only while the run is not stopped
     private void step(Step step, Frame frame) {
+        control.check();
         switch (step) {
             case Call call -> run(functions.get(call.target()),
                     arguments(call, frame.variables(), frame.document(), frame.body()), frame);

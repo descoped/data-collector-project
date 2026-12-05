@@ -29,15 +29,18 @@ final class StreamWriter {
     private final String topic;
     private final CommittedPositions committed;
     private final EngineEvents events;
+    private final RunControl control;
     private final Object lock = new Object();
     private final ArrayDeque<Slot> slots = new ArrayDeque<>();
     private Throwable failure;
 
-    StreamWriter(ContentStore contentStore, String topic, CommittedPositions committed, EngineEvents events) {
+    StreamWriter(ContentStore contentStore, String topic, CommittedPositions committed, EngineEvents events,
+                 RunControl control) {
         this.contentStore = contentStore;
         this.topic = topic;
         this.committed = committed;
         this.events = events;
+        this.control = control;
     }
 
     /**
@@ -64,11 +67,14 @@ final class StreamWriter {
      *
      * @param slot the item's slot
      * @throws IllegalStateException if a publish was refused before
+     * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses this publish
      */
     void done(Slot slot) {
         Map<Slot.Owner, Integer> released = new IdentityHashMap<>();
         synchronized (lock) {
+            // under the lock: a write that began before the stop ends, and none begins after it
+            control.check();
             if (failure != null) {
                 throw new IllegalStateException("Nothing more is released: an earlier release failed", failure);
             }
@@ -156,8 +162,10 @@ final class StreamWriter {
      * @param position the page's position
      * @param content  the page's body
      * @param info     the page's request
+     * @throws TerminationException when the run was stopped
      */
     void page(String position, byte[] content, HttpRequestInfo info) {
+        control.check();
         contentStore.addPaginationDocument(topic, position, "page", content, info);
     }
 }
