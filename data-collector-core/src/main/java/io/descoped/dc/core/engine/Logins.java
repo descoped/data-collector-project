@@ -10,6 +10,8 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.el.ValueText;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -67,14 +69,19 @@ final class Logins {
     }
 
     /**
-     * The names of the headers the logins give, which a run masks as it masks a secret header.
+     * The names of the headers the logins give and their requests send, which a run masks as it masks a secret
+     * header.
      *
      * @param logins the logins
      * @return the names
      */
     static List<String> headerNames(List<Login> logins) {
         List<String> names = new ArrayList<>();
-        logins.forEach(login -> names.addAll(login.headers().keySet()));
+        logins.forEach(login -> {
+            names.addAll(login.headers().keySet());
+            // a login's own requests may send a value an earlier request of it gave, under any name
+            login.requests().forEach(request -> names.addAll(request.headers().keySet()));
+        });
         return names;
     }
 
@@ -182,9 +189,11 @@ final class Logins {
                 variables.put(next.name(), queries.value(next.query(), document, body, variables));
             }
             if (request.expires() != null) {
-                Instant at = started.plus(seconds(queries.value(request.expires(), document, body, variables),
+                Instant at = at(started, seconds(queries.value(request.expires(), document, body, variables),
                         login.id()));
-                expires = expires == null || at.isBefore(expires) ? at : expires;
+                if (at != null) {
+                    expires = expires == null || at.isBefore(expires) ? at : expires;
+                }
             }
         }
         Map<String, List<String>> headers = new LinkedHashMap<>();
@@ -194,7 +203,8 @@ final class Logins {
         return new Session(generation, unmodifiable(headers), expires);
     }
 
-    // a number of seconds, whole or not, that is not negative; the value itself is never in the message
+    // a number of seconds, whole or not, that is not negative, or null when it is too many to count (the headers
+    // then hold for the run); the value itself is never in the message
     private static Duration seconds(Object value, String id) {
         BigDecimal seconds;
         try {
@@ -205,7 +215,23 @@ final class Logins {
         if (seconds.signum() < 0) {
             throw new ExecutionException("The expires of the login '" + id + "' is a negative number of seconds");
         }
-        return Duration.ofMillis(seconds.movePointRight(3).longValue());
+        try {
+            return Duration.ofMillis(seconds.movePointRight(3).setScale(0, RoundingMode.CEILING).longValueExact());
+        } catch (ArithmeticException e) {
+            return null;
+        }
+    }
+
+    // when headers that hold for the given time expire; null, holding for the run, when a time is too long to count
+    private static Instant at(Instant started, Duration holds) {
+        if (holds == null) {
+            return null;
+        }
+        try {
+            return started.plus(holds);
+        } catch (DateTimeException | ArithmeticException e) {
+            return null;
+        }
     }
 
     // a dry run's session: each header of the login masked, never expiring

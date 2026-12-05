@@ -866,8 +866,8 @@ get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
   request's failure, at once, with no more attempts.
 - **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
   headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
-  After that time the login runs again before the next request that uses it. Without `expires`, the headers hold for
-  the run, or until a `401`.
+  After that time the login runs again before the next request that uses it. Without `expires`, or with a time too
+  long to count in milliseconds, the headers hold for the run, or until a `401`.
 - **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
   failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
   it is not sent.
@@ -877,8 +877,8 @@ get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
   of a login is set only inside it: no function sees it. The [variable check](#a-variable-that-is-not-set) checks a
   login's reads in that scope.
 - **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
-  message, the health output, a manifest or a dry run's answer: every header a login gives is masked wherever a run
-  masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
+  message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
+  requests send, is masked wherever a run masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
   writes nothing to the stream.
 
 ### A dry run of one page

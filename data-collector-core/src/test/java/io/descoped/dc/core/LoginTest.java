@@ -217,6 +217,58 @@ class LoginTest {
         }
     }
 
+    // a time to live too long to count in milliseconds (1e16 seconds) holds for the run: one login, never a time that
+    // wraps round to one in the past
+    @Test
+    @Timeout(120)
+    void thatATimeToLiveTooLongToCountHoldsForTheRun() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure("data.collector.worker.threads", "1");
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/token" -> Answer.json(tokenAnswer(1, "1e16"));
+                case "/page" -> Answer.json(PAGE);
+                default -> Answer.json("{}");
+            });
+
+            Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(1, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
+        }
+    }
+
+    // a login's second request sends what its first gave under a header of any name, one no rule takes as secret; when the source refuses it, the
+    // failure masks that header
+    @Test
+    @Timeout(120)
+    void thatAHeaderALoginRequestSendsIsMaskedInAFailure() throws Exception {
+        String text = specification("").replace("""
+                    header X-Session = "Bearer ${token}"
+                """, """
+                    get "https://source.test/exchange" {
+                      header X-Exchange = "${token}"
+                      next session = body
+                    }
+                    header X-Session = "Bearer ${session}"
+                """);
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/token" -> Answer.json(tokenAnswer(9, "1200"));
+                case "/exchange" -> Answer.json(500, "{\"error\": \"down\"}");
+                case "/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}]}");
+                default -> Answer.json("{}");
+            });
+
+            Ending ending = engineCase.run(text);
+
+            assertEquals(Status.FAILED, ending.status());
+            assertEquals("tok-9", lines(engineCase, "GET /exchange").getFirst().header("X-Exchange"), "it is sent");
+            String failure = CommonUtils.captureStackTrace(ending.failure()) + ending.causes();
+            assertTrue(failure.contains("X-Exchange"), failure);
+            assertFalse(failure.contains("tok-9"), failure);
+        }
+    }
+
     // a login that fails fails the run: no detail is sent, nothing of the item after it is stored, and the failure
     // names the login, not its secrets
     @Test
