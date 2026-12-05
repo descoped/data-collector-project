@@ -13,9 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The text of a model a worker on the engine that runs the model logs when it is built with
- * {@code printConfiguration()}: the canonical text of the model, with the value of every secret header, variable,
- * claim, state entry and query parameter masked, as today's dump of the nodes masks them.
+ * The text of a model a worker logs when it is built with {@code printConfiguration()}: the canonical text of the
+ * model, with the value of every secret header, variable, claim, state entry and query parameter masked.
  */
 class MaskedModelTest {
 

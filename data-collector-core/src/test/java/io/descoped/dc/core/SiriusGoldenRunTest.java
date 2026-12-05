@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * SM-013, which the specifications accept). The certificate bundle the specifications name is made by
  * TestCertificates; plain HTTP does not use it.
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */

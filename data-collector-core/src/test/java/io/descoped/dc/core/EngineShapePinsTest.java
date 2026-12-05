@@ -31,9 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   called from its items follows the rule too. The test also shows C4 fixed: an answer that fails validation on
  *   every attempt fails the run.
  * - C9: an answer with no items is the end of the stream: the steps after the items do not run.
- * - N5 (X14): what "store" stores is decided by the path to it. Under a paginate, it is the item. The other half of
- *   the pin, a function with items called from an item, the text cannot say (check.nested-items): it stays
- *   node-built in OldEngineOnlyPinsTest.
+ * - N5 (X14): what "store" stores is decided by the path to it. Under a paginate, it is the item. A function with
+ *   items called from an item the text cannot say (check.nested-items).
  * - C11 (A24): a topic given to the worker is the topic of everything the run does: the producers, the resume mark,
  *   the specification's variables and publishing.
  */
@@ -158,8 +157,7 @@ class EngineShapePinsTest {
     }
 
     // a list split into entries under a paginate; each entry stores its item, not the whole answer. X14: what a store
-    // stores depends on the path to it; the other half of this pin (a function with items called from an entry stores
-    // the whole answer) is in OldEngineOnlyPinsTest
+    // stores depends on the path to it
     @Test
     @Tag("odd")
     @Timeout(120)

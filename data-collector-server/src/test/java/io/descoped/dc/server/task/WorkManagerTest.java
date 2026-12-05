@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -61,15 +60,16 @@ class WorkManagerTest {
                 .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"));
     }
 
-    // #45: the future of a worker that succeeds completes with its output, not with a NullPointerException
+    // #45: the future of a worker that succeeds completes normally, not with a NullPointerException
     @Test
     void thatASuccessfulWorkersFutureCompletesNormally() throws Exception {
         WorkManager workManager = new WorkManager();
         WorkManager.JobId jobId = workManager.run(worker("work-manager-success", 20));
 
-        Object output = workManager.future(jobId).get(30, TimeUnit.SECONDS);
+        CompletableFuture<?> future = workManager.future(jobId);
+        future.get(30, TimeUnit.SECONDS);
 
-        assertNotNull(output);
+        assertTrue(future.isDone() && !future.isCompletedExceptionally());
     }
 
     // #45: cancel stops the running workers and waits for them

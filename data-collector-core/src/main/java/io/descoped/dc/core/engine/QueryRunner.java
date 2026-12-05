@@ -39,9 +39,9 @@ import java.util.regex.Matcher;
 
 /**
  * Evaluates the queries of the model on a document, as text or as a list of parts. Every result that is a value is
- * text, as it is in a run of today's engine: a number gives its text, and anything that is not a number or a text
- * gives {@code null}. A failure never shows the document or the text of a query, which may hold a secret, except that
- * a query's text is named the way today's engine names it.
+ * text: a number gives its text, and anything that is not a number or a text gives {@code null}. A failure never
+ * shows the document or the text of a query, which may hold a secret, except where a failure names the query's
+ * text.
  */
 final class QueryRunner {
 

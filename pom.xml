@@ -11,7 +11,7 @@
 
     <name>Data Collector Project</name>
     <description>Data Collector: a specification driven HTTP crawler that pages through APIs and writes the content to
-        rawdata-client topics. The specification DSL and its API, the execution engine, the rawdata content stream,
+        rawdata-client topics. The specification language and its model, the engine, the rawdata content stream,
         the server and its test utilities.
     </description>
     <url>https://github.com/descoped/data-collector-project</url>
@@ -212,9 +212,8 @@
                         <enablePreview>true</enablePreview>
                         <!-- -classfile: dependencies' class files reference annotation classes they do not ship
                              (log4j-core's SpotBugs annotations); that is not this project's code. -this-escape: some
-                             classes that stay open for subclassing (the operation and paginate builders, the
-                             buffering content store, a few server and test classes) call overridable methods from
-                             their constructors. -->
+                             classes that stay open for subclassing (the buffering content store, a few server and
+                             test classes) call overridable methods from their constructors. -->
                         <compilerArgs>
                             <arg>-Xlint:all,-classfile,-this-escape${lint.exclusions}</arg>
                             <arg>-Werror</arg>

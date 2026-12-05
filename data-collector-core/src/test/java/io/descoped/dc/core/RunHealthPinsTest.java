@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The health of a run, as the server's /health shows it, from a run of a text (EngineCase): the worker's health monitor
  * hears the run's events by the worker's id and ends with the run's status, for a run of one request, a paginate, and
  * a failed run started with runAsync, as the server starts it (from WorkerTest); and a request whose thread is
- * interrupted is not retried (from InterruptedRequestTest, which pins it on today's retry loop).
+ * interrupted is not retried.
  */
 @ExtendWith(TestServerExtension.class)
 class RunHealthPinsTest {

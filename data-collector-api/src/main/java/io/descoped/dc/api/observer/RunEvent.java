@@ -11,7 +11,7 @@ import java.util.Map;
  *
  * @param worker   the worker
  * @param started  when the run started
- * @param start    the specification's start node
+ * @param start    the specification's start function
  * @param topic    the topic the run publishes to
  * @param settings what the run is set up with
  */
@@ -25,8 +25,8 @@ public record RunEvent(WorkerEvent worker, Instant started, NodeEvent start, Str
      * @param headers               the specification's request headers, values by name, the values of a secret
      *                              header masked as the health output shows them
      * @param sslBundleName         the name of the certificate bundle the specification names, or {@code null}
-     * @param corePoolSize          the core size of the worker's thread pool
-     * @param maximumPoolSize       the maximum size of the worker's thread pool
+     * @param corePoolSize          the number of items the run works on at once
+     * @param maximumPoolSize       the number of items the run works on at once, as {@code corePoolSize}
      */
     public record Settings(int clientTimeoutSeconds, int requestTimeoutSeconds, Map<String, List<String>> headers,
                            String sslBundleName, int corePoolSize, int maximumPoolSize) {

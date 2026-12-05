@@ -38,8 +38,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
 
 /**
- * Runs a made-up case on the engine the development switch {@code dc.engine} picks, as a caller runs a
- * specification: every worker is built from the model of the case's text. A case without a fault runs once. A case
+ * Runs a made-up case as a caller runs a specification: every worker is built from the model of the case's text. A case without a fault runs once. A case
  * with a fault runs once with it, then is resumed on the same topic and store with a source that has no fault, and
  * then runs once more without the fault on a store of its own: the stream the resume must end with.
  * <p>
@@ -52,11 +51,6 @@ final class CaseRunner {
      * How long a run is awaited.
      */
     static final Duration BOUND = Duration.ofSeconds(20);
-
-    /**
-     * The development switch that picks the engine.
-     */
-    static final String ENGINE = EngineCase.ENGINE;
 
     private static final String MANIFEST = "manifest.json";
     private static final String BOUNDARY = "boundary=";
@@ -180,7 +174,7 @@ final class CaseRunner {
                 .map(CaseRunner::request).sorted().toList();
         source.reset();
         if (streams) {
-            // today's engine leaves the file of an item stream in the temporary directory (X4)
+            // should a run leave the file of an item stream in the temporary directory (X4), it is deleted
             answers.streamed().forEach(body -> LeftBehindFiles.deleteHolding(before, body));
         }
         return new CaseRun(end, causes(failure.get()), read(store, CaseText.TOPIC), read(store, CaseText.PAGES), requests);

@@ -1,6 +1,5 @@
 package io.descoped.dc.core.query;
 
-import io.descoped.dc.api.context.ExecutionContext;
 import net.thisptr.jackson.jq.JsonQuery;
 
 import java.util.Map;
@@ -9,18 +8,14 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 /**
- * The compiled queries of one run: every jq query and every regular expression of the plan, each compiled once by
- * {@link QueryCompiler} when the worker is built ({@link io.descoped.dc.core.compile.CompiledPlan}), and shared by the
- * threads of the run. A text is kept once for its language, whatever step it is in. The worker registers the table
- * in the services of the run's context, and the query handlers read it there ({@link #of(ExecutionContext)}). An
- * XPath expression is not kept: it is compiled each time it is evaluated.
+ * The compiled queries of one run: every jq query and every regular expression of the model that the run evaluates,
+ * each compiled once by {@link QueryCompiler} when the worker is built ({@link io.descoped.dc.core.compile.CompiledModel}),
+ * and shared by the threads of the run. A text is kept once for its language, whatever step it is in. An XPath
+ * expression is not kept: it is compiled each time it is evaluated.
  * <p>
- * A text the table does not hold is compiled when it is asked for and is not kept: every query of a step run without
- * a worker, and the split query of a {@code ForEach}, which is evaluated in a context without the run's services.
+ * A text the table does not hold is compiled when it is asked for and is not kept, and counted ({@link #misses()}).
  */
 public final class CompiledQueries {
-
-    private static final CompiledQueries NONE = new CompiledQueries(Map.of(), Map.of());
 
     private final Map<String, JsonQuery> jq;
     private final Map<String, Pattern> regex;
@@ -40,18 +35,6 @@ public final class CompiledQueries {
      */
     public static CompiledQueries of(Map<String, JsonQuery> jq, Map<String, Pattern> regex) {
         return new CompiledQueries(jq, regex);
-    }
-
-    /**
-     * The table of the run a context belongs to, from its services; for a context without one, a table that holds no
-     * query, so that every query is compiled when it is asked for.
-     *
-     * @param context the context
-     * @return the table
-     */
-    public static CompiledQueries of(ExecutionContext context) {
-        CompiledQueries queries = context.services().get(CompiledQueries.class);
-        return queries != null ? queries : NONE;
     }
 
     /**
@@ -96,8 +79,6 @@ public final class CompiledQueries {
     /**
      * How many times a jq query or a regular expression was asked for that the table does not hold, so that it was
      * compiled then, since the table was made. A test reads it to see that a run found every query it ran in its table.
-     * The table of a context without one ({@link #of(ExecutionContext)}) is shared, and its count is of every such
-     * context.
      *
      * @return the count
      */

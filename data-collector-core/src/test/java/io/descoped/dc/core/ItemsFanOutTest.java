@@ -171,17 +171,11 @@ class ItemsFanOutTest {
         assertTrue(chain.getLast().startsWith("HttpErrorException: ") && chain.getLast().contains("[404]"), chain::toString);
         List<String> requests = engineCase.source().lines();
         assertEquals(FIRST_PAGE, requests.getFirst());
-        if (EngineCase.onTheModelEngine()) {
-            // X23 in docs/new-engine.md: the first entry to fail cancels the others, so the attempts are those of the
-            // failed entry and those the others sent before the cancel, which the timing decides
-            int attempts = Collections.frequency(requests, DOES_NOT_EXIST);
-            assertTrue(attempts >= 3 && attempts <= 15, () -> "the failed entry's three attempts, at most 15: " + requests);
-            assertEquals(attempts + 1, requests.size(), requests::toString);
-            assertEquals(List.of(), engineCase.positions(TOPIC));
-            return;
-        }
-        assertEquals(15, Collections.frequency(requests, DOES_NOT_EXIST), () -> "three attempts of each entry: " + requests);
-        assertEquals(16, requests.size(), requests::toString);
+        // X23: the first entry to fail cancels the others, so the attempts are those of the failed entry and those the
+        // others sent before the cancel, which the timing decides
+        int attempts = Collections.frequency(requests, DOES_NOT_EXIST);
+        assertTrue(attempts >= 3 && attempts <= 15, () -> "the failed entry's three attempts, at most 15: " + requests);
+        assertEquals(attempts + 1, requests.size(), requests::toString);
         assertEquals(List.of(), engineCase.positions(TOPIC));
     }
 

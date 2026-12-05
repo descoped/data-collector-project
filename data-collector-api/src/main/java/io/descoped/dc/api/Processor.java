@@ -1,6 +1,5 @@
 package io.descoped.dc.api;
 
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 
 import java.util.Collections;
@@ -9,22 +8,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Custom code that a {@code process} step runs; see {@link ProcessorProvider}. A processor has one method for each
- * engine, and both do the same: {@link #process(ExecutionContext)} for the engine that runs nodes, and
- * {@link #process(Input)} for the engine that runs the model.
+ * Custom code that a {@code process} step runs; see {@link ProcessorProvider}.
  */
 public interface Processor {
 
     /**
-     * Runs on the input, on the engine that runs nodes.
-     *
-     * @param input the input, with the response in its state
-     * @return the output, with the variables the processor sets
-     */
-    ExecutionContext process(ExecutionContext input);
-
-    /**
-     * Runs on the input, on the engine that runs the model.
+     * Runs on the input.
      *
      * @param input the response of the function the step is in, and the variables the step sees
      * @return the variables the processor sets, which the later steps of the function see; never {@code null}
@@ -32,7 +21,7 @@ public interface Processor {
     Map<String, Object> process(Input input);
 
     /**
-     * What a processor is given on the engine that runs the model.
+     * What a processor is given.
      *
      * @param response  the response of the function the {@code process} step is in
      * @param variables the variables the step sees, which the processor cannot change

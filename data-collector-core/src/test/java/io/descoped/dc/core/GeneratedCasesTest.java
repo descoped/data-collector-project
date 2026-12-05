@@ -16,9 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The made-up cases of the comparison of the engines ({@link CaseGenerator}), each run on the engine the development
- * switch {@code dc.engine} picks: every case keeps the guarantees of the stream ({@link StreamGuarantees}), with its
- * fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
+ * Made-up cases ({@link CaseGenerator}), each run on the engine: every case keeps the guarantees of the stream
+ * ({@link StreamGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
  * failure shows its seed and number, the text of its specification, the script of its source and its outcome;
  * {@code -Dcomparison.seed=... -Dcomparison.case=...} runs it again alone.
  */

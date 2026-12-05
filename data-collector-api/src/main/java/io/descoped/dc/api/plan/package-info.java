@@ -1,10 +1,9 @@
 /**
- * The plan of a specification: the specification expanded from its start function along its {@code execute} calls into
- * a tree of addressed steps ({@link io.descoped.dc.api.plan.Plans#compile(io.descoped.dc.api.Specification)}), the
- * address of a step ({@link io.descoped.dc.api.plan.StepAddress}) and the diagnostics of a compile
- * ({@link io.descoped.dc.api.plan.Diagnostic}). The engine runs the steps of a plan.
- * <p>
+ * The checks of a model of a specification:
  * {@link io.descoped.dc.api.plan.ModelChecks#check(io.descoped.dc.api.model.Specification)} checks whether the records
- * of a model of a specification fit together, with the codes of {@link io.descoped.dc.api.plan.ModelCheckCodes}.
+ * of a model fit together, with the codes of {@link io.descoped.dc.api.plan.ModelCheckCodes}; the address of a step or
+ * a part of the model ({@link io.descoped.dc.api.plan.StepAddress}), the diagnostics of a check
+ * ({@link io.descoped.dc.api.plan.Diagnostic}) and the refusal of a specification that has an error
+ * ({@link io.descoped.dc.api.plan.PlanException}).
  */
 package io.descoped.dc.api.plan;

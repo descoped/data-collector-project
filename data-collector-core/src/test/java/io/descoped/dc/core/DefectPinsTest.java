@@ -8,7 +8,6 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,7 +18,6 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -103,58 +101,26 @@ class DefectPinsTest {
             }
             """;
 
-    // the hang is pinned by a bounded fact: the first page is published, and two seconds later (two rounds of the
-    // paginate's wait) the source has still seen one request and the run has not ended. A stop does not end the wait
-    // either (C6); only an interrupt of the run's thread does, and the run fails with it as the cause. On the engine
-    // that runs the model (X1 in docs/new-engine.md), read-ahead 0 reads one page at a time and the run completes
+    // read-ahead 0 reads one page at a time, and the run completes
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAPaginateWithoutReadAheadStopsAfterItsFirstPage() throws Exception {
+    void thatAPaginateWithoutReadAheadReadsOnePageAtATime() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(DefectPinsTest::pages);
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
-                assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
-                assertEquals(List.of("1001", "1002", "1003"), engineCase.positions("c3"));
-                assertEquals(List.of("0", "1"), engineCase.positions("c3-pages"));
-                return;
-            }
-            EngineCase.Run run = engineCase.start(WITHOUT_READ_AHEAD);
-            try {
-                EngineCase.await(() -> "1002".equals(engineCase.store().lastPosition("c3")), "the first page is published");
-
-                run.thread().join(2000);
-                assertTrue(run.thread().isAlive(), "the run waits for a page nobody fetches");
-                assertEquals(List.of(FIRST_PAGE), engineCase.source().lines(), "the second page is never asked for");
-
-                run.stop();
-                run.thread().join(2000);
-                assertTrue(run.thread().isAlive(), "a stop does not end the wait (C6)");
-                assertFalse(run.hasEnded(), "no observer has heard the end");
-            } finally {
-                run.thread().interrupt();
-            }
-            Ending ending = run.awaitEnd();
-
-            assertEquals(Status.FAILED, ending.status());
-            assertEquals(List.of("RuntimeException: java.lang.InterruptedException", "InterruptedException: null"),
-                    ending.causes(), "the interrupt ends the run with a failure");
-            assertEquals(List.of("1001", "1002"), engineCase.positions("c3"));
-            assertEquals(List.of("0"), engineCase.positions("c3-pages"), "the first page is kept before the wait");
-            assertEquals(List.of(FIRST_PAGE), engineCase.source().lines());
+            assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
+            assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
+            assertEquals(List.of("1001", "1002", "1003"), engineCase.positions("c3"));
+            assertEquals(List.of("0", "1"), engineCase.positions("c3-pages"));
         }
     }
 
     // ---- C5: a position without content ----
 
-    // three items; the second has no parts, so nothing is stored at 1002. The part of 1003 is fetched and buffered,
-    // and never published. On the engine that runs the model (X3 in docs/new-engine.md), 1002 is no message and holds
-    // nothing back: 1001 and 1003 are published
+    // three items; the second has no parts, so nothing is stored at 1002: 1002 is no message and holds nothing back,
+    // and 1001 and 1003 are published
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAPositionWithoutContentHoldsBackEveryPositionAfterIt() throws Exception {
+    void thatAPositionWithoutContentHoldsNothingBack() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(DefectPinsTest::parts);
             Ending ending = engineCase.run("""
@@ -182,9 +148,8 @@ class DefectPinsTest {
             assertEquals(List.of(LIST_REQUEST, "GET /part/a", "GET /part/c"), requests.stream().sorted().toList(),
                     "the part of 1003 is fetched, once");
             List<EngineCase.Message> messages = engineCase.messages("c5");
-            assertEquals(EngineCase.onTheModelEngine() ? List.of("1001", "1003") : List.of("1001"),
-                    messages.stream().map(EngineCase.Message::position).toList(),
-                    "1002 has no content, and 1003 is dropped with it on today's engine");
+            assertEquals(List.of("1001", "1003"), messages.stream().map(EngineCase.Message::position).toList(),
+                    "1002 has no content");
             assertEquals(PART, messages.getFirst().text("part"));
         }
     }

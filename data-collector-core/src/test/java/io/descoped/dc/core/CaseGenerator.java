@@ -22,24 +22,22 @@ import java.util.stream.IntStream;
  * Makes made-up cases from a seed: the same seed and number give the same case on every machine. The randomness is a
  * {@link SplittableRandom} of the seed and the case's number alone, so one case can be made again without the others.
  * <p>
- * What the generator leaves out, and why (the ids are the rows of docs/new-engine.md):
+ * What the generator leaves out (the ids are those of the engine inventory; the pin tests hold each of them):
  * <ul>
- * <li>{@code read-ahead 0}: a paginate with a next page waits for ever on today's engine (X1). The read-ahead is 1
- * to 5.</li>
- * <li>An item that stores nothing: it holds back every position after it on today's engine (X3). Every item stores
- * itself, or calls its document, which stores.</li>
+ * <li>{@code read-ahead 0} (X1). The read-ahead is 1 to 5.</li>
+ * <li>An item that stores nothing (X3). Every item stores itself, or calls its document, which stores.</li>
  * <li>A page function without items, or with a {@code call} after them (X11); a step after a {@code call} (X12,
  * H3a): {@link CaseText} puts every call last.</li>
- * <li>An {@code each} split with XPath fails on today's engine (X26): an {@code each} is in JSON cases only.</li>
+ * <li>An {@code each} split with XPath (X26): an {@code each} is in JSON cases only.</li>
  * <li>An item stream ({@code json-items}, {@code xml-items}) under a paginate: its body is read by its items alone,
  * so no {@code next} can be read from it, and a paginate over it has one page; one {@code get} covers it. It is never
  * in a request that is not a {@code get} (X31).</li>
  * <li>A {@code process} step: it is left to the text tests that have a processor of their own
  * ({@code EngineNodeKindPinsTest}).</li>
- * <li>A {@code process} step that sets the cursor of its paginate: neither engine lets it (the {@code until} sees the
- * variable as undefined).</li>
+ * <li>A {@code process} step that sets the cursor of its paginate: the engine does not let it (the {@code until}
+ * sees the variable as undefined).</li>
  * <li>A cursor of a variable that is not set (X30), an {@code until} that reads another variable than the next values
- * (X10), signed bodies and certificates: not in the list of part 1 of the comparison.</li>
+ * (X10), signed bodies and certificates.</li>
  * </ul>
  */
 final class CaseGenerator {

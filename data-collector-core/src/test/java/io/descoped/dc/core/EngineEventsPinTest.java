@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pins of the events one run gives the engine observers and the worker observers (L2, L4, L11, L12, L13, L16 of the
- * engine inventory), as an observer that a deployment adds hears them: what a new engine must send too. Each test is the text
+ * engine inventory), as an observer that a deployment adds hears them. Each test is the text
  * of a specification (EngineCase) against a source it scripts: two pages of two entries and an empty last page; the
  * failing run's second page is refused on each of its three attempts. The events are written as lines, each the
  * event and the fields that tell it apart (a function's kind and name, a request's location, a topic, a position, a
@@ -53,12 +53,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   the worker, so their order is fixed; in a run that completes, every other event comes between the run's start
  *   and end.
  * - the positions released, in the order they are released: the order of the stream.
- * - every other event, counted: the pool's threads send them, so their order is not pinned here. The end of each
+ * - every other event, counted: the threads of the pages and items send them, so their order is not pinned here. The end of each
  *   request (its status), which the HTTP client's threads report, is counted too.
  *
- * What goes with today's engine is left out: nodeStarted (one for each node a handler runs) and the order the events
- * of the pool interleave with the node events, and the type of the node an entry fans out from (Parallel). They are
- * pinned in OldEngineEventsPinsTest. The kind of a function (Paginate, Get) is kept: the model has it too.
+ * The kind of a function (Paginate, Get) is pinned; the kind of the step an entry fans out from (Items) is not.
  *
  * The events are in golden files: run with -Dgolden.update=true to rewrite them after a deliberate change, and read
  * their diff.
@@ -229,7 +227,7 @@ class EngineEventsPinTest {
             note("positionsCompleted " + function(paginate) + " " + count);
         }
 
-        // the type of the node an entry fans out from is today's engine's: left out
+        // the kind of the step an entry fans out from: left out
         @Override
         public void entryFannedOut(NodeEvent parallel) {
             note("entryFannedOut");
@@ -277,8 +275,8 @@ class EngineEventsPinTest {
         Recorder recorder = new Recorder();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(EngineEventsPinTest::pages);
-            // one thread, as the pin of today's engine has it (OldEngineEventsPinsTest); what is pinned here does not
-            // depend on it: the pool's events are counted, not ordered
+            // one place; what is pinned here does not depend on it: the events of pages and items are counted, not
+            // ordered
             engineCase.settings().configure("data.collector.worker.threads", "1");
             engineCase.settings().observer(new Observer(() -> recorder.note("worker observer start"),
                     status -> recorder.note("worker observer finish " + status)));

@@ -98,8 +98,8 @@ record CaseRun(String end, List<String> causes, List<StreamMessage> stream, List
         /**
          * What the run stored of the entry, the same whichever page it came on: the message without its manifest,
          * which names the request of the page and the length of its answer, and with the content of a {@code store}
-         * in the entry's {@code each} written as its key only, since that stores the page as the source sent it (X14
-         * in docs/new-engine.md). A run that meets a fault in a page, or a resume that asks for a page from where it
+         * in the entry's {@code each} written as its key only, since that stores the page as the source sent it
+         * (X14). A run that meets a fault in a page, or a resume that asks for a page from where it
          * starts, stores the entry from another answer of the page.
          *
          * @return the message

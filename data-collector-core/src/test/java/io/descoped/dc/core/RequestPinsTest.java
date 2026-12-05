@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what a source receives from today's engine, byte for byte where a caller can see it (inventory group F):
+ * Pins of what a source receives from the engine, byte for byte where a caller can see it (inventory group F):
  * the request line, the headers as the test server sees them, and the body. The scripted source records each request
  * as Undertow gives it: a header's name in the case Undertow keeps for it, and the headers in no order the wire had
  * (Undertow's header map does not keep it), so the headers are compared as a sorted map. The headers the JDK's HTTP

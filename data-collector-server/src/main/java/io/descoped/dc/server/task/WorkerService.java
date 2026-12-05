@@ -160,8 +160,8 @@ public class WorkerService implements Service {
      * @param specification the model of the specification
      * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
      * writes to the topic
-     * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, its lowering
-     *                                       or its compile find an error, or it names a processor or a certificate
+     * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, the limits of
+     *                                       dc or the compile of its texts and queries find an error, or it names a processor or a certificate
      *                                       bundle the server does not have; then no worker is built and no topic is
      *                                       opened
      */

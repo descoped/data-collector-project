@@ -59,25 +59,6 @@ public final class CompiledTemplate {
         return filled.append(literals.getLast()).toString();
     }
 
-    /**
-     * The text for a log line: filled as {@link #text(ExpressionScope, String)} fills it, except that a {@code null}
-     * value is the text {@code null}, so that the log line never fails. Nothing but a log line reads it.
-     *
-     * @param scope the scope
-     * @return the text; {@code null} for a template without a text
-     * @throws RuntimeException the exception of the first expression that fails, in the order of the text
-     */
-    public String logText(ExpressionScope scope) {
-        if (!isExpression()) {
-            return text;
-        }
-        StringBuilder filled = new StringBuilder();
-        for (int i = 0; i < expressions.size(); i++) {
-            filled.append(literals.get(i)).append(expressions.get(i).evaluate(scope));
-        }
-        return filled.append(literals.getLast()).toString();
-    }
-
     // the parsed expressions, in the order of the text
     List<ParsedExpression> expressions() {
         return expressions;

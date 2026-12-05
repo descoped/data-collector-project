@@ -6,13 +6,13 @@ import java.util.Optional;
 import java.util.ServiceLoader;
 
 /**
- * A {@link Processor} registered under a name, so that a specification can run it: a {@code Process} node names the
- * provider ({@code process "<name>"} in the text, {@code Builders.process("<name>")} in Java), never a class, and no
- * class is loaded by a name from a specification.
+ * A {@link Processor} registered under a name, so that a specification can run it: a {@code process} step names the
+ * provider ({@code process "<name>"} in the text), never a class, and no class is loaded by a name from a
+ * specification.
  *
  * <p>A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
- * {@code META-INF/services}, and it has a public constructor without parameters. The processor is created for each
- * execution, as with {@code Builders.process(Class)}.
+ * {@code META-INF/services}, and it has a public constructor without parameters. A new processor is created each time a
+ * {@code process} step runs.
  */
 public interface ProcessorProvider {
 

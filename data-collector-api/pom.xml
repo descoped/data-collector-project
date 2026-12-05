@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector API</name>
-    <description>The data collector specification DSL (builders and nodes) and the service interfaces for HTTP, content stores, health and expression functions.</description>
+    <description>The data collector's contracts: the model of a specification and its checks, and the service interfaces for HTTP, content stores, processors, health, engine observers and expression functions.</description>
 
     <dependencies>
         <dependency>

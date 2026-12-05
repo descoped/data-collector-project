@@ -15,7 +15,7 @@ import java.util.Objects;
 
 /**
  * The engine's Prometheus metrics, in the default registry: the client and content store metrics of 2.x, under the
- * same names, labels and buckets, and the metrics of workers, nodes, retries, pages and fan-out.
+ * same names, labels and buckets, and the metrics of workers, retries, pages and items.
  */
 public class PrometheusEngineObserver implements EngineObserver {
 
@@ -106,29 +106,15 @@ public class PrometheusEngineObserver implements EngineObserver {
             .labelNames("specification", "status")
             .register();
 
-    static final Histogram nodeDurationHistogram = Histogram.builder()
-            .name("dc_node_duration")
-            .help("Node execution duration")
-            .labelNames("type")
-            .classicOnly()
-            .classicUpperBounds(HistogramBuckets.simpleclient())
-            .register();
-
-    static final Counter nodeFailureCount = Counter.builder()
-            .name("dc_node_failure")
-            .help("Node executions that threw")
-            .labelNames("type")
-            .register();
-
     static final Counter paginationPageCount = Counter.builder()
             .name("dc_pagination_page")
-            .help("Pages completed by paginate nodes")
+            .help("Pages completed by paginates")
             .labelNames("node")
             .register();
 
     static final Counter parallelEntryCount = Counter.builder()
             .name("dc_parallel_entry")
-            .help("Entries fanned out by parallel nodes")
+            .help("Items whose steps started")
             .register();
 
     /**
@@ -146,23 +132,6 @@ public class PrometheusEngineObserver implements EngineObserver {
     @Override
     public void workerFinished(WorkerEvent worker, String status) {
         workerFinishedCount.labelValues(label(worker.specificationId()), label(status)).inc();
-    }
-
-    @Override
-    public Observation nodeStarted(NodeEvent node) {
-        String type = label(node.type());
-        Timer timer = nodeDurationHistogram.labelValues(type).startTimer();
-        return new Observation() {
-            @Override
-            public void failed(Throwable failure) {
-                nodeFailureCount.labelValues(type).inc();
-            }
-
-            @Override
-            public void close() {
-                timer.observeDuration();
-            }
-        };
     }
 
     @Override

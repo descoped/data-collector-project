@@ -3,11 +3,12 @@ package io.descoped.dc.api.observer;
 import java.util.UUID;
 
 /**
- * A node of a specification, as one worker runs it.
+ * A function or a step of a specification, as one worker runs it.
  *
- * @param workerId the id of the worker that runs the node, or {@code null} for a node run outside a worker's context
- * @param type     the node's type, the simple name of its interface, such as {@code Get} or {@code Paginate}
- * @param id       the node's id, or {@code null} for a node without one
+ * @param workerId the id of the worker that runs it
+ * @param type     its kind: {@code Paginate}, the method of a request ({@code Get}, {@code Post}, {@code Put} or
+ *                 {@code Delete}) or {@code Items}
+ * @param id       the id of the function
  */
 public record NodeEvent(UUID workerId, String type, String id) {
 }

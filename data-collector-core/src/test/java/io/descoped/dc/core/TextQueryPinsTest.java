@@ -14,8 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * What a query of a text gives, where a unit test of today's query handlers proves it (G10, RegExHandlerTest,
- * QueriesTest), written as text (EngineCase): a regular expression after a jq query matches the text the jq query
+ * What a query of a text gives (G10), written as text (EngineCase): a regular expression after a jq query matches the text the jq query
  * gave, and gives the first match, or null when nothing matches; an XPath query reads a document with a default
  * namespace by the names without a prefix.
  */
@@ -63,7 +62,7 @@ class TextQueryPinsTest {
     }
 
     // an XPath query finds the element of a document with a default namespace by its name alone (the error document
-    // of SKE that a unit test of today's query handlers read)
+    // of SKE)
     @Test
     @Timeout(120)
     void thatAnXPathQueryFindsAnElementOfADocumentWithADefaultNamespaceByItsName() throws Exception {

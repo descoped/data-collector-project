@@ -20,11 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The check of the model of a specification, and a worker built from a model: the checks on the model and the
- * lowering come first, with addresses in the model's terms, and the compile of the nodes after, with addresses in the
- * nodes' terms; the builder refuses what the check finds an error in, with the same diagnostics. On the engine that
- * runs the model ({@code -Ddc.engine=model}) the check is the compile of the model, and every diagnostic, also of a
- * text, is one of the model. What the check makes for today's engine is SpecificationCheckOldEngineTest's.
+ * The check of the model of a specification, and a worker built from a model: the check is the compile of the model,
+ * the checks on the model first, and every diagnostic, also of a text, has an address in the model's terms; the
+ * builder refuses what the check finds an error in, with the same diagnostics.
  */
 class SpecificationCheckTest {
 
@@ -81,45 +79,30 @@ class SpecificationCheckTest {
                 document.getFileName().toString(), () -> {
                     SpecificationCheck check = SpecificationCheck.of(SpecificationSource.model(document));
                     assertEquals(List.of(), check.diagnostics());
-                    assertEquals(EngineSwitch.runsTheModel(), check.compiledModel() != null,
-                            "the compile of the model, on the engine that runs the model");
                 }));
     }
 
     @Test
-    void theDiagnosticsOfTheModelComeFirstAndTheCompileAfter() {
+    void theDiagnosticsOfTheChecksComeFirstAndTheCompileOfTheTextsAfter() {
         SpecificationCheck check = SpecificationCheck.of(model(WARNING_AND_ERROR));
 
         assertTrue(check.hasErrors());
-        assertEquals(Diagnostic.Severity.WARNING, check.modelDiagnostics().getFirst().severity());
+        assertEquals(Diagnostic.Severity.WARNING, check.diagnostics().getFirst().severity());
         assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, "expression.syntax"), codes(check.diagnostics()));
         Diagnostic expression = check.diagnostics().getLast();
         assertEquals("list", expression.address().toString());
         assertEquals("url", expression.field());
-        if (EngineSwitch.runsTheModel()) {
-            // the compile of the model: every diagnostic is one of the model
-            assertEquals(check.diagnostics(), check.modelDiagnostics());
-            assertEquals(List.of(), check.compileDiagnostics());
-        } else {
-            assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION), codes(check.modelDiagnostics()));
-            assertEquals(List.of("expression.syntax"), codes(check.compileDiagnostics()));
-        }
     }
 
-    // a text in a step: today's path names the node it was lowered to, the compile of the model the store's key
+    // a text in a step has the address of the part of the model that holds it: the store's key
     @Test
-    void aTextOfAStepHasTheAddressOfItsPartOfTheModelOnTheEngineThatRunsTheModel() {
+    void aTextOfAStepHasTheAddressOfItsPartOfTheModel() {
         SpecificationCheck check = SpecificationCheck.of(model(NESTED));
 
         assertEquals(List.of("expression.syntax"), codes(check.diagnostics()));
         Diagnostic key = check.diagnostics().getFirst();
-        if (EngineSwitch.runsTheModel()) {
-            assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
-            assertEquals("key", key.field());
-        } else {
-            assertEquals("list#1.0", key.address().toString());
-            assertEquals("contentKey", key.field());
-        }
+        assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
+        assertEquals("key", key.field());
     }
 
     @Test
@@ -128,8 +111,6 @@ class SpecificationCheckTest {
 
         assertTrue(check.hasErrors());
         assertEquals(List.of(ModelCheckCodes.UNKNOWN_FUNCTION), codes(check.diagnostics()));
-        assertEquals(check.diagnostics(), check.modelDiagnostics());
-        assertEquals(List.of(), check.compileDiagnostics());
     }
 
     @Test

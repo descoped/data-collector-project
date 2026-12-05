@@ -21,8 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Pins of the jq queries the Enhetsregisteret updates feed (examples/specs/enhetsregisteret-updates-spec.dc) is read
  * with, on a feed of the same shape: the first position is the first update of a page of one ([0]?), the next
  * position is the last update of a page ([-1], with or without ?), and a page without updates has no _embedded at all,
- * which the items query guards with []?. Moved from the enhetsregisteret sample (SimpleEnhetregisterUpdatesTest),
- * which evaluated the queries on today's query handler; here they are written as text (EngineCase).
+ * which the items query guards with []?. Written as text (EngineCase).
  *
  * The feed: the first page gives the update 100; from 100 the page holds the updates 100, 101 and 105; from 105 the
  * page has no updates and no _embedded.

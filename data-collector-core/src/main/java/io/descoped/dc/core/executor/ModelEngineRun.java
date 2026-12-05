@@ -2,7 +2,6 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
@@ -34,12 +33,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * A run on the engine that runs the model ({@link ModelEngine}). It holds plain values: the setup of the engine, the
- * run's topic, store, client and committed positions, and what the event of the run's start tells. It makes no node,
- * no plan, no execution context of a run and no thread pool: the engine runs on virtual threads, and ends everything
- * it started before {@link #execute()} returns.
+ * What a worker's run needs of the engine ({@link ModelEngine}): the worker does everything around the run itself (it
+ * tells its observers, opens its topics, reads what is committed, discards what a failed run buffered, closes its
+ * client, its topics and a store it made), and asks the engine for the rest. It holds plain values: the setup of the
+ * engine, the run's topic, store, client and committed positions, and what the event of the run's start tells. The
+ * engine runs on virtual threads, and ends everything it started before {@link #execute()} returns.
  */
-final class ModelEngineRun implements EngineRun {
+final class ModelEngineRun {
 
     private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
@@ -76,9 +76,8 @@ final class ModelEngineRun implements EngineRun {
     }
 
     /**
-     * The number of threads today's engine would give the run: the configured {@code data.collector.worker.threads},
-     * or the processors plus two when it is not set or is {@code -1}. The engine that runs the model takes as many
-     * items at once, and the event of the run's start tells it.
+     * The number of items the run works on at once: the configured {@code data.collector.worker.threads}, or the
+     * processors plus two when it is not set or is {@code -1}. The event of the run's start tells it.
      *
      * @param configuration the configuration
      * @return the number
@@ -90,7 +89,7 @@ final class ModelEngineRun implements EngineRun {
                 : -1;
         int threads = configured == -1 ? Runtime.getRuntime().availableProcessors() + 2 : configured;
         if (threads < 1) {
-            throw new IllegalArgumentException();
+            throw new IllegalArgumentException(WORKER_THREADS + " is less than 1 and not -1");
         }
         return threads;
     }
@@ -146,35 +145,59 @@ final class ModelEngineRun implements EngineRun {
         };
     }
 
-    @Override
-    public String topic() {
+    /**
+     * The topic of the run: the worker's, or else the specification's.
+     *
+     * @return the topic
+     */
+    String topic() {
         return setup.topic();
     }
 
-    @Override
-    public ContentStore contentStore() {
+    /**
+     * The content store the run writes to.
+     *
+     * @return the store
+     */
+    ContentStore contentStore() {
         return setup.contentStore();
     }
 
-    @Override
-    public Client client() {
+    /**
+     * The HTTP client of the run, which the worker closes when the run ends.
+     *
+     * @return the client
+     */
+    Client client() {
         return setup.client();
     }
 
-    @Override
-    public CommittedPositions committed() {
+    /**
+     * What an earlier run of the topic committed, which the worker reads before the run.
+     *
+     * @return the positions
+     */
+    CommittedPositions committed() {
         return setup.committed();
     }
 
-    @Override
-    public boolean keepsPages() {
+    /**
+     * Whether a paginate the run reaches keeps its pages, so that the worker opens the page topic too.
+     *
+     * @return {@code true} when one does
+     */
+    boolean keepsPages() {
         return keepsPages;
     }
 
-    // the headers the worker was given, or else the specification's as written, masked. The engine tells its events to
-    // the engine observers as this worker's
-    @Override
-    public void runStarted(WorkerEvent worker) {
+    /**
+     * Tells the engine observers that the run starts, and what it is set up with: the headers the worker was given, or
+     * else the specification's as written, masked. The engine tells its events to the engine observers as this
+     * worker's.
+     *
+     * @param worker the worker
+     */
+    void runStarted(WorkerEvent worker) {
         setup = setup.withEvents(new EngineObserverEvents(worker.workerId()));
         Map<String, List<String>> headers = setup.workerHeaders().isEmpty()
                 ? specificationHeaders
@@ -190,25 +213,23 @@ final class ModelEngineRun implements EngineRun {
                 new NodeEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
     }
 
-    // a stop that came before the engine was made stops it at once; the engine gives no output context
-    @Override
-    public ExecutionContext execute() {
+    /**
+     * Runs the specification on the calling thread, and returns when the run has ended and nothing of it runs any
+     * more. A stop that came before the engine was made stops it at once.
+     */
+    void execute() {
         ModelEngine run = new ModelEngine(setup);
         engine = run;
         if (stopped.get()) {
             run.stop();
         }
         run.run();
-        return ExecutionContext.empty();
     }
 
-    @Override
-    public void shutDown() {
-        // the engine ended everything it started when its run returned
-    }
-
-    @Override
-    public void stop() {
+    /**
+     * Asks the run to stop.
+     */
+    void stop() {
         stopped.set(true);
         ModelEngine run = engine;
         if (run != null) {
@@ -216,8 +237,10 @@ final class ModelEngineRun implements EngineRun {
         }
     }
 
-    @Override
-    public void resetLimit() {
+    /**
+     * Removes the entry limit given to the worker, for the next run.
+     */
+    void resetLimit() {
         setup = setup.withoutWorkerLimit();
     }
 

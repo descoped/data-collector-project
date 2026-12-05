@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Unit tests of the Worker: its builder, the client it makes and closes. The runs that pinned the health monitor are
- * written as text in RunHealthPinsTest; a worker built from nodes is WorkerOldEngineTest's.
+ * written as text in RunHealthPinsTest.
  */
 @ExtendWith(TestServerExtension.class)
 class WorkerTest {

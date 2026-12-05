@@ -297,7 +297,7 @@ class CompiledQueriesTest {
     }
 
     // a query reads a binding as $name: a name jq or XPath would read as something else refuses the specification; a
-    // binding with an empty name, which neither the text nor the model can hold, is OldEngineOnlyPinsTest's
+    // binding with an empty name neither the text nor the model can hold
     @Test
     void thatABindingWithANameAQueryCannotReadIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read(start("""

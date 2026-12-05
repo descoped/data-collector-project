@@ -21,9 +21,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 /**
- * The engine that runs the model of a specification directly. A worker built from a model runs on it when the
- * development switch {@code dc.engine} is {@code model}; the worker keeps everything around the run (its observers,
- * its topics, what an earlier run committed) and calls {@link #run()}.
+ * The engine, which runs the model of a specification directly. The worker keeps everything around the run (its
+ * observers, its topics, what an earlier run committed) and calls {@link #run()}.
  * <p>
  * A run is a group of tasks: the start function runs in it, and every page and item runs on a virtual thread of a
  * group under it. A stop ({@link #stop()}) or a failure cancels everything the run started, and every wait of the run

@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.util.JsonParser;
 
@@ -16,10 +15,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * The processors of this module's tests. A specification text names one by its class name, such as
  * {@code io.descoped.dc.core.TestProcessors$Recorder}, and a test registers its class on the worker.
- * <p>
- * Each processor has the two methods of {@link Processor}, which do the same: {@code process(Input)}, which the engine
- * that runs the model calls, and {@code process(ExecutionContext)}, which today's engine calls and which goes with
- * it. Those last methods are the only place this file names today's engine.
  */
 public final class TestProcessors {
 
@@ -51,11 +46,6 @@ public final class TestProcessors {
             return Map.of(NEXT_POSITION, nextPosition(input.response()));
         }
 
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            return ExecutionContext.empty().variable(NEXT_POSITION, nextPosition(input.state(Response.class)));
-        }
-
         static long nextPosition(Response response) {
             String body = new String(response.body(), StandardCharsets.UTF_8);
             ArrayNode nodeList = JsonParser.createJsonParser().fromJson(body, ArrayNode.class);
@@ -83,12 +73,6 @@ public final class TestProcessors {
             return Map.of(FROM_PROCESSOR, PROCESSED);
         }
 
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            seen(input.state(Response.class), input.variables());
-            return ExecutionContext.empty().variable(FROM_PROCESSOR, PROCESSED);
-        }
-
         static void seen(Response response, Map<String, Object> variables) {
             SEEN.add("body " + (response == null ? null : new String(response.body(), StandardCharsets.UTF_8)));
             SEEN.add("variables " + new TreeSet<>(variables.keySet()));
@@ -105,10 +89,6 @@ public final class TestProcessors {
             return Map.of();
         }
 
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            return ExecutionContext.empty();
-        }
     }
 
     /**
@@ -121,9 +101,5 @@ public final class TestProcessors {
             return Map.of();
         }
 
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            return ExecutionContext.empty();
-        }
     }
 }

@@ -32,9 +32,6 @@
         <Logger name="io.descoped.dc.core.security.CertificateFactory" level="ERROR" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="io.descoped.dc.core.handler.PublishHandler" level="OFF" additivity="false">
-            <AppenderRef ref="Console"/>
-        </Logger>
         <Logger name="io.descoped.rawdata.api" level="TRACE" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>

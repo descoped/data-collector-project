@@ -172,11 +172,11 @@ class EngineNodeKindPinsTest {
         }
     }
 
-    // H3a: a called function gives back what its process step sets, as it gives back its next values: the call after
-    // it sees fromProcessor. On the engine that runs the model (H3a in docs/new-engine.md), a call gives nothing back
+    // H3a: a called function does not give back what its process step sets: the call after it sees fromProcessor as the
+    // run started
     @Test
     @Timeout(120)
-    void thatACalledFunctionGivesBackWhatItsProcessSets() throws Exception {
+    void thatACalledFunctionDoesNotGiveBackWhatItsProcessSets() throws Exception {
         try (EngineCase engineCase = captureCase()) {
             engineCase.settings().processor(Recorder.class);
             assertEquals(Status.COMPLETED, engineCase.run("""
@@ -198,9 +198,7 @@ class EngineNodeKindPinsTest {
                     }
                     """).status());
 
-            assertEquals(List.of("GET /start", "GET /middle",
-                            "GET /after?seen=" + (EngineCase.onTheModelEngine() ? "unset" : TestProcessors.PROCESSED)),
-                    engineCase.source().lines());
+            assertEquals(List.of("GET /start", "GET /middle", "GET /after?seen=unset"), engineCase.source().lines());
         }
     }
 }

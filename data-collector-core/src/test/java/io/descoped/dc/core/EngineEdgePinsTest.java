@@ -32,9 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A stop while the engine waits: a stop, as the server stops a task, while the source holds the first page, the
  *   read-ahead page, or the request of an entry. A stop while the engine waits for a read-ahead nobody asks for
  *   (no read-ahead) is pinned in DefectPinsTest (C3, C6).
- * - Shapes no example has: the same position twice in one page, and a next after the items. The shapes the text
- *   cannot say (a Sequence after a Parallel, a paginate with two targets, two sequences in a function, a NextPage
- *   after the Parallel) are pinned on the old engine in OldEngineOnlyPinsTest. A Publish of a position that has no
+ * - Shapes no example has: the same position twice in one page, and a next after the items. A position that has no
  *   content is pinned in DefectPinsTest (C5).
  */
 @ExtendWith(TestServerExtension.class)
@@ -254,8 +252,7 @@ class EngineEdgePinsTest {
     // ---- shapes no example has ----
 
     // the next step written after the items gives the same run as before them: every page, every entry once, in
-    // order. The text form of OldEngineOnlyPinsTest#thatANextPageAfterTheParallelPagesAsBeforeIt: today's lowering puts
-    // the NextPage before the Parallel whatever the order of the text, so on today's engine both texts run alike.
+    // order
     @Test
     @Timeout(120)
     void thatANextAfterTheItemsPagesAsBeforeThem() throws Exception {

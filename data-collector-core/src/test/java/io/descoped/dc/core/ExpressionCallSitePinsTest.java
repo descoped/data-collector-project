@@ -22,12 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - which expression method each call site uses (ExpressionPinsTest pins the methods themselves): the URL, a
  *   function's header and a content key replace every ${} and keep the text around it; a null value in a template
  *   fails the step (TemplateNullTest); a query's text is no longer a template (CompiledQueriesTest); a header of the
- *   specification is a template too (SpecificationHeadersTest); the manifest records the headers as sent. That a
- *   position's template keeps only the value of its first ${} the text cannot say: that pin is in
- *   OldEngineOnlyPinsTest;
+ *   specification is a template too (SpecificationHeadersTest); the manifest records the headers as sent;
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
- *   run's first context, and a value a node's context has wins over them, at every node and at the start of a
- *   paginate too, which no longer lays the specification's variables over its context;
+ *   start function, and a value a step sets wins over them in the steps after it, also at the start of a paginate;
  * - the limit of a specification's text, which limits the run.
  */
 @ExtendWith(TestServerExtension.class)

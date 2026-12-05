@@ -14,8 +14,8 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * One run of a paginate: its pages, each on a thread of its own, read ahead as today's engine reads them ahead, and
- * completed in order on the thread that runs the paginate.
+ * One run of a paginate: its pages, each on a thread of its own, read ahead, and completed in order on the thread
+ * that runs the paginate.
  * <p>
  * The next page is asked for once the last page's steps are done, its {@code until} does not hold and it did not end
  * the stream, and the read-ahead wants it: when a page's items are counted, and again whenever positions are released,
@@ -202,7 +202,7 @@ final class PageLoop implements Page.Listener {
         });
     }
 
-    // the cursor: the value of its variable; else the value it has; else, as today, the text of its variable's name
+    // the cursor: the value of its variable; else the value it has; else the text of its variable's name
     private Object cursor(Map<String, Object> variables) {
         Cursor cursor = paginate.cursor();
         if (variables.containsKey(cursor.variable())) {

@@ -31,10 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what today's engine does with the status of an answer (inventory group F): which statuses are accepted, which
+ * Pins of what the engine does with the status of an answer (inventory group F): which statuses are accepted, which
  * are tried again and how often, the wait between attempts, a redirect, a request that times out, and `retry while`.
  * Each run is one GET of a page whose items are stored, against a source that answers the status the test gives. That a
- * stop does not end `retry while` (E7) is pinned in StopPinsTest. EngineCase sets the wait between attempts to 0; a
+ * stop ends `retry while` (E7) is pinned in StopPinsTest. EngineCase sets the wait between attempts to 0; a
  * test that pins the wait sets it to 150 ms, the engine's default without the setting (a case's setting cannot be taken
  * away).
  */
@@ -246,17 +246,14 @@ class RequestStatusPinsTest {
         }
     }
 
-    // F17, X15, F16, W5: a request that times out (data.collector.http.request.timeout.seconds) is not cancelled: the
-    // next attempt is sent while it is still in flight, so the source has two at once. After three attempts the run
-    // fails with the timeout as the cause. The source answers each attempt after 2 s: the first while the run still
-    // waits for the third. Today's engine still holds the first attempt's connection then; the engine that runs the
-    // model aborted the attempt when it timed out (X15 in docs/new-engine.md), and the source sees that the client gave
-    // it up. The test waits for the source to have answered them all, so no request of this test is in flight when it
-    // ends
+    // F17, X15, F16, W5: a request that times out (data.collector.http.request.timeout.seconds) is aborted, and the
+    // next attempt is sent; the source still works on the first when the second comes, so it has two at once. After
+    // three attempts the run fails with the timeout as the cause. The source answers each attempt after 2 s: the first
+    // while the run still waits for the third, and it sees that the client gave the first up. The test waits for the
+    // source to have answered them all, so no request of this test is in flight when it ends
     @Test
-    @Tag("odd")
     @Timeout(90)
-    void thatARequestThatTimesOutIsNotCancelledAndTheNextAttemptIsSentBesideIt() throws Exception {
+    void thatARequestThatTimesOutIsAbortedAndTheNextAttemptIsSent() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             EngineCase.await(() -> engineCase.source().inFlight() == 0, "no request of an earlier test is in flight");
             engineCase.settings().configure("data.collector.http.request.timeout.seconds", "1");
@@ -277,8 +274,7 @@ class RequestStatusPinsTest {
             assertTrue(requests.get(1).inFlight() >= 2, () -> "the first attempt is still in flight: " + requests);
             assertEquals(List.of(), engineCase.positions(TOPIC));
             List<Received> abandoned = engineCase.source().abandoned();
-            assertEquals(EngineCase.onTheModelEngine(), abandoned.contains(requests.getFirst()),
-                    () -> "the first attempt is given up by the client: " + abandoned);
+            assertTrue(abandoned.contains(requests.getFirst()), () -> "the first attempt is given up by the client: " + abandoned);
         }
     }
 }

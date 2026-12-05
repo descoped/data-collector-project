@@ -1,4 +1,4 @@
-package io.descoped.dc.core.lower;
+package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Function;
@@ -20,6 +20,7 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.core.executor.SpecificationCheck;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -29,14 +30,14 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * One test per diagnostic of the lowering: a small model built by hand, and the code, the address and the field of
- * what it reports. A message never holds the text of a template, an expression or a query.
+ * One test per limit of dc ({@link LimitCodes}): a small model built by hand, and the code, the address and the field
+ * of what the check of the specification reports. A message never holds the text of a template, an expression or a
+ * query.
  */
-class LoweringDiagnosticsTest {
+class ModelLimitsTest {
 
     private static final String SECRET = "secret-text";
     static final String PAGE = "page";
@@ -85,13 +86,12 @@ class LoweringDiagnosticsTest {
         return specification(List.of(), functions[0].id(), functions);
     }
 
-    // the one diagnostic the lowering of the model gives
+    // the one diagnostic the check of the model gives
     static Diagnostic only(Specification model) {
-        LoweredSpecification lowered = Lowering.lower(model);
-        assertTrue(lowered.hasErrors());
-        assertNull(lowered.specification());
-        assertEquals(1, lowered.diagnostics().size(), lowered.diagnostics().toString());
-        Diagnostic diagnostic = lowered.diagnostics().getFirst();
+        SpecificationCheck check = SpecificationCheck.of(model);
+        assertTrue(check.hasErrors());
+        assertEquals(1, check.diagnostics().size(), check.diagnostics().toString());
+        Diagnostic diagnostic = check.diagnostics().getFirst();
         assertFalse(diagnostic.message().contains(SECRET), diagnostic.message());
         return diagnostic;
     }
@@ -104,50 +104,50 @@ class LoweringDiagnosticsTest {
     }
 
     @Test
-    void aQueryLanguageTodaysNodesDoNotHave() {
+    void aQueryLanguageDcDoesNotHave() {
         LanguageQuery key = new LanguageQuery("jsonpath", SECRET, null, Map.of());
-        assertDiagnostic(LoweringCodes.UNKNOWN_LANGUAGE, FIRST_STEP.part(KEY), "language",
+        assertDiagnostic(LimitCodes.UNKNOWN_LANGUAGE, FIRST_STEP.part(KEY), "language",
                 only(specification(get(items(key, store())))));
     }
 
     @Test
     void aJqQueryWithAnInput() {
         LanguageQuery key = new LanguageQuery("jq", SECRET, jq(".item"), Map.of());
-        assertDiagnostic(LoweringCodes.INPUT_NOT_TAKEN, FIRST_STEP.part(KEY), INPUT,
+        assertDiagnostic(LimitCodes.INPUT_NOT_TAKEN, FIRST_STEP.part(KEY), INPUT,
                 only(specification(get(items(key, store())))));
     }
 
     @Test
     void aRegularExpressionWithoutAnInput() {
         LanguageQuery key = new LanguageQuery("regex", SECRET, null, Map.of());
-        assertDiagnostic(LoweringCodes.INPUT_MISSING, FIRST_STEP.part(KEY), INPUT,
+        assertDiagnostic(LimitCodes.INPUT_MISSING, FIRST_STEP.part(KEY), INPUT,
                 only(specification(get(items(key, store())))));
     }
 
     @Test
     void aRegularExpressionWithBindings() {
         LanguageQuery key = new LanguageQuery("regex", SECRET, jq(ID), Map.of("name", "variable"));
-        assertDiagnostic(LoweringCodes.BINDINGS_NOT_TAKEN, FIRST_STEP.part(KEY), "bindings",
+        assertDiagnostic(LimitCodes.BINDINGS_NOT_TAKEN, FIRST_STEP.part(KEY), "bindings",
                 only(specification(get(items(key, store())))));
     }
 
     @Test
     void aBodyOnARequestThatSendsNone() {
         Request delete = request("remove", Method.DELETE, new Text(new Template(SECRET), null), null, List.of());
-        assertDiagnostic(LoweringCodes.BODY_NOT_SENT, StepAddress.of("remove"), BODY, only(specification(delete)));
+        assertDiagnostic(LimitCodes.BODY_NOT_SENT, StepAddress.of("remove"), BODY, only(specification(delete)));
     }
 
     @Test
     void aRetryOnARequestThatIsNotAGet() {
         Request post = request("send", Method.POST, null, new Retry(404, Duration.ofSeconds(15)), List.of());
-        assertDiagnostic(LoweringCodes.RETRY_NOT_TAKEN, StepAddress.of("send"), "retry", only(specification(post)));
+        assertDiagnostic(LimitCodes.RETRY_NOT_TAKEN, StepAddress.of("send"), "retry", only(specification(post)));
     }
 
     @Test
-    void anAcceptOfACodeTodaysNodesDoNotKnow() {
+    void anAcceptOfACodeDcDoesNotKnow() {
         Accept accept = new Accept(List.of(new StatusRange(200, 200), new StatusRange(429, 429)), null);
         Request get = request(PAGE, Method.GET, null, null, List.of(accept));
-        assertDiagnostic(LoweringCodes.UNKNOWN_STATUS, StepAddress.of(PAGE).part("accept").index(0), "codes",
+        assertDiagnostic(LimitCodes.UNKNOWN_STATUS, StepAddress.of(PAGE).part("accept").index(0), "codes",
                 only(specification(get)));
     }
 
@@ -155,7 +155,7 @@ class LoweringDiagnosticsTest {
     void aPartWithACharsetTheJdkDoesNotHave() {
         Multipart body = new Multipart(List.of(new Part("file", null, new Template(SECRET), "no-such-charset")));
         Request post = request("upload", Method.POST, body, null, List.of());
-        assertDiagnostic(LoweringCodes.UNKNOWN_CHARSET, StepAddress.of("upload").part(BODY).part("parts").index(0),
+        assertDiagnostic(LimitCodes.UNKNOWN_CHARSET, StepAddress.of("upload").part(BODY).part("parts").index(0),
                 "charset", only(specification(post)));
     }
 
@@ -163,19 +163,19 @@ class LoweringDiagnosticsTest {
     void aRetryEveryLongerThanAWholeNumberOfOneUnitHolds() {
         Retry retry = new Retry(404, Duration.ofHours(Integer.MAX_VALUE + 1L));
         Request get = request(PAGE, Method.GET, null, retry, List.of());
-        assertDiagnostic(LoweringCodes.OUT_OF_RANGE, StepAddress.of(PAGE).part("retry"), "every",
+        assertDiagnostic(LimitCodes.OUT_OF_RANGE, StepAddress.of(PAGE).part("retry"), "every",
                 only(specification(get)));
     }
 
     @Test
-    void aNameTodaysNodesUseForSomethingElse() {
+    void aNameDcUsesForSomethingElse() {
         Items items = new Items(jq(".items[]"), jq(ID), Map.of("position", jq(".other")), List.of(store()));
-        assertDiagnostic(LoweringCodes.RESERVED_NAME, FIRST_STEP, "variables[position]",
+        assertDiagnostic(LimitCodes.RESERVED_NAME, FIRST_STEP, "variables[position]",
                 only(specification(get(items))));
         JwtIdentity identity = new JwtIdentity("maskinporten", "bundle", new Template("issuer"),
                 new Template("audience"), new Template("scope"), new Template("30"),
                 Map.of("issuer", new Template(SECRET)));
-        assertDiagnostic(LoweringCodes.RESERVED_NAME, null, "identities[maskinporten]:claims[issuer]",
+        assertDiagnostic(LimitCodes.RESERVED_NAME, null, "identities[maskinporten]:claims[issuer]",
                 only(specification(List.of(identity), PAGE, get())));
     }
 }

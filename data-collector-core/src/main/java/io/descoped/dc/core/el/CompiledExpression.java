@@ -1,7 +1,5 @@
 package io.descoped.dc.core.el;
 
-import java.util.Map;
-
 /**
  * A text compiled as one expression: the first {@code ${...}} of the text, parsed once, and the text around it
  * dropped; a text that holds none is parsed as an expression itself, so a bare name is a variable. A compiled
@@ -77,28 +75,6 @@ public final class CompiledExpression {
             throw new IllegalStateException("Not a valid expression: " + text);
         }
         return (boolean) value(scope);
-    }
-
-    /**
-     * The value when the text holds an expression, or else a value given by the caller.
-     *
-     * @param scope     the scope
-     * @param otherwise the value when the text holds no expression
-     * @return the value
-     */
-    public Object valueOr(ExpressionScope scope, Object otherwise) {
-        return expression ? value(scope) : otherwise;
-    }
-
-    /**
-     * Whether the text holds an expression whose text is the name of one of the variables, so that its value is that
-     * variable's.
-     *
-     * @param variables the variables
-     * @return {@code true} if the first expression of the text names one of them
-     */
-    public boolean isVariableOf(Map<String, ?> variables) {
-        return expression && variables.containsKey(parsed.expression());
     }
 
     // the parsed expression

@@ -1,7 +1,6 @@
 package io.descoped.dc.server.task;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.descoped.dc.api.context.ExecutionContext;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerException;
@@ -28,7 +27,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class WorkManager {
 
     private static final Logger LOG = LoggerFactory.getLogger(WorkManager.class);
-    private final Map<JobId, CompletableFuture<ExecutionContext>> workerFutures = new ConcurrentHashMap<>();
+    private final Map<JobId, CompletableFuture<Void>> workerFutures = new ConcurrentHashMap<>();
     private final Map<String, Lock> lockBySpecificationId = new ConcurrentHashMap<>();
 
     WorkManager() {
@@ -67,7 +66,7 @@ public class WorkManager {
         Worker worker = workerBuilder.build();
         JobId jobId = new JobId(worker.getWorkerId(), worker.getSpecificationId(), worker.getSpecificationName(), worker, topics(worker.topic()));
 
-        CompletableFuture<ExecutionContext> future = worker
+        CompletableFuture<Void> future = worker
                 .runAsync()
                 .whenComplete((output, throwable) -> {
                     // logged only on failure: on success throwable is null (#45)
@@ -81,7 +80,7 @@ public class WorkManager {
         return jobId;
     }
 
-    CompletableFuture<ExecutionContext> future(JobId jobId) {
+    CompletableFuture<Void> future(JobId jobId) {
         return workerFutures.get(jobId);
     }
 

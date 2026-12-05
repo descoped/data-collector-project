@@ -35,12 +35,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pin (plan rows 0.2b and 0.5b): the JWT grant dc sends to Maskinporten, as the examples send it (toll-tvinn-test,
  * altinn3-test, the FREG BRSV specifications): an identity whose key pair and certificate come from a certificate
  * bundle, and a POST of grant_type and assertion to the token endpoint (F9, F10, F11, X8). What a closed source
- * receives must be sent the same by a new engine, so this pin keeps every assertion about what is on the wire. Each
+ * receives must stay the same, so this pin keeps every assertion about what is on the wire. Each
  * test is the text of a specification (EngineCase); the token endpoint is the simulated Maskinporten, which decodes
  * the assertion, verifies its signature with the x5c certificate and checks issuer, audience and expiry as
  * Maskinporten documents. The bundle is made by TestCertificates and given to the worker as the server gives it, a
- * directory to scan. A grant without a time to live the text cannot say (model.missing-line): it stays node-built in
- * OldEngineOnlyPinsTest.
+ * directory to scan. A grant without a time to live the text cannot say (model.missing-line).
  */
 @ExtendWith(TestServerExtension.class)
 class JwtGrantPinTest {

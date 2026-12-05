@@ -21,11 +21,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what a stop and the entry limit do in today's engine (group E of the engine inventory, and X9, X16, X21 of
+ * Pins of what a stop and the entry limit do (group E of the engine inventory, and X9, X16, X21 of
  * its odd behaviours), written as text on EngineCase. Each pins what the engine does, also where that looks wrong; a
  * test of an odd behaviour carries the tag "odd" and names its id. A run is stopped as the server stops a task.
  */
@@ -56,13 +55,11 @@ class StopPinsTest {
         return engineCase.source().lines().stream().filter((GET + " " + target)::equals).count();
     }
 
-    // E5, X21: a run with no paginate and no items never sees a stop: the second of three chained calls is held, the
-    // run is stopped, and when the source answers, the third call is sent and the run completes. On the engine that
-    // runs the model (X21 in docs/new-engine.md), the stop aborts the held call and the run is canceled
+    // E5, X21: a run with no paginate and no items sees a stop: the second of three chained calls is held, the run is
+    // stopped, the stop aborts the held call, and the run is canceled while the source still holds the call
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatARunWithoutItemsIgnoresAStop() throws Exception {
+    void thatAStopEndsARunWithoutItems() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, "/second");
@@ -86,21 +83,13 @@ class StopPinsTest {
             try {
                 assertTrue(second.awaitArrived(20, TimeUnit.SECONDS), "the second call is sent");
                 run.stop();
-                // the engine that runs the model ends while the source still holds the call
-                ending = EngineCase.onTheModelEngine() ? run.awaitEnd() : null;
+                ending = run.awaitEnd();
             } finally {
                 second.release();
             }
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(Status.CANCELED, ending.status());
-                assertEquals(List.of(TERMINATION), ending.kinds());
-                assertEquals(get("/first", "/second"), engineCase.source().lines());
-                return;
-            }
-            ending = run.awaitEnd();
-
-            assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get("/first", "/second", "/third"), engineCase.source().lines());
+            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(List.of(TERMINATION), ending.kinds());
+            assertEquals(get("/first", "/second"), engineCase.source().lines());
         }
     }
 
@@ -194,13 +183,11 @@ class StopPinsTest {
         }
     }
 
-    // E6: a stop does not stop a request's retries: the source never answers, each attempt times out after 1 s and
-    // is tried again, three attempts in all; the run without a paginate then fails. On the engine that runs the
-    // model (E6 in docs/new-engine.md), the stop aborts the first attempt and the run is canceled
+    // E6: a stop stops a request's attempts: the source never answers, each attempt would time out after 1 s and be
+    // tried again; the stop aborts the first attempt and the run is canceled
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAStopDoesNotStopTheRetriesOfARequest() throws Exception {
+    void thatAStopAbortsTheRequestInFlightAndItsRetries() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.http.request.timeout.seconds", "1")) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold slow = engineCase.source().hold(GET, SLOW);
@@ -221,26 +208,17 @@ class StopPinsTest {
                 slow.release();
             }
 
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(Status.CANCELED, ending.status());
-                assertEquals(List.of(TERMINATION), ending.kinds());
-                assertEquals(get(SLOW), engineCase.source().lines());
-                return;
-            }
-            assertEquals(Status.FAILED, ending.status());
-            assertEquals(get(SLOW, SLOW, SLOW), engineCase.source().lines());
-            assertEquals(List.of("IllegalStateException", "ExecutionException", "TimeoutException"), ending.kinds(),
-                    "the last attempt's timeout is the cause: " + ending.causes());
+            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(List.of(TERMINATION), ending.kinds());
+            assertEquals(get(SLOW), engineCase.source().lines());
         }
     }
 
-    // E7, X16: a stop never ends a retry while loop: the source answers 404 again and again; after the stop, the loop
-    // goes on (three more requests); once the source answers 200 the loop ends and the run completes. On the engine
-    // that runs the model (X16 in docs/new-engine.md), the stop ends the loop and the run is canceled
+    // E7, X16: a stop ends a retry while loop: the source answers 404 again and again; the stop ends the loop and the
+    // run is canceled
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAStopDoesNotEndARetryWhileLoop() throws Exception {
+    void thatAStopEndsARetryWhileLoop() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(404, """
                     {"status": "not yet"}"""));
@@ -253,25 +231,11 @@ class StopPinsTest {
                       }
                     }
                     """);
-            try {
-                EngineCase.await(() -> count(engineCase, POLL) >= 2, "the loop runs");
-                run.stop();
-                if (EngineCase.onTheModelEngine()) {
-                    Ending ending = run.awaitEnd();
-                    assertEquals(Status.CANCELED, ending.status());
-                    assertEquals(List.of(TERMINATION), ending.kinds());
-                    return;
-                }
-                long atStop = count(engineCase, POLL);
-                EngineCase.await(() -> count(engineCase, POLL) >= atStop + 3, "the loop goes on after the stop");
-                assertFalse(run.hasEnded(), "the run has not ended");
-            } finally {
-                // the source answers, which is the only thing that ends the loop
-                engineCase.source().script(request -> Answer.json(DOC));
-            }
+            EngineCase.await(() -> count(engineCase, POLL) >= 2, "the loop runs");
+            run.stop();
             Ending ending = run.awaitEnd();
-
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(List.of(TERMINATION), ending.kinds());
         }
     }
 

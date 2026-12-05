@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what today's engine stores and publishes (groups A and B of the engine inventory, and X5, X14, X32 of its
+ * Pins of what the engine stores and publishes (groups A and B of the engine inventory, and X5, X14, X32 of its
  * odd behaviours), written as text on EngineCase. Each pins what the engine does, also where that looks wrong; a test
  * of an odd behaviour carries the tag "odd" and names its id.
  *
@@ -158,12 +158,11 @@ class StorePinsTest {
         }
     }
 
-    // A8: after a call in the item, a store in an each stores the called function's response. On the engine that
-    // runs the model (X12 in docs/new-engine.md), the response of its own function, the list
+    // A8, X12: after a call in the item, a store in an each stores the response of its own function, the list, not the
+    // called function's
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAStoreInAnEachAfterACallStoresTheCalledResponse() throws Exception {
+    void thatAStoreInAnEachAfterACallStoresTheResponseOfItsOwnFunction() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> LIST.equals(request.path())
                     ? Answer.json(PAGE_BODY)
@@ -188,8 +187,7 @@ class StorePinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(EngineCase.onTheModelEngine() ? PAGE_BODY : "{\"document\": 1}",
-                    engineCase.messages(TOPIC).getFirst().text(PART));
+            assertEquals(PAGE_BODY, engineCase.messages(TOPIC).getFirst().text(PART));
         }
     }
 

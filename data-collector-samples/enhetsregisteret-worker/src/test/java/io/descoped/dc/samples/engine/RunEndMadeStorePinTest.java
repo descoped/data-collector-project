@@ -37,8 +37,7 @@ class RunEndMadeStorePinTest {
     static final String PAGES_TOPIC = TOPIC + "-pages";
 
     // pages under the path: each entry is stored and published, each complete page committed, and the next page read
-    // once every entry of a page is published. The blank is the path. Core's OldEngineEventsPinsTest#pages builds the
-    // same shape with today's nodes
+    // once every entry of a page is published. The blank is the path
     static final String PAGES = """
             specification EVENTS "events" {
               topic "events"

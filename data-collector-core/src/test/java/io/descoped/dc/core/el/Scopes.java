@@ -5,7 +5,7 @@ import io.descoped.dc.api.ConfigurationMap;
 import java.util.Map;
 
 /**
- * The scope of an expression made of plain values, as the engine that runs the model makes it: the variables, the
+ * The scope of an expression made of plain values, as the engine makes it: the variables, the
  * configuration that {@code ENV} reads, and no topic or content store for {@code contentStream}, which a read refuses.
  */
 final class Scopes {

@@ -6,7 +6,7 @@ import io.descoped.dc.api.security.Masking;
 import java.time.Duration;
 
 /**
- * What the configuration sets for a run, with today's defaults.
+ * What the configuration sets for a run, with its defaults.
  *
  * @param requestTimeout how long an attempt waits for its answer ({@code data.collector.http.request.timeout.seconds},
  *                       15 seconds)
@@ -43,7 +43,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, int place
                 Masking.of(configuration));
     }
 
-    // -1, as today's pool takes it, or no setting: the processors plus two
+    // -1, or no setting: the processors plus two
     private static int places(int threads) {
         return threads < 1 ? Runtime.getRuntime().availableProcessors() + 2 : threads;
     }

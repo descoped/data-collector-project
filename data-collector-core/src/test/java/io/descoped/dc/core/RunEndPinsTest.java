@@ -10,7 +10,6 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,19 +40,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what a run closes and deletes when it ends, on the engine as it is (K1, K2, K3, A23). Each test is the text
+ * Pins of what a run closes and deletes when it ends (K1, K2, K3, A23). Each test is the text
  * of a specification (EngineCase) against a source it scripts. The run's store is the case's, wrapped, given to the
  * worker as the server gives it, and writes down the calls that open and close (the producers it opens, the discard
  * of the topic, the topics closed, a close of the store); an observer writes down when it hears the end. When the
- * topic is discarded, the test also writes down whether the threads the run started (its pool's, and its HTTP
- * client's) have ended. A store the worker makes itself is made through the service loader, which in this module (a
+ * topic is discarded, the test also writes down whether the threads the run started (its HTTP client's) have
+ * ended. A store the worker makes itself is made through the service loader, which in this module (a
  * named module) cannot be given a recording provider: its place in the order is pinned in data-collector-samples
  * (RunEndMadeStorePinTest); that it is closed is pinned in data-collector-server (WorkerClosesWhatItOpenedTest).
  *
- * A response body streamed to a file (items split with json-items) is never deleted (K1, X4): the file stays in the
- * temporary directory after the run, whether the run completed, retried the request or failed. A defect, I believe:
- * a long-running server fills its disk with every feed it downloaded. The engine that runs the model deletes it when
- * the steps of its function have ended, or when its request fails (X4 in docs/new-engine.md).
+ * A response body streamed to a file (items split with json-items) is deleted when the steps of its function have
+ * ended, or when its request fails (K1, X4), so a long-running server does not fill its disk with the feeds it
+ * downloads.
  */
 @ExtendWith(TestServerExtension.class)
 class RunEndPinsTest {
@@ -217,7 +215,7 @@ class RunEndPinsTest {
         }
     }
 
-    // the test does not add to what it pins: the files the runs left are deleted when it has counted them
+    // the test leaves nothing behind: the files a run left are deleted when they are counted
     static int countAndDelete(List<Path> files) {
         for (Path file : files) {
             try {
@@ -265,27 +263,26 @@ class RunEndPinsTest {
                 """.formatted(run, fail)).status();
     }
 
+    // X4: a streamed body leaves no file after a run that completed, a retry or a failure
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure() throws Exception {
-        // the files each run leaves: one on today's engine, none on the engine that runs the model
-        int left = EngineCase.onTheModelEngine() ? 0 : 1;
+    void thatAStreamedBodyLeavesNoFileAfterARunARetryAndAFailure() throws Exception {
+        int left = 0;
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(RunEndPinsTest::array);
 
             String completed = UUID.randomUUID().toString();
             assertEquals(Status.COMPLETED, download(engineCase, completed, 0));
-            assertEquals(left, countAndDelete(tempFilesHolding(completed)), "a completed run leaves its file");
+            assertEquals(left, countAndDelete(tempFilesHolding(completed)), "a completed run leaves no file");
 
             String retried = UUID.randomUUID().toString();
             assertEquals(Status.COMPLETED, download(engineCase, retried, 1));
-            assertEquals(left, countAndDelete(tempFilesHolding(retried)), "a retry writes the same file again, and leaves it");
+            assertEquals(left, countAndDelete(tempFilesHolding(retried)), "a retry leaves no file");
 
             String failed = UUID.randomUUID().toString();
             assertEquals(Status.FAILED, download(engineCase, failed, 3));
             assertEquals(left, countAndDelete(tempFilesHolding(failed)),
-                    "a run whose request is refused on every attempt leaves its file");
+                    "a run whose request is refused on every attempt leaves no file");
 
             assertEquals(List.of("1", "2"), engineCase.positions("run-end-0"));
             assertEquals(List.of("1", "2"), engineCase.positions("run-end-1"));

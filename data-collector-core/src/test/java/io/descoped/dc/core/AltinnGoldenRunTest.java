@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * instances, one attachment gone and one failing, which the specification accepts) and the simulated Maskinporten.
  * The certificate bundle the specification names is made by TestCertificates.
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */

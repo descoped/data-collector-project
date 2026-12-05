@@ -12,15 +12,9 @@ import java.util.Optional;
 
 /**
  * Where in the text the diagnostics of a check are: each gets its place as its origin, the file, the line and the
- * column, where one is known, and is otherwise as the check gave it.
- * <ul>
- *   <li>a diagnostic of the checks on the model or of the lowering has an address in the model's terms, which the
- *       source map finds: the part its field names, or else the step or the function its address names (a call path
- *       is found in its last function). One without an address has no place;</li>
- *   <li>a diagnostic of the compile has an address in the terms of the engine's nodes, which the text does not have:
- *       it gets the place of the function its address ends in, the last function of its call path. One without an
- *       address has no place.</li>
- * </ul>
+ * column, where one is known, and is otherwise as the check gave it. A diagnostic has an address in the model's terms,
+ * which the source map finds: the part its field names, or else the step or the function its address names (a call
+ * path is found in its last function). One without an address has no place.
  */
 final class DiagnosticPlaces {
 
@@ -36,18 +30,14 @@ final class DiagnosticPlaces {
      */
     static List<Diagnostic> of(SpecificationCheck check, SourceMap sourceMap) {
         List<Diagnostic> placed = new ArrayList<>();
-        for (Diagnostic diagnostic : check.modelDiagnostics()) {
-            placed.add(modelPlace(diagnostic, sourceMap).map(place -> at(diagnostic, place)).orElse(diagnostic));
-        }
-        for (Diagnostic diagnostic : check.compileDiagnostics()) {
-            placed.add(functionPlace(diagnostic.address(), sourceMap).map(place -> at(diagnostic, place))
-                    .orElse(diagnostic));
+        for (Diagnostic diagnostic : check.diagnostics()) {
+            placed.add(place(diagnostic, sourceMap).map(place -> at(diagnostic, place)).orElse(diagnostic));
         }
         return placed;
     }
 
     // the part the field names, or the step or function of the address
-    private static Optional<SourcePlace> modelPlace(Diagnostic diagnostic, SourceMap sourceMap) {
+    private static Optional<SourcePlace> place(Diagnostic diagnostic, SourceMap sourceMap) {
         StepAddress address = diagnostic.address();
         if (address == null) {
             return Optional.empty();
@@ -59,20 +49,6 @@ final class DiagnosticPlaces {
             }
         }
         return sourceMap.find(address);
-    }
-
-    // the place of the last function on the address's call path
-    private static Optional<SourcePlace> functionPlace(StepAddress address, SourceMap sourceMap) {
-        if (address == null) {
-            return Optional.empty();
-        }
-        String function = null;
-        for (StepAddress.Segment segment : address.segments()) {
-            if (segment instanceof StepAddress.Function(String id)) {
-                function = id;
-            }
-        }
-        return function == null ? Optional.empty() : sourceMap.function(function);
     }
 
     private static Diagnostic at(Diagnostic diagnostic, SourcePlace place) {

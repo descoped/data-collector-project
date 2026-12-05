@@ -128,8 +128,9 @@ method and the full path itself.
 
 ## Submitting and running a task
 
-`PUT /tasks` returns as soon as the worker is built and started. The worker runs asynchronously, with its own fixed
-thread pool for requests and entries, and reports to the health report while it runs.
+`PUT /tasks` returns as soon as the worker is built and started. The worker runs asynchronously, its pages and
+entries on virtual threads, at most `data.collector.worker.threads` entries at once, and reports to the health report
+while it runs.
 
 ```mermaid
 sequenceDiagram
@@ -145,7 +146,7 @@ sequenceDiagram
 
     C->>U: PUT /tasks (specification)
     U->>T: dispatch by first path segment
-    T->>T: read the text into the model; check, lower and compile it
+    T->>T: read the text into the model; check and compile it
     alt the text has a mistake, or the check finds an error
         T-->>C: 400 Bad Request (diagnostics, each with its place)
     end
@@ -208,10 +209,11 @@ The server reads the body in steps, and each step runs only when the ones before
 1. A body that is empty or holds only white space is one error, `specification.empty`.
 2. The text is read into the model. A mistake of the text is answered with the reader's diagnostics alone: those of
    the parser (`syntax.*`) or, when the parser found none, what the model cannot hold (`model.*`).
-3. The model is checked ([Specification language](specification-language.md#checks-on-the-model)), lowered to the
-   nodes the engine runs and compiled ([the plan](architecture.md#the-plan)), the check of
-   `POST /specifications/validate`. The answer holds every diagnostic of the check, errors and warnings; the nodes
-   are compiled only when the checks and the lowering found no error. A warning alone does not stop a task.
+3. The model is checked ([Specification language](specification-language.md#checks-on-the-model)) and compiled
+   ([the check of a specification](architecture.md#the-check-of-a-specification)), the check of
+   `POST /specifications/validate`. The answer holds every diagnostic of the check, errors and warnings; the limits
+   of dc are looked at only when the checks found no error, and the texts and queries only when the limits found
+   none. A warning alone does not stop a task.
 4. The worker is built: a processor or a certificate bundle the server does not have refuses the specification.
 
 A specification is refused for:
@@ -222,8 +224,8 @@ A specification is refused for:
 | `syntax.*` | The text does not parse: [the parser's mistakes](specification-language.md#mistakes). |
 | `model.*` | The text parses, but the model cannot hold it, for example a specification without a `topic` or a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
-| `lower.*` | The nodes the engine runs cannot hold what the model says, for example a query language other than `jq`, `xpath` and `regex` ([Architecture](architecture.md#specifications-and-nodes)). |
-| any code of [the plan](architecture.md#the-plan) | The nodes do not compile, in either pass: a plan that is too large, a wrong expression, a query that does not compile. |
+| `lower.*` | The engine cannot run what the model says, for example a query language other than `jq`, `xpath` and `regex` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
+| `expression.*`, `query.*` | A text or a query a run evaluates does not compile: a wrong expression, a query that does not compile, a `${` in a query ([the check of a specification](architecture.md#the-check-of-a-specification)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
@@ -307,8 +309,9 @@ have. The place is the name after `call`, on line 7:
 ```
 
 A diagnostic of the compile, with a warning of the checks: the function `unused` on line 10 is never called, and the
-URL of `enheter-page`, the function on line 4, holds a wrong expression. The compile names the field of the engine's
-node (`url`), and its range is the offsets in the URL's text; the place is that of the function:
+URL of `enheter-page`, the function on line 4, holds a wrong expression. The compile names the part of the model that
+holds the text (the function's `url`), and its range is the offsets in the URL's text; the place is that of the
+URL:
 
 ```http
 HTTP/1.1 400 Bad Request
@@ -336,13 +339,13 @@ Content-Type: application/json
       "end" : 65
     },
     "line" : 4,
-    "column" : 3,
+    "column" : 20,
     "message" : "The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression"
   } ]
 }
 ```
 
-Every task gets the whole server configuration, its own fixed thread pool (`data.collector.worker.threads`) and an HTTP
+Every task gets the whole server configuration, its own limit of items worked on at once (`data.collector.worker.threads`) and an HTTP
 client configured from the `data.collector.http.*` keys. Certificates come from `data.collector.certs.directory`, or
 from Google Secret Manager when `data.collector.sslBundle.provider` is set. See
 [Administration](administration.md#configuration-reference).
@@ -396,8 +399,8 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/tasks/019a
 
 ### POST /specifications/validate
 
-Check a specification without running it: read the text of the body as `PUT /tasks` does, then check, lower and
-compile its model, the steps 1 to 3 that `PUT /tasks` runs before it starts a task (see [PUT /tasks](#put-tasks)).
+Check a specification without running it: read the text of the body as `PUT /tasks` does, then check and compile
+its model, the steps 1 to 3 that `PUT /tasks` runs before it starts a task (see [PUT /tasks](#put-tasks)).
 It creates no task, opens no topic and sends no request to a source. The body is received off the I/O thread as for
 `PUT /tasks`, with the same limits. What only a run on this server needs is not looked at: a processor and a
 certificate bundle, which `PUT /tasks` refuses with their own codes. The server image runs the same check on files, without a server, and prints each
@@ -460,10 +463,10 @@ always present:
 |---|---|
 | `severity` | `ERROR` (the specification does not run) or `WARNING` (it runs, but probably not as its author meant) |
 | `code` | a short, stable text that names the kind of problem, such as `expression.syntax` |
-| `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a text with a mistake. A diagnostic of the checks on the model (`check.*`) or of the lowering (`lower.*`) has an address in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in (the call of a paginate is its step 0), and the parts down to what is wrong, as in `list#1.0:split:input`; a call path from the start function is written as in the plan. A diagnostic of the compile has an address in the terms of the engine's nodes (`loop#0/fetch-page#1:splitQuery`, see [the plan](architecture.md#the-plan)). |
-| `field` | the field the diagnostic is about, or `null`: for a diagnostic of the checks or the lowering, the component of the model's record (`target`, `key`); for one of the compile, the node's property, with the key of a map entry (`url`, `headers[Accept]`, `variables[from]`) |
-| `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of the compile, the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the lowering has none |
-| `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the checks on the model or of the lowering is at the part its address and field name in the text, or else at the step or the function its address names; one with a call path in its address is at its place in the last function of the path. A diagnostic of the compile is at the start of the function its address ends in, the last function of its call path: the text has no place for the field of an engine's node. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
+| `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a text with a mistake. Every address is in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in (the call of a paginate is its step 0), and the parts down to what is wrong, as in `list#1.0:split:input`; a finding that depends on the call path from the start function names the calls on it, as in `list#1/document#0`. |
+| `field` | the field the diagnostic is about, or `null`: the component of the model's record (`target`, `key`, `url`, `text`); for a header or a variable of the specification, its name in a map (`headers[Accept]`, `variables[from]`) |
+| `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of a text or a query (`expression.*`, `query.*`), the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the limits has none |
+| `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the model is at the part its address and field name in the text, or else at the step or the function its address names; a diagnostic of a text or a query is at that text (a wrong URL at the URL, a wrong key of a store at the key); one with a call path in its address is at its place in the last function of the path. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
 | `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |
 
 ## Health

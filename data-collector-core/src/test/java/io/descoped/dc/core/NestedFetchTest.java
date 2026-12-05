@@ -22,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The owner's case of nested fetches: a page of entities; each entity fetches its document; the document names a
  * referral, fetched with the id the document gives; the referral names a second document, fetched with the id the
  * referral gives. Each called function reads the response it fetched itself, so one record per entity holds all four
- * parts. Today's engine reads the arguments of every call under an item from the item (X13 in docs/new-engine.md),
- * so it cannot follow the referral: the test asserts each engine's own outcome.
+ * parts.
  */
 @ExtendWith(TestServerExtension.class)
 class NestedFetchTest {
@@ -96,32 +95,22 @@ class NestedFetchTest {
             engineCase.source().script(NestedFetchTest::answer);
             Ending ending = engineCase.run(FEED);
 
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(Status.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
-                assertEquals(Stream.of("/entities?page=0", "/entities?page=1",
-                                "/documents/e1", "/referrals/r-e1", "/documents/e1-referred",
-                                "/documents/e2", "/referrals/r-e2", "/documents/e2-referred")
-                                .map(target -> "GET " + target).sorted().toList(),
-                        engineCase.source().lines().stream().sorted().toList());
-                List<Message> messages = engineCase.messages(TOPIC);
-                assertEquals(List.of("e1", "e2"), messages.stream().map(Message::position).toList());
-                for (Message message : messages) {
-                    String id = message.position();
-                    assertEquals(List.of("entity", "document", "referral", "referred", "manifest.json"),
-                            new ArrayList<>(message.contents().keySet()));
-                    assertEquals("{\"id\":\"" + id + "\"}", message.text("entity"));
-                    assertEquals("{\"id\": \"" + id + "\", \"referral\": \"r-" + id + "\"}", message.text("document"));
-                    assertEquals("{\"ref\": \"r-" + id + "\", \"document\": \"" + id + "-referred\"}", message.text("referral"));
-                    assertEquals("{\"referred\": \"" + id + "-referred\"}", message.text("referred"));
-                }
-            } else {
-                // the referral's argument is read from the entity, which has none: the URL that reads it is null, the
-                // run fails, and no referral is asked for. One place, so e2 never starts
-                assertEquals(Status.FAILED, ending.status());
-                assertEquals(List.of("GET /entities?page=0", "GET /documents/e1"), engineCase.source().lines());
-                assertEquals(List.of(), engineCase.positions(TOPIC));
-                assertEquals("EvaluationException: The expression ${ref} in url is null: a null cannot be written into a text",
-                        ending.causes().get(1));
+            assertEquals(Status.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
+            assertEquals(Stream.of("/entities?page=0", "/entities?page=1",
+                            "/documents/e1", "/referrals/r-e1", "/documents/e1-referred",
+                            "/documents/e2", "/referrals/r-e2", "/documents/e2-referred")
+                            .map(target -> "GET " + target).sorted().toList(),
+                    engineCase.source().lines().stream().sorted().toList());
+            List<Message> messages = engineCase.messages(TOPIC);
+            assertEquals(List.of("e1", "e2"), messages.stream().map(Message::position).toList());
+            for (Message message : messages) {
+                String id = message.position();
+                assertEquals(List.of("entity", "document", "referral", "referred", "manifest.json"),
+                        new ArrayList<>(message.contents().keySet()));
+                assertEquals("{\"id\":\"" + id + "\"}", message.text("entity"));
+                assertEquals("{\"id\": \"" + id + "\", \"referral\": \"r-" + id + "\"}", message.text("document"));
+                assertEquals("{\"ref\": \"r-" + id + "\", \"document\": \"" + id + "-referred\"}", message.text("referral"));
+                assertEquals("{\"referred\": \"" + id + "-referred\"}", message.text("referred"));
             }
         }
     }

@@ -15,7 +15,8 @@ You can use dc in two ways:
 - **As a server:** an HTTP server runs specifications as tasks (`PUT /tasks`). It also indexes a topic and reports its
   duplicate positions (the integrity check), and copies an indexed topic to a new topic (recovery). It ships as a
   Docker image, `descoped/data-collector` on Docker Hub.
-- **As a library:** you build a specification with the Java DSL and run it with a `Worker` in your own application.
+- **As a library:** you read the text of a specification into its model and run it with a `Worker` in your own
+  application.
 
 ## Quick start
 
@@ -45,13 +46,11 @@ make stop-filesystem-dev
 | Guide | Contents |
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
-| [Specification DSL](docs/specification-dsl.md) | The nodes the engine runs and their Java builders: queries, expressions, security |
-| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar and the mistakes the parser reports |
+| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar, the mistakes the parser reports, and what each part does when it runs: requests, paging, items, queries, expressions, positions |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
 | [Developer guide](docs/developer-guide.md) | Building, testing, using dc as a library, writing connectors |
-| [The engine that runs the model](docs/new-engine.md) | The second engine, behind the development switch `dc.engine`, and how it differs |
 | [Examples](examples/README.md) | Compose setups, configuration profiles and real-world specifications |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 | [Roadmap](ROADMAP.md) | What comes next |
@@ -64,10 +63,10 @@ Import `data-collector-bom` to align their versions.
 
 | Module | JPMS module | Role |
 |---|---|---|
-| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The specification DSL, the expression language, and the service interfaces |
+| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The model of a specification, its checks, and the service interfaces |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
-| [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, node handlers, HTTP client, client certificates, Maskinporten JWT, metrics |
+| [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the expression language, HTTP client, client certificates, Maskinporten JWT, metrics |
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |

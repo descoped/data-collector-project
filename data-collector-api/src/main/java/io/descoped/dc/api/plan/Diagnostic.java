@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * A finding of a compile: an error, which stops the specification from running, or a warning. It names where it is
- * by the step's address and the field, never by a node's text: a node may hold a secret, so neither the message nor
+ * by the step's address and the field, never by a step's text: a step may hold a secret, so neither the message nor
  * {@link #toString()} prints one. The texts a message shows are a wrong expression of the specification: from its
  * <code>${</code> to its closing brace, or the whole text of a field that is evaluated as one expression; and a query
  * of the specification that does not compile, whole. An
@@ -13,7 +13,7 @@ import java.util.Objects;
  * ever in a diagnostic: such a variable is a value, which is never compiled.
  *
  * @param severity the severity
- * @param code     a short, stable text that names the kind of finding, such as {@code execute.unknown-function}
+ * @param code     a short, stable text that names the kind of finding, such as {@code check.unknown-function}
  * @param address  the address of the step, or {@code null} when the finding is about the whole specification
  * @param field    the field of the step (a record component name), or {@code null}
  * @param range    the offsets inside the field's text, for a finding about a field of a step; the offsets in the

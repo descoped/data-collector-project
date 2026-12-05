@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * (data-collector-server, worker.config), unedited, against the mock event feed of the test server (/api/events:
  * pages of 10, the last one starting below 25, then an empty page).
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * The specification's baseURL is a placeholder (http://0.0.0.0:PORT) that its user fills in, as the server's own
  * test does. Here a baseURL variable given to the worker, which wins over the specification's, is a fixed origin, and

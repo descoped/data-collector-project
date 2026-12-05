@@ -17,7 +17,7 @@ dc keeps what it can do. How it is built, and how a specification is written, ch
 compatibility. In this order:
 
 1. **A specification is a value, checked before it runs.** The model of a specification stands on its own, apart
-   from the Java builders and the engine. A wrong specification is refused with a list of what is wrong and where,
+   from the engine. A wrong specification is refused with a list of what is wrong and where,
    and can be checked without running it.
 2. **A text language for specifications.** Authors write a text file; the server takes nothing else, and the JSON
    and YAML form is gone.

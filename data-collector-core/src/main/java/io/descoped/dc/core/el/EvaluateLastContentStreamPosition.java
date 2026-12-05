@@ -1,8 +1,6 @@
 package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.core.observer.EngineObservers;
 
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -17,19 +15,6 @@ public class EvaluateLastContentStreamPosition {
     private final Supplier<String> topic;
     private final Supplier<ContentStore> contentStore;
     private final BiConsumer<String, String> positionRead;
-
-    /**
-     * Creates the evaluator.
-     *
-     * @param context the context, with the topic in its state ({@code global.topic}) and the content store in its
-     *                services
-     */
-    public EvaluateLastContentStreamPosition(ExecutionContext context) {
-        this.topic = () -> context.state("global.topic");
-        this.contentStore = () -> context.services().get(ContentStore.class);
-        this.positionRead = (readTopic, lastPosition) ->
-                EngineObservers.instance().positionRead(EngineObservers.positionEvent(context, readTopic, lastPosition));
-    }
 
     /**
      * Creates the evaluator of a topic in a content store.

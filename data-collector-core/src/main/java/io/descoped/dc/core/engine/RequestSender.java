@@ -26,7 +26,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Sends one request of a function, as today's engine sends it: the headers (the specification's, filled in, or else
+ * Sends one request of a function: the headers (the specification's, filled in, or else
  * the worker's as given, then the request's own, filled in), the URL filled in, the body made once. An attempt that
  * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
  * up to the configured count; then the request fails with "No response received", the last failure its cause. With

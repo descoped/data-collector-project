@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * The events of the engine that runs the model, told to the engine observers as one worker's: each event carries
+ * The events of the engine, told to the engine observers as one worker's: each event carries
  * the worker's id, a function its kind and id, and a request its location only. The worker tells the start and the end
  * of the run itself, and the HTTP client and the content store tell what they do by themselves.
  */

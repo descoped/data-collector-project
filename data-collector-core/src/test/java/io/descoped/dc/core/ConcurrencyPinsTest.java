@@ -10,8 +10,6 @@ import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,11 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of how many requests today's engine has at the source at once, and where it waits (inventory F20, F21, F22, C11,
- * C13, C16, W8, W9, X22, question 5; the order on one thread, question 11, is pinned in PaginationPinsTest). Pages and
- * items run on one pool of threads, the available processors plus two unless data.collector.worker.threads says
- * otherwise, and a request holds its thread until it is answered: so the source never has more requests at once than
- * the pool has threads. A test holds the documents at the source, waits until the count it pins is reached, and then
+ * Pins of how many requests the engine has at the source at once, and where it waits (inventory F20, F21, F22, C11,
+ * C13, C16, W8, W9, X22, question 5; the order on one place, question 11, is pinned in PaginationPinsTest). Each item
+ * takes one place while everything it calls runs, and a page none; the places are the available processors plus two
+ * unless data.collector.worker.threads says otherwise: so the source never has more requests of items at once than
+ * there are places. A test holds the documents at the source, waits until the count it pins is reached, and then
  * looks again after a short window to see that no more came; a slow machine can only make the window less able to catch
  * more, never make the test fail.
  */
@@ -247,27 +245,22 @@ class ConcurrencyPinsTest {
         }
     }
 
-    // F20, C16: a large read-ahead is held back by the pool alone: pages and documents share it, and held documents
-    // take every thread, so the source has as many requests at once as the pool has threads and no more. Eight
-    // threads, fewer than the forty documents. On the engine that runs the model (F20 in docs/new-engine.md), the
-    // limit counts items only: eight documents are held, and a page request, answered at once, can come beside them
+    // F20, C16: a large read-ahead is held back by the limit of places alone, which counts items only: eight places,
+    // fewer than the forty documents; eight documents are held, and a page request, answered at once, can come beside
+    // them
     @Test
     @Timeout(60)
-    void thatALargeReadAheadIsHeldBackByThePoolAlone() throws Exception {
+    void thatALargeReadAheadIsHeldBackByTheLimitOfPlacesAlone() throws Exception {
         try (EngineCase engineCase = quietCase()) {
             engineCase.settings().configure(THREADS, "8");
             engineCase.source().script(ConcurrencyPinsTest::pagesOfTwo);
             ScriptedSource.Hold hold = holdDocuments(engineCase);
             EngineCase.Run run = engineCase.start(PAGES.formatted(1000, JQ_ITEMS, NEXT));
             try {
-                EngineCase.await(() -> engineCase.source().inFlight() >= 8, "the pool's threads are taken");
+                EngineCase.await(() -> engineCase.source().inFlight() >= 8, "the places are taken");
                 window();
-                if (EngineCase.onTheModelEngine()) {
-                    assertEquals(8, engineCase.source().inFlight(), "eight documents at once");
-                    assertTrue(engineCase.source().maxInFlight() <= 9, "and at most one page beside them");
-                } else {
-                    assertEquals(8, engineCase.source().maxInFlight());
-                }
+                assertEquals(8, engineCase.source().inFlight(), "eight documents at once");
+                assertTrue(engineCase.source().maxInFlight() <= 9, "and at most one page beside them");
             } finally {
                 hold.release();
             }
@@ -277,14 +270,11 @@ class ConcurrencyPinsTest {
         }
     }
 
-    // F21, W9, X22: with json-items each item takes two threads of the pool, one that runs it and one that waits for
-    // it, so four threads give two requests at once. Under a paginate the page takes one more: two threads give one
-    // request at a time. On the engine that runs the model (X22 in docs/new-engine.md), each item takes one place,
-    // and a page none: four and two items at once
+    // F21, W9, X22: with json-items each item takes one place, and a page none: four places give four requests at
+    // once, and two places under a paginate two
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatJsonItemsTakesTwoThreadsForEachItem() throws Exception {
+    void thatJsonItemsTakesOnePlaceForEachItem() throws Exception {
         try (EngineCase engineCase = quietCase()) {
             engineCase.settings().configure(THREADS, "4");
             engineCase.source().script(request -> items(request, ids(0, 20), true));
@@ -293,7 +283,7 @@ class ConcurrencyPinsTest {
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 2, "two documents are in flight");
                 window();
-                assertEquals(EngineCase.onTheModelEngine() ? 4 : 2, engineCase.source().maxInFlight(), "four threads, two items at once");
+                assertEquals(4, engineCase.source().maxInFlight(), "four places, four items at once");
             } finally {
                 hold.release();
             }
@@ -308,8 +298,7 @@ class ConcurrencyPinsTest {
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 1, "a document is in flight");
                 window();
-                assertEquals(EngineCase.onTheModelEngine() ? 2 : 1, engineCase.source().maxInFlight(),
-                        "two threads under a paginate, one item at a time");
+                assertEquals(2, engineCase.source().maxInFlight(), "two places under a paginate, two items at once");
             } finally {
                 hold.release();
             }
@@ -318,35 +307,26 @@ class ConcurrencyPinsTest {
         }
     }
 
-    // F21, X22, question 5: with one thread under a paginate, json-items deadlocks: the page holds the pool's one
-    // thread and waits for items that are queued behind it. The page is asked for and nothing else, and the run
-    // never ends. Neither a stop nor an interrupt ends it: the run's thread waits in the page's join and the pool's
-    // thread in the items' join, and neither join can be interrupted
+    // F21, X22, question 5: with one place under a paginate, json-items runs its items one at a time: the page takes
+    // no place, so its items have the one place, and the run completes
     @Test
-    @Disabled("The deadlock it pins cannot be undone: the run's thread and the pool's one thread stay blocked in joins "
-            + "that no stop or interrupt ends, for the life of the JVM, and closing the case waits 30 s for the run. Run it alone, by hand.")
-    @Tag("odd")
-    @Timeout(120)
-    void thatJsonItemsWithOneThreadUnderAPaginateDeadlocks() throws Exception {
+    @Timeout(60)
+    void thatJsonItemsWithOnePlaceUnderAPaginateCompletes() throws Exception {
         try (EngineCase engineCase = quietCase()) {
             engineCase.settings().configure(THREADS, "1");
             engineCase.source().script(request -> items(request, ids(0, 2), true));
-            EngineCase.Run run = engineCase.start(PAGES.formatted(1, JSON_ITEMS, ""));
-            EngineCase.await(() -> engineCase.source().lines().contains(PAGE_REQUEST + 0), "the page is asked for");
-            run.thread().join(TimeUnit.SECONDS.toMillis(3));
+            Ending ending = engineCase.start(PAGES.formatted(1, JSON_ITEMS, "")).awaitEnd();
 
-            assertTrue(run.thread().isAlive(), "the run has not ended");
-            assertEquals(List.of(PAGE_REQUEST + 0), engineCase.source().lines(), "no item is asked for");
-            run.stop();
-            run.thread().interrupt();
-            run.thread().join(TimeUnit.SECONDS.toMillis(3));
-            assertTrue(run.thread().isAlive(), "neither a stop nor an interrupt ends it");
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of(PAGE_REQUEST + 0, DOC + 0, DOC + 1), engineCase.source().lines());
+            assertEquals(positions(0, 2), engineCase.positions(TOPIC));
+            assertEquals(1, engineCase.source().maxInFlight(), "one place, one request at once");
         }
     }
 
     // F22, W8: json-items waits for every 1000 items before it reads more: with the first item's document held, items
     // 2 to 1000 are asked for and 1001 is not, until the first is answered. Then every item is asked for and published.
-    // Eight threads: the held item takes two, and the others run beside it
+    // Eight places: the held item takes one, and the others run beside it
     @Test
     @Timeout(120)
     void thatJsonItemsWaitsForEachThousandItems() throws Exception {
@@ -373,7 +353,7 @@ class ConcurrencyPinsTest {
 
     // W8, E5: a stop while json-items waits for its first thousand items: the held item ends at its next check, and
     // every item after the thousand ends at its start, so no item after it is asked for; the run ends stopped and
-    // nothing is published, since the first item, before all others, never stored. Eight threads, as above
+    // nothing is published, since the first item, before all others, never stored. Eight places, as above
     @Test
     @Timeout(120)
     void thatAStopWhileJsonItemsWaitsEndsTheItemsAfterIt() throws Exception {

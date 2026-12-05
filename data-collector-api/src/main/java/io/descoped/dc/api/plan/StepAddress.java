@@ -5,26 +5,23 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The address of one step of a {@link Plan}: where the step is, from the start function, along the call path.
+ * The address of one step of the model of a specification ({@code io.descoped.dc.api.model}): where the step is,
+ * from a function, along the call path when the finding depends on it.
  * <p>
  * The address is its segments. Its text form, for people, is the function ids on the call path joined by {@code /};
- * then {@code #} and the index path of a flow step inside the last function ({@code #0}, and {@code #0.1} for a step
- * under a step); a part of a step that is not a flow step (a query, a condition, a validator, a body, a producer, a
- * response predicate) is named by its field as {@code :field}, an element of a list field as {@code :field[2]} and an
- * entry of a map field as {@code :field[name]}, and parts nest. Field names are the record component names of the
- * node. For example:
+ * then {@code #} and the index path of a step inside the last function ({@code #0}, and {@code #0.1} for a step in
+ * the block of a step); a part of a step that is not a step (a query, an accept, a body, a retry) is named by its
+ * field as {@code :field}, an element of a list field as {@code :field[2]} and an entry of a map field as
+ * {@code :field[name]}, and parts nest. Field names are the record component names of the model. For example:
  * <pre>
- * loop                                  the start function
- * loop:condition                        its condition
- * loop#0                                its first target, an Execute
- * loop#0/fetch-page                     the function that Execute calls
- * loop#0/fetch-page#1                   that function's second step
- * loop#0/fetch-page#1:splitQuery        the split query of that step
- * page:responseValidators[0]:success[200][0]:query
+ * loop                                  a function
+ * loop#0                                its first step, the call of a paginate
+ * list#1.0:split:input                  the input of the split of a step in the block of the second step
+ * list#1/document#0                     the first step of the function the second step of list calls
+ * page:accept[0]                        the first accept of a request
  * </pre>
- * A function reached from two places has two addresses. Nothing parses the text form: a function id may hold any
- * character. The text holds function ids, field names, indexes and the keys of map fields (variable names and status
- * codes), never a node's text.
+ * Nothing parses the text form: a function id may hold any character. The text holds function ids, field names,
+ * indexes and the keys of map fields (variable names and status codes), never a text of the specification.
  *
  * @param segments the segments, the first a {@link Function}
  */
@@ -44,7 +41,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * The address of a start function.
+     * The address of a function.
      *
      * @param functionId the function's id
      * @return the address
@@ -54,7 +51,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * The address of the function an {@code Execute} at this address calls.
+     * The address of the function a {@code call} at this address calls.
      *
      * @param functionId the function's id
      * @return the address
@@ -64,9 +61,9 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * The address of a flow step under the step at this address.
+     * The address of a step in the block of the step or function at this address.
      *
-     * @param field the list field that holds the flow step, such as {@code steps} or {@code targets}
+     * @param field the list field that holds the step, such as {@code steps}
      * @param index the step's index in the list
      * @return the address
      */
@@ -75,7 +72,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * The address of a part, a node that is not a flow step, in a field of the node at this address.
+     * The address of a part, a record that is not a step, in a field of the record at this address.
      *
      * @param field the field
      * @return the address
@@ -156,7 +153,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * A function on the call path: the start function, or the function an {@code Execute} calls.
+     * A function on the call path: the first function of the address, or the function a {@code call} calls.
      *
      * @param id the function's id
      */
@@ -164,7 +161,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * A flow step in a list field of a flow node, such as a step of an operation or a target of a paginate.
+     * A step in a list field of a function or a step, such as the steps of a request or of an {@code items} block.
      *
      * @param field the list field
      * @param index the step's index in the list
@@ -182,7 +179,7 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * A part: the field of a node that holds a node that is not a flow step, or a list or map of them.
+     * A part: the field of a record that holds a record that is not a step, or a list or map of them.
      *
      * @param field the field
      */
