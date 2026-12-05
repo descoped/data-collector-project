@@ -21,6 +21,8 @@ import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.query.QueryLanguages;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,12 +38,13 @@ import java.util.Set;
  *       signed body the issuer and the time to live of the identity as templates; the when query of each accept;</li>
  *   <li>a paginate: the cursor's variable as an expression, and its until: an expression as an expression and a
  *       template, a variable's name as a template;</li>
- *   <li>a step: the queries of items, a next step, a call and an each; a store's key as a template, and each name of
- *       its state as an expression and each value as a template;</li>
- *   <li>a query: a jq query compiled, an XPath expression checked, a regular expression compiled, each with its
- *       input; a jq or XPath text that holds a <code>${</code> is not compiled; the expression of an evaluation as an
- *       expression that is JEXL; the bindings of a jq or XPath query checked, and none allowed on the split of an
- *       each or a query under it, which is evaluated without the run's variables;</li>
+ *   <li>a step: the queries of items, a next step, a call and an each, and the split of items and each one that
+ *       splits (at the step's field {@code split}); a store's key as a template, and each name of its state as an
+ *       expression and each value as a template;</li>
+ *   <li>a query: compiled by its language, then its input; the text of a language that reads the document is not
+ *       compiled when it holds a <code>${</code>; the expression of an evaluation as an expression that is JEXL; the
+ *       bindings of a language that takes them checked, and none allowed on the split of an each or a query under it,
+ *       which is evaluated without the run's variables;</li>
  *   <li>the specification: each header value as a template, each variable as an expression.</li>
  * </ul>
  * An address is in the model's terms, as the source map of a text finds it: a value of a record has the record's
@@ -62,21 +65,23 @@ final class ModelTexts {
     private static final String HEADERS = "headers";
 
     private final Specification model;
-    private final TextTable table = new TextTable();
+    private final TextTable table;
     private final Set<String> reached = new LinkedHashSet<>();
 
-    private ModelTexts(Specification model) {
+    private ModelTexts(Specification model, QueryLanguages languages) {
         this.model = model;
+        this.table = new TextTable(languages);
     }
 
     /**
      * Compiles the texts and queries of a model the checks and the limits found no error in.
      *
-     * @param model the model
+     * @param model     the model
+     * @param languages the query languages, which have every language the model names
      * @return the table, with its diagnostics
      */
-    static TextTable compile(Specification model) {
-        ModelTexts texts = new ModelTexts(model);
+    static TextTable compile(Specification model, QueryLanguages languages) {
+        ModelTexts texts = new ModelTexts(model, languages);
         texts.reach(model.start());
         texts.specificationHeaders();
         model.variables().forEach((name, value) ->
@@ -162,6 +167,7 @@ final class ModelTexts {
                 case Store store -> store(store, at);
                 case Each each -> {
                     query(each.split(), at.part(SPLIT), true);
+                    table.split(at, each.split());
                     steps(each.steps(), at);
                 }
                 default -> {
@@ -173,6 +179,7 @@ final class ModelTexts {
 
     private void items(Items items, StepAddress at) {
         query(items.split(), at.part(SPLIT), false);
+        table.split(at, items.split());
         query(items.key(), at.part("key"), false);
         items.variables().forEach((name, query) -> query(query, at.part("variables").key(name), false));
         steps(items.steps(), at);
@@ -207,27 +214,18 @@ final class ModelTexts {
         }
     }
 
-    // a checked model within the limits has a jq or XPath query without input, and a regular expression with one
+    // a checked model within the limits names a language dc has; a query of a language that reads the document has
+    // no input, one of a language that reads its input has one, and one of a language without bindings has none
     private void language(LanguageQuery query, StepAddress at, boolean withoutVariables) {
-        switch (query.language()) {
-            case "jq" -> {
-                table.bindings(at, query.bindings(), withoutVariables);
-                if (table.isNotTemplate(at, query.text())) {
-                    table.jq(at, query.text());
-                }
-            }
-            case "xpath" -> {
-                table.bindings(at, query.bindings(), withoutVariables);
-                if (table.isNotTemplate(at, query.text())) {
-                    table.xpath(at, query.text());
-                }
-            }
-            default -> {
-                table.regex(at, query.text());
-                if (query.input() != null) {
-                    query(query.input(), at.part("input"), withoutVariables);
-                }
-            }
+        QueryLanguage language = table.language(query.language());
+        if (language.takesBindings()) {
+            table.bindings(at, query.bindings(), withoutVariables);
+        }
+        if (language.readsInput() || table.isNotTemplate(at, language, query.text())) {
+            table.query(at, language, query.text());
+        }
+        if (query.input() != null) {
+            query(query.input(), at.part("input"), withoutVariables);
         }
     }
 

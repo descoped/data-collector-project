@@ -1,0 +1,190 @@
+package io.descoped.dc.core.query;
+
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.query.CompiledQuery;
+import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.compile.CompiledModel;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The query languages are found by their names among the providers: core's jq, xpath and regex, and css from
+ * data-collector-query-css, which the tests have. A name two providers give, or one that is not a name of the text or
+ * is a term of a query, is refused; a query whose language no provider has is an error at its place.
+ */
+class QueryLanguagesTest {
+
+    // a language that is only a name; without one, it fails to give it, as a provider with a defect would
+    record Named(String name) implements QueryLanguage {
+
+        @Override
+        public String name() {
+            if (name == null) {
+                throw new UnsupportedOperationException("secret");
+            }
+            return name;
+        }
+
+        @Override
+        public String title() {
+            return name + " query";
+        }
+
+        @Override
+        public boolean readsInput() {
+            return false;
+        }
+
+        @Override
+        public boolean takesBindings() {
+            return false;
+        }
+
+        @Override
+        public CompiledQuery compile(String text) {
+            return (document, bindings) -> null;
+        }
+
+        @Override
+        public boolean isItem(Object document) {
+            return false;
+        }
+
+        @Override
+        public Object parse(byte[] bytes) {
+            return bytes;
+        }
+
+        @Override
+        public byte[] serialize(Object item) {
+            return (byte[]) item;
+        }
+
+        @Override
+        public String contentType() {
+            return "application/octet-stream";
+        }
+    }
+
+    @Test
+    void thatTheInstalledLanguagesAreFoundByName() {
+        QueryLanguages languages = QueryLanguages.installed();
+        assertEquals(Set.of("css", "jq", "regex", "xpath"), languages.names());
+        assertSame(JqLanguage.class, languages.find("jq").getClass());
+        assertNull(languages.find("jsonpath"));
+        assertNull(languages.find(JqLanguage.class.getName()), "a class name is no language");
+    }
+
+    @Test
+    void thatANameTwoProvidersGiveIsRefused() {
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> QueryLanguages.of(List.of(new Named("html"), new Named("html"))));
+        assertTrue(failure.getMessage().startsWith("Two query languages are named html: "), failure.getMessage());
+    }
+
+    @Test
+    void thatANameTheTextCannotWriteIsRefused() {
+        for (String name : List.of("", "1st", "a b", "a.b", "body", "json-items", "xml-items")) {
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                    () -> QueryLanguages.of(List.of(new Named(name))), name);
+            assertTrue(failure.getMessage().contains(": " + name + " ("), failure.getMessage());
+        }
+        assertEquals(Set.of("html-5", "_x"), QueryLanguages.of(List.of(new Named("html-5"), new Named("_x"))).names());
+    }
+
+    // a provider that fails to give its name is reported as one that gives a wrong name, not with its message
+    @Test
+    void thatANameThatFailsIsRefused() {
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> QueryLanguages.of(List.of(new Named(null))));
+        assertTrue(failure.getMessage().startsWith("A query language's name cannot be read: "), failure.getMessage());
+        assertTrue(failure.getMessage().endsWith(" failed with java.lang.UnsupportedOperationException"),
+                failure.getMessage());
+        assertFalse(failure.getMessage().contains("secret"));
+    }
+
+    // a split must give a list: a query that gives one value, the body and an expression are refused before a run,
+    // at the step's field split, and a split that does not compile is reported once, as a syntax error
+    @Test
+    void thatASplitThatSplitsNothingIsAnErrorAtTheStep() {
+        List<Diagnostic> diagnostics = CompiledModel.compile(TextModels.read("""
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    items css 'li::attr(id)' key css 'li::attr(id)' {
+                      store entry
+                    }
+                    each jq '.a' | regex '[0-9]+' {
+                      console
+                    }
+                    each body {
+                      console
+                    }
+                    each ${'a'} {
+                      console
+                    }
+                    each css 'li[' {
+                      console
+                    }
+                    each css 'p:contains()' {
+                      console
+                    }
+                    each css 'p:matches([)' {
+                      console
+                    }
+                  }
+                }
+                """)).diagnostics();
+
+        assertEquals(List.of(
+                        "query.not-a-split start#0 split",
+                        "query.not-a-split start#1 split",
+                        "query.not-a-split start#2 split",
+                        "query.not-a-split start#3 split",
+                        "query.syntax start#4:split text",
+                        "query.syntax start#5:split text",
+                        "query.syntax start#6:split text"),
+                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " "
+                        + diagnostic.field()).toList(), diagnostics::toString);
+        String why = " and splits nothing: the split of items or each is a query that gives a list, such as"
+                + " jq '.items[]', xpath '/feed/entry' or css 'li'";
+        assertEquals("The CSS query \"li::attr(id)\" gives one value" + why, diagnostics.get(0).message());
+        assertEquals("The regular expression \"[0-9]+\" gives one value" + why, diagnostics.get(1).message());
+        assertEquals("The response body is one value" + why, diagnostics.get(2).message());
+        assertEquals("An expression gives one value" + why, diagnostics.get(3).message());
+    }
+
+    // the language is named in the message, which says which languages dc has; the query's text is not
+    @Test
+    void thatAQueryWhoseLanguageNoProviderHasIsAnErrorAtItsPlace() {
+        List<Diagnostic> diagnostics = CompiledModel.compile(TextModels.read("""
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    items jq '.items[]' key jsonpath '$.secret' {
+                      store entry
+                    }
+                  }
+                }
+                """)).diagnostics();
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        Diagnostic diagnostic = diagnostics.getFirst();
+        assertEquals("query.unknown-language", diagnostic.code());
+        assertEquals("start#0:key", diagnostic.address().toString());
+        assertEquals("language", diagnostic.field());
+        assertEquals("The query language jsonpath is not one dc has: css, jq, regex, xpath", diagnostic.message());
+    }
+}

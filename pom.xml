@@ -26,6 +26,7 @@
         <module>data-collector-testutils</module>
         <module>data-collector-connector-content-stream-discarding</module>
         <module>data-collector-connector-content-stream-rawdata</module>
+        <module>data-collector-query-css</module>
         <module>data-collector-core</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
@@ -79,6 +80,7 @@
         <jackson.version>2.23.0</jackson.version>
         <jackson-annotations.version>2.23</jackson-annotations.version>
         <jackson-jq.version>1.6.5</jackson-jq.version>
+        <jsoup.version>1.24.1</jsoup.version>
         <!-- a bump: VariableReadsTest holds the rules ModelVariables copies from JEXL's interpreter -->
         <commons-jexl3.version>3.7.1</commons-jexl3.version>
         <classgraph.version>6.0.2</classgraph.version>

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Nothing in a text makes the reader throw: each of the 15 documents, damaged 200 times by a seeded random (a line
+ * Nothing in a text makes the reader throw: each of the 16 documents, damaged 200 times by a seeded random (a line
  * deleted, repeated or swapped with the next, a number changed, a block dropped), reads to a model or to diagnostics,
  * never both and never neither. And a valid text of 2 MB reads.
  */

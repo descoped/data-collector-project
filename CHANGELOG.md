@@ -117,6 +117,25 @@ may change. Every such change is listed here.
   `until` read a name its page did not set, so it ended after the first page): the token exchange now calls the page
   function directly, and collects what it collected. See
   [Specification language](docs/specification-language.md#a-variable-that-is-not-set).
+- **CSS selectors for HTML.** The new module `data-collector-query-css` (`io.descoped.dc.query.css`, jsoup 1.24.1)
+  adds the query language `css`, and the server image ships it. `items css 'ul.books > li'` splits an HTML page into
+  the elements the selector finds, each an item of its own, stored as its HTML (`text/html`); `css 'h2'` gives the
+  text of the first element found, and `css 'a[rel=next]::attr(href)'` its attribute; an element or an attribute that
+  is not there gives `null`. HTML is parsed as a browser parses it, and nothing in it is run or fetched. A new example,
+  `examples/specs/html-list-spec.dc`, collects a made-up list of books page by page, following the next link, and
+  has a golden run against a recorded, made-up source. See
+  [Specification language](docs/specification-language.md#queries).
+- **Query languages are plug-ins.** A query language is a provider of `QueryLanguage` (`io.descoped.dc.api.query`),
+  found by its name with `ServiceLoader`: it compiles a query's text, splits a document into items, gives one value
+  with its type, and writes an item as the bytes that are stored. jq, XPath and regex are providers in core, with the
+  same behaviour as before; a deployment adds a language with one class and one service line. A query whose language
+  no provider has is refused at its place with `query.unknown-language` (before, `lower.unknown-language`), whose
+  message names the languages dc has; two providers of one name refuse every specification. A language that takes no
+  bindings refuses them (`lower.bindings-not-taken`, as regex did), and a `${` in the text of any language that reads
+  the document is `query.template`. The split of `items` or `each` that gives one value (a regular expression, a CSS
+  query that gives an attribute, `body`, an expression) is refused before the run at the step's field `split`, with
+  `query.not-a-split`; before, it failed in the middle of the run. See [Architecture](docs/architecture.md#query-languages) and
+  [Developer guide](docs/developer-guide.md#adding-a-query-language).
 
 ### Changed
 

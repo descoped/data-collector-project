@@ -21,6 +21,9 @@ import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.query.QueryCodes;
+import io.descoped.dc.core.query.QueryLanguages;
 
 import java.nio.charset.Charset;
 import java.time.Duration;
@@ -31,10 +34,12 @@ import java.util.Set;
 
 /**
  * The limits of dc that a model of a specification can go past although its records fit together: what the engine
- * cannot run. Each finding is an error with a code of {@link LimitCodes}:
+ * cannot run. Each finding is an error with a code of {@link LimitCodes}, but the first, whose code is
+ * {@link QueryCodes#UNKNOWN_LANGUAGE}:
  * <ul>
- *   <li>a query names a language other than {@code jq}, {@code xpath} and {@code regex}; a jq or XPath query has an
- *       input; a regular expression has no input, or has bindings;</li>
+ *   <li>a query names a language no provider has ({@link QueryLanguages}); a query of a language that reads the
+ *       document has an input; a query of a language that reads its input, such as a regular expression, has none; a
+ *       query of a language that takes no bindings has some;</li>
  *   <li>a get or a delete has a body; a request that is not a get has a retry; the time between the tries of a retry
  *       is not a whole number, that an {@code int} holds, of one time unit;</li>
  *   <li>a range of an accept holds no status code dc knows; a part of a multipart body names a charset the JDK does
@@ -48,13 +53,10 @@ import java.util.Set;
  * it; a finding about an identity has none. No message shows the text of a template, an expression or a query.
  * <p>
  * The limits rely on a checked model: every next step is directly in its function. They are a pure function of the
- * model, and visit each of its records once.
+ * model and the query languages, and visit each record of the model once.
  */
 final class ModelLimits {
 
-    private static final String JQ = "jq";
-    private static final String XPATH = "xpath";
-    private static final String REGEX = "regex";
     private static final String INPUT = "input";
     private static final String STEPS = "steps";
     private static final String SPLIT = "split";
@@ -66,19 +68,22 @@ final class ModelLimits {
     private static final List<ChronoUnit> UNITS = List.of(ChronoUnit.HOURS, ChronoUnit.MINUTES, ChronoUnit.SECONDS,
             ChronoUnit.MILLIS, ChronoUnit.MICROS, ChronoUnit.NANOS);
 
+    private final QueryLanguages languages;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
 
-    private ModelLimits() {
+    private ModelLimits(QueryLanguages languages) {
+        this.languages = languages;
     }
 
     /**
      * Finds what in a checked model goes past the limits of dc.
      *
-     * @param model the model, which the checks on the model found no error in
+     * @param model     the model, which the checks on the model found no error in
+     * @param languages the query languages dc has
      * @return the errors, in the order the type's description gives; empty when there is none
      */
-    static List<Diagnostic> check(Specification model) {
-        ModelLimits limits = new ModelLimits();
+    static List<Diagnostic> check(Specification model, QueryLanguages languages) {
+        ModelLimits limits = new ModelLimits(languages);
         model.identities().forEach(limits::identity);
         for (Function function : model.functions().values()) {
             switch (function) {
@@ -194,30 +199,28 @@ final class ModelLimits {
         }
     }
 
+    // a language that reads the document takes no input, one that reads its input must have one; a language that
+    // takes no bindings has none
     private void language(LanguageQuery query, StepAddress address) {
-        switch (query.language()) {
-            case JQ, XPATH -> {
-                if (query.input() != null) {
-                    error(LimitCodes.INPUT_NOT_TAKEN, address, INPUT, "A " + query.language()
-                            + " query reads the current document and takes no input");
-                }
-            }
-            case REGEX -> regex(query, address);
-            default -> error(LimitCodes.UNKNOWN_LANGUAGE, address, "language", "The query language "
-                    + query.language() + " is not one of " + JQ + ", " + XPATH + " and " + REGEX);
+        QueryLanguage language = languages.find(query.language());
+        if (language == null) {
+            error(QueryCodes.UNKNOWN_LANGUAGE, address, "language", "The query language " + query.language()
+                    + " is not one dc has: " + String.join(", ", languages.names()));
+            return;
         }
-    }
-
-    // a regular expression reads the text its input gives, and has no bindings
-    private void regex(LanguageQuery query, StepAddress address) {
-        if (query.input() == null) {
+        if (!language.readsInput() && query.input() != null) {
+            error(LimitCodes.INPUT_NOT_TAKEN, address, INPUT, "A " + query.language()
+                    + " query reads the current document and takes no input");
+        }
+        if (language.readsInput() && query.input() == null) {
             error(LimitCodes.INPUT_MISSING, address, INPUT,
-                    "A regular expression reads the result of a query before it, and has none");
+                    "A " + language.title() + " reads the result of a query before it, and has none");
         }
-        if (!query.bindings().isEmpty()) {
-            error(LimitCodes.BINDINGS_NOT_TAKEN, address, "bindings", "A regular expression takes no bindings");
+        if (!language.takesBindings() && !query.bindings().isEmpty()) {
+            error(LimitCodes.BINDINGS_NOT_TAKEN, address, "bindings", "A " + language.title()
+                    + " takes no bindings");
         }
-        if (query.input() != null) {
+        if (language.readsInput() && query.input() != null) {
             query(query.input(), address.part(INPUT));
         }
     }

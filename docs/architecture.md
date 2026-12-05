@@ -16,7 +16,7 @@ building, testing and extending dc see the [Developer guide](developer-guide.md)
 
 Data Collector is a specification driven HTTP crawler. A specification is a text of functions, requests (`get`,
 `post`, `put`, `delete`) and paginates, and the steps of a page (`items`, `store`, `next`, `call`, `each`, `process`,
-`console`), with queries (jq, XPath, regular expressions, JEXL expressions). A `Worker` runs a specification: it pages
+`console`), with queries (jq, XPath, regular expressions, CSS selectors for HTML, JEXL expressions). A `Worker` runs a specification: it pages
 through an API, and publishes each entry as a position on a content stream. A content store connector writes the stream; the
 `rawdata` connector writes it to rawdata-client topics. The server runs specifications as tasks over HTTP.
 
@@ -39,12 +39,13 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, and the service interface of expression functions (`ExpressionFunctions`). |
+| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of expression functions (`ExpressionFunctions`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string, an expression or a raw literal for a tree built to be printed. It depends on nothing but the JDK. See [Specification language](specification-language.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [Specification language](specification-language.md#reading-a-text-into-the-model) and [Printing a model](specification-language.md#printing-a-model). |
-| `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the document parsers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
+| `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the expression language (JEXL in a sandbox), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
+| `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [Specification language](specification-language.md#queries). |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles. |
@@ -53,7 +54,8 @@ except `data-collector-testutils` is a named JPMS module.
 ### Module dependencies
 
 Solid arrows are `requires` in `module-info.java` (and compile dependencies in the POM). Dashed arrows are Maven
-`test` scope dependencies. `data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are
+`test` scope dependencies, and the server's `runtime` dependency on the `css` provider, which core finds with
+`ServiceLoader` (`uses io.descoped.dc.api.query.QueryLanguage`) and no module requires. `data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are
 Maven dependencies.
 
 ```mermaid
@@ -64,6 +66,7 @@ flowchart BT
     core["data-collector-core<br/>io.descoped.dc.core"]
     discarding["data-collector-connector-content-stream-discarding<br/>io.descoped.dc.content.discarding"]
     rawdata["data-collector-connector-content-stream-rawdata<br/>io.descoped.dc.content.rawdata"]
+    css["data-collector-query-css<br/>io.descoped.dc.query.css"]
     base["data-collector-server-base<br/>io.descoped.dc.application"]
     server["data-collector-server<br/>io.descoped.dc.server"]
     testutils["data-collector-testutils<br/>(class path)"]
@@ -74,6 +77,7 @@ flowchart BT
     core -->|requires transitive| api
     discarding -->|requires transitive| api
     rawdata -->|requires transitive| api
+    css -->|requires| api
     base -->|requires transitive| api
     server -->|requires transitive| core
     server -->|requires transitive| base
@@ -85,6 +89,8 @@ flowchart BT
     core -.->|test| discarding
     core -.->|test| rawdata
     core -.->|test| dslmodel
+    core -.->|test| css
+    server -.->|runtime| css
     server -.->|test| testutils
     samples -.->|test| testutils
     samples -.->|test| discarding
@@ -108,6 +114,7 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config`, `io.descoped.rawdata.api`, `io.descoped.secrets.api` | secrets `safe-configuration` |
 | `io.descoped.dc.content.discarding` | `io.descoped.service.provider.api` | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
+| `io.descoped.dc.query.css` | none (`io.descoped.dc.api` and jsoup's `org.jsoup`) | |
 | `io.descoped.dc.application` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.secrets.api` | |
 | `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 
@@ -116,7 +123,7 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 ### Using the BOM
 
 `data-collector-bom` manages `data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`,
-`data-collector-core`, both connectors, `data-collector-server-base`, `data-collector-server` and
+`data-collector-core`, both connectors, `data-collector-query-css`, `data-collector-server-base`, `data-collector-server` and
 `data-collector-testutils`. It does not manage third-party versions. See [Using dc as a library](developer-guide.md#using-dc-as-a-library).
 
 
@@ -163,9 +170,10 @@ find; the warnings of an earlier step come first:
    split of `items` directly in a request). A function nothing reaches and header names that differ only in case are
    warnings. See [Specification language](specification-language.md#checks-on-the-model).
 2. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
-   although the records fit together. A query language other than `jq`, `xpath` and `regex`
-   (`lower.unknown-language`); a jq or XPath query with an input (`lower.input-not-taken`); a regular expression
-   without one (`lower.input-missing`) or with bindings (`lower.bindings-not-taken`); a body on a `get` or a `delete`
+   although the records fit together. A query language no provider has (`query.unknown-language`, the one code of
+   this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
+   input (`lower.input-not-taken`); a query of a language that reads its input (a regular expression) without one
+   (`lower.input-missing`); bindings on a language that takes none (regex, CSS: `lower.bindings-not-taken`); a body on a `get` or a `delete`
    (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a range of an accept
    that holds no status code dc knows (`lower.unknown-status`); a part of a multipart body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
@@ -175,7 +183,7 @@ find; the warnings of an earlier step come first:
 3. **The texts and queries a run evaluates** (`ModelTexts`, codes `expression.*` and `query.*`), compiled into the
    tables a run reads: `CompiledTexts` (`io.descoped.dc.core.el`) and `CompiledQueries` (`io.descoped.dc.core.query`).
    The functions compiled are those the start function reaches, each once, then the specification's headers and
-   variables.
+   variables. Each query is compiled by its language ([Query languages](#query-languages)).
 4. **The variables a run reads** (`ModelVariables`, code `variable.unset` of `VariableCodes`): every expression of a
    text, every binding, `require` name and cursor, and every `until`, checked against the variables that every call
    path from the start function to it sets, as the engine sets them; an `until` sees the `next` values of its page
@@ -188,8 +196,10 @@ find; the warnings of an earlier step come first:
 |---|---|
 | `expression.syntax` | an expression of a text a run evaluates, or of a header or a variable of the specification, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem |
 | `expression.unterminated` | a `${` that nothing closes; the range runs from the `${` to the end of the text |
-| `query.syntax` | a jq query, an XPath expression or a regular expression does not compile; the field is `text`, the range the character the library names (none for XPath, which does not say), and the message names the language and shows the query's text and the library's problem |
-| `query.template` | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
+| `query.unknown-language` | a query names a language no provider has (found with the limits of dc, step 2); the field is `language`, and the message names the languages dc has |
+| `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
+| `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; an expression); the address is the step's, the field `split` |
+| `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
 | `query.binding-name` | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the run's variables, has bindings; the field is `bindings` |
 | `variable.unset` | a variable is read where a call path from the start function does not set it, or an `until` reads a name that is not a `next` of its page; the address is that of what reads it, with the call path when more than one path reaches its function, and the field that of the text, the binding (`bindings`), the `require` or the cursor (`variable`) |
@@ -340,14 +350,52 @@ last position of the run's topic) and the functions of the `ExpressionFunctions`
 parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text). A template
 filled into a text dc uses fails with an `EvaluationException` when one of its expressions is `null`, so a `null`
 never becomes the text `null`. The compile of the model fills `CompiledTexts`, keyed by the text and its form, and
-`CompiledQueries`: each jq query (a `JsonQuery`, immutable and safe for threads) and each regular expression (a
-`Pattern`), keyed by the text and its language. An XPath expression is checked then and compiled each time it is
-evaluated: a compiled `XPathExpression` is not safe for threads, and its prefixes resolve with the document it reads.
-The engine finds every text and query it evaluates in the tables; one the tables do not hold is compiled when it is
-asked for and counted (`CompiledTexts.misses()`, `CompiledQueries.misses()`), and the golden runs and every run of the
-engine tests assert that the count stays 0. A value of the run reaches a jq or an XPath query through its bindings,
-which `QueryBindings` gives the query typed (jackson-jq's `Scope.setValue`, an `XPathVariableResolver`). How each
-part of a specification is evaluated is in [Specification language](specification-language.md#expressions).
+`CompiledQueries`: each query compiled once by its language (`CompiledQuery`, immutable and safe for threads), keyed
+by the text and its language. The engine finds every text and query it evaluates in the tables; one the tables do not
+hold is compiled when it is asked for and counted (`CompiledTexts.misses()`, `CompiledQueries.misses()`), and the
+golden runs and every run of the engine tests assert that the count stays 0. A value of the run reaches a jq or an
+XPath query through its bindings: `QueryBindings` gives the query each bound variable's value (`QueryBinding`), and
+fails when the run has not set it; the language holds the value typed (jackson-jq's `Scope.setValue`, an
+`XPathVariableResolver`). How each part of a specification is evaluated is in
+[Specification language](specification-language.md#expressions).
+
+### Query languages
+
+A query language is a provider of `io.descoped.dc.api.query.QueryLanguage`, found by its name: the name a
+specification writes before the query's text (`jq '.id'`). `QueryLanguages` (`io.descoped.dc.core.query`) loads the
+providers once with `ServiceLoader` (core declares `uses`), and looks a name up among them only, so a specification
+never names a class. A name two providers give, a name the text cannot write as a name, or `body`, `json-items` and
+`xml-items` (terms of a query) refuse every check, with an error that names it. Core provides `jq`, `xpath` and
+`regex` (`JqLanguage`, `XPathLanguage`, `RegexLanguage`, with `provides` in its `module-info.java` and in
+`META-INF/services`); `data-collector-query-css` provides `css`.
+
+A language has the roles the engine needs, and no more:
+
+| Role | Method | jq | xpath | regex | css |
+|---|---|---|---|---|---|
+| its name, and how a message names a query | `name()`, `title()` | `jq query` | `XPath query` | `regular expression` | `CSS query` |
+| what it reads | `readsInput()` | the document | the document | the text of the query before it | the document |
+| whether it takes bindings | `takesBindings()` | yes | yes | no | no |
+| compile a text, or say what is wrong and where | `compile(text)`, `QuerySyntaxException` | a `JsonQuery` | checked; compiled at each evaluation | a `Pattern` | jsoup's `Evaluator` and the attribute of `::attr(name)` |
+| split a document into items, in order, and say whether it does | `CompiledQuery.split`, `CompiledQuery.splits()` | each result, a JSON node | each node, a document of its own | splits nothing | each element, a copy of its own; a query that gives an attribute splits nothing |
+| give one value, with its type | `CompiledQuery.value` | `Long`, `BigDecimal`, `String`, `Boolean` or `null` | text | text or `null` | text or `null` |
+| its own items, which it reads as they are | `isItem(document)` | a JSON node | an XML document | a text | an element |
+| read a document from bytes | `parse(bytes)` | a JSON object | XML without namespaces or DOCTYPE | the text, UTF-8 | HTML, as a browser parses it |
+| write an item as the bytes stored | `serialize(item)`, `contentType()` | JSON | XML | UTF-8 text | the element's HTML |
+
+The engine (`QueryRunner`) evaluates a query by its language: a language that reads its input gets the text of the
+query before it; any other reads the document at hand, the item as it is when it is one of its own, and else the
+document's bytes. So `|` passes the text of one language to the next, and an item split by one language reaches the
+queries of another as the bytes the first wrote for it. An item keeps its bytes from the language that split it, and
+they are what `store` stores for it; the manifest's content type stays the response's, as before. A provider's
+failure never shows the document: a message names the query, its text or the size of the document only. The check
+asks the language whether a query may have an input or bindings (`lower.input-not-taken`, `lower.input-missing`,
+`lower.bindings-not-taken`), refuses a `${` in the text of a language that reads the document (`query.template`),
+checks the names of bindings, and compiles the text, which reports a wrong one as `query.syntax`; a provider whose
+compile fails with any other exception is a `query.syntax` error too, whose message names the exception's class and
+not its message, which could hold anything. It refuses the split of `items` or `each` that gives one value
+(`query.not-a-split`), so no split fails in a run for that. Adding a language
+is one class and one service line: see [Developer guide](developer-guide.md#adding-a-query-language).
 
 **Events.** The engine tells what happens through its own small interface, `EngineEvents`, in plain values only: a
 function is named by its kind and its id as the model has them (`Get page`, `Paginate loop`; the kind of a request

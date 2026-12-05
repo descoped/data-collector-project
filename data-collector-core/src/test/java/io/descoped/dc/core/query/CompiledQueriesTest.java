@@ -7,14 +7,8 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.compile.CompiledModel;
-import io.descoped.dc.core.document.XPathParser;
 import org.junit.jupiter.api.Test;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
 
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,11 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The queries of a specification: jq and regular expressions compiled once into the run's table, a query text that is
- * not a template, the values a binding gives a query, and the diagnostics of a query that does not compile, of a
+ * The queries of a specification: each compiled once by its language into the run's table, a query text that is not
+ * a template, the values a binding gives a query, and the diagnostics of a query that does not compile, of a
  * <code>${</code> in a query text and of a binding no variable of the run reaches. A query is evaluated as the engine
- * that runs the model evaluates it: jq from the table in the scope of its bindings ({@link QueryBindings#jq}), XPath
- * with the variable resolver of its bindings ({@link QueryBindings#xpath}).
+ * that runs the model evaluates it: by its language, with the values of its bindings ({@link QueryBindings#of}).
  */
 class CompiledQueriesTest {
 
@@ -42,7 +35,8 @@ class CompiledQueriesTest {
     static final String JSON = "{\"items\": [{\"path\": \"/a\", \"id\": 1}, {\"path\": \"/b\", \"id\": 2}]}";
     static final String XML = "<a><b id=\"1\">one</b><b id=\"2\">two</b></a>";
     static final ObjectMapper MAPPER = new ObjectMapper();
-    static final CompiledQueries NONE = CompiledQueries.of(Map.of(), Map.of());
+    static final JqLanguage JQ = new JqLanguage();
+    static final XPathLanguage XPATH = new XPathLanguage();
     static final String SYNTAX = "query.syntax";
     static final String TEXT = "text";
     static final String BINDINGS = "bindings";
@@ -77,7 +71,9 @@ class CompiledQueriesTest {
     // the results of a jq query on the JSON document, in the scope of its bindings
     static List<JsonNode> jq(String query, Map<String, String> bindings, Map<String, Object> variables) throws Exception {
         List<JsonNode> results = new ArrayList<>();
-        NONE.jq(query).apply(QueryBindings.jq(bindings, variables), MAPPER.readTree(JSON), results::add);
+        for (Object result : JQ.compile(query).split(MAPPER.readTree(JSON), QueryBindings.of(JQ, bindings, variables))) {
+            results.add((JsonNode) result);
+        }
         return results;
     }
 
@@ -89,11 +85,9 @@ class CompiledQueriesTest {
     }
 
     // the text of the first node an XPath query finds in the XML document, with the variables of its bindings
-    static String xpathText(String query, Map<String, String> bindings, Map<String, Object> variables) throws Exception {
-        Document document = (Document) new XPathParser().deserialize(XML.getBytes(StandardCharsets.UTF_8));
-        XPath xpath = XPathFactory.newInstance().newXPath();
-        xpath.setXPathVariableResolver(QueryBindings.xpath(bindings, variables));
-        return ((Node) xpath.compile(query).evaluate(document, XPathConstants.NODE)).getTextContent();
+    static String xpathText(String query, Map<String, String> bindings, Map<String, Object> variables) {
+        Object document = XPATH.parse(XML.getBytes(StandardCharsets.UTF_8));
+        return (String) XPATH.compile(query).value(document, QueryBindings.of(XPATH, bindings, variables));
     }
 
     @Test
@@ -109,12 +103,15 @@ class CompiledQueriesTest {
 
         assertEquals(List.of(), compiled.diagnostics());
         CompiledQueries queries = compiled.queries();
-        assertEquals(Set.of(".items[]", ID, ".path"), queries.jqTexts());
-        assertEquals(Set.of(LETTERS), queries.regexTexts());
-        assertSame(queries.jq(ID), queries.jq(ID));
-        assertSame(queries.regex(LETTERS), queries.regex(LETTERS));
+        assertEquals(Set.of(".items[]", ID, ".path"), queries.texts("jq"));
+        assertEquals(Set.of(LETTERS), queries.texts("regex"));
+        assertEquals(Set.of("/a/b"), queries.texts("xpath"));
+        assertSame(queries.query("jq", ID), queries.query("jq", ID));
+        assertSame(queries.query("regex", LETTERS), queries.query("regex", LETTERS));
+        assertEquals(0, queries.misses());
         // a query the table does not hold is compiled each time and not kept
-        assertNotSame(queries.jq(".other"), queries.jq(".other"));
+        assertNotSame(queries.query("jq", ".other"), queries.query("jq", ".other"));
+        assertEquals(2, queries.misses());
         assertEquals(Set.of(URL, "entry"), compiled.texts().templateTexts(), "a query's text is not a template");
     }
 

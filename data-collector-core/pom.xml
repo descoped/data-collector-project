@@ -119,6 +119,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the query language css, which an example uses: the tests compile and run every example -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-query-css</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

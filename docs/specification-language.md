@@ -588,7 +588,7 @@ an expression or a query.
 
 The checks never throw for a model the records allow, and they are bounded: a cycle is not followed, the checks walk
 the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
-are reached. The 15 example documents give no diagnostic.
+are reached. The 16 example documents give no diagnostic.
 
 What the checks do not look at: an expression, a template or a query (a variable nothing writes and a `require` name,
 which the check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), an `until` that
@@ -731,6 +731,14 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
 
 A query reads a value or a list of parts from a document. A pipeline `a | b` gives the result of `a` to `b`.
 
+A query in a **query language** is the language's name and its text in a raw literal: `jq '.id'`. The name is looked
+up among the query languages dc has, `jq`, `xpath`, `regex` and `css`, and among those a deployment adds
+([developer guide](developer-guide.md#adding-a-query-language)); a specification never names a class. A name dc does
+not have refuses the specification at the query (`query.unknown-language`), and so does a text the language does not
+read (`query.syntax`). A language reads the document at hand (the response, the item, or the element of an `each`),
+or, as `regex` does, the text of the query before it in a pipeline. An item that one language split is read by
+another from the bytes the first wrote for it: an item of `css` read by `jq` is its HTML parsed as JSON, and fails.
+
 - **jq** (`jq '...'`, jackson-jq with the jq 1.6 function set) reads JSON. The document must be a JSON object at the
   top: an array at the top fails; `json-items` splits one. As a split every result is a part; as a value the first
   result is used.
@@ -739,6 +747,16 @@ A query reads a value or a list of parts from a document. A pipeline `a | b` giv
   As a value an element gives its text, an attribute or a text node its value, and a query that finds nothing fails.
 - **regex** (`regex '...'`, a Java regular expression) reads the text of its input and gives the whole first match,
   or `null` when nothing matches. It needs an input and takes no binding.
+- **CSS** (`css '...'`, a CSS selector as [jsoup](https://jsoup.org/cookbook/extracting-data/selector-syntax) reads
+  it) reads HTML, parsed as a browser parses it, in the charset its bytes or its `<meta>` name (UTF-8 if none);
+  nothing in it is run or fetched. As a split each element found becomes an item of its own, so a query on an item
+  reads the element itself and what is in it (`css 'li::attr(data-id)'` on an item `<li data-id="b1">`), and the
+  item is stored as the element's HTML, as it was in the page. As a value, `css 'h2'` gives the text of the first
+  element found, its white space joined as a browser shows it, and a selector that ends in `::attr(name)` gives that
+  element's attribute: `css 'a[rel=next]::attr(href)'` is the link of the next page. An element or an attribute that
+  is not there gives `null`, so a paginate whose last page has no next link ends with `until nextPage is null`. A
+  query that gives an attribute splits nothing, and as the split of `items` or `each` refuses the specification
+  (`query.not-a-split`). CSS takes no binding.
 - **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
   before it as `n`, with its type, and gives its value with its type: the next page's number. A lone `${...}` is
   evaluated without input.
@@ -752,17 +770,18 @@ A query reads a value or a list of parts from a document. A pipeline `a | b` giv
 
 **A value keeps its type.** jq gives a whole number as a `Long` (also one written `2.0`) and any other number as a
 `BigDecimal`, a boolean as a `Boolean`, a string as a `String` and JSON's `null` as `null`; an object or an array
-gives `null`. XPath, regex and `body` give text, and an expression its value with its type. A `next` value, a call's
-argument, an item's `var` line, the cursor and a binding hold a value with its type, so `cast.toLong` is needed only
-for a number read as text (XPath, regex, `contentStream`). An item's key, its position, is the text of its value, and
-so are the input of a regex and the value an `accept ... when` compares. A value is written into a text as
+gives `null`. XPath, regex, CSS and `body` give text, and an expression its value with its type. A `next` value, a
+call's argument, an item's `var` line, the cursor and a binding hold a value with its type, so `cast.toLong` is needed
+only for a number read as text (XPath, regex, CSS, `contentStream`). An item's key, its position, is the text of its
+value, and so are the input of a regex and the value an `accept ... when` compares. A value is written into a text as
 [How a value is evaluated](#how-a-value-is-evaluated) says.
 
-A query's text is never a template: a `${` in the text of a jq or an XPath query refuses the specification
-(`query.template`). A value of the run reaches a query through a **binding**, `with { name }` or `with { name =
-variable }`, which the query reads as `$name`. A bound value keeps its type: in jq a text is a string, a number a
-number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a number
-and a boolean a boolean, and there is no `null`. Any other value is its text in both. A binding of a variable that a
+A query's text is never a template: a `${` in the text of a query that reads the document (jq, XPath, CSS) refuses
+the specification (`query.template`). A value of the run reaches a jq or an XPath query through a **binding**,
+`with { name }` or `with { name = variable }`, which the query reads as `$name`; regex and CSS take none (a binding on
+one refuses the specification, `lower.bindings-not-taken`). A bound value keeps its type: in jq a text is a string, a
+number a number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a
+number and a boolean a boolean, and there is no `null`. Any other value is its text in both. A binding of a variable that a
 call path does not set refuses the specification (`variable.unset`); a query whose bound variable the run has not set
 (after a `process` step), and in XPath one whose bound variable is `null`, fails the step with a message that names
 the binding and the variable, never a value. In moveit's example the folder to download from is a variable of the
@@ -925,15 +944,21 @@ a variable given to the worker.
 ### A wrong query
 
 `WorkerBuilder.build()` refuses a specification with a wrong query in the same way, with a `Diagnostic` for each, at
-the query's address and the field `text` (or `bindings`):
+the query's address and the field `text` (or `bindings`, or `language`):
 
-- `query.syntax`: a jq query, an XPath expression or a regular expression that does not compile. The message names
-  the language and shows the query's text, which is the specification's, and the library's problem. The offsets are
-  those of the character the library names (the end of the text when the text ended too soon); XPath does not say
-  where, and its diagnostic has none.
-- `query.template`: a `${` in the text of a jq or an XPath query, with the offsets of the `${...}`. The text is not
-  compiled, and a value is given to the query with a binding. The rule has no exception: a `${` inside a string of
-  the query is refused too.
+- `query.unknown-language`: a query whose language dc does not have, at the field `language`. The message names the
+  language and the languages dc has; it is found with the limits of dc, so it hides the other `query.*` diagnostics.
+- `query.syntax`: a query its language does not read: a jq query, an XPath expression, a regular expression or a CSS
+  selector that does not compile. The message names the language and shows the query's text, which is the
+  specification's, and the language's problem. The offsets are those of the character the language names (the end of
+  the text when the text ended too soon); XPath and CSS do not say where, and their diagnostics have none, except for
+  the name in `::attr( )` of a CSS query.
+- `query.not-a-split`: the split of an `items` or an `each` step that gives one value, not a list: a regular
+  expression, a CSS query that ends in `::attr(name)`, `body` or an expression, at the step and the field `split`.
+  A split that does not compile is a `query.syntax` error only.
+- `query.template`: a `${` in the text of a jq, an XPath or a CSS query, with the offsets of the `${...}`. The text is
+  not compiled; a value is given to a jq or XPath query with a binding. The rule has no exception: a `${` inside a
+  string of the query is refused too.
 - `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
   then letters, digits and underscores (jq reads `$a-b` as a subtraction).
 - `query.binding-out-of-scope`: a binding on the split of an `each`, or on a query under it, which is evaluated
@@ -1141,6 +1166,7 @@ tests of data-collector-core.
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten JWT grant and an XML feed |
+| [`html-list-spec.dc`](../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; a made-up source |
 
 [`page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
 server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's

@@ -100,12 +100,12 @@ final class ItemFanOut {
      */
     boolean run(Items items, String function, Frame frame, TaskGroup group, Page page, Runnable nexts,
                 ItemSteps itemSteps) {
-        DocumentParserFeature parser = QueryRunner.parser(items.split());
-        boolean streamed = items.split() instanceof StreamItems;
-        List<Object> parts = new ArrayList<>();
+        DocumentParserFeature parser = items.split() instanceof StreamItems stream ? QueryRunner.stream(stream) : null;
+        boolean streamed = parser != null;
+        List<Doc> parts = new ArrayList<>();
         List<String> positions = new ArrayList<>();
-        each(items.split(), frame, parser, streamed, part -> {
-            positions.add(queries.text(items.key(), new Doc(part, null), frame.body(), frame.variables()));
+        each(items.split(), frame, parser, part -> {
+            positions.add(queries.text(items.key(), part, frame.body(), frame.variables()));
             if (!streamed) {
                 parts.add(part);
             }
@@ -124,11 +124,11 @@ final class ItemFanOut {
         List<Slot> slots = writer.expect(positions, page);
         nexts.run();
         limit.itemsStep();
-        Starter starter = new Starter(items, function, frame, group, page, parser, slots, itemSteps,
+        Starter starter = new Starter(items, function, frame, group, page, slots, itemSteps,
                 streamed ? STREAM_BATCH : batch);
         try {
             if (streamed) {
-                each(items.split(), frame, parser, true, starter);
+                each(items.split(), frame, parser, starter);
             } else {
                 parts.forEach(starter);
             }
@@ -148,29 +148,28 @@ final class ItemFanOut {
         }
     }
 
-    // the parts of the response, by its split query or from its item stream
-    private void each(Query split, Frame frame, DocumentParserFeature parser, boolean streamed, Consumer<Object> part) {
-        if (!streamed) {
-            queries.list(split, frame.document(), frame.variables()).forEach(part);
+    // the items of the response, by its split query, or from its item stream when it has a parser
+    private void each(Query split, Frame frame, DocumentParserFeature parser, Consumer<Doc> item) {
+        if (parser == null) {
+            queries.items(split, frame.document(), frame.variables()).forEach(item);
             return;
         }
         // an item stream is read from the file its response went to; only a get streams its response
         BodyHandler<Path> file = frame.response().response().<Path>bodyHandler().orElseThrow();
         try (InputStream in = new FileInputStream(file.body().toFile())) {
-            parser.tokenDeserializer(in, part);
+            parser.tokenDeserializer(in, part -> item.accept(Doc.item(part, parser::serialize)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     // starts the items in order, each with its slot, until the limit ends the stream
-    private final class Starter implements Consumer<Object> {
+    private final class Starter implements Consumer<Doc> {
         private final Items items;
         private final String function;
         private final Frame frame;
         private final TaskGroup group;
         private final Page page;
-        private final DocumentParserFeature parser;
         private final List<Slot> slots;
         private final ItemSteps itemSteps;
         private final int every;
@@ -181,21 +180,20 @@ final class ItemFanOut {
         private int next;
         private int started;
 
-        Starter(Items items, String function, Frame frame, TaskGroup group, Page page, DocumentParserFeature parser,
+        Starter(Items items, String function, Frame frame, TaskGroup group, Page page,
                 List<Slot> slots, ItemSteps itemSteps, int every) {
             this.items = items;
             this.function = function;
             this.frame = frame;
             this.group = group;
             this.page = page;
-            this.parser = parser;
             this.slots = slots;
             this.itemSteps = itemSteps;
             this.every = every;
         }
 
         @Override
-        public void accept(Object part) {
+        public void accept(Doc item) {
             if (failed.get()) {
                 throw new NoMoreItems();
             }
@@ -206,7 +204,8 @@ final class ItemFanOut {
                 throw new NoMoreItems();
             }
             Slot slot = slots.get(next++);
-            Doc item = new Doc(part, parser.serialize(part));
+            // the item is written before it starts, as its store will store it
+            item.bytes();
             Map<String, Object> variables = variables(item);
             places.take();
             // an item that failed gave its place back after it said so: a place taken then starts nothing

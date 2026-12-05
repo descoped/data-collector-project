@@ -263,6 +263,11 @@ text. A sole proprietorship (organisasjonsform ENK, or a foreign one) is named a
 where the recording ends; the count adds one for each page and one for each entry, so with pages of 20 entries,
 `21 * k` publishes k pages.
 
+**`html-list-spec.dc`** (`HtmlListGoldenRunTest`), the example of the query language `css`, runs against
+`recorded/html-list`: three made-up HTML pages of books (no real site, no personal data), each with a link to the
+next but the last. It is run fresh and as a stop and a continue (the limit 4 publishes the first page of three books),
+and both publish the same stream and pages.
+
 **`page-test.dc`** (`PageTestGoldenRunTest`), the example task the server ships in `worker.config`, runs against the
 synthetic feed of `/api/events`, with its `PORT` placeholder filled by a fixed origin that the host mapping sends to
 the test server. Only its entry stream has a golden file: a page's content holds the feed's "next" link, which names
@@ -270,7 +275,7 @@ the test server's port, so the page stream is checked by its positions. `RetryWh
 own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
 
 **Syntax trees and mistakes** of the text language (data-collector-dsl) have golden files too. `DocumentsTest`
-parses the 15 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
+parses the 16 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
 which must have no mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
 `mistakes/<name>.dc` with `mistakes/<name>.txt`, one per line with its line, column, offsets, code and message.
 `CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
@@ -284,14 +289,14 @@ to a text that reads back to the same tree, with every comment, and formats to i
 [Specification language](specification-language.md#grammar), and checks that none is missing. A missing golden
 file is written and the test fails once; `-Dgolden.update=true` rewrites them.
 
-**Models read from the text** (data-collector-dsl-model) have golden files as well. `DocumentsTest` reads the 15
+**Models read from the text** (data-collector-dsl-model) have golden files as well. `DocumentsTest` reads the 16
 example specifications, which must give no diagnostic, and compares the
 `SpecificationDump` of each model with `src/test/resources/model/<name>.txt`; the dumps of
 `enhetsregisteret-test-spec` and `altinn3-test-spec` must also equal, byte for byte, the models built by hand in
 `data-collector-api/src/test/resources/page-model`. `DiagnosticsTest` compares the diagnostics of each
 `diagnostics/<code>.dc`, one text for each code of `ModelCodes`, with `diagnostics/<code>.txt`, and checks that the
 parser's mistakes come through as the parser gives them. `SourceMapTest` has a test for each kind of lookup of the
-source map, and checks that every function and step of the 15 models has a place in the text that starts with its
+source map, and checks that every function and step of the 16 models has a place in the text that starts with its
 word. `RobustnessTest` damages each document, seeded, and checks that the reader never throws. `-Dgolden.update=true`
 rewrites the golden files.
 
@@ -300,7 +305,7 @@ reads back to a model equal to the one printed, as records and in the order of e
 point of the formatter (`Printed`). `RandomModelsTest` prints 2,000 models of a seeded generator (`RandomModels`),
 names a failing model by its seed, and checks that the generator gives every record type of the model, every subtype
 of each sealed family, every enum constant, every field filled and every optional field left out.
-`PrintedDocumentsTest` reads, prints and reads again each of the 15 documents, and checks that the printed text is
+`PrintedDocumentsTest` reads, prints and reads again each of the 16 documents, and checks that the printed text is
 the document formatted without its comments and blank lines. `PrintedGoldenTest` compares the text of a model built with every kind with
 `src/test/resources/printer/every-kind.dc`; `PrintDiagnosticsTest` has a model and its exact diagnostics for each
 code of `PrintCodes`, but `print.not-writable`, which no model reaches today and which it tests at its seam in the
@@ -593,7 +598,9 @@ specification into its model. It does not bring a connector: add
 `data-collector-connector-content-stream-discarding` for the `discarding` provider, which the `Worker` uses when no
 connector is configured, or `data-collector-connector-content-stream-rawdata` for `rawdata`. The BOM does not manage
 rawdata-client providers; add the one you use (for example `io.descoped.rawdata:rawdata-client-provider-filesystem`)
-with the version of the root POM's `rawdata-client.version` property.
+with the version of the root POM's `rawdata-client.version` property. Core has the query languages `jq`, `xpath` and
+`regex`; add `data-collector-query-css` (it can be a `runtime` dependency) for `css`. Core declares `uses` for
+`QueryLanguage`, so on the module path the provider is resolved without a `requires`.
 
 On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). `io.descoped.dc.api`
 does not declare `uses` for `ContentStoreInitializer`, so a connector module is resolved only when a module requires it
@@ -799,6 +806,43 @@ A name that is not an identifier, is taken, or is `ENV`, `cast`, `convert` or `c
 fail with an error that names it, and the name hides a context variable of the same name. A test of a provider runs
 on the class path (`ExpressionFunctionsTest` in the enhetsregisteret sample): the service loader skips a provider that
 `META-INF/services` names when its class is in a named module, and a module's tests are patched into the module.
+
+### Adding a query language
+
+A query language is one class and one service line: a provider of `io.descoped.dc.api.query.QueryLanguage`
+(data-collector-api) with a public constructor without parameters, registered with `provides
+io.descoped.dc.api.query.QueryLanguage with ...` in its `module-info.java` and in
+`META-INF/services/io.descoped.dc.api.query.QueryLanguage` for the class path. A specification then writes a query in
+it as its name and a raw literal, `lines 'book '`, and nothing else changes: the reader, the printer and the formatter
+take any name. `data-collector-query-css` is a provider in a module of its own; core's `JqLanguage`, `XPathLanguage`
+and `RegexLanguage` are the others. What each method does is in [Architecture](architecture.md#query-languages); in
+short:
+
+```java
+public final class LinesLanguage implements QueryLanguage {
+    public String name() { return "lines"; }               // as the text writes it
+    public String title() { return "lines query"; }        // "The lines query ... does not compile"
+    public boolean readsInput() { return false; }          // it reads the document, not the query before it
+    public boolean takesBindings() { return false; }       // no with { ... }
+    public CompiledQuery compile(String text) { ... }      // or throw QuerySyntaxException(problem, range, cause)
+    public boolean isItem(Object document) { return document instanceof String; }
+    public Object parse(byte[] bytes) { return new String(bytes, StandardCharsets.UTF_8); }
+    public byte[] serialize(Object item) { return ((String) item).getBytes(StandardCharsets.UTF_8); }
+    public String contentType() { return "text/plain"; }
+}
+```
+
+`CompiledQuery.split(document, bindings)` gives the items of a document in order, each one the language reads as it
+is (`isItem`) and writes (`serialize`), and `CompiledQuery.splits()` says whether the query splits at all (`true` by
+default; a query that splits nothing answers `false`, and the check refuses it as a split with `query.not-a-split`).
+A compile that fails with anything but a `QuerySyntaxException` is reported as `query.syntax` with the exception's
+class alone. `CompiledQuery.value(document, bindings)` gives one value with its type
+(`String`, `Long`, `BigDecimal`, `Boolean` or `null`). One provider serves every run, so it and the queries it
+compiles are safe for threads; a document is input from outside, so a provider runs and fetches nothing it names, and
+its failure messages never show it. A name two providers give, a name the text cannot write as a name, or `body`,
+`json-items` and `xml-items`, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the
+enhetsregisteret sample are the test of it: registered in the sample's test resources, on the class path, found by
+its name, used in a text and run.
 
 ## The HTTP client
 

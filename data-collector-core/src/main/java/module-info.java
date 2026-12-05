@@ -4,7 +4,7 @@ import io.descoped.dc.api.http.Response;
 
 /**
  * The engine of the Data Collector: the worker, the compile of the model of a specification, the engine that runs it,
- * the expression language, the HTTP client, client certificates and metrics.
+ * the expression language, the query languages jq, XPath and regex, the HTTP client, client certificates and metrics.
  */
 module io.descoped.dc.core {
     requires io.descoped.dynamic.config; // the tests, compiled into this module, use it
@@ -38,8 +38,11 @@ module io.descoped.dc.core {
 
     uses io.descoped.dc.api.el.ExpressionFunctions;
     uses io.descoped.dc.api.observer.EngineObserver;
+    uses io.descoped.dc.api.query.QueryLanguage;
 
     provides io.descoped.dc.api.observer.EngineObserver with io.descoped.dc.core.metrics.PrometheusEngineObserver;
+    provides io.descoped.dc.api.query.QueryLanguage with io.descoped.dc.core.query.JqLanguage,
+            io.descoped.dc.core.query.XPathLanguage, io.descoped.dc.core.query.RegexLanguage;
     provides Client.Builder with io.descoped.dc.core.http.HttpClientDelegate.ClientBuilder;
     provides Request.Builder with io.descoped.dc.core.http.HttpRequestDelegate.RequestBuilder;
     provides Response.Builder with io.descoped.dc.core.http.HttpResponseDelegate.ResponseBuilder;

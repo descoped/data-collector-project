@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.handler.DocumentParserFeature;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Console;
 import io.descoped.dc.api.model.Each;
@@ -300,9 +299,10 @@ final class Functions {
 
     // the steps of an each run on each element of its split, in order, each element in a frame of its own
     private void each(Each each, Frame frame) {
-        DocumentParserFeature parser = QueryRunner.parser(each.split());
-        for (Object part : queries.list(each.split(), frame.document(), frame.variables())) {
-            Frame element = frame.element(new Doc(part, parser.serialize(part)));
+        for (Doc part : queries.items(each.split(), frame.document(), frame.variables())) {
+            // the element is written before its steps run, as it was split
+            part.bytes();
+            Frame element = frame.element(part);
             for (Step step : each.steps()) {
                 step(step, element);
             }

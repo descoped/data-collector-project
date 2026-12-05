@@ -61,7 +61,7 @@ class ExampleExpressionsTest {
     }
 
     // a new example, or a changed one, that adds or drops an expression changes the count
-    static final int DISTINCT_EXPRESSIONS = 62;
+    static final int DISTINCT_EXPRESSIONS = 65;
 
     @Test
     void thatEveryExampleExpressionParses() {
@@ -108,7 +108,7 @@ class ExampleExpressionsTest {
     }
 
     // the compile of each example's model finds nothing wrong: every text of every step, every query, and every
-    // variable; the table holds each jq query and each regular expression of the model once
+    // variable; the table holds each query of the model once, by its language
     @Test
     void thatEveryExampleCompilesWithNoDiagnostic() {
         for (Path document : SpecificationSource.documents()) {
@@ -118,8 +118,10 @@ class ExampleExpressionsTest {
             assertEquals(List.of(), compiled.diagnostics(), name);
             Texts texts = new Texts();
             texts.read(model);
-            assertEquals(texts.queries.getOrDefault("jq", Set.of()), new TreeSet<>(compiled.queries().jqTexts()), name);
-            assertEquals(texts.queries.getOrDefault("regex", Set.of()), new TreeSet<>(compiled.queries().regexTexts()), name);
+            for (String language : List.of("jq", "xpath", "regex", "css")) {
+                assertEquals(texts.queries.getOrDefault(language, Set.of()),
+                        new TreeSet<>(compiled.queries().texts(language)), name + " " + language);
+            }
         }
     }
 

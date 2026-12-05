@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
- * The layout of the formatted text does not depend on the layout of the input. Each of the 15 documents, and the file
+ * The layout of the formatted text does not depend on the layout of the input. Each of the 16 documents, and the file
  * with a comment in every place, has its layout damaged, seeded, and must format to the document (to its golden
  * formatted text for the file with every place): every token on one line, every token on a line of its own, or a
  * random mix of spaces, tabs, line ends and indentation; with <code>\n</code> or <code>\r\n</code> line ends.

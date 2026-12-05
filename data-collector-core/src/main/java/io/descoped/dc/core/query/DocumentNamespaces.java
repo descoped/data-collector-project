@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.query;
 
 import org.w3c.dom.Document;
 

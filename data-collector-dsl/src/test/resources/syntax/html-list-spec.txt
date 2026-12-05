@@ -1,0 +1,109 @@
+SpecificationFile 0-679 1:1
+  specification Specification 0-678 1:1
+    id Name 14-23 1:15 text="HTML-LIST" written="HTML-LIST"
+    name StringLiteral 24-59 1:25 written="\"Collect the books of an HTML list\""
+      parts
+        TextPart 25-58 1:26 written="Collect the books of an HTML list" text="Collect the books of an HTML list"
+    headers
+      Topic 64-77 2:3
+        topic StringLiteral 70-77 2:9 written="\"books\""
+          parts
+            TextPart 71-76 2:10 written="books" text="books"
+      HeaderLine 80-107 3:3
+        name Name 87-93 3:10 text="accept" written="accept"
+        value StringLiteral 96-107 3:19 written="\"text/html\""
+          parts
+            TextPart 97-106 3:20 written="text/html" text="text/html"
+      Var 111-154 5:3
+        trivia blankLines=1
+        name Name 115-122 5:7 text="baseURL" written="baseURL"
+        value StringLiteral 126-154 5:18 written="\"https://books.example.test\""
+          parts
+            TextPart 127-153 5:19 written="https://books.example.test" text="https://books.example.test"
+      Var 157-231 6:3
+        name Name 161-169 6:7 text="nextPage" written="nextPage"
+        value Expression 172-231 6:18 written="${contentStream.lastOrInitialPagePosition(\"/books?page=1\")}" source="contentStream.lastOrInitialPagePosition(\"/books?page=1\")"
+    functions
+      Paginate 235-349 8:3
+        trivia blankLines=1
+        name Name 244-249 8:12 text="pages" written="pages"
+        lines
+          Cursor 256-282 9:5
+            name Name 263-271 9:12 text="fromPage" written="fromPage"
+            variable Name 274-282 9:23 text="nextPage" written="nextPage"
+          UntilNull 287-309 10:5
+            variable Name 293-301 10:11 text="nextPage" written="nextPage"
+          KeepPages 314-324 11:5
+        call Call 329-345 12:5
+          function Name 334-343 12:10 text="list-page" written="list-page"
+          arguments []
+          require []
+      Request 353-676 15:3 method=GET
+        trivia blankLines=1
+        name Name 357-366 15:7 text="list-page" written="list-page"
+        url StringLiteral 367-390 15:17 written="\"${baseURL}${fromPage}\""
+          parts
+            Expression 368-378 15:18 written="${baseURL}" source="baseURL"
+            Expression 378-389 15:28 written="${fromPage}" source="fromPage"
+        lines []
+        steps
+          Items 397-622 16:5
+            split Query 403-427 16:11
+              terms
+                LanguageTerm 403-427 16:11
+                  language Name 403-406 16:11 text="css" written="css"
+                  text RawLiteral 407-427 16:15 written="'ul.books > li.book'" text="ul.books > li.book"
+                  bindings []
+                  as null
+            key Query 432-455 16:40
+              terms
+                LanguageTerm 432-455 16:40
+                  language Name 432-435 16:40 text="css" written="css"
+                  text RawLiteral 436-455 16:44 written="'li::attr(data-id)'" text="li::attr(data-id)"
+                  bindings []
+                  as null
+            variables
+              ItemVariable 464-484 17:7
+                name Name 468-473 17:11 text="title" written="title"
+                query Query 476-484 17:19
+                  terms
+                    LanguageTerm 476-484 17:19
+                      language Name 476-479 17:19 text="css" written="css"
+                      text RawLiteral 480-484 17:23 written="'h2'" text="h2"
+                      bindings []
+                      as null
+              ItemVariable 491-536 18:7
+                name Name 495-499 18:11 text="year" written="year"
+                query Query 502-536 18:18
+                  terms
+                    LanguageTerm 502-517 18:18
+                      language Name 502-505 18:18 text="css" written="css"
+                      text RawLiteral 506-517 18:22 written="'span.year'" text="span.year"
+                      bindings []
+                      as null
+                    LanguageTerm 520-536 18:36
+                      language Name 520-525 18:36 text="regex" written="regex"
+                      text RawLiteral 526-536 18:42 written="'[0-9]{4}'" text="[0-9]{4}"
+                      bindings []
+                      as null
+            steps
+              Store 543-616 19:7
+                name Name 549-553 19:13 text="book" written="book"
+                value null
+                state State 554-616 19:18
+                  entries
+                    StateEntry 569-585 20:9
+                      name Name 569-574 20:9 text="title" written="title"
+                      value Expression 577-585 20:17 written="${title}" source="title"
+                    StateEntry 594-608 21:9
+                      name Name 594-598 21:9 text="year" written="year"
+                      value Expression 601-608 21:16 written="${year}" source="year"
+          Next 627-672 24:5
+            name Name 632-640 24:10 text="nextPage" written="nextPage"
+            query Query 643-672 24:21
+              terms
+                LanguageTerm 643-672 24:21
+                  language Name 643-646 24:21 text="css" written="css"
+                  text RawLiteral 647-672 24:25 written="'a[rel=next]::attr(href)'" text="a[rel=next]::attr(href)"
+                  bindings []
+                  as null
