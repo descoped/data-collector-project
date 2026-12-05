@@ -709,6 +709,20 @@ if (check.hasErrors()) {
 }
 ```
 
+To try one page against a saved response, with nothing sent and nothing stored, call `DryRun.run`, as the server's
+`POST /specifications/dry-run` does. It runs the same check first and throws its `PlanException`, refuses what it
+cannot try with a `DryRunRefusedException`, and gives back what the page would do: the request, the items with their
+positions and what each would store, the calls, the `next` values and the paginate's `until`
+([Specification language](specification-language.md#a-dry-run-of-one-page)). The tests of data-collector-core print a
+result as text with `DryRunPrinter`.
+
+```java
+DryRun.Result page = DryRun.run(read.specification(), "enheter-page",
+        new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")), savedBody),
+        Map.of("nextPage", 3), Map.of());
+page.items().forEach(item -> System.out.println(item.position() + " " + item.stored()));
+```
+
 ### Worker configuration
 
 `WorkerBuilder.configuration(Map<String, String>)` sets the configuration. The worker and the engine read these keys:

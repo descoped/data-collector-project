@@ -5,6 +5,7 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.el.CompiledExpression;
 import io.descoped.dc.core.el.CompiledTexts;
@@ -177,6 +178,70 @@ public final class ModelEngine {
 
     // the run's work: its variables, then its start function
     private void work() {
+        Parts parts = parts(null);
+        parts.functions().start(setup.model().start(), Frame.start(variables(parts.expressions())));
+    }
+
+    /**
+     * Runs one request function of the specification on the calling thread, as a dry run: the specification's
+     * variables are evaluated, then the function runs with its steps, as one page, and every call it makes is told and
+     * not followed ({@link Rehearsal}). When a paginate calls the function as its page, the function runs as that
+     * paginate's page, with its cursor, found as the paginate finds the cursor of its first page unless the
+     * variables give the cursor's alias, and its {@code until} is evaluated on the page's {@code next} values. What
+     * the client and the content store of the setup are given is the caller's to record: a dry run gives a client
+     * that sends nothing and a store that keeps nothing.
+     *
+     * @param function the id of a request function of the specification
+     * @return what the steps did; a failure of a step is in it, with what the steps did before it
+     */
+    public Rehearsal.Outcome rehearse(String function) {
+        Rehearsal rehearsal = new Rehearsal();
+        Parts parts = parts(rehearsal);
+        Paginate paginate = paginateOf(function);
+        Page page = null;
+        Boolean until = null;
+        String kept = null;
+        try {
+            Map<String, Object> variables = variables(parts.expressions());
+            if (paginate == null) {
+                page = new Page(variables, null, false, rehearsal);
+                parts.functions().alone(function, variables, page);
+            } else {
+                String alias = paginate.cursor().alias();
+                Object cursor = setup.workerVariables().containsKey(alias) ? setup.workerVariables().get(alias)
+                        : PageLoop.cursor(paginate, variables);
+                page = new Page(variables, cursor, paginate.keepPages(), rehearsal);
+                Map<String, Object> pageVariables = new LinkedHashMap<>(variables);
+                pageVariables.put(alias, cursor);
+                parts.functions().page(paginate.page(), pageVariables, null, null, Frame.start(variables), page);
+                if (PageLoop.isKept(page, setup.committed())) {
+                    kept = page.cursor().toString();
+                }
+                if (!page.isEndOfStream()) {
+                    until = PageLoop.until(paginate, page.next(), parts.expressions());
+                }
+            }
+            return rehearsal.outcome(page, until, kept, null);
+        } catch (RuntimeException e) {
+            return rehearsal.outcome(page, until, kept, e);
+        }
+    }
+
+    // the first paginate, in the order of the model, that calls the function as its page, or null
+    private Paginate paginateOf(String function) {
+        return setup.model().functions().values().stream()
+                .filter(Paginate.class::isInstance)
+                .map(Paginate.class::cast)
+                .filter(paginate -> paginate.page().target().equals(function))
+                .findFirst()
+                .orElse(null);
+    }
+
+    // what runs the functions of the run, or of a dry run
+    private record Parts(Expressions expressions, Functions functions) {
+    }
+
+    private Parts parts(Rehearsal rehearsal) {
         EngineEvents events = setup.events();
         Expressions expressions = new Expressions(setup.texts(), setup.configuration(), setup.topic(),
                 setup.contentStore(), events);
@@ -192,8 +257,8 @@ public final class ModelEngine {
                 new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
-                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control);
-        functions.start(setup.model().start(), Frame.start(variables(expressions)));
+                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control, rehearsal);
+        return new Parts(expressions, functions);
     }
 
     // the specification's variables, each evaluated once, in the written order, a later one reading an earlier one;

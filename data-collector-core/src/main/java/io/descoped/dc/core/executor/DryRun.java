@@ -1,0 +1,393 @@
+package io.descoped.dc.core.executor;
+
+import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.Processor;
+import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.Rehearsal;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The dry run of one page: a request function of a specification tried against a saved response, with nothing sent
+ * and nothing stored, to see what a run would do with that response.
+ * <p>
+ * The model is checked first, as a worker checks it ({@link SpecificationCheck}). Then the engine runs the function's
+ * steps, the steps a run runs ({@link ModelEngine#rehearse(String)}): the specification's variables are evaluated
+ * (the given variables win, and are not evaluated), the function's request is made and answered with the saved
+ * response, and its steps run on that response. When a paginate calls the function as its page, it runs as that
+ * page: its cursor is found as the paginate finds the cursor of its first page, unless the variables give the cursor's
+ * alias, and the paginate's {@code until} is evaluated on the page's {@code next} values. What it differs in from a
+ * run:
+ * <ul>
+ *     <li>No request leaves: the HTTP client answers the function's own request with the saved response, once. A
+ *     {@code call} is told, with its arguments and the request its function would send first, and not followed. An
+ *     answer that {@code accept} refuses fails at once, without a second attempt.</li>
+ *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
+ *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
+ *     <li>The entry limit is not applied, and a {@code console} step logs nothing.</li>
+ * </ul>
+ * It refuses ({@link DryRunRefusedException}) a function that is not a request function, a function with a
+ * {@code process} step (a processor is code dc does not see into, which could send or store), a function that signs
+ * its body or calls one that does (a dry run loads no certificate bundle, and the request a call would send is made
+ * with its body), and a saved response whose status the function's {@code retry while} answers by sending the
+ * request again (a dry run has one answer).
+ * <p>
+ * Every value the result shows under a name that is secret ({@link Masking}) is masked: a header of a request, an
+ * argument of a call, a {@code next} value and a value of an item's state. The URL is shown as it was filled in.
+ */
+public final class DryRun {
+
+    /**
+     * The most bytes of a stored content that the result shows as text.
+     */
+    public static final int TEXT_LIMIT = 4096;
+
+    private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
+    private static final String NAP = "data.collector.http.request.napOnRetryInMillis";
+
+    private DryRun() {
+    }
+
+    /**
+     * A response saved from a source, which the function's request is answered with.
+     *
+     * @param status  the status code
+     * @param headers the headers, by name, in any case
+     * @param body    the body
+     */
+    public record SavedResponse(int status, Map<String, List<String>> headers, byte[] body) {
+
+        /**
+         * Creates the response, with copies of its headers and body.
+         *
+         * @throws NullPointerException if the headers or the body are {@code null}
+         */
+        public SavedResponse {
+            Map<String, List<String>> copy = new LinkedHashMap<>();
+            Objects.requireNonNull(headers, "headers").forEach((name, values) -> copy.put(name, List.copyOf(values)));
+            headers = Collections.unmodifiableMap(copy);
+            body = Objects.requireNonNull(body, "body").clone();
+        }
+
+        /**
+         * The body, a copy.
+         *
+         * @return the body
+         */
+        @Override
+        public byte[] body() {
+            return body.clone();
+        }
+    }
+
+    /**
+     * A request as the engine made it, not sent.
+     *
+     * @param method  the method
+     * @param url     the URL, filled in
+     * @param headers the headers, the values of secret ones masked
+     */
+    public record SentRequest(String method, String url, Map<String, List<String>> headers) {
+    }
+
+    /**
+     * What an item would store at its position.
+     *
+     * @param key         the content key
+     * @param entry       whether it is the item itself, with its state ({@code entry}); else a document fetched under
+     *                    the item
+     * @param contentType the content type a store would write in the manifest: the response's, or
+     *                    {@code application/octet-stream}
+     * @param size        the size of the content, in bytes
+     * @param sha256      the SHA-256 of the content, in hex
+     * @param text        the content as text, when it is UTF-8 and at most {@link #TEXT_LIMIT} bytes; else
+     *                    {@code null}
+     * @param state       the state stored with an entry, values under a secret name masked; empty for a document
+     */
+    public record Stored(String key, boolean entry, String contentType, int size, String sha256, String text,
+                         Map<String, Object> state) {
+    }
+
+    /**
+     * A call a step made, told and not followed.
+     *
+     * @param function  the id of the called function
+     * @param arguments the call's own arguments, as they were read, values under a secret name masked
+     * @param request   the request the called function would send first: its own, or that of a paginate's first
+     *                  page
+     */
+    public record ReportedCall(String function, Map<String, Object> arguments, SentRequest request) {
+    }
+
+    /**
+     * An item of the page.
+     *
+     * @param position the item's position
+     * @param stored   what it would store, in order
+     * @param calls    the calls its steps made, in order
+     */
+    public record Item(String position, List<Stored> stored, List<ReportedCall> calls) {
+    }
+
+    /**
+     * What the page would do.
+     *
+     * @param function    the id of the function tried
+     * @param request     the function's own request, which the saved response answered, or {@code null} when it was
+     *                    not made: a variable failed, or a value of the request
+     * @param items       the items, in the page's order
+     * @param calls       the calls of steps outside the items, in order
+     * @param next        the {@code next} values, values under a secret name masked
+     * @param endOfStream whether the page found no items, which ends the stream
+     * @param until       whether the {@code until} of the paginate that calls the function holds, or {@code null} when
+     *                    no paginate calls it, or the page ended the stream or failed
+     * @param keptPage    the position the page's document would be kept at in the page topic, or {@code null}
+     * @param failure     the failure that ended the steps, its message and those of its causes, or {@code null}: what
+     *                    the steps did before it is in the other fields
+     */
+    public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
+                         Map<String, Object> next, boolean endOfStream, Boolean until, String keptPage,
+                         String failure) {
+    }
+
+    /**
+     * Tries a request function of a specification against a saved response.
+     *
+     * @param model         the model of the specification
+     * @param function      the id of the request function
+     * @param response      the saved response
+     * @param variables     the variables of the dry run: they win over the specification's, which are then not
+     *                      evaluated
+     * @param configuration the configuration the expressions read as {@code ENV}, and the secret headers
+     *                      ({@link Masking#SECRET_HEADERS_KEY}) are read from
+     * @return what the page would do
+     * @throws PlanException            when the check of the model finds an error
+     * @throws DryRunRefusedException   when the function cannot be tried
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    public static Result run(Specification model, String function, SavedResponse response,
+                             Map<String, ?> variables, Map<String, String> configuration) {
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(function, "function");
+        Objects.requireNonNull(response, "response");
+        Objects.requireNonNull(variables, "variables");
+        Objects.requireNonNull(configuration, "configuration");
+        SpecificationCheck check = SpecificationCheck.of(model);
+        if (check.hasErrors()) {
+            throw new PlanException(check.diagnostics());
+        }
+        refuse(model, function, response);
+
+        Map<String, String> settings = new LinkedHashMap<>(configuration);
+        settings.put(RETRY_COUNT, "1");
+        settings.put(NAP, "0");
+        ConfigurationMap configurationMap = new ConfigurationMap(settings);
+        Masking masking = Masking.of(configurationMap);
+        CompiledModel compiled = check.compiledModel();
+        DryRunClient client = new DryRunClient(response);
+        DryRunStore store = new DryRunStore();
+        ModelEngine.Setup setup = new ModelEngine.Setup(model, model.topic(), store, client, configurationMap,
+                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), null,
+                new AtomicLong(-1), new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
+        Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function);
+        return result(function, outcome, client, store, masking);
+    }
+
+    private static Processor noProcessor(String name) {
+        throw new IllegalStateException("A dry run runs no processor");
+    }
+
+    // what a dry run cannot do, said before anything runs
+    private static void refuse(Specification model, String id, SavedResponse response) {
+        Function function = model.functions().get(id);
+        if (function == null) {
+            throw new DryRunRefusedException("The specification has no function '" + id + "'");
+        }
+        if (function instanceof Paginate paginate) {
+            throw new DryRunRefusedException("'" + id + "' is a paginate, and a dry run tries one page: give the id of"
+                    + " the function it calls, '" + paginate.page().target() + "'");
+        }
+        Request request = (Request) function;
+        List<Step> steps = new ArrayList<>();
+        walk(request.steps(), steps);
+        for (Step step : steps) {
+            if (step instanceof ProcessStep process) {
+                throw new DryRunRefusedException("The function '" + id + "' has a process step ('" + process.processor()
+                        + "'): a dry run runs no processor, which is code dc does not see into and could send or store;"
+                        + " try a function without one, and give what a processor yields as variables");
+            }
+        }
+        Sign sign = sign(request.body());
+        if (sign != null) {
+            throw new DryRunRefusedException("The function '" + id + "' signs its body with the grant of identity '"
+                    + sign.identity() + "': a dry run loads no certificate bundle and signs nothing");
+        }
+        for (Step step : steps) {
+            if (step instanceof Call call) {
+                Request target = firstRequest(model, call.target());
+                Sign signed = sign(target.body());
+                if (signed != null) {
+                    throw new DryRunRefusedException("The function '" + id + "' calls '" + call.target()
+                            + "', whose request '" + target.id() + "' signs its body with the grant of identity '"
+                            + signed.identity() + "': a dry run tells the request a call would send, and cannot make"
+                            + " it without signing, which needs a certificate bundle it does not load");
+                }
+            }
+        }
+        if (request.method() == Method.GET && request.retry() != null && request.retry().status() == response.status()) {
+            throw new DryRunRefusedException("The saved response has the status " + response.status()
+                    + ", which the retry while of the function '" + id + "' answers by sending the request again after "
+                    + request.retry().every() + ": a dry run has one answer; save the answer that ends the retry");
+        }
+    }
+
+    // every step, depth first, those under items and each too
+    private static void walk(List<Step> steps, List<Step> all) {
+        for (Step step : steps) {
+            all.add(step);
+            switch (step) {
+                case Items items -> walk(items.steps(), all);
+                case Each each -> walk(each.steps(), all);
+                default -> {
+                    // no step under it
+                }
+            }
+        }
+    }
+
+    // the request function a call reaches first: the function, or a paginate's page, to any depth
+    private static Request firstRequest(Specification model, String id) {
+        return switch (model.functions().get(id)) {
+            case Request request -> request;
+            case Paginate paginate -> firstRequest(model, paginate.page().target());
+        };
+    }
+
+    private static Sign sign(RequestBody body) {
+        return switch (body) {
+            case Text text -> text.sign();
+            case Form form -> form.sign();
+            case null, default -> null;
+        };
+    }
+
+    private static Result result(String function, Rehearsal.Outcome outcome, DryRunClient client, DryRunStore store,
+                                 Masking masking) {
+        Map<String, List<DryRunStore.Buffered>> buffered = store.buffered();
+        Map<String, List<ReportedCall>> callsByPosition = new LinkedHashMap<>();
+        List<ReportedCall> calls = new ArrayList<>();
+        for (Rehearsal.Called called : outcome.calls()) {
+            ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(), masking),
+                    sent(called.request(), masking));
+            if (called.position() == null) {
+                calls.add(call);
+            } else {
+                callsByPosition.computeIfAbsent(called.position(), _ -> new ArrayList<>()).add(call);
+            }
+        }
+        List<Item> items = new ArrayList<>();
+        for (String position : outcome.positions()) {
+            // a position the page gives twice shows what was buffered under it at its first item
+            List<Stored> stored = new ArrayList<>();
+            List<DryRunStore.Buffered> documents = buffered.remove(position);
+            if (documents != null) {
+                documents.forEach(document -> stored.add(stored(document, masking)));
+            }
+            List<ReportedCall> itemCalls = callsByPosition.remove(position);
+            items.add(new Item(position, List.copyOf(stored), itemCalls == null ? List.of() : List.copyOf(itemCalls)));
+        }
+        return new Result(function, sent(client.answered(), masking), List.copyOf(items), List.copyOf(calls),
+                masked(outcome.next(), masking), outcome.endOfStream(), outcome.until(), outcome.keptPage(),
+                failure(outcome.failure()));
+    }
+
+    private static SentRequest sent(io.descoped.dc.api.http.Request request, Masking masking) {
+        if (request == null) {
+            return null;
+        }
+        Map<String, List<String>> headers = new LinkedHashMap<>(masking.headers(request.headers().asMap()));
+        return new SentRequest(request.method().name(), request.url(), Collections.unmodifiableMap(headers));
+    }
+
+    private static Stored stored(DryRunStore.Buffered document, Masking masking) {
+        byte[] content = document.content();
+        HttpRequestInfo info = document.info();
+        String contentType = info.getResponseHeaders().firstValue("content-type").orElse("application/octet-stream");
+        return new Stored(document.key(), document.entry(), contentType, content.length, sha256(content), text(content),
+                masked(document.state(), masking));
+    }
+
+    // values under a secret name masked, in order; a value may be null
+    private static Map<String, Object> masked(Map<String, ?> values, Masking masking) {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(masking.variables(values)));
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // the content as text, when it is UTF-8 and small
+    private static String text(byte[] content) {
+        if (content.length > TEXT_LIMIT) {
+            return null;
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(content))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    // the message of the failure and of each cause, the class named where a message is missing
+    private static String failure(RuntimeException failure) {
+        if (failure == null) {
+            return null;
+        }
+        List<String> messages = new ArrayList<>();
+        for (Throwable cause = failure; cause != null && messages.size() < 8; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            messages.add(cause.getClass().getSimpleName() + (message == null ? "" : ": " + message));
+        }
+        return String.join("\ncaused by ", messages);
+    }
+}

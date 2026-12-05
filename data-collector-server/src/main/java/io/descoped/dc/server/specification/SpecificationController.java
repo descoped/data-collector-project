@@ -1,27 +1,52 @@
 package io.descoped.dc.server.specification;
 
+import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.undertow.server.HttpServerExchange;
 
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Serves {@code /specifications}: {@code POST /specifications/validate} checks the text of a specification without
- * running it. The check is the one {@code PUT /tasks} runs before it starts a task
- * ({@link SpecificationBody#check(String, String)}); it creates no task, opens no topic and sends no request to a
- * source.
+ * running it, and {@code POST /specifications/dry-run?function=<id>} tries one request function of it against a saved
+ * response, with nothing sent and nothing stored ({@link DryRun}). The check is the one {@code PUT /tasks} runs before
+ * it starts a task ({@link SpecificationBody#check(String, String)}); neither creates a task, opens a topic or sends a
+ * request to a source.
+ * <p>
+ * A dry run sees none of the server's configuration as {@code ENV}, so that no configuration value reaches its answer:
+ * only the server's secret headers ({@link Masking#SECRET_HEADERS_KEY}), which its answer masks. Neither endpoint logs
+ * a body, the text of a specification or the value of a variable.
  */
 public class SpecificationController implements Controller {
 
     private static final String SPECIFICATIONS = "/specifications";
     private static final String VALIDATE = SPECIFICATIONS + "/validate";
+    private static final String DRY_RUN = SPECIFICATIONS + "/dry-run";
+    private static final String FUNCTION = "function";
+
+    private final Map<String, String> dryRunConfiguration;
 
     /**
      * Creates the controller.
+     *
+     * @param configuration the server's configuration, of which a dry run reads the secret headers only
      */
-    public SpecificationController() {
-        // the check needs nothing of the server
+    public SpecificationController(DynamicConfiguration configuration) {
+        Map<String, String> dryRun = new LinkedHashMap<>();
+        String secretHeaders = configuration.asMap().get(Masking.SECRET_HEADERS_KEY);
+        if (secretHeaders != null) {
+            dryRun.put(Masking.SECRET_HEADERS_KEY, secretHeaders);
+        }
+        this.dryRunConfiguration = Map.copyOf(dryRun);
     }
 
     @Override
@@ -40,11 +65,47 @@ public class SpecificationController implements Controller {
             SpecificationBody.receive(exchange, SpecificationController::validate);
             return;
         }
+        if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && DRY_RUN.equals(exchange.getRequestPath())) {
+            SpecificationBody.receive(exchange, this::dryRun);
+            return;
+        }
         exchange.setStatusCode(400);
     }
 
     // the request was understood whatever the text is, so the answer is 200, also for a body that does not read
     private static void validate(HttpServerExchange exchange, String body) {
         DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body).diagnostics());
+    }
+
+    // the body is read, the text checked as PUT /tasks checks it, and the function tried; a text the check refuses is
+    // answered with its diagnostics, each placed in the text of the specification
+    private void dryRun(HttpServerExchange exchange, String body) {
+        Deque<String> functions = exchange.getQueryParameters().get(FUNCTION);
+        if (functions == null || functions.size() != 1 || functions.getFirst().isBlank()) {
+            DryRunAnswer.refused(exchange, "Give the id of the function to try, once, as the query parameter 'function'");
+            return;
+        }
+        DryRunBody read;
+        try {
+            read = DryRunBody.read(body);
+        } catch (DryRunBody.Unreadable e) {
+            DryRunAnswer.refused(exchange, e.getMessage());
+            return;
+        }
+        CheckedSpecification checked = SpecificationBody.check(DryRunBody.SPECIFICATION_FILE, read.specification());
+        if (checked.hasErrors()) {
+            DiagnosticsAnswer.refused(exchange, checked.diagnostics());
+            return;
+        }
+        DryRun.Result result;
+        try {
+            result = DryRun.run(checked.model(), functions.getFirst(), read.response(), read.variables(),
+                    dryRunConfiguration);
+        } catch (DryRunRefusedException e) {
+            DryRunAnswer.refused(exchange, e.getMessage());
+            return;
+        }
+        List<Diagnostic> warnings = checked.diagnostics();
+        DryRunAnswer.tried(exchange, result, warnings);
     }
 }

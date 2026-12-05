@@ -90,6 +90,19 @@ may change. Every such change is listed here.
   file cannot be read or none is named, and `3` when the check itself failed. A control character in a message is
   printed as text. It needs no configuration and no token, starts no server and works in all
   three images. The main class is `io.descoped.dc.server.CheckSpecifications`; CI runs it in each image.
+- **A dry run tries one page of a specification against a saved response**, with nothing sent and nothing stored.
+  `POST /specifications/dry-run?function=<id>` takes one JSON object, the text of the specification, the saved
+  response (status, headers, and the body as text or base64) and variables, and answers with what a run would do with
+  that response: the request the function sends (headers with secret values masked), its items in order with their
+  positions and what each would store (key, content type, size, SHA-256, and the text of a small text content), each
+  call with its arguments and the request it would send, not followed, the `next` values, whether the paginate's
+  `until` holds, and where the page would be kept; a text with an error is answered with its diagnostics, with line
+  and column. The engine runs the function's own steps, so a dry run gives for a page what a run gives. A function
+  with a `process` step or a signed body, and a saved status that its `retry while` sends again for, are refused with
+  a message that says why. The dry run reads none of the server's configuration as `ENV`, and logs nothing of its
+  body. In Java it is `DryRun.run` (`io.descoped.dc.core.executor`). See
+  [Specification language](docs/specification-language.md#a-dry-run-of-one-page) and
+  [REST API](docs/rest-api.md#post-specificationsdry-run).
 
 ### Changed
 

@@ -1,0 +1,132 @@
+package io.descoped.dc.core.executor;
+
+import io.descoped.dc.api.http.BodyHandler;
+import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.http.Headers;
+import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.http.Response;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The HTTP client of a dry run: it answers the first request with the saved response, and sends nothing. The request
+ * it answered is kept, as the engine made it. Any other request fails without leaving: a dry run follows no call,
+ * and tries no request again.
+ * <p>
+ * The names of the saved response's headers are given in lower case, as {@code java.net.http} gives them to a run.
+ * A request that streams its body to a file ({@code json-items}, {@code xml-items}) gets the body through its body
+ * handler, as from a server.
+ */
+final class DryRunClient implements Client {
+
+    private final DryRun.SavedResponse saved;
+    private final AtomicReference<Request> answered = new AtomicReference<>();
+
+    DryRunClient(DryRun.SavedResponse saved) {
+        this.saved = saved;
+    }
+
+    /**
+     * The request the client answered.
+     *
+     * @return the request, or {@code null} when none came
+     */
+    Request answered() {
+        return answered.get();
+    }
+
+    @Override
+    public Version version() {
+        return Version.HTTP_1_1;
+    }
+
+    @Override
+    public Response send(Request request) {
+        return sendAsync(request).join();
+    }
+
+    @Override
+    public <R> Response send(Request request, BodyHandler<R> bodyHandler) {
+        return sendAsync(request, bodyHandler).join();
+    }
+
+    @Override
+    public CompletableFuture<Response> sendAsync(Request request) {
+        if (!answered.compareAndSet(null, request)) {
+            return refused();
+        }
+        return CompletableFuture.completedFuture(new Saved(request.url(), headers(), saved.status(), saved.body(), null));
+    }
+
+    @Override
+    public <R> CompletableFuture<Response> sendAsync(Request request, BodyHandler<R> bodyHandler) {
+        if (!answered.compareAndSet(null, request)) {
+            return refused();
+        }
+        bodyHandler.onSubscribe(new Flow.Subscription() {
+            @Override
+            public void request(long n) {
+                // the body is given at once below
+            }
+
+            @Override
+            public void cancel() {
+                // nothing to stop
+            }
+        });
+        if (saved.body().length > 0) {
+            bodyHandler.onNext(List.of(ByteBuffer.wrap(saved.body())));
+        }
+        bodyHandler.onComplete();
+        return CompletableFuture.completedFuture(new Saved(request.url(), headers(), saved.status(), new byte[0],
+                bodyHandler));
+    }
+
+    private static CompletableFuture<Response> refused() {
+        return CompletableFuture.failedFuture(new IllegalStateException(
+                "A dry run sends no request: it has one answer, for the function's own request"));
+    }
+
+    private Headers headers() {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        saved.headers().forEach((name, values) ->
+                headers.computeIfAbsent(name.toLowerCase(Locale.ROOT), _ -> new ArrayList<>()).addAll(values));
+        return new Headers(headers);
+    }
+
+    @Override
+    public Object getDelegate() {
+        return this;
+    }
+
+    @Override
+    public void close() {
+        // nothing is open
+    }
+
+    // the saved response, as the answer of a request
+    private record Saved(String url, Headers headers, int statusCode, byte[] body, BodyHandler<?> handler)
+            implements Response {
+
+        @Override
+        public <R> Optional<BodyHandler<R>> bodyHandler() {
+            @SuppressWarnings("unchecked") // the caller asks for the body type it gave
+            BodyHandler<R> bodyHandler = (BodyHandler<R>) handler;
+            return Optional.ofNullable(bodyHandler);
+        }
+
+        @Override
+        public Optional<Response> previousResponse() {
+            return Optional.empty();
+        }
+    }
+}

@@ -118,7 +118,7 @@ final class ItemFanOut {
             return false;
         }
         if (page != null) {
-            page.expected(positions.size());
+            page.expected(positions);
         }
         committed.committedInPage(page == null ? null : page.position(), positions);
         List<Slot> slots = writer.expect(positions, page);

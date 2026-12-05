@@ -229,6 +229,9 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 - **Variables** of a failed expression are logged by name only; the `console` step masks the values of variables
   whose names are secret, as for headers.
 - **Configuration values** are masked on `/health`.
+- **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
+  values and state whose names are secret, as `****`. It reads none of the server's configuration as `ENV`, so no
+  configuration value reaches its answer, and it logs nothing of its body, the text or a variable's value.
 
 ### Client certificate settings
 
