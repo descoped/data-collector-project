@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The query handlers of today's engine, evaluated outside a run (moved from JqPathTest and XPathTest). What a query
+ * The query handlers of today's engine, evaluated outside a run (moved from JqPathTest, XPathTest and GetTest). What a query
  * gives in a run is QueryPinsTest's and TextQueryPinsTest's, written as text.
  */
 class QueriesTest {
@@ -183,5 +183,36 @@ class QueriesTest {
         QueryFeature qf = Queries.from(PlanSteps.of(xPath));
         String result = qf.evaluateStringLiteral(xml404withResponseError);
         assertEquals("SM-002", result);
+    }
+
+    // a feed of three entries
+    static final String FEED = """
+            <?xml version="1.0"?>
+            <feed>
+                <entry>
+                    <id>1</id>
+                </entry>
+                <entry>
+                    <id>2</id>
+                </entry>
+                <entry>
+                    <id>3</id>
+                </entry>
+            </feed>""";
+
+    @Test
+    void thatXpathReturnsList() {
+        List<?> list = Queries.from(PlanSteps.of(Builders.xpath("/feed/entry").build())).evaluateList(FEED.getBytes());
+
+        assertEquals(3, list.size());
+    }
+
+    @Test
+    void thatXpathReturnsItem() {
+        List<?> list = Queries.from(PlanSteps.of(Builders.xpath("/feed/entry").build())).evaluateList(FEED.getBytes());
+        QueryFeature id = Queries.from(PlanSteps.of(Builders.xpath("/entry/id").build()));
+        List<String> positionsList = list.stream().map(id::evaluateStringLiteral).toList();
+
+        assertEquals(List.of("1", "2", "3"), positionsList);
     }
 }

@@ -1,9 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.TestProcessors.Recorder;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -15,11 +13,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeSet;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,19 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the source got (the method, the target, the Content-Type, the header x-pin and the body) and at what a step after
  * the request read of its answer. A console step is used by the golden runs (enhetsregisteret-updates and
  * ske-freg-brsv-bulk-uttrekk, in BrregGoldenRunTest and FregGoldenRunTest): a step after it reads the response as
- * before it, which those runs show.
- *
- * The processor of the process step implements both methods of Processor, which do the same: the one that takes and
- * gives an ExecutionContext, which today's engine calls, and the one on plain values, which the engine that runs the
- * model calls. That is the interface a caller writes a processor to, so this test names it.
+ * before it, which those runs show. The processor of the process step is TestProcessors$Recorder.
  */
 @ExtendWith(TestServerExtension.class)
 class EngineNodeKindPinsTest {
 
     static final String CONTENT_TYPE = "Content-Type";
     static final Pattern BOUNDARY = Pattern.compile("boundary=([^;\\s]+)");
-    static final String FROM_PROCESSOR = "fromProcessor";
-    static final String PROCESSED = "processed";
 
     @Inject
     TestServer testServer;
@@ -166,7 +154,7 @@ class EngineNodeKindPinsTest {
                       var name = "first"
 
                       get start "https://source.test/start" {
-                        process "io.descoped.dc.core.EngineNodeKindPinsTest$Recorder" yields fromProcessor
+                        process "io.descoped.dc.core.TestProcessors$Recorder" yields fromProcessor
                         call after(method = jq '.method')
                       }
 
@@ -202,7 +190,7 @@ class EngineNodeKindPinsTest {
                       }
 
                       get middle "https://source.test/middle" {
-                        process "io.descoped.dc.core.EngineNodeKindPinsTest$Recorder" yields fromProcessor
+                        process "io.descoped.dc.core.TestProcessors$Recorder" yields fromProcessor
                       }
 
                       get after "https://source.test/after?seen=${fromProcessor}" {
@@ -211,39 +199,8 @@ class EngineNodeKindPinsTest {
                     """).status());
 
             assertEquals(List.of("GET /start", "GET /middle",
-                            "GET /after?seen=" + (EngineCase.onTheModelEngine() ? "unset" : PROCESSED)),
+                            "GET /after?seen=" + (EngineCase.onTheModelEngine() ? "unset" : TestProcessors.PROCESSED)),
                     engineCase.source().lines());
-        }
-    }
-
-    /**
-     * Writes down the body of the response it is given and the names of the variables it sees, and returns the
-     * variable {@code fromProcessor}.
-     */
-    public static class Recorder implements Processor {
-
-        static final List<String> SEEN = new CopyOnWriteArrayList<>();
-
-        // what the processor was given, in the order it was called
-        static List<String> seen() {
-            return List.copyOf(SEEN);
-        }
-
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            seen(input.state(Response.class), input.variables());
-            return ExecutionContext.empty().variable(FROM_PROCESSOR, PROCESSED);
-        }
-
-        @Override
-        public Map<String, Object> process(Input input) {
-            seen(input.response(), input.variables());
-            return Map.of(FROM_PROCESSOR, PROCESSED);
-        }
-
-        static void seen(Response response, Map<String, Object> variables) {
-            SEEN.add("body " + (response == null ? null : new String(response.body(), StandardCharsets.UTF_8)));
-            SEEN.add("variables " + new TreeSet<>(variables.keySet()));
         }
     }
 }

@@ -87,6 +87,8 @@ public class Worker {
     // today's engine: the context every node runs with. The engine that runs the model does not read it: it is the
     // context that context() and the observers' WorkerObservable give, with the services both engines have
     private final ExecutionContext context;
+    // the services of the worker, which the builder registered
+    private final Services services;
     // what the run needs of the engine it runs on
     private final EngineRun engine;
     private final boolean keepContentStoreOpenOnWorkerCompletion;
@@ -99,18 +101,19 @@ public class Worker {
     // engine observers first when it starts, and last when it finishes. closeContentStoreOnWorkerCompletion: the
     // builder made the content store, and nobody else holds it
     private Worker(String specificationId, String name, List<WorkerObserver> workerObservers, ExecutionContext context,
-                   EngineRun engine, boolean keepContentStoreOpenOnWorkerCompletion,
+                   Services services, EngineRun engine, boolean keepContentStoreOpenOnWorkerCompletion,
                    boolean closeContentStoreOnWorkerCompletion) {
         this.specificationId = specificationId;
         this.name = name;
         this.workerObservers = withEngineObservers(name, workerObservers);
         this.workerId = TimeOrderedIds.generate();
         this.context = context;
+        this.services = services;
         this.engine = engine;
         this.keepContentStoreOpenOnWorkerCompletion = keepContentStoreOpenOnWorkerCompletion;
         this.closeContentStoreOnWorkerCompletion = closeContentStoreOnWorkerCompletion;
         // every context of the run tells its worker, so that the events of its nodes and positions carry its id
-        context.services().register(WorkerEvent.class, workerEvent());
+        services.register(WorkerEvent.class, workerEvent());
     }
 
     private WorkerEvent workerEvent() {
@@ -183,6 +186,20 @@ public class Worker {
      */
     public ExecutionContext context() {
         return context;
+    }
+
+    /**
+     * The worker's services, which the builder registered. Both engines have the configuration, the content store,
+     * the HTTP client, the certificate factory when certificates are scanned, the processors
+     * ({@link ProcessorRegistry}), the compiled texts and queries of the specification, the committed positions and
+     * the event that names the worker.
+     * Today's engine also has its thread pool, its tasks, its termination flag, the counters of its parallel handler,
+     * its reordering and the run value of its nodes; the engine that runs the model has none of them.
+     *
+     * @return the services
+     */
+    public Services services() {
+        return services;
     }
 
     // the producers of the worker's topic, and of its page topic when a paginate adds page content
@@ -794,7 +811,7 @@ public class Worker {
             boolean madeContentStore = contentStore();
             ExecutionContext executionContext = context();
 
-            return new Worker(nodes.id(), nodes.name(), workerObservers, executionContext,
+            return new Worker(nodes.id(), nodes.name(), workerObservers, executionContext, services,
                     new NodeEngineRun(plan, run, executionContext), keepContentStoreOpenOnWorkerCompletion,
                     madeContentStore);
         }
@@ -847,7 +864,7 @@ public class Worker {
                     services.get(CertificateFactory.class), variables, headers.asMap(),
                     workerLimit == null ? null : Long.valueOf(workerLimit.toString()), new AtomicLong(-1), committed,
                     processors(services), EngineEvents.NONE);
-            return new Worker(model.id(), model.name(), workerObservers, executionContext,
+            return new Worker(model.id(), model.name(), workerObservers, executionContext, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
 

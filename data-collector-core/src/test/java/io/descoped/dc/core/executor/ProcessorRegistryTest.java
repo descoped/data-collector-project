@@ -1,32 +1,26 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.Specification;
-import io.descoped.dc.api.context.ExecutionContext;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.core.TestProcessors.Provided;
+import io.descoped.dc.core.TestProcessors.Registered;
+import io.descoped.dc.core.TextModels;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.forEach;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.jqpath;
-import static io.descoped.dc.api.Builders.process;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A run finds a processor by the name its {@code Process} node gives: a provider's name, or the qualified name of a
+ * A run finds a processor by the name its {@code process} step gives: a provider's name, or the qualified name of a
  * class registered on the worker. The tests of this module cannot provide a service, so the provider's lookup is
  * given to the registry here; {@code ProvidersTest} (data-collector-testutils) finds a real provider.
  */
 class ProcessorRegistryTest {
-
-    static final String URL = "http://localhost/";
 
     @Test
     void thatAProcessorIsFoundByItsProvidersName() {
@@ -56,15 +50,15 @@ class ProcessorRegistryTest {
         assertThrows(IllegalStateException.class, () -> registry.processorClass(name));
     }
 
-    // the worker resolves the processors of every Process its start function reaches, also through a ForEach and an
-    // Execute, once, when it is built
+    // the worker resolves the processors of every process step its start function reaches, also through an each and a
+    // call, once, when it is built
     @Test
     void thatTheWorkerResolvesTheClassesRegisteredOnIt() {
         Worker worker = Worker.newBuilder()
                 .specification(specification())
                 .processor(Registered.class)
                 .build();
-        ProcessorRegistry registry = worker.context().services().get(ProcessorRegistry.class);
+        ProcessorRegistry registry = worker.services().get(ProcessorRegistry.class);
         assertEquals(Registered.class, registry.processorClass(Registered.class.getName()));
     }
 
@@ -77,36 +71,20 @@ class ProcessorRegistryTest {
     }
 
     static Specification specification() {
-        return Specification.start("processors", "processors", "start")
-                .function(get("start").url(URL)
-                        .pipe(forEach(jqpath(".[]"))
-                                .pipe(execute("item"))))
-                .function(get("item").url(URL)
-                        .pipe(process(Registered.class)))
-                .end();
-    }
+        return TextModels.read("""
+                specification processors "processors" {
+                  topic "processors"
 
-    public static class Registered implements Processor {
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            return ExecutionContext.empty();
-        }
+                  get start "http://localhost/" {
+                    each jq '.[]' {
+                      call item()
+                    }
+                  }
 
-        @Override
-        public Map<String, Object> process(Input input) {
-            return Map.of();
-        }
-    }
-
-    public static class Provided implements Processor {
-        @Override
-        public ExecutionContext process(ExecutionContext input) {
-            return ExecutionContext.empty();
-        }
-
-        @Override
-        public Map<String, Object> process(Input input) {
-            return Map.of();
-        }
+                  get item "http://localhost/" {
+                    process "io.descoped.dc.core.TestProcessors$Registered"
+                  }
+                }
+                """);
     }
 }

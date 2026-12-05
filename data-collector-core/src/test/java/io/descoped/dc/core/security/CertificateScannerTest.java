@@ -232,9 +232,9 @@ class CertificateScannerTest {
 
         Worker worker = workerWithBundle("pem-bundle").buildCertificateFactory(scanDir).build();
 
-        CertificateFactory factory = worker.context().services().get(CertificateFactory.class);
+        CertificateFactory factory = worker.services().get(CertificateFactory.class);
         assertEquals(Set.of("pem-bundle"), factory.getBundleNames());
-        assertNotNull(worker.context().services().get(Client.class));
+        assertNotNull(worker.services().get(Client.class));
     }
 
     @Test
@@ -278,7 +278,7 @@ class CertificateScannerTest {
 
         Worker worker = workerWithBundle("p12-bundle").useBusinessSSLResourceSupplier(() -> resource).build();
 
-        CertificateFactory factory = worker.context().services().get(CertificateFactory.class);
+        CertificateFactory factory = worker.services().get(CertificateFactory.class);
         assertEquals(Set.of("p12-bundle"), factory.getBundleNames());
     }
 }
