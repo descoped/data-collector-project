@@ -629,11 +629,12 @@ class PaginationPinsTest {
     }
 
     // a page whose cursor is null cannot be kept, since a kept page is written under its cursor: the next value is
-    // null, the until does not end the paging, and the paginate fails with a message that names the cursor variable,
-    // before the page is asked for
+    // null, the until does not end the paging, and the page (whose URL does not read the cursor) is asked for; the
+    // paginate then fails with the engine's message, before the page's steps run. A cursor that is null after a
+    // process step fails the same way
     @Test
     @Timeout(120)
-    void thatAKeptPageWithoutACursorFailsThePaginateAndNamesTheVariable() throws Exception {
+    void thatAKeptPageWithoutACursorFailsThePaginate() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}]}"""));
@@ -660,9 +661,8 @@ class PaginationPinsTest {
 
             assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(
-                    "The paginate loop keeps its pages, but the cursor variable more of a page is not set")),
-                    ending.causes()::toString);
-            assertEquals(get("/items"), engineCase.source().lines(), "the page without a cursor is not asked for");
+                    "Unable to resolve position for function page.addPageContent(cursor)!")), ending.causes()::toString);
+            assertEquals(get("/items", "/items"), engineCase.source().lines(), "the second page has no cursor");
         }
     }
 

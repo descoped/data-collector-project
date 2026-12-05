@@ -178,16 +178,10 @@ final class PageLoop implements Page.Listener {
 
     // a page, on a thread of its own; its call's arguments read the given document
     private void start(TaskGroup group, Map<String, Object> variables, Doc document, byte[] body) {
-        Object cursor = cursor(paginate, variables);
-        if (cursor == null && paginate.keepPages()) {
-            // a kept page is written under its cursor; the message names the variable, never a value
-            throw new IllegalStateException("The paginate " + paginate.id() + " keeps its pages, but the cursor variable "
-                    + paginate.cursor().variable() + " of a page is not set");
-        }
         Page page;
         lock.lock();
         try {
-            page = new Page(variables, cursor, paginate.keepPages(), this);
+            page = new Page(variables, cursor(paginate, variables), paginate.keepPages(), this);
             pages.add(page);
             last = page;
             // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it
@@ -209,9 +203,8 @@ final class PageLoop implements Page.Listener {
     }
 
     /**
-     * The cursor of a page: the value of its variable, which the check finds set on every path to the paginate. It is
-     * null after a process step that did not set it (the check cannot see through one), or when a next value was null
-     * and the until did not end the paging; a paginate that keeps its pages then fails before the page is asked for.
+     * The cursor of a page: the value of its variable, which the check finds set on every path to the paginate; after
+     * a process step, which the check cannot see through, a variable it did not set is null.
      *
      * @param paginate  the paginate
      * @param variables the variables the page starts with

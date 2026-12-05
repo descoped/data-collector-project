@@ -9,6 +9,7 @@ import io.undertow.server.HttpServerExchange;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
@@ -69,6 +70,19 @@ public final class SpecificationBody {
      * @return the model and every diagnostic, errors and warnings
      */
     public static CheckedSpecification check(String file, String text) {
+        return check(file, text, Set.of());
+    }
+
+    /**
+     * Reads the text of a specification and checks it as {@link #check(String, String)} does, for a run given
+     * variables of these names, so that a read of one of them is not refused.
+     *
+     * @param file      the name of the file the text is from, for the places of the diagnostics
+     * @param text      the text
+     * @param variables the names of the variables the run is given
+     * @return the model when nothing is an error, and every diagnostic
+     */
+    public static CheckedSpecification check(String file, String text, Set<String> variables) {
         if (text == null || text.isBlank()) {
             // no address, no field and no place: there is nothing to point at
             return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The text is empty")));
@@ -77,7 +91,7 @@ public final class SpecificationBody {
         if (read.hasErrors()) {
             return new CheckedSpecification(null, read.diagnostics());
         }
-        SpecificationCheck check = SpecificationCheck.of(read.specification());
+        SpecificationCheck check = SpecificationCheck.of(read.specification(), variables);
         return new CheckedSpecification(check.hasErrors() ? null : read.specification(),
                 DiagnosticPlaces.of(check, read.sourceMap()));
     }
