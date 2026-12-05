@@ -14,10 +14,12 @@ import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
@@ -39,7 +41,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The readings the text alone does not say: the start function, how a pipeline nests, what a string and an
@@ -129,22 +130,19 @@ class ReaderTest {
         Specification specification = read("""
                 specification S "s" {
                   topic "t"
-                  var plain = "a \\"quoted\\" \\\\ and \\$5"
-                  var template = "${base}/x?y=${'}'}"
-                  var expression = ${cast.toLong(1) + 1}
-                  var none
+                  parameter plain = "a \\"quoted\\" \\\\ and \\$5"
+                  parameter template = "${base}/x?y=${'}'}"
+                  parameter expression = ${cast.toLong(1) + 1}
 
                   get f ${url} {
                     store a
                   }
                 }
                 """);
-        Map<String, Value> variables = specification.variables();
-        assertEquals(new Template("a \"quoted\" \\ and $5"), variables.get("plain"));
-        assertEquals(new Template("${base}/x?y=${'}'}"), variables.get("template"));
-        assertEquals(new Expression("cast.toLong(1) + 1"), variables.get("expression"));
-        assertTrue(variables.containsKey("none"));
-        assertNull(variables.get("none"));
+        Map<String, Value> parameters = specification.parameters();
+        assertEquals(new Template("a \"quoted\" \\ and $5"), parameters.get("plain"));
+        assertEquals(new Template("${base}/x?y=${'}'}"), parameters.get("template"));
+        assertEquals(new Expression("cast.toLong(1) + 1"), parameters.get("expression"));
         assertEquals(new Expression("url"), ((Request) specification.functions().get("f")).url());
     }
 
@@ -154,10 +152,12 @@ class ReaderTest {
         Specification specification = read("""
                 specification S "s" {
                   topic "t"
-                  header X-Size = 20
-                  var size = 5
-                  var below = -9223372036854775808
-                  var flag = true
+                  parameter size = 5
+                  parameter below = -9223372036854775808
+                  parameter flag = true
+                  source "https://example.org" {
+                    header X-Size = 20
+                  }
 
                   get f "u" {
                     items jq '.[]' key jq '.id' {
@@ -168,10 +168,10 @@ class ReaderTest {
                   }
                 }
                 """);
-        assertEquals(List.of(new Literal(20L)), specification.headers().get("X-Size"));
-        assertEquals(new Literal(5L), specification.variables().get("size"));
-        assertEquals(new Literal(Long.MIN_VALUE), specification.variables().get("below"));
-        assertEquals(new Literal(true), specification.variables().get("flag"));
+        assertEquals(List.of(new Literal(20L)), specification.sourceHeaders().get("X-Size"));
+        assertEquals(new Literal(5L), specification.parameters().get("size"));
+        assertEquals(new Literal(Long.MIN_VALUE), specification.parameters().get("below"));
+        assertEquals(new Literal(true), specification.parameters().get("flag"));
         Items items = (Items) ((Request) specification.functions().get("f")).steps().getFirst();
         assertEquals(new Store(new Literal(false), Map.of("done", new Literal(true))), items.steps().getFirst());
     }
@@ -250,12 +250,14 @@ class ReaderTest {
         Specification specification = read("""
                 specification S "s" {
                   topic "t"
-                  certificate "certs"
+                  source "https://example.org" {
+                    certificate "certs"
+                  }
 
-                  feed loop "https://example.org?from=${from}" {
+                  feed loop "/?from=${from}" {
                     header Accept = "a"
-                    start from = get "https://example.org/first" jq '.first'
-                    call page() require a, b
+                    start from = get "/first" jq '.first'
+                    call page(a = jq '.a', b)
                     next from = jq '.next'
                     stop when jq '.page' >= ${10}
                   }
@@ -271,8 +273,8 @@ class ReaderTest {
                 }
                 """);
         Feed loop = (Feed) specification.functions().get("loop");
-        assertEquals(Start.get("from", new Template("https://example.org/first"), jq(".first")), loop.start());
-        assertEquals(List.of(A, B), ((Call) loop.steps().getFirst()).require());
+        assertEquals(Start.get("from", new Template("/first"), jq(".first")), loop.start());
+        assertEquals(new Call("page", Map.of(A, jq(".a"), B, new Reference(B))), loop.steps().getFirst());
         assertEquals(new Next("from", jq(".next")), loop.next());
         assertEquals(new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, new Eval(null, null, new Expression("10"))),
                 loop.stop());
@@ -282,6 +284,7 @@ class ReaderTest {
         assertEquals(List.of(), values.steps());
         assertNull(values.stop());
         assertEquals("certs", specification.certificate());
+        assertEquals(new Source(new Template("https://example.org"), Map.of(), "certs"), specification.source());
     }
 
     @Test
@@ -289,7 +292,9 @@ class ReaderTest {
         String text = """
                 specification S "s" {
                   topic "t"
-                  header "X-Api.Version" = "1"
+                  source "https://example.org" {
+                    header "X-Api.Version" = "1"
+                  }
                   identity grant jwt {
                     bundle   "b"
                     issuer   "i"
@@ -311,7 +316,7 @@ class ReaderTest {
                 """;
         ReadResult result = Texts.valid(text);
         Specification specification = result.specification();
-        assertEquals(List.of("X-Api.Version"), List.copyOf(specification.headers().keySet()));
+        assertEquals(List.of("X-Api.Version"), List.copyOf(specification.sourceHeaders().keySet()));
         assertEquals(List.of("https://example.org/role"),
                 List.copyOf(specification.identities().getFirst().claims().keySet()));
         Request request = (Request) specification.functions().get("f");
@@ -333,7 +338,7 @@ class ReaderTest {
         ReadResult result = SpecificationReader.read("test.dc", """
                 specification S "s" {
                   topic "t"
-                  header " " = "1"
+                  source "u" { header " " = "1" }
 
                   get f "https://example.org" {
                     store entry with {
@@ -344,8 +349,8 @@ class ReaderTest {
                 """);
         assertNull(result.specification());
         assertEquals("""
-                3:10 [43-46] model.blank-text: the name of the header is blank
-                7:7 [115-118] model.blank-text: the name of the state entry is blank""",
+                3:23 [56-59] model.blank-text: the name of the header is blank
+                7:7 [130-133] model.blank-text: the name of the state entry is blank""",
                 Texts.diagnostics(result.diagnostics()));
     }
 

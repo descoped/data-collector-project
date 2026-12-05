@@ -1,8 +1,8 @@
 specification BLANK "Blank lines" {
   topic "t"
 
-  var a = "1"
-  var b = "2"
+  parameter a = "1"
+  parameter b = "2"
 
   get page "u" {
     process "p"

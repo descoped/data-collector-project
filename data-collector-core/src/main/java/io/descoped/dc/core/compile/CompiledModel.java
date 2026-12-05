@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * The compile of the model of a specification: what a run needs of it, compiled
@@ -56,30 +55,29 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
     }
 
     /**
-     * Checks and compiles a model that is run without variables given to the worker.
+     * Checks and compiles a model that is run with the defaults of its parameters.
      *
      * @param model the model
      * @return the tables and the diagnostics
      * @throws NullPointerException if the model is {@code null}
      */
     public static CompiledModel compile(Specification model) {
-        return compile(model, Set.of());
+        return compile(model, Map.of());
     }
 
     /**
      * Checks and compiles a model.
      *
      * @param model     the model
-     * @param variables the names of the variables given to the worker, which the run's variables hold beside the
-     *                  specification's
+     * @param parameters the values given for the specification's parameters, as text
      * @return the tables and the diagnostics
-     * @throws NullPointerException  if the model or the names are {@code null}
+     * @throws NullPointerException  if the model or the values are {@code null}
      * @throws IllegalStateException if two providers of a query language give one name, or one gives a name that is
      *                               not one
      */
-    public static CompiledModel compile(Specification model, Set<String> variables) {
+    public static CompiledModel compile(Specification model, Map<String, String> parameters) {
         Objects.requireNonNull(model, "model");
-        Objects.requireNonNull(variables, "variables");
+        Objects.requireNonNull(parameters, "parameters");
         QueryLanguages languages = QueryLanguages.installed();
         List<Diagnostic> diagnostics = new ArrayList<>(ModelChecks.check(model));
         if (hasErrors(diagnostics)) {
@@ -92,7 +90,7 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
         TextTable table = ModelTexts.compile(model, languages);
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
-            diagnostics.addAll(ModelVariables.check(model, table, Set.copyOf(variables)));
+            diagnostics.addAll(ModelVariables.check(model, table, Map.copyOf(parameters)));
         }
         return new CompiledModel(table.texts(), table.queries(), diagnostics);
     }

@@ -63,7 +63,7 @@ class LexerTest {
     void aHyphenInAVariableNameIsNoMistakeOfTheSyntax() {
         ParseResult result = SpecificationParser.parse("test.dc", """
                 specification S "s" {
-                  var my-var = "x"
+                  parameter my-var = "x"
                   feed f "u" {
                     start next- = 1
                     next next- = body
@@ -195,7 +195,7 @@ class LexerTest {
         assertEquals(Long.MIN_VALUE, ((IntegerLiteral) tokens("-9223372036854775808").getFirst().value()).value());
         assertEquals(Long.MAX_VALUE, ((IntegerLiteral) tokens("9223372036854775807").getFirst().value()).value());
         for (String tooLarge : List.of("-9223372036854775809", "9223372036854775808")) {
-            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  var a = " + tooLarge
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  parameter a = " + tooLarge
                     + "\n  get f \"u\" {}\n}");
             assertEquals(List.of(SyntaxCodes.NUMBER_TOO_LARGE),
                     result.diagnostics().stream().map(SyntaxDiagnostic::code).toList(), tooLarge);
@@ -208,7 +208,7 @@ class LexerTest {
     void aMinusStartsANumberOnlyBeforeADigit() {
         assertEquals(List.of(Kind.WORD), kinds(tokens("a-1")));
         assertEquals(List.of(Kind.WORD, Kind.NUMBER), kinds(tokens("a -1")));
-        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  var a = - 1\n"
+        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  parameter a = - 1\n"
                 + "  get f \"u\" {}\n}");
         assertEquals(SyntaxCodes.UNEXPECTED_CHARACTER, result.diagnostics().getFirst().code());
         assertEquals("unexpected character '-'", result.diagnostics().getFirst().message());

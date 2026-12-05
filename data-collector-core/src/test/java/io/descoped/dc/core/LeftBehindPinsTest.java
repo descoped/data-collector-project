@@ -55,7 +55,7 @@ class LeftBehindPinsTest {
                 }
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;

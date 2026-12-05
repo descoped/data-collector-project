@@ -115,7 +115,7 @@ class StopPinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);
@@ -167,7 +167,7 @@ class StopPinsTest {
                             }
                           }
 
-                          get doc "https://source.test/doc/${id}" {
+                          get doc(id) "https://source.test/doc/${id}" {
                           }
                         }
                         """);
@@ -243,7 +243,7 @@ class StopPinsTest {
     static final String LIMITED = """
             specification STOP "limit" {
               topic "stop"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -356,7 +356,7 @@ class StopPinsTest {
             EngineCase.Run run = engineCase.start("""
                     specification STOP "json-items" {
                       topic "stop"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -367,7 +367,7 @@ class StopPinsTest {
                         next fromPage = ${null}
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);
@@ -395,7 +395,7 @@ class StopPinsTest {
             EngineCase.Run run = engineCase.start("""
                     specification STOP "a feed in a call" {
                       topic "stop"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       get start "https://source.test/start" {
                         call loop()

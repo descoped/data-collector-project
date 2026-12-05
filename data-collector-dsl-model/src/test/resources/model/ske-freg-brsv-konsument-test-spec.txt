@@ -1,34 +1,29 @@
 Specification
   id "SKE-FREG-BRSV-KONSUMENT"
   name "Collect FREG Svalbard"
-  topic "freg-brsv-konsument-test"
-  headers {}
-  variables
-    "clientId"
-      Expression "ENV.'ssb.ske.freg.clientId'"
-    "jwtGrantTimeToLiveInSeconds"
-      Expression "ENV.'ssb.jwtGrant.expiration'"
-    "ProdusentTestURL"
-      Template "https://folkeregisteret-api-ekstern.sits.no"
-    "KonsumentTestURL"
+  topic
+    Template "freg-brsv-konsument-test"
+  parameters
+    "base"
       Template "https://folkeregisteret-api-konsument.sits.no"
-    "ProduksjonURL"
-      Template "https://folkeregisteret.api.skatteetaten.no"
-    "PlaygroundURL"
-      Template "https://folkeregisteret-api-konsument-playground.sits.no"
-  certificate null
+  source
+    Source
+      url
+        Template "${base}/folkeregisteret/api/brsv/v1"
+      headers {}
+      certificate null
   identities
     JwtIdentity
       id "maskinporten"
       bundle "ssb-test-certs"
       issuer
-        Expression "clientId"
+        Expression "ENV.'ssb.ske.freg.clientId'"
       audience
         Template "https://ver2.maskinporten.no/"
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
       timeToLive
-        Expression "jwtGrantTimeToLiveInSeconds"
+        Expression "ENV.'ssb.jwtGrant.expiration'"
       claims {}
   logins
     Login
@@ -70,8 +65,9 @@ Specification
   functions
     Feed
       id "events"
+      parameters []
       url
-        Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${sequence}"
+        Template "/hendelser/feed/?seq=${sequence}"
       login "maskinporten"
       headers
         "accept"
@@ -106,15 +102,14 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "person-document"
+              target "person"
               arguments
-                "personId"
+                "id"
                   LanguageQuery
                     language "xpath"
                     text "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                     input null
                     bindings {}
-              require []
       next
         Next
           name "sequence"
@@ -131,10 +126,11 @@ Specification
               bindings {}
       stop null
     Request
-      id "person-document"
+      id "person"
+      parameters ["id"]
       method GET
       url
-        Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk"
+        Template "/personer/${id}?part=historikk"
       login "maskinporten"
       headers
         "accept"

@@ -16,7 +16,9 @@ import io.descoped.dc.api.services.Services;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.el.CompiledTexts;
+import io.descoped.dc.core.el.EvaluationException;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.query.CompiledQueries;
@@ -239,8 +241,8 @@ public class Worker {
     }
 
     /**
-     * Runs the worker on the calling thread: tells the observers it starts, runs the engine, which evaluates the
-     * specification's variables (a failure fails the run before any request) and runs the start function, and returns
+     * Runs the worker on the calling thread: tells the observers it starts, runs the engine, which runs the start
+     * function with the values of the specification's parameters, and returns
      * when nothing of the run runs any more; then it closes the topic (unless the content store is kept open). Before
      * that it tells the engine observers the outcome ({@link WorkerStatus#CANCELED} when stopped,
      * {@link WorkerStatus#FAILED} on another failure); last it tells the observers, in reverse order, that it finished.
@@ -398,7 +400,7 @@ public class Worker {
 
     /**
      * Builds a {@link Worker} from the model of a specification and its configuration, content store, headers,
-     * variables and certificates.
+     * parameters and certificates.
      */
     public static class WorkerBuilder {
 
@@ -423,7 +425,8 @@ public class Worker {
         private ConfigurationMap configurationMap;
         private final Headers headers = new Headers();
         private final Services services = Services.create();
-        private final Map<String, Object> variables = new LinkedHashMap<>();
+        // the values given for the specification's parameters, as text
+        private final Map<String, String> parameters = new LinkedHashMap<>();
         // the settings of the task, or null for the configuration's default
         private Integer numberOfIterations;
         private Integer readAhead;
@@ -492,16 +495,17 @@ public class Worker {
         }
 
         /**
-         * Sets a variable of the run. It is a value: it is used as it is and never evaluated, a text that
-         * holds <code>${...}</code> too, and it wins over the specification's variable of the same name for the whole
-         * run, which is then not evaluated.
+         * Gives a parameter of the specification a value, as a task does ({@code PUT /tasks?name=value}), in place of
+         * its default. The text is read as the type of the default (a whole number, {@code true} or {@code false}, or
+         * the text itself), and is never evaluated, a text that holds <code>${...}</code> too. {@link #build()}
+         * refuses a name that is not a parameter of the specification, and a text that does not read as its type.
          *
-         * @param name  the variable's name
-         * @param value the variable's value
+         * @param name  the parameter's name
+         * @param value the value, as text
          * @return this builder
          */
-        public WorkerBuilder variable(String name, Object value) {
-            variables.put(name, value);
+        public WorkerBuilder parameter(String name, String value) {
+            parameters.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));
             return this;
         }
 
@@ -646,8 +650,9 @@ public class Worker {
 
 
         /**
-         * Builds the worker: checks and compiles the model with the names of its variables
-         * ({@link SpecificationCheck#of(Specification, java.util.Set)}), resolves the
+         * Builds the worker: checks and compiles the model with the values given for its parameters
+         * ({@link SpecificationCheck#of(Specification, Map)}), evaluates the defaults of the others once, fills the
+         * topic with them, resolves the
          * processors the start function reaches, and registers the services (configuration, the compiled texts and
          * queries of the specification, processors, HTTP client, certificate factory, content store and committed
          * positions). The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
@@ -661,6 +666,8 @@ public class Worker {
          *                                  registered ({@link #processor(Class)}), or the certificate bundle the
          *                                  specification or the builder names is not among the bundles loaded
          * @throws IllegalStateException    when no specification is set
+         * @throws IllegalArgumentException when the default of a parameter cannot be evaluated: the message names the
+         *                                  parameter and shows no value, and no topic is opened
          */
         public Worker build() {
             if (configurationMap == null) {
@@ -676,7 +683,7 @@ public class Worker {
 
             // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can
             // run without a worker; one that does not pass every step does not run
-            SpecificationCheck check = SpecificationCheck.of(model, variables.keySet());
+            SpecificationCheck check = SpecificationCheck.of(model, parameters);
             if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
                 LOG.info("Execute specification:\n{}", MaskedModel.dump(model,
                         ModelEngine.masking(configurationMap, model)));
@@ -700,8 +707,16 @@ public class Worker {
 
             configureClient();
 
-            // the worker's topic, or else the specification's, is the topic of everything the run does (C11)
-            String runTopic = topicName != null ? topicName : model.topic();
+            // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
+            // specification's filled with them, is the topic of everything the run does (C11)
+            Map<String, Object> values;
+            try {
+                values = ModelEngine.parameters(model, compiled.texts(), configurationMap, typed(model, parameters));
+            } catch (EvaluationException e) {
+                throw new IllegalArgumentException(e.getMessage(), e);
+            }
+            String runTopic = topicName != null ? topicName
+                    : ModelEngine.topic(model, compiled.texts(), configurationMap, values);
 
             boolean madeContentStore = contentStore();
 
@@ -719,7 +734,7 @@ public class Worker {
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
-                    services.get(CertificateFactory.class), variables, headers.asMap(),
+                    services.get(CertificateFactory.class), values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE);
             return new Worker(model.id(), model.name(), workerObservers, services,
@@ -773,6 +788,20 @@ public class Worker {
                 default -> throw new IllegalArgumentException("The configuration key " + TASK_DEBUG
                         + " takes true or false");
             };
+        }
+
+        /**
+         * The values given for the parameters of a specification, read as the types of their defaults; the check of
+         * the specification found every name a parameter and every value of its type.
+         *
+         * @param model the model of the specification
+         * @param given the values, as text
+         * @return the values, with their types
+         */
+        static Map<String, Object> typed(Specification model, Map<String, String> given) {
+            Map<String, Object> typed = new LinkedHashMap<>();
+            given.forEach((name, text) -> typed.put(name, ParameterValues.typed(model.parameters().get(name), text)));
+            return typed;
         }
 
         private static Function<String, Processor> processors(Services services) {

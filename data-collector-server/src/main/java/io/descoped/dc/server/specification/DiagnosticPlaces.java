@@ -9,14 +9,21 @@ import io.descoped.dc.dsl.model.SourcePlace;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Where in the text the diagnostics of a check are: each gets its place as its origin, the file, the line and the
  * column, where one is known, and is otherwise as the check gave it. A diagnostic has an address in the model's terms,
  * which the source map finds: the part its field names, or else the step or the function its address names (a call
- * path is found in its last function). One without an address has no place.
+ * path is found in its last function). One without an address is about the specification itself: its field names
+ * the topic, the URL of the source, a header of the source, or a parameter, whose line is its place; any other has no
+ * place.
  */
 final class DiagnosticPlaces {
+
+    private static final Pattern SOURCE_HEADER = Pattern.compile("source\\.headers\\[([^\\]]+)](?:\\[(\\d+)])?");
+    private static final Pattern PARAMETER = Pattern.compile("parameters\\[([^\\]]+)]");
 
     private DiagnosticPlaces() {
     }
@@ -40,7 +47,7 @@ final class DiagnosticPlaces {
     private static Optional<SourcePlace> place(Diagnostic diagnostic, SourceMap sourceMap) {
         StepAddress address = diagnostic.address();
         if (address == null) {
-            return Optional.empty();
+            return specification(diagnostic.field(), sourceMap);
         }
         if (diagnostic.field() != null) {
             Optional<SourcePlace> field = sourceMap.find(address.part(diagnostic.field()));
@@ -49,6 +56,26 @@ final class DiagnosticPlaces {
             }
         }
         return sourceMap.find(address);
+    }
+
+    // a part of the specification itself, by its field: topic, source.url, source.headers[name] or
+    // source.headers[name][i], parameters[name]
+    private static Optional<SourcePlace> specification(String field, SourceMap sourceMap) {
+        if (field == null) {
+            return Optional.empty();
+        }
+        if (field.equals("topic")) {
+            return sourceMap.topic();
+        }
+        if (field.equals("source.url")) {
+            return sourceMap.sourceUrl();
+        }
+        Matcher header = SOURCE_HEADER.matcher(field);
+        if (header.matches()) {
+            return sourceMap.header(header.group(1), header.group(2) == null ? 0 : Integer.parseInt(header.group(2)));
+        }
+        Matcher parameter = PARAMETER.matcher(field);
+        return parameter.matches() ? sourceMap.parameter(parameter.group(1)) : Optional.empty();
     }
 
     private static Diagnostic at(Diagnostic diagnostic, SourcePlace place) {

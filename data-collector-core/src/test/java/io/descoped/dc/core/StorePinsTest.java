@@ -95,7 +95,7 @@ class StorePinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                         store document with {
                           b = "y"
                         }
@@ -181,7 +181,7 @@ class StorePinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);
@@ -208,7 +208,7 @@ class StorePinsTest {
             Ending ending = engineCase.run("""
                     specification STORE "again" {
                       topic "store"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -297,7 +297,7 @@ class StorePinsTest {
             Ending ending = engineCase.run("""
                     specification STORE "json-items" {
                       topic "store"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}

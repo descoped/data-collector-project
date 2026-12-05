@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * What the tests share: the 16 example specifications, read where they are, a read that must succeed, the
+ * What the tests share: the 15 example specifications, read where they are, a read that must succeed, the
  * diagnostics as text, and the golden files. A missing golden file is written and the test fails once, so a new file
  * is read before it is committed; run with {@code -Dgolden.update=true} to rewrite the golden files after a deliberate
  * change, and read their diff.
@@ -56,7 +56,7 @@ final class Texts {
     }
 
     /**
-     * The 16 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
+     * The 15 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
      * by file name.
      */
     static List<Path> documents() {

@@ -7,6 +7,9 @@ import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * This test cases demonstrates a generic way to collect files from MoveIt Automation Server, with
  * {@code examples/specs/moveit-test-spec.dc}, the text core's golden run (MoveItGoldenRunTest) replays.
@@ -43,11 +46,13 @@ class MoveItDownloadTest {
     @Disabled("Needs a MoveIt account (moveIt.server.url, username and password in application-override.properties)")
     @Test
     void consumeMoveItFiles() {
+        Map<String, String> settings = new LinkedHashMap<>(configuration.asMap());
+        // the server of the configuration, in place of the example's source
+        settings.put("data.collector.http.hostMapping", "https://moveitapitest.ssb.no="
+                + configuration.find("spec.moveIt.server.url").orElseThrow());
         Worker.newBuilder()
-                .configuration(configuration.asMap())
+                .configuration(settings)
                 .specification(ExampleSpecifications.load("moveit-test"))
-                // the server of the configuration, in place of the example's
-                .variable("baseURL", configuration.find("spec.moveIt.server.url").orElse(null))
                 .build()
                 .run();
     }

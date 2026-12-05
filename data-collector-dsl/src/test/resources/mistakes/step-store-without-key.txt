@@ -1,1 +1,1 @@
-27:3 [613-614] syntax.expected: expected a content key (a name, a string, ${...} or a whole number) after 'store', found '}'
+27:3 [619-620] syntax.expected: expected a content key (a name, a string, ${...} or a whole number) after 'store', found '}'

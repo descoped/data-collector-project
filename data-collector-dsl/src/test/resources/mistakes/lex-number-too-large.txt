@@ -1,1 +1,1 @@
-13:22 [312-342] syntax.number-too-large: the number 123456789012345678901234567890 is too large
+13:22 [318-348] syntax.number-too-large: the number 123456789012345678901234567890 is too large

@@ -1,5 +1,8 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.ModelCheckCodes;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.security.TestCertificates;
@@ -29,6 +32,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -52,7 +56,7 @@ class JwtGrantPinTest {
     static final String TOKEN = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}";
     static final String ISSUER = "${clientId}";
     static final String THIRTY = "\"30\"";
-    static final String CLIENT_ID_LINE = "var clientId = \"" + CLIENT_ID + "\"";
+    static final String CLIENT_ID_LINE = "parameter clientId = \"" + CLIENT_ID + "\"";
     static final String IDENTITY = "maskinporten";
     static final String ISSUER_CLAIM = "issuer";
     static final String TOKEN_REQUEST = "POST /token";
@@ -105,8 +109,8 @@ class JwtGrantPinTest {
                 """.formatted(id, identity, token, steps);
     }
 
-    // a specification of one grant: its variables, the issuer, the time to live and the token
-    static String specification(String variables, String issuer, String timeToLive, String token) {
+    // a specification of one grant: its parameters, the issuer, the time to live and the token
+    static String specification(String parameters, String issuer, String timeToLive, String token) {
         return """
                 specification JWT-GRANT "JWT grant" {
                   topic "jwt-grant"
@@ -114,17 +118,17 @@ class JwtGrantPinTest {
 
                 %s
                 %s}
-                """.formatted(variables, identity(IDENTITY, issuer, timeToLive), grant("maskinporten-jwt-grant", IDENTITY, token, ""));
+                """.formatted(parameters, identity(IDENTITY, issuer, timeToLive), grant("maskinporten-jwt-grant", IDENTITY, token, ""));
     }
 
-    // a grant, then a second grant, which the first calls with an argument the run gives it: the second identity's
-    // issuer is that argument
+    // a grant, then a second grant, which the first calls with an argument, the second grant's parameter: the second
+    // identity's issuer is that argument
     static String grantThenGrant(String argument, String argumentQuery) {
         return """
                 specification JWT-GRANT "JWT grant" {
                   topic "jwt-grant"
-                  var clientId = "%s"
-                  var clientSecret = "s3cr3t"
+                  parameter clientId = "%s"
+                  parameter clientSecret = "s3cr3t"
 
                 %s
                 %s
@@ -133,7 +137,7 @@ class JwtGrantPinTest {
                 """.formatted(CLIENT_ID,
                 identity(IDENTITY, ISSUER, THIRTY), identity("second", "${" + argument + "}", THIRTY),
                 grant("first-grant", IDENTITY, TOKEN, "call second-grant(" + argument + " = " + argumentQuery + ")"),
-                grant("second-grant", "second", TOKEN, ""));
+                grant("second-grant(" + argument + ")", "second", TOKEN, ""));
     }
 
     // a case whose worker scans the bundle directory and sends the token endpoint's requests to the simulator
@@ -272,21 +276,22 @@ class JwtGrantPinTest {
         assertEquals("${injected}", claims.get(1).get(ISSUER_CLAIM));
     }
 
-    // a variable the specification declares is the value it was evaluated to when the run started until the run gives
-    // it another: the second grant's issuer is the call's argument, other, as at every other step (before, the grant
-    // evaluated the declared text again, and the issuer was the specification's value)
+    // a parameter of a function cannot have the name of a parameter of the specification: one name is one value
+    // (before, a call's argument hid the specification's variable of the same name in the function it called, and
+    // the grant's issuer was the argument)
     @Test
     @Timeout(120)
-    void thatADeclaredVariableIsTheValueTheRunGaveIt() throws Exception {
-        assertEquals(Status.COMPLETED, run(grantThenGrant(CLIENT_ID_NAME, "${'other'}")).status());
+    void thatACallsArgumentCannotHideAParameterOfTheSpecification() {
+        PlanException refused = assertThrows(PlanException.class,
+                () -> run(grantThenGrant(CLIENT_ID_NAME, "${'other'}")));
 
-        List<Map<String, Object>> claims = grantedClaims(2);
-        assertEquals(CLIENT_ID, claims.getFirst().get(ISS));
-        assertEquals("other", claims.get(1).get(ISS));
+        assertEquals(List.of(ModelCheckCodes.NAME_TAKEN),
+                refused.diagnostics().stream().map(Diagnostic::code).toList());
+        assertEquals(List.of(), Simulator.maskinporten().grants());
     }
 
-    // as the examples have it: the issuer and the time to live are variables the specification declares, each read
-    // from the configuration
+    // as the examples have it: the issuer and the time to live are parameters of the specification, each read from
+    // the configuration
     @Test
     @Timeout(120)
     void thatDeclaredEnvironmentVariablesAreEvaluated() throws Exception {
@@ -295,8 +300,8 @@ class JwtGrantPinTest {
                     .configure("spec.maskinporten.clientId", OTHER_CLIENT_ID)
                     .configure("spec.maskinporten.jwtGrant.expiration", "45");
             assertEquals(Status.COMPLETED, engineCase.run(specification("""
-                    var clientId = ${ENV.'maskinporten.clientId'}
-                      var jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}""",
+                    parameter clientId = ${ENV.'maskinporten.clientId'}
+                      parameter jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}""",
                     ISSUER, "${jwtGrantTimeToLiveInSeconds}", TOKEN)).status());
         }
 
@@ -310,12 +315,12 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatADeclaredNumberIsATimeToLive() throws Exception {
-        assertEquals(Status.COMPLETED, run(specification(CLIENT_ID_LINE + "\n  var ttl = ${30}", ISSUER, "${ttl}", TOKEN)).status());
+        assertEquals(Status.COMPLETED, run(specification(CLIENT_ID_LINE + "\n  parameter ttl = ${30}", ISSUER, "${ttl}", TOKEN)).status());
 
         assertEquals(30L, lifetime(grantedClaims(1).getFirst()));
     }
 
-    // a variable given to the worker is a value: it wins over the specification's and is never evaluated, so the
+    // a parameter a task gives is a value: it wins over the specification's default and is never evaluated, so the
     // issuer is its text (before, the grant evaluated it, and the issuer was the configuration's value)
     @Test
     @Timeout(120)
@@ -323,20 +328,20 @@ class JwtGrantPinTest {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings()
                     .configure("spec.worker.clientId", OTHER_CLIENT_ID)
-                    .variable(CLIENT_ID_NAME, "${ENV.'worker.clientId'}");
+                    .parameter(CLIENT_ID_NAME, "${ENV.'worker.clientId'}");
             assertEquals(Status.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)).status());
         }
 
         assertEquals("${ENV.'worker.clientId'}", grantedClaims(1).getFirst().get(ISS));
     }
 
-    // a variable given to the worker is never compiled either: a text that would not parse as an expression does not
-    // refuse the worker, and the issuer is that text (before, the worker of a specification with a grant was refused)
+    // a parameter a task gives is never compiled either: a text that would not parse as an expression does not refuse
+    // the worker, and the issuer is that text (before, the worker of a specification with a grant was refused)
     @Test
     @Timeout(120)
     void thatAVariableGivenToTheWorkerThatWouldNotParseIsSentAsItIs() throws Exception {
         try (EngineCase engineCase = grantCase()) {
-            engineCase.settings().variable(CLIENT_ID_NAME, "${ENV.'worker.clientId' +}");
+            engineCase.settings().parameter(CLIENT_ID_NAME, "${ENV.'worker.clientId' +}");
             assertEquals(Status.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, ISSUER, THIRTY, TOKEN)).status());
         }
 

@@ -6,6 +6,7 @@ import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Store;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,9 @@ class StringNamesTest {
     private static final String TEXT = """
             specification S "s" {
               topic "t"
-              header "X-Api.Version" = "1"
+              source "https://example.org" {
+                header "X-Api.Version" = "1"
+              }
               identity grant jwt {
                 claim "https://example.org/role" = "reader"
                 claim plain = "p"
@@ -48,7 +51,7 @@ class StringNamesTest {
     @Test
     void aNameInEachOfTheFourPlacesMayBeAString() {
         Specification specification = Texts.valid(TEXT).tree().specification();
-        HeaderLine header = (HeaderLine) specification.headers().get(1);
+        HeaderLine header = (HeaderLine) ((Source) specification.headers().get(1)).lines().getFirst();
         assertName("X-Api.Version", "\"X-Api.Version\"", header.name());
         Identity identity = (Identity) specification.headers().get(2);
         assertName("https://example.org/role", "\"https://example.org/role\"",
@@ -102,8 +105,8 @@ class StringNamesTest {
 
     @Test
     void aStringWhereANameMustBeAWordIsAMistake() {
-        assertEquals("4:7 syntax.expected: expected the name of the variable after 'var', found a string",
-                mistake("  var \"a b\" = \"1\"\n"));
+        assertEquals("4:13 syntax.expected: expected the name of the parameter after 'parameter', found a string",
+                mistake("  parameter \"a b\" = \"1\"\n"));
         assertEquals("5:7 syntax.expected: expected the name of the function after 'get', found a string",
                 mistake("\n  get \"g h\" \"u\" {}\n"));
         assertEquals("6:11 syntax.expected: expected the name of the paging value after 'start', found a string",
@@ -112,23 +115,23 @@ class StringNamesTest {
 
     @Test
     void aStringNameWithAnExpressionIsAMistakeThatDoesNotShowTheString() {
-        assertEquals("4:10 syntax.expression-in-name: a name written as a string is plain text and cannot hold an"
-                + " expression: write a $ before { as \\$", mistake("  header \"secret-${token}\" = \"1\"\n"));
+        assertEquals("5:12 syntax.expression-in-name: a name written as a string is plain text and cannot hold an"
+                + " expression: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
     }
 
     @Test
     void anEmptyStringNameIsAMistake() {
-        assertEquals("4:10 syntax.invalid-name: a name written as a string cannot be empty",
-                mistake("  header \"\" = \"1\"\n"));
+        assertEquals("5:12 syntax.invalid-name: a name written as a string cannot be empty",
+                mistake(source("header \"\" = \"1\"")));
     }
 
     @Test
     void aStringNameWithAControlCharacterIsAMistakeAlsoWhenEscaped() {
-        String expected = "4:10 syntax.invalid-name: a name written as a string cannot hold a control character,"
+        String expected = "5:12 syntax.invalid-name: a name written as a string cannot hold a control character,"
                 + " also not as an escape";
-        assertEquals(expected, mistake("  header \"a\\tb\" = \"1\"\n"));
-        assertEquals(expected, mistake("  header \"a\\nb\" = \"1\"\n"));
-        assertEquals(expected, mistake("  header \"a\u0007b\" = \"1\"\n"));
+        assertEquals(expected, mistake(source("header \"a\\tb\" = \"1\"")));
+        assertEquals(expected, mistake(source("header \"a\\nb\" = \"1\"")));
+        assertEquals(expected, mistake(source("header \"a\u0007b\" = \"1\"")));
         assertTrue(Tokens.isStringName("a b"));
         assertFalse(Tokens.isStringName("a\u0085b"));
     }
@@ -137,6 +140,11 @@ class StringNamesTest {
         assertEquals(text, name.text());
         assertEquals(written, name.written());
         assertEquals(!written.equals(text), name.isString());
+    }
+
+    // a source with one line in its block, which starts on the fourth line of the text of mistake, the line on the fifth
+    private static String source(String line) {
+        return "  source \"u\" {\n    " + line + "\n  }\n";
     }
 
     // the one diagnostic of a specification with the lines added after its topic, as line:column code: message

@@ -45,7 +45,7 @@ class ExpressionRunPinsTest {
                 }
               }
 
-              post send "https://source.test/send" {
+              post send(v) "https://source.test/send" {
                 body text "[${v}]"
               }
             }

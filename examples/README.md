@@ -80,7 +80,7 @@ against a recording, and the server checks that each is valid.
 | `ske-freg-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret consumer test | Business SSL (`ske-test-certs`) |
 | `ske-freg-bulk-uttrekk-spec.dc` | Skatteetaten, Folkeregisteret bulk extract | Business SSL (`ske-p12-certs`) |
 | `ske-freg-brsv-bulk-uttrekk-spec.dc`, `ske-freg-brsv-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, signed with a business certificate (`ske-p12-certs`, `ssb-test-certs`) |
-| `ske-sirius-person-utkast-spec.dc`, `ske-sirius-person-fastsatt-spec.dc` | Skatteetaten, Sirius | Business SSL (`ske-test-certs`) |
+| `ske-sirius-person-spec.dc` | Skatteetaten, Sirius: the event `utkast` by default, `fastsatt` with `PUT /tasks?event=fastsatt` | Business SSL (`ske-test-certs`) |
 | `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
 | `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
@@ -108,7 +108,8 @@ These APIs require an agreement with their owners, except the Enhetsregisteret o
 
 **Specifications:** each one submits a specification with `PUT /tasks`. The targets are `collect-enheter-test`,
 `collect-enheter-download`, `collect-freg-playground`, `collect-freg-konsument-test`,
-`collect-freg-bulk-uttrekk-prod`, `collect-sirius-person-utkast`, `collect-sirius-person-fastsatt`,
+`collect-freg-bulk-uttrekk-prod`, `collect-sirius-person-utkast` and `collect-sirius-person-fastsatt` (one text,
+the event given as a parameter),
 `collect-tvinn-test`, `collect-tvinn-api-test`, `collect-altinn-test` and `collect-moveit-test`.
 
 **Server:**

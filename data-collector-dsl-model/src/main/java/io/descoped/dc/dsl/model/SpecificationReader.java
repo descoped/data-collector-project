@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
@@ -65,7 +66,7 @@ public final class SpecificationReader {
         String name = ValueReader.name(reading, syntax.name(), "the name of the specification");
         HeaderReader headers = new HeaderReader(reading);
         headers.read(syntax.headers());
-        String topic = headers.topic();
+        Template topic = headers.topic();
         if (topic == null) {
             reading.report(ModelCodes.MISSING_TOPIC, syntax.id().span(), "the specification has no topic");
         }
@@ -80,9 +81,8 @@ public final class SpecificationReader {
         }
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
-        return new Specification(syntax.id().text(), name, topic == null ? "-" : topic,
-                headers.headers(), headers.variables(), headers.certificate(), headers.identities(),
-                headers.logins(), byId, start);
+        return new Specification(syntax.id().text(), name, topic == null ? new Template("-") : topic,
+                headers.parameters(), headers.source(), headers.identities(), headers.logins(), byId, start);
     }
 
     private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {

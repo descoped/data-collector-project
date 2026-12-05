@@ -96,7 +96,7 @@ class RunHealthPinsTest {
             Ending ending = startWithHealth(engineCase, """
                     specification test "loop" {
                       topic "topic"
-                      var first = "1"
+                      parameter first = "1"
 
                       feed loop "https://source.test/events?position=${position}&pageSize=1" {
                         accept 200..299

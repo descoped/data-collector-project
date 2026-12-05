@@ -1,4 +1,4 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes"
-  var baseURL = "https://example.org/api"
+  parameter baseURL = "https://example.org/api"
 }

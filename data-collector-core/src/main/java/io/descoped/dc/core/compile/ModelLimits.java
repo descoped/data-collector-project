@@ -46,8 +46,7 @@ import java.util.Set;
  *       is not a whole number, that an {@code int} holds, of one time unit;</li>
  *   <li>a range of an accept holds no status code dc knows; a part of a multipart body names a charset the JDK does
  *       not have;</li>
- *   <li>a variable of items is named {@code position}, which is the key; a claim of an identity is named as one of
- *       the identity's fields.</li>
+ *   <li>a claim of an identity is named as one of the identity's fields.</li>
  * </ul>
  * Every function and every login is looked at, reached from the start function or not; a request of a login as a
  * request function is. The order of the findings: the identities first, then each login, its requests in order,
@@ -64,7 +63,6 @@ final class ModelLimits {
     private static final String STEPS = "steps";
     private static final String SPLIT = "split";
     private static final String BODY = "body";
-    private static final String POSITION = "position";
     private static final String VARIABLES = "variables";
     private static final Set<String> FIELD_CLAIMS = Set.of("issuer", "audience", "scope", "timeToLiveInSeconds");
     // the units a duration is given in, the largest first; every duration is a whole number of the last
@@ -200,14 +198,7 @@ final class ModelLimits {
     private void items(Items items, StepAddress at) {
         query(items.split(), at.part(SPLIT));
         query(items.key(), at.part("key"));
-        items.variables().forEach((name, query) -> {
-            if (POSITION.equals(name)) {
-                error(LimitCodes.RESERVED_NAME, at, VARIABLES + "[" + name + "]",
-                        "The variable " + POSITION + " of items is its key");
-            } else {
-                query(query, at.part(VARIABLES).key(name));
-            }
-        });
+        items.variables().forEach((name, query) -> query(query, at.part(VARIABLES).key(name)));
         steps(items.steps(), at);
     }
 

@@ -1,6 +1,8 @@
 specification S "s ${name}" {
   topic "t-${suffix}"
-  certificate "${bundle}"
+  source "https://example.org" {
+    certificate "${bundle}"
+  }
 
   get page "https://example.org/a" {
     accept 404 when jq '.code' is "A", "${b}"

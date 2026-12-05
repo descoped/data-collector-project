@@ -275,7 +275,7 @@ the test server's port, so the page stream is checked by its positions. `RetryWh
 own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
 
 **Syntax trees and mistakes** of the text language (data-collector-dsl) have golden files too. `DocumentsTest`
-parses the 16 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
+parses the 15 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
 which must have no mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
 `mistakes/<name>.dc` with `mistakes/<name>.txt`, one per line with its line, column, offsets, code and message.
 `CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
@@ -296,7 +296,7 @@ example specifications, which must give no diagnostic, and compares the
 `data-collector-api/src/test/resources/page-model`. `DiagnosticsTest` compares the diagnostics of each
 `diagnostics/<code>.dc`, one text for each code of `ModelCodes`, with `diagnostics/<code>.txt`, and checks that the
 parser's mistakes come through as the parser gives them. `SourceMapTest` has a test for each kind of lookup of the
-source map, and checks that every function and step of the 16 models has a place in the text that starts with its
+source map, and checks that every function and step of the 15 models has a place in the text that starts with its
 word. `RobustnessTest` damages each document, seeded, and checks that the reader never throws. `-Dgolden.update=true`
 rewrites the golden files.
 
@@ -305,7 +305,7 @@ reads back to a model equal to the one printed, as records and in the order of e
 point of the formatter (`Printed`). `RandomModelsTest` prints 2,000 models of a seeded generator (`RandomModels`),
 names a failing model by its seed, and checks that the generator gives every record type of the model, every subtype
 of each sealed family, every enum constant, every field filled and every optional field left out.
-`PrintedDocumentsTest` reads, prints and reads again each of the 16 documents, and checks that the printed text is
+`PrintedDocumentsTest` reads, prints and reads again each of the 15 documents, and checks that the printed text is
 the document formatted without its comments and blank lines. `PrintedGoldenTest` compares the text of a model built with every kind with
 `src/test/resources/printer/every-kind.dc`; `PrintDiagnosticsTest` has a model and its exact diagnostics for each
 code of `PrintCodes`, but `print.not-writable`, which no model reaches today and which it tests at its seam in the
@@ -384,7 +384,7 @@ the specification matches its source. As with a recording, the specification is 
   valid at that sequence number and every later change, in batches of 4 from batch 0, `{}` after the last).
   Offentlig med hjemmel takes a Maskinporten token with its scope or none (the client certificate); the Svalbard
   register needs a token. `FregGoldenRunTest` runs the five FREG examples, the bulk examples also with
-  `fromFeedSequence` given to the worker, whose variable wins over the specification's.
+  `fromFeedSequence` given as a task gives it, which wins over the parameter's default.
 - **Sirius** (`SiriusSimulator`, from the event lists' OpenAPI 1.0.0 on SwaggerHub and the archived 2019 page on the
   tax return, the old open API the examples were written for): 40 made-up persons and 150 events per stage
   (`utkast`, `fastsatt`). It serves the event list (`.../{stage}/hendelser/?fraSekvensnummer=&antall=`, `hendelser` XML when
@@ -473,7 +473,7 @@ which a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`)
 the run's events by that id, as the server's health does. A case whose requests go to a recording instead of the
 scripted source sets `data.collector.http.hostMapping` on its settings (`RecordedSourceTest.recordedCase`).
 
-What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, variables, a topic,
+What a caller gives the worker beside the text is set on `EngineCase.settings()`: headers, parameters, a topic,
 processors, a directory of certificate bundles, observers (`EngineCase.Observer`), more configuration, more origins
 sent to a simulated source of the test server, whether a run closes its topics at its end, the worker's own limit on
 the stream (`stopAtNumberOfIterations`), and a health resource for each run as the server gives each worker one
@@ -635,11 +635,13 @@ public class Collect {
         ReadResult read = SpecificationReader.read("events.dc", """
                 specification events "Collect events" {
                   topic "events"
-                  header accept = "application/xml"
+                  parameter base = "https://api.example.com"
 
-                  var baseURL = "https://api.example.com"
+                  source "${base}" {
+                    header accept = "application/xml"
+                  }
 
-                  feed events "${baseURL}/events?position=${position}&pageSize=10" {
+                  feed events "/events?position=${position}&pageSize=10" {
                     start position = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
@@ -677,7 +679,7 @@ public class Collect {
 |---|---|
 | `specification(Specification)` | The model of the specification (`io.descoped.dc.api.model.Specification`), as `SpecificationReader.read(file, text)` reads it from the [specification language](specification-language.md). It is immutable, so one model can be given to many workers, also running at once. `build()` checks the model and compiles its texts and queries. |
 | `header(name, value)` | A request header sent with every request, unless the specification has headers of its own; then only those are sent. The value is sent as written, never evaluated. |
-| `variable(name, value)` | A variable of the run. It is a value: used as it is and never evaluated, also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run, which is then not evaluated. |
+| `parameter(name, text)` | A value for a parameter of the specification, as a task gives it (`PUT /tasks?name=value`): text, read as the type of the parameter's default (a whole number, `true` or `false`, or any text), never evaluated, also a text that holds `${...}`; it wins over the default, which is then not evaluated. A name the specification has no parameter of, or a text its type does not take, makes `build()` refuse it (`variable.unknown-parameter`, `variable.parameter-type`). |
 | `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the page marks it reads, and what it publishes. |
 | `contentStore(ContentStore)` | The content store to use; the worker never closes it. Without it, each `build()` creates one, logs a warning, and the worker closes that store when the run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
@@ -800,7 +802,7 @@ the class path. On the module path, the package of the functions' class must be 
 `org.apache.commons.jexl3`, which calls the methods. The engine in data-collector-core (`uses` the service) loads the
 providers once, when the first expression is compiled, and shares the object among every expression of every worker.
 A name that is not an identifier, is taken, or is `ENV`, `cast` or `convert` makes every evaluation
-fail with an error that names it, and the name hides a context variable of the same name. A test of a provider runs
+fail with an error that names it, and the name hides a name of the step of the same name. A test of a provider runs
 on the class path (`ExpressionFunctionsTest` in the enhetsregisteret sample): the service loader skips a provider that
 `META-INF/services` names when its class is in a named module, and a module's tests are patched into the module.
 

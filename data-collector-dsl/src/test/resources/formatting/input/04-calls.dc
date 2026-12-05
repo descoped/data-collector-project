@@ -5,8 +5,12 @@ specification CALLS "Calls" {
     )
     call one(
       a = jq '.a'
-    ) require a
-    call two(a = jq '.a', b = body) require a, b
+    )
+    call two(a = jq '.a', b = body)
+    call bare(
+      a, b
+    )
+    call mixed(a, b = body)
     call three(a = jq '.a',
       b = body, c = ${c})
   }

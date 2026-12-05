@@ -45,7 +45,7 @@ class LimitPinsTest {
                 }
               }
 
-              get doc "https://source.test/doc/${n}" {
+              get doc(n) "https://source.test/doc/${n}" {
               }
             }
             """;

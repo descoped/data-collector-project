@@ -6,8 +6,8 @@ import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.core.compile.CompiledModel;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * The check of the model of a specification: the compile of the model ({@link CompiledModel}), and nothing else: the
@@ -37,22 +37,23 @@ public final class SpecificationCheck {
      * @throws NullPointerException if the model is {@code null}
      */
     public static SpecificationCheck of(Specification model) {
-        return of(model, Set.of());
+        return of(model, Map.of());
     }
 
     /**
-     * Checks the model of a specification that a worker runs with variables given to it
-     * ({@link Worker.WorkerBuilder#variable(String, Object)}): a variable the specification reads is set when the worker
-     * is given it. {@link #of(Specification)} checks a model without them.
+     * Checks the model of a specification that a task runs with values given for its parameters
+     * ({@link Worker.WorkerBuilder#parameter(String, String)}): a name that is not a parameter of the specification,
+     * and a value that does not read as the type of its parameter's default, is an error. {@link #of(Specification)}
+     * checks a model with the defaults of its parameters.
      *
-     * @param model     the model of the specification
-     * @param variables the names of the variables given to the worker
+     * @param model      the model of the specification
+     * @param parameters the values given for its parameters, as text
      * @return the check
-     * @throws NullPointerException if the model or the names are {@code null}
+     * @throws NullPointerException if the model or the values are {@code null}
      */
-    public static SpecificationCheck of(Specification model, Set<String> variables) {
+    public static SpecificationCheck of(Specification model, Map<String, String> parameters) {
         Objects.requireNonNull(model, "model");
-        return new SpecificationCheck(CompiledModel.compile(model, variables));
+        return new SpecificationCheck(CompiledModel.compile(model, parameters));
     }
 
     /**

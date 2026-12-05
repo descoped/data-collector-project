@@ -58,7 +58,9 @@ class WorkerHealthPinTest {
     static final String SPECIFICATION = """
             specification SAMPLE-ITEMS "items" {
               topic "sample-items"
-              header accept = "application/json"
+              source "https://source.test" {
+                header accept = "application/json"
+              }
 
               feed loop "https://source.test/api/items?page=${fromPage}&size=2" {
                 start fromPage = 0

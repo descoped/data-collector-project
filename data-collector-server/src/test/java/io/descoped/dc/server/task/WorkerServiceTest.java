@@ -17,6 +17,7 @@ import javax.inject.Inject;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(TestServerExtension.class)
@@ -42,7 +43,8 @@ class WorkerServiceTest {
 
         Specification specification = specification(testServer.testURL(""), "");
         String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
-        workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
+        assertNull(workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS),
+                "a running task writes to the topic");
 
         Thread.sleep(500);
         workerService.cancelTask(workerId);
@@ -90,7 +92,9 @@ class WorkerServiceTest {
         Specification specification = SpecificationTexts.read("""
                 specification S8 "names a bundle" {
                   topic "s8"
-                  certificate "a-bundle"
+                  source "http://localhost" {
+                    certificate "a-bundle"
+                  }
 
                   get list "%s" {
                   }

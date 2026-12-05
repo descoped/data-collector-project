@@ -1,0 +1,23 @@
+specification PARAMETERS "Aligned parameters" {
+  topic "t"
+  parameter a      = "1"
+  parameter longer = "2"
+  parameter none   = ""
+  parameter b      = ${b}
+
+  parameter after-a-blank-line = "3"
+  parameter c                  = "4"
+  // a comment line ends the run
+  parameter d  = "5"
+  parameter e  = "6" // a comment at the end of a line does not
+  parameter ef = "7"
+  source "u"
+  parameter f = "8"
+
+  get page "u" {
+    items body key body {
+      var x = body
+      var longer = body
+    }
+  }
+}

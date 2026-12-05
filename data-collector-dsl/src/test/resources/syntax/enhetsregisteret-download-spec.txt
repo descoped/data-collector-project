@@ -13,6 +13,7 @@ SpecificationFile 0-254 1:1
       Request 87-251 4:3 method=GET
         trivia blankLines=1
         name Name 91-107 4:7 text="enheter-download" written="enheter-download"
+        parameters []
         url StringLiteral 108-168 4:24 written="\"https://data.brreg.no/enhetsregisteret/api/enheter/lastned\""
           parts
             TextPart 109-167 4:25 written="https://data.brreg.no/enhetsregisteret/api/enheter/lastned" text="https://data.brreg.no/enhetsregisteret/api/enheter/lastned"

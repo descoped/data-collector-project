@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 // https://skatteetaten.github.io/datasamarbeid-api-dokumentasjon/reference_skattemelding
-// runs examples/specs/ske-sirius-person-utkast-spec.dc, the text core's golden run (SiriusGoldenRunTest) replays
+// runs examples/specs/ske-sirius-person-spec.dc (its default event, utkast), the text core's golden run (SiriusGoldenRunTest) replays
 class SiriusWorkerTest {
 
     @Disabled("Needs the test certificate bundle from the business certificate volume")
@@ -45,7 +45,7 @@ class SiriusWorkerTest {
                 .buildCertificateFactory(scanDirectory)
                 //.stopAtNumberOfIterations(5)
                 .printConfiguration()
-                .specification(ExampleSpecifications.load("ske-sirius-person-utkast"))
+                .specification(ExampleSpecifications.load("ske-sirius-person"))
                 .build()
                 .run();
     }

@@ -57,7 +57,10 @@ import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Value;
-import io.descoped.dc.dsl.syntax.Var;
+import io.descoped.dc.dsl.syntax.NameTerm;
+import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
 import java.util.ArrayList;
@@ -155,15 +158,21 @@ final class TokenWalk {
     private void header(Header header) {
         switch (header) {
             case Topic topic -> new Own(topic.trivia()).token("topic").token(topic.topic().written()).end();
-            case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
-                    .token(certificate.bundle().written()).end();
-            case HeaderLine line -> headerLine(line);
-            case Var variable -> {
-                Own own = new Own(variable.trivia()).token("var").name(variable.name());
-                if (variable.value() != null) {
-                    value(own.token("="), variable.value());
-                }
+            case Parameter parameter -> {
+                Own own = new Own(parameter.trivia()).token("parameter").name(parameter.name()).token("=");
+                value(own, parameter.value());
                 own.end();
+            }
+            case Source source -> {
+                Own own = new Own(source.trivia()).token("source");
+                value(own, source.url());
+                if (source.close() == null) {
+                    own.end();
+                } else {
+                    own.token("{");
+                    source.lines().forEach(this::sourceLine);
+                    close(own, source.close());
+                }
             }
             case Identity identity -> {
                 Own own = new Own(identity.trivia()).token("identity").name(identity.name()).token("jwt").token("{");
@@ -177,6 +186,29 @@ final class TokenWalk {
                 close(own, auth.close());
             }
         }
+    }
+
+    private void sourceLine(SourceLine line) {
+        switch (line) {
+            case HeaderLine header -> headerLine(header);
+            case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
+                    .token(certificate.bundle().written()).end();
+        }
+    }
+
+    // a function's parameters: none, or names in parentheses, each after the first after a comma
+    private static void parameters(Own own, List<Name> parameters) {
+        if (parameters.isEmpty()) {
+            return;
+        }
+        own.token("(");
+        for (int i = 0; i < parameters.size(); i++) {
+            if (i > 0) {
+                own.token(",");
+            }
+            own.name(parameters.get(i));
+        }
+        own.token(")");
     }
 
     private void authRequest(AuthRequest request) {
@@ -229,6 +261,7 @@ final class TokenWalk {
             case Request request -> {
                 Own own = new Own(request.trivia()).token(request.method().name().toLowerCase(Locale.ROOT))
                         .name(request.name());
+                parameters(own, request.parameters());
                 value(own, request.url());
                 own.token("{");
                 request.lines().forEach(this::requestLine);
@@ -237,6 +270,7 @@ final class TokenWalk {
             }
             case Feed feed -> {
                 Own own = new Own(feed.trivia()).token("feed").name(feed.name());
+                parameters(own, feed.parameters());
                 value(own, feed.url());
                 own.token("{");
                 feed.lines().forEach(this::requestLine);
@@ -366,10 +400,12 @@ final class TokenWalk {
             if (i > 0) {
                 own.token(",");
             }
-            query(own.name(argument.name()).token("="), argument.query());
+            own.name(argument.name());
+            if (argument.query() != null) {
+                query(own.token("="), argument.query());
+            }
         }
         own.token(")");
-        names(own, "require", call.require());
         own.end();
     }
 
@@ -449,6 +485,7 @@ final class TokenWalk {
             case JsonItemsTerm _ -> own.token("json-items");
             case XmlItemsTerm _ -> own.token("xml-items");
             case ExpressionTerm expression -> own.token(expression.expression().written());
+            case NameTerm name -> own.name(name.name());
         }
         if (term.as() != null) {
             own.token("as").name(term.as());

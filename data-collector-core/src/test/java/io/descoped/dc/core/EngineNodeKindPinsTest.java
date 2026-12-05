@@ -79,7 +79,7 @@ class EngineNodeKindPinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "put and delete" {
                       topic "kinds"
-                      var name = "first"
+                      parameter name = "first"
 
                       put put "https://source.test/items/1001" {
                         header x-pin = "put ${name}"
@@ -87,12 +87,12 @@ class EngineNodeKindPinsTest {
                         call delete(method = jq '.method')
                       }
 
-                      delete delete "https://source.test/items/1001?after=${method}" {
+                      delete delete(method) "https://source.test/items/1001?after=${method}" {
                         header x-pin = "delete"
                         call after(method = jq '.method')
                       }
 
-                      get after "https://source.test/after?method=${method}" {
+                      get after(method) "https://source.test/after?method=${method}" {
                       }
                     }
                     """).status());
@@ -115,7 +115,7 @@ class EngineNodeKindPinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "form and multipart" {
                       topic "kinds"
-                      var name = "first second"
+                      parameter name = "first second"
 
                       post form "https://source.test/form" {
                         body form "a=1&name=${name}"
@@ -139,8 +139,8 @@ class EngineNodeKindPinsTest {
         }
     }
 
-    // the processor is given the response of the request it is a step of and the variables of the run; what it returns
-    // is seen by the steps after it, which still read the response
+    // the processor is given the response of the request it is a step of and the names its step sees; what it returns
+    // is seen by the steps after it, which still read the response, and a call passes it on
     @Test
     @Timeout(120)
     void thatAProcessIsGivenTheResponseAndItsOutputReachesTheStepsAfterIt() throws Exception {
@@ -149,14 +149,14 @@ class EngineNodeKindPinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "process" {
                       topic "kinds"
-                      var name = "first"
+                      parameter name = "first"
 
                       get start "https://source.test/start" {
                         process "io.descoped.dc.core.TestProcessors$Recorder" yields fromProcessor
-                        call after(method = jq '.method')
+                        call after(fromProcessor, method = jq '.method')
                       }
 
-                      get after "https://source.test/after?seen=${fromProcessor}&method=${method}" {
+                      get after(fromProcessor, method) "https://source.test/after?seen=${fromProcessor}&method=${method}" {
                       }
                     }
                     """).status());
@@ -180,7 +180,7 @@ class EngineNodeKindPinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "process given back" {
                       topic "kinds"
-                      var fromProcessor = "unset"
+                      parameter fromProcessor = "unset"
 
                       get start "https://source.test/start" {
                         call middle()

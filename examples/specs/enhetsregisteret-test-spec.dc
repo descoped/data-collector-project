@@ -1,11 +1,11 @@
 specification Enhetsregisteret "Collect enhetsregiseret" {
   topic "enhetsregister"
-  header accept = "application/json"
 
-  var baseURL  = "https://data.brreg.no/enhetsregisteret/api"
-  var pageSize = 20
+  source "https://data.brreg.no/enhetsregisteret/api" {
+    header accept = "application/json"
+  }
 
-  feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
+  feed enheter "/enheter/?page=${page}&size=20" {
     start page = 0
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet

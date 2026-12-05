@@ -47,7 +47,7 @@ class LoginTest {
     static final String SPECIFICATION = """
             specification LOGIN "a declared login" {
               topic "login"
-              var password = "%s"
+              parameter password = "%s"
 
               auth api {
                 post "https://source.test/token" {
@@ -65,7 +65,7 @@ class LoginTest {
                 }
               }
 
-              get detail "https://source.test/detail/${id}" {
+              get detail(id) "https://source.test/detail/${id}" {
                 auth api
                 store detail
               }
@@ -309,7 +309,7 @@ class LoginTest {
             Ending ending = engineCase.run("""
                     specification SIGNED "a signed login" {
                       topic "login"
-                      var clientId = "client-1"
+                      parameter clientId = "client-1"
 
                       identity grant jwt {
                         bundle   "test-certs"
@@ -341,7 +341,7 @@ class LoginTest {
                         }
                       }
 
-                      get detail "https://source.test/detail/${id}" {
+                      get detail(id) "https://source.test/detail/${id}" {
                         auth api
                         store detail
                       }
@@ -397,7 +397,7 @@ class LoginTest {
                         }
                       }
 
-                      get detail "https://source.test/detail/${id}" {
+                      get detail(id) "https://source.test/detail/${id}" {
                         auth api
                         store detail
                       }
@@ -406,7 +406,7 @@ class LoginTest {
             String diagnostics = unseen.diagnostics().toString();
             assertTrue(diagnostics.contains("variable.unset"), diagnostics);
             assertTrue(diagnostics.contains("auth api:requests[0]"), diagnostics);
-            assertTrue(diagnostics.contains("a login sees only the run's variables"), diagnostics);
+            assertTrue(diagnostics.contains("a login sees the parameters of the specification"), diagnostics);
             assertEquals(List.of(), engineCase.source().lines());
         }
     }
@@ -454,7 +454,7 @@ class LoginTest {
 
         DryRun.Result result = DryRun.run(TextModels.read(text), "page",
                 new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")),
-                        "{\"items\": [{\"id\": \"9\"}]}".getBytes(StandardCharsets.UTF_8)),
+                        "{\"items\": [{\"id\": \"9\"}]}".getBytes(StandardCharsets.UTF_8)), Map.of(),
                 Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());

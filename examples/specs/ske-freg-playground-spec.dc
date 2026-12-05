@@ -1,28 +1,26 @@
 specification SKE-FREG-PLAYGROUND "Collect FREG" {
   topic "freg-playground"
-  header accept = "application/xml"
-  certificate "ske-test-certs"
 
-  var ProdusentTestURL = "https://folkeregisteret-api-ekstern.sits.no"
-  var KonsumentTestURL = "https://folkeregisteret-api-konsument.sits.no"
-  var ProduksjonURL    = "https://folkeregisteret.api.skatteetaten.no"
-  var PlaygroundURL    = "https://folkeregisteret-api-konsument-playground.sits.no"
+  source "https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1" {
+    header accept = "application/xml"
+    certificate "ske-test-certs"
+  }
 
-  feed events "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${sequence}" {
+  feed events "/hendelser/feed/?seq=${sequence}" {
     start sequence = 1
     items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
       store entry
-      call event-document(eventId = xpath '/entry/content/lagretHendelse/hendelse/hendelsesdokument')
-      call person-document(personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
+      call event(id = xpath '/entry/content/lagretHendelse/hendelse/hendelsesdokument')
+      call person(id = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
     }
     next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }
 
-  get event-document "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}" {
+  get event(id) "/hendelser/${id}" {
     store event
   }
 
-  get person-document "${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}" {
+  get person(id) "/personer/${id}" {
     store person
   }
 }

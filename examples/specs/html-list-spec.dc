@@ -1,10 +1,11 @@
 specification HTML-LIST "Collect the books of an HTML list" {
   topic "books"
-  header accept = "text/html"
 
-  var baseURL = "https://books.example.test"
+  source "https://books.example.test" {
+    header accept = "text/html"
+  }
 
-  feed books "${baseURL}${page}" {
+  feed books "${page}" {
     start page = "/books?page=1"
     items css 'ul.books > li.book' key css 'li::attr(data-id)' {
       var title = css 'h2'

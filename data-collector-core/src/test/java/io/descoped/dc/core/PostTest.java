@@ -38,7 +38,7 @@ public class PostTest {
             Ending ending = engineCase.run("""
                     specification AUTHORIZE "Authorize" {
                       topic "topic"
-                      var nextPosition = "1"
+                      parameter nextPosition = "1"
 
                       post authorize "https://source.test/api/authorize" {
                         body form "grant_type=password&user=${ENV.ns_username}&password=${ENV.ns_password}"
@@ -46,7 +46,7 @@ public class PostTest {
                         call loop(accessToken = jq '.access_token')
                       }
 
-                      feed loop "https://source.test/api/events?position=${fromPosition}&pageSize=0" {
+                      feed loop(accessToken) "https://source.test/api/events?position=${fromPosition}&pageSize=0" {
                         header Accept = "application/xml"
                         header Authorization = "Bearer ${accessToken}"
                         start fromPosition = ${nextPosition}

@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.Text;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,31 +31,48 @@ import java.util.Set;
 
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
- * on every function, reached or not: a call of a function the specification does not have, a body signed by an
- * identity it does not have, a login the specification does not have, more than one items step in the function, an
- * items step inside items or each, a next value of a feed that has another name than its paging value, json-items or
- * xml-items elsewhere than as the split of items directly in the request or the feed, and headers whose names differ
- * only in case. Its addresses start at the function: they do
- * not depend on the call path. The same checks are made on every login, its addresses starting at the login.
+ * on every function, reached or not: a call of a function the specification does not have, a call that misses a
+ * parameter of its function or gives one it does not take, a body signed by an identity it does not have, a login the
+ * specification does not have, more than one items step in the function, an items step inside items or each, a next
+ * value of a feed that has another name than its paging value, json-items or xml-items elsewhere than as the split of
+ * items directly in the request or the feed, headers whose names differ only in case, a name of a parameter, a
+ * paging value or an item's variable that is {@code key} or that the function already sees, and a URL that starts
+ * with {@code /} without a source. Its addresses start at the function: they do not depend on the call path. The same
+ * checks are made on every login, its addresses starting at the login.
  */
 final class FunctionShape {
 
     static final String STEPS = "steps";
     static final String TARGET = "target";
+    private static final String ARGUMENTS = "arguments";
     static final String HEADERS = "headers";
+    static final String KEY = "key";
+    private static final String URL = "url";
+    private static final String NAME = "name";
     private static final String TOKEN_MARKS = "!#$%&'*+-.^_`|~";
     private static final int MAX_SHOWN = 40;
 
-    private final Set<String> functionIds;
+    // the parameters of each function, by its id
+    private final Map<String, List<String>> parameters;
+    private final Set<String> specificationParameters;
+    private final boolean hasSource;
     private final Set<String> identityIds;
     private final Set<String> loginIds;
     private final CheckFindings findings;
 
-    FunctionShape(Set<String> functionIds, Set<String> identityIds, Set<String> loginIds, CheckFindings findings) {
-        this.functionIds = functionIds;
+    FunctionShape(Map<String, List<String>> parameters, Set<String> specificationParameters, boolean hasSource,
+                  Set<String> identityIds, Set<String> loginIds, CheckFindings findings) {
+        this.parameters = parameters;
+        this.specificationParameters = specificationParameters;
+        this.hasSource = hasSource;
         this.identityIds = identityIds;
         this.loginIds = loginIds;
         this.findings = findings;
+    }
+
+    // the message of a name that is key, the key of an item
+    static String keyTaken(String what) {
+        return "The name of " + what + " is key, which is the key of an item: give it another name";
     }
 
     /**
@@ -69,6 +87,7 @@ final class FunctionShape {
         for (int i = 0; i < login.requests().size(); i++) {
             LoginRequest request = login.requests().get(i);
             StepAddress requestAt = at.part("requests").index(i);
+            url(request.url(), requestAt, URL);
             headers(request.headers(), requestAt, "the request " + (i + 1) + of);
             sign(request.body(), requestAt);
             accepts(request.accept(), requestAt);
@@ -88,9 +107,33 @@ final class FunctionShape {
      */
     void check(Function function) {
         StepAddress at = StepAddress.of(function.id());
+        Set<String> seen = new LinkedHashSet<>(specificationParameters);
+        for (String parameter : function.parameters()) {
+            name(parameter, "the parameter " + parameter + " of the function " + function.id(), seen, at,
+                    "parameters");
+            seen.add(parameter);
+        }
         switch (function) {
-            case Request request -> request(request, at);
-            case Feed feed -> feed(feed, at);
+            case Request request -> request(request, at, seen);
+            case Feed feed -> feed(feed, at, seen);
+        }
+    }
+
+    // a name a function adds to what it sees: not key, and not one it already sees
+    private void name(String name, String what, Set<String> seen, StepAddress at, String field) {
+        if (KEY.equals(name)) {
+            findings.error(ModelCheckCodes.RESERVED_NAME, at, field, keyTaken(what));
+        } else if (seen.contains(name)) {
+            findings.error(ModelCheckCodes.NAME_TAKEN, at, field, "The name of " + what + " is " + name + ", and the"
+                    + " function already sees a value of that name: one name is one value");
+        }
+    }
+
+    // a URL whose text starts with '/' is relative to the source, which the specification must have
+    private void url(io.descoped.dc.api.model.Value url, StepAddress at, String field) {
+        if (!hasSource && url.text().startsWith("/")) {
+            findings.error(ModelCheckCodes.NO_SOURCE, at, field, "The URL starts with /, which is relative to the"
+                    + " source, and the specification has no source");
         }
     }
 
@@ -131,27 +174,34 @@ final class FunctionShape {
         return name.length() > MAX_SHOWN ? shown + "..." : shown.toString();
     }
 
-    private void request(Request request, StepAddress at) {
+    private void request(Request request, StepAddress at, Set<String> seen) {
         login(request.login(), at, "request");
+        url(request.url(), at, URL);
         headers(request.headers(), at, "the request " + request.id());
         sign(request.body(), at);
         accepts(request.accept(), at);
-        steps(request.steps(), at);
+        steps(request.steps(), at, seen);
     }
 
     // a feed: its login, its headers and accepts, the queries of its start, its next and its stop, the name of its next,
     // and its steps
-    private void feed(Feed feed, StepAddress at) {
+    private void feed(Feed feed, StepAddress at, Set<String> seen) {
         login(feed.login(), at, "feed");
+        url(feed.url(), at, URL);
         headers(feed.headers(), at, "the feed " + feed.id());
         accepts(feed.accept(), at);
         if (feed.start().query() != null) {
+            url(feed.start().url(), at.part("start"), URL);
             query(feed.start().query(), false, at.part("start"), "query");
         }
-        steps(feed.steps(), at);
+        String paging = feed.start().name();
+        name(paging, "the paging value " + paging + " of the feed " + feed.id(), seen, at.part("start"), NAME);
+        Set<String> page = new LinkedHashSet<>(seen);
+        page.add(paging);
+        steps(feed.steps(), at, page);
         StepAddress next = at.part("next");
         if (!feed.next().name().equals(feed.start().name())) {
-            findings.error(ModelCheckCodes.NEXT_NAME, next, "name", "The next value of the feed " + feed.id()
+            findings.error(ModelCheckCodes.NEXT_NAME, next, NAME, "The next value of the feed " + feed.id()
                     + " is named " + feed.next().name() + ", and its paging value is " + feed.start().name()
                     + ": a feed has one paging value, which its start and its next name");
         }
@@ -192,7 +242,7 @@ final class FunctionShape {
     }
 
     // the steps of the request, and under its items and each steps, without recursion: a model may nest deeply
-    private void steps(List<Step> steps, StepAddress function) {
+    private void steps(List<Step> steps, StepAddress function, Set<String> seen) {
         Deque<Placed> pending = new ArrayDeque<>();
         pushAll(steps, function, false, pending);
         boolean hasItems = false;
@@ -205,11 +255,11 @@ final class FunctionShape {
                 }
                 hasItems = true;
             }
-            step(placed, pending);
+            step(placed, pending, seen);
         }
     }
 
-    private void step(Placed placed, Deque<Placed> pending) {
+    private void step(Placed placed, Deque<Placed> pending, Set<String> seen) {
         StepAddress at = placed.at();
         switch (placed.step()) {
             case Items items -> {
@@ -219,7 +269,12 @@ final class FunctionShape {
                 }
                 query(items.split(), !placed.nested(), at, "split");
                 query(items.key(), false, at, "key");
-                items.variables().values().forEach(query -> query(query, false, at, "variables"));
+                Set<String> item = new LinkedHashSet<>(seen);
+                items.variables().forEach((name, query) -> {
+                    query(query, false, at, "variables");
+                    name(name, "the variable " + name + " of the items", item, at.part("variables").key(name), null);
+                    item.add(name);
+                });
                 pushAll(items.steps(), at, true, pending);
             }
             case Each each -> {
@@ -234,11 +289,27 @@ final class FunctionShape {
     }
 
     private void call(Call call, StepAddress at) {
-        if (!functionIds.contains(call.target())) {
+        List<String> taken = parameters.get(call.target());
+        if (taken == null) {
             findings.error(ModelCheckCodes.UNKNOWN_FUNCTION, at, TARGET,
                     "The call names the function " + call.target() + ", which the specification does not have");
+        } else {
+            for (String parameter : taken) {
+                if (!call.arguments().containsKey(parameter)) {
+                    findings.error(ModelCheckCodes.MISSING_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
+                            + " does not give its parameter " + parameter + ": a function sees only what its call"
+                            + " gives it and the parameters of the specification");
+                }
+            }
+            for (String argument : call.arguments().keySet()) {
+                if (!taken.contains(argument)) {
+                    findings.error(ModelCheckCodes.UNKNOWN_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
+                            + " gives " + argument + ", which the function does not take: it takes "
+                            + (taken.isEmpty() ? "no parameter" : String.join(", ", taken)));
+                }
+            }
         }
-        call.arguments().values().forEach(query -> query(query, false, at, "arguments"));
+        call.arguments().values().forEach(query -> query(query, false, at, ARGUMENTS));
     }
 
     // json-items and xml-items end a chain of inputs; the first query of the chain is the one the field holds

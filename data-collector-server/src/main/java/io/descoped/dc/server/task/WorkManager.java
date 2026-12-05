@@ -48,10 +48,6 @@ public class WorkManager {
         lock.unlock();
     }
 
-    boolean isRunning(String specificationId) {
-        return workerFutures.keySet().stream().anyMatch(jobId -> jobId.specificationId.equals(specificationId));
-    }
-
     // whether a running worker writes to one of the topics
     boolean isWritten(Set<String> topics) {
         return workerFutures.keySet().stream().anyMatch(jobId -> jobId.topics.stream().anyMatch(topics::contains));
@@ -62,8 +58,7 @@ public class WorkManager {
         return topic == null ? Set.of() : Set.of(topic, topic + "-pages");
     }
 
-    JobId run(Worker.WorkerBuilder workerBuilder) {
-        Worker worker = workerBuilder.build();
+    JobId run(Worker worker) {
         JobId jobId = new JobId(worker.getWorkerId(), worker.getSpecificationId(), worker.getSpecificationName(), worker, topics(worker.topic()));
 
         CompletableFuture<Void> future = worker

@@ -8,10 +8,13 @@ import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FeedLine;
+import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Span;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -47,11 +50,13 @@ final class FunctionReader {
     private io.descoped.dc.api.model.Request request(Request request) {
         String id = request.name().text();
         StepAddress at = start(id, request.span(), request.name().span());
+        List<String> parameters = parameters(request.parameters(), at);
         reading.put(at.part("url"), request.url().span());
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, request.url());
         RequestLineReader lines = new RequestLineReader(reading, at, Reading.block("request", request.name()));
         lines.read(request.lines());
-        return new io.descoped.dc.api.model.Request(id, method(request.method()), url, lines.login(), lines.headers(),
+        return new io.descoped.dc.api.model.Request(id, parameters, method(request.method()), url, lines.login(),
+                lines.headers(),
                 lines.body(), lines.retry(), lines.accept(), steps.steps(request.steps(), at));
     }
 
@@ -59,6 +64,7 @@ final class FunctionReader {
         String id = feed.name().text();
         String block = Reading.block("feed", feed.name());
         StepAddress at = start(id, feed.span(), feed.name().span());
+        List<String> parameters = parameters(feed.parameters(), at);
         reading.put(at.part("url"), feed.url().span());
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, feed.url());
         RequestLineReader lines = new RequestLineReader(reading, at, block);
@@ -94,8 +100,21 @@ final class FunctionReader {
             missing(feed, NEXT);
             next = new Next(STAND_IN, new ResponseBody());
         }
-        return new io.descoped.dc.api.model.Feed(id, url, lines.login(), lines.headers(), lines.retry(),
+        return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.headers(), lines.retry(),
                 lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
+    }
+
+    // the parameters of a function, each at its index, none twice
+    private List<String> parameters(List<Name> names, StepAddress at) {
+        List<String> parameters = new ArrayList<>(names.size());
+        Map<String, Span> seen = new HashMap<>();
+        for (Name name : names) {
+            if (reading.unique(seen, name, ModelCodes.DUPLICATE_PARAMETER, "the parameter")) {
+                reading.put(at.part("parameters").index(parameters.size()), name.span());
+                parameters.add(name.text());
+            }
+        }
+        return parameters;
     }
 
     private Start start(io.descoped.dc.dsl.syntax.Start start, StepAddress at) {

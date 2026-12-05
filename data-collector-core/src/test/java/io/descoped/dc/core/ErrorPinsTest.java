@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,7 +69,7 @@ class ErrorPinsTest {
     static final String FEED = """
             specification ERRORS "errors" {
               topic "errors"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -79,7 +80,7 @@ class ErrorPinsTest {
                 next fromPage = jq '.next'
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;
@@ -227,7 +228,7 @@ class ErrorPinsTest {
                         }
                       }
 
-                      get part "https://source.test/part/${name}" {
+                      get part(name) "https://source.test/part/${name}" {
                       }
                     }
                     """);
@@ -248,7 +249,7 @@ class ErrorPinsTest {
             Ending ending = engineCase.run("""
                     specification ERRORS "an invalid URL" {
                       topic "errors"
-                      var q = "a b"
+                      parameter q = "a b"
 
                       get search "https://source.test/search?q=${q}" {
                       }
@@ -287,77 +288,79 @@ class ErrorPinsTest {
         }
     }
 
-    // a call that requires token, after the lines the blank gives
-    static final String REQUIRE = """
-            specification ERRORS "require" {
+    // a call that passes token by its name, after the lines the blank gives
+    static final String PASSES_TOKEN = """
+            specification ERRORS "a name passed on" {
               topic "errors"
 
               get start "https://source.test/start" {
                 %s
-                call next-one() require token
+                call next-one(token)
               }
 
-              get next-one "https://source.test/next" {
+              get next-one(token) "https://source.test/next" {
               }
             }
             """;
 
-    // D18, N5a: require checks presence: a call that requires a name no path sets refuses the worker, at the call;
-    // before, the call failed when the run came to it. Nothing is asked
+    // D18, N5a: a call that passes a name its step does not see refuses the worker, at the argument; before, a
+    // require of the name failed when the run came to it. Nothing is asked
     @Test
     @Timeout(120)
-    void thatACallThatRequiresAMissingNameIsRefused() {
+    void thatACallThatPassesAMissingNameIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
-            PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(REQUIRE.formatted("")));
+            PlanException refused = assertThrows(PlanException.class,
+                    () -> engineCase.buildOnly(PASSES_TOKEN.formatted("")));
 
             assertEquals(1, refused.diagnostics().size(), refused::getMessage);
             Diagnostic diagnostic = refused.diagnostics().getFirst();
             assertEquals("variable.unset", diagnostic.code());
-            assertEquals("start#0", diagnostic.address().toString());
-            assertEquals("require", diagnostic.field());
+            assertEquals("start#0:arguments[token]", diagnostic.address().toString());
+            assertNull(diagnostic.field());
             assertEquals(List.of(), engineCase.source().lines());
         }
     }
 
-    // D18: after a process step, whose variables the check cannot know, a call that requires a name the processor did
-    // not set fails before it runs
+    // D18: after a process step, whose names the check cannot know, a call that passes a name the processor did not
+    // set fails before it runs
     @Test
     @Timeout(120)
-    void thatACallThatRequiresANameAProcessorDidNotSetFails() throws Exception {
+    void thatACallThatPassesANameAProcessorDidNotSetFails() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
             engineCase.settings().processor(TestProcessors.Registered.class);
-            Ending ending = engineCase.run(REQUIRE.formatted("process \"" + TestProcessors.Registered.class.getName()
-                    + "\""));
+            Ending ending = engineCase.run(PASSES_TOKEN.formatted("process \""
+                    + TestProcessors.Registered.class.getName() + "\""));
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(START), engineCase.source().lines());
-            assertEquals(List.of("ExecutionException: Required input variable: 'token' NOT found!"), ending.causes());
+            assertEquals("QueryException: The value token is not set", ending.causes().getLast(),
+                    ending.causes()::toString);
         }
     }
 
-    // D18: a name that is set to null is present, so the require passes: the called function runs (its URL does not
-    // read the name) and the run completes
+    // D18: an argument that is null is given: the called function runs (its URL does not read the parameter) and the
+    // run completes
     @Test
     @Timeout(120)
-    void thatARequireOfANameSetToNullPasses() throws Exception {
+    void thatAnArgumentThatIsNullIsGiven() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
             Ending ending = engineCase.run("""
-                    specification ERRORS "require a null" {
+                    specification ERRORS "a null argument" {
                       topic "errors"
 
                       get start "https://source.test/start" {
-                        call next-one(token = jq '.token') require token
+                        call next-one(token = jq '.token')
                       }
 
-                      get next-one "https://source.test/next" {
+                      get next-one(token) "https://source.test/next" {
                       }
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), "the token is null, and present");
+            assertEquals(Status.COMPLETED, ending.status(), "the token is null, and given");
             assertEquals(get(START, "/next"), engineCase.source().lines());
         }
     }
@@ -431,7 +434,7 @@ class ErrorPinsTest {
             Ending ending = engineCase.run("""
                     specification ERRORS "a missing next link" {
                       topic "errors"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/feed?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -481,7 +484,7 @@ class ErrorPinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);

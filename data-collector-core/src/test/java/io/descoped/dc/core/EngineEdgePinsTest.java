@@ -77,7 +77,7 @@ class EngineEdgePinsTest {
                 next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;
@@ -263,7 +263,7 @@ class EngineEdgePinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${name}" {
+                      get doc(name) "https://source.test/doc/${name}" {
                       }
                     }
                     """);

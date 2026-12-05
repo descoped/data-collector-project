@@ -42,7 +42,9 @@ class RecordedSourceTest {
     static final String SPECIFICATION = """
             specification SAMPLE-ITEMS "items" {
               topic "sample-items"
-              header accept = "application/json"
+              source "https://api.example.test" {
+                header accept = "application/json"
+              }
 
               feed loop "https://api.example.test/api/items?page=${fromPage}&size=2" {
                 accept 200

@@ -1,1 +1,1 @@
-5:18 [114-115] syntax.expected: expected 'jwt' after the name of the identity, found '{'
+5:18 [120-121] syntax.expected: expected 'jwt' after the name of the identity, found '{'

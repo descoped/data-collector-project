@@ -1,8 +1,7 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes"
-  var baseURL = "https://example.org/api"
+  parameter baseURL = "https://example.org/api"
   use common
-  param size = "10"
 
   identity grant jwt {
     bundle "certs"

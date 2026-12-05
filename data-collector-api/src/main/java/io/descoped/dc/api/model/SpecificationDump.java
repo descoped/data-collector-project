@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * {@code name []} when it is empty; a map is {@code name} with one line per entry, in the map's order, the key quoted
  * and its value or record after it or one level deeper, or {@code name {}} when it is empty. A list of names is on one
  * line, {@code name ["a", "b"]}. A {@link Value} is one line, its kind and its text: {@code Template "..."} or
- * {@code Expression "..."}. Text is quoted with {@code "}, with a backslash, a {@code "}, line breaks, tabs and other
+ * {@code Expression "..."}, and so is a {@link Reference}, {@code Reference "name"}. Text is quoted with {@code "}, with a backslash, a {@code "}, line breaks, tabs and other
  * control characters escaped; numbers and booleans are bare, as are the names of constants ({@code GET}) and
  * durations ({@code PT15S}); a missing part is {@code null}. Every field is printed, also when it is empty or
  * missing, so that a field added later shows in a diff. The functions of a specification are printed in their order,
@@ -39,6 +39,7 @@ public final class SpecificationDump {
     private static final String INPUT = "input";
     private static final String HEADERS = "headers";
     private static final String VARIABLES = "variables";
+    private static final String PARAMETERS = "parameters";
     private static final String EXPRESSION = "expression";
     private static final String SIGN = "sign";
     private static final String METHOD = "method";
@@ -70,14 +71,21 @@ public final class SpecificationDump {
         line(0, "Specification");
         property(1, ID, specification.id());
         property(1, NAME, specification.name());
-        property(1, "topic", specification.topic());
-        valueLists(1, HEADERS, specification.headers());
-        map(1, VARIABLES, specification.variables(), this::value);
-        property(1, "certificate", specification.certificate());
+        node(1, "topic", specification.topic(), this::value);
+        map(1, "parameters", specification.parameters(), this::value);
+        node(1, "source", specification.source(), this::source);
         list(1, "identities", specification.identities(), this::identity);
         list(1, "logins", specification.logins(), this::login);
         list(1, "functions", specification.functions().values(), this::function);
         property(1, "start", specification.start());
+    }
+
+    private void source(Source source, int depth) {
+        line(depth, "Source");
+        int field = depth + 1;
+        node(field, URL, source.url(), this::value);
+        valueLists(field, HEADERS, source.headers());
+        property(field, "certificate", source.certificate());
     }
 
     private void identity(JwtIdentity identity, int depth) {
@@ -124,6 +132,7 @@ public final class SpecificationDump {
         line(depth, "Request");
         int field = depth + 1;
         property(field, ID, request.id());
+        property(field, PARAMETERS, request.parameters());
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
         property(field, "login", request.login());
@@ -138,6 +147,7 @@ public final class SpecificationDump {
         line(depth, "Feed");
         int field = depth + 1;
         property(field, ID, feed.id());
+        property(field, PARAMETERS, feed.parameters());
         node(field, URL, feed.url(), this::value);
         property(field, "login", feed.login());
         valueLists(field, HEADERS, feed.headers());
@@ -232,11 +242,10 @@ public final class SpecificationDump {
     private void step(Step step, int depth) {
         int field = depth + 1;
         switch (step) {
-            case Call(String target, Map<String, Query> arguments, List<String> require) -> {
+            case Call(String target, Map<String, Query> arguments) -> {
                 line(depth, "Call");
                 property(field, "target", target);
                 map(field, "arguments", arguments, this::query);
-                property(field, "require", require);
             }
             case Items(Query split, Query key, Map<String, Query> variables, List<Step> steps) -> {
                 line(depth, "Items");
@@ -284,6 +293,7 @@ public final class SpecificationDump {
                 line(depth, "StreamItems");
                 property(field, "format", format);
             }
+            case Reference(String name) -> line(depth, "Reference " + quote(name));
         }
     }
 

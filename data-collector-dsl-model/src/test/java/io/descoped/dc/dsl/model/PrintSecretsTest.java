@@ -18,6 +18,7 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
@@ -72,16 +73,15 @@ class PrintSecretsTest {
     private static Specification model() {
         Map<String, Function> functions = new LinkedHashMap<>();
         functions.put(F, request());
-        functions.put("loop", new Feed("loop", new Template("${c}"), null, Map.of(), null, List.of(),
-                Start.get("c", new Template(UNCLOSED), jq(BROKEN)), List.of(new Call(F, Map.of("a", jq(BROKEN)),
-                List.of())), new Next("c", new Eval(null, null, new Expression(BROKEN))),
+        functions.put("loop", new Feed("loop", List.of(), new Template("${c}"), null, Map.of(), null, List.of(),
+                Start.get("c", new Template(UNCLOSED), jq(BROKEN)), List.of(new Call(F, Map.of("a", jq(BROKEN)))), new Next("c", new Eval(null, null, new Expression(BROKEN))),
                 new Stop(jq(BROKEN), Comparison.EQUAL, new Eval(null, null, new Expression(UNBALANCED)))));
-        functions.put("upload", new Request("upload", Method.POST, new Template(UNCLOSED), null, Map.of(),
+        functions.put("upload", new Request("upload", List.of(), Method.POST, new Template(UNCLOSED), null, Map.of(),
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Expression(UNBALANCED),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
-        return new Specification("S", PLAIN, PLAIN, Map.of("h", List.of(new Template(UNCLOSED),
-                new Expression(UNBALANCED))), Map.of("v", new Template(BROKEN_TEMPLATE)), PLAIN,
+        return new Specification("S", PLAIN, new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), new Source(new Template("https://example.org"), Map.of("h", List.of(new Template(UNCLOSED),
+                new Expression(UNBALANCED))), PLAIN),
                 List.of(new JwtIdentity("grant", PLAIN, new Expression(UNBALANCED), new Template(UNCLOSED),
                         new Template(BROKEN_TEMPLATE), new Expression(BROKEN), Map.<String, Value>of("c",
                         new Template(UNCLOSED)))), List.of(), functions, F);
@@ -91,9 +91,9 @@ class PrintSecretsTest {
         Items items = new Items(jq(BROKEN), new Eval(null, null, new Expression(UNBALANCED)),
                 Map.of("x", jq(BROKEN)), List.of(
                 new Store(new Template(UNCLOSED), Map.of("e", new Template(BROKEN_TEMPLATE))),
-                new Call("g", Map.of("a", new Eval(jq(BROKEN), "b", new Expression(BROKEN))), List.of()),
+                new Call("g", Map.of("a", new Eval(jq(BROKEN), "b", new Expression(BROKEN)))),
                 new ProcessStep(PLAIN, List.of())));
-        return new Request(F, Method.POST, new Template(BROKEN_TEMPLATE), null, Map.of(),
+        return new Request(F, List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null, Map.of(),
                 new Form(new Expression(UNBALANCED), null), null, List.of(), List.of(items));
     }
 

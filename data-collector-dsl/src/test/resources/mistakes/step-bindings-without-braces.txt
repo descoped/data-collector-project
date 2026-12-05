@@ -1,1 +1,1 @@
-19:38 [474-476] syntax.expected: expected '{' after 'with', found 'id'
+19:38 [480-482] syntax.expected: expected '{' after 'with', found 'id'

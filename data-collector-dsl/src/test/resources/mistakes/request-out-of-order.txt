@@ -1,1 +1,1 @@
-27:5 [622-628] syntax.out-of-order: 'accept' belongs before the steps of the request
+27:5 [628-634] syntax.out-of-order: 'accept' belongs before the steps of the request

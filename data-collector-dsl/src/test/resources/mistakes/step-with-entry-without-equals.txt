@@ -1,1 +1,1 @@
-17:14 [419-426] syntax.expected: expected '=' after the name, found an expression
+17:14 [425-432] syntax.expected: expected '=' after the name, found an expression

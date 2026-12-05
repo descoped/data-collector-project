@@ -19,6 +19,7 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
@@ -112,7 +113,7 @@ class ModelChecksRandomTest {
             List<JwtIdentity> identities = random.nextBoolean() ? List.of() : List.of(new JwtIdentity("grant",
                     "bundle", new Template("i"), new Template("a"), new Template("s"), new Template("30"), Map.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
-            return new Specification("random", "random", "topic", headers(), Map.of(), null, identities, List.of(),
+            return new Specification("random", "random", new Template("topic"), Map.of(), new Source(new Template("https://example.org"), headers(), null), identities, List.of(),
                     functions, start);
         }
 
@@ -120,7 +121,7 @@ class ModelChecksRandomTest {
             Start start = random.nextBoolean() ? Start.of(NEXT, new Template("1"))
                     : Start.get(NEXT, new Template("s"), query(0));
             Stop stop = random.nextBoolean() ? null : new Stop(query(0), Comparison.LESS, query(0));
-            return new Feed(id, new Template("u"), null, headers(), null, List.of(), start, steps(0),
+            return new Feed(id, List.of(), new Template("u"), null, headers(), null, List.of(), start, steps(0),
                     new Next(random.nextInt(4) == 0 ? "other" : NEXT, query(0)), stop);
         }
 
@@ -130,7 +131,7 @@ class ModelChecksRandomTest {
                 case 1 -> new Form(new Expression("f"), sign());
                 default -> null;
             };
-            return new Request(id, Method.POST, new Template("u"), null, headers(), body, null, List.of(), steps(0));
+            return new Request(id, List.of(), Method.POST, new Template("u"), null, headers(), body, null, List.of(), steps(0));
         }
 
         private Sign sign() {
@@ -169,7 +170,7 @@ class ModelChecksRandomTest {
 
         private Call call() {
             String target = random.nextInt(8) == 0 ? UNKNOWN : IDS.get(random.nextInt(IDS.size()));
-            return new Call(target, random.nextBoolean() ? Map.of() : Map.of("argument", query(0)), List.of());
+            return new Call(target, random.nextBoolean() ? Map.of() : Map.of("argument", query(0)));
         }
 
         private Query query(int depth) {

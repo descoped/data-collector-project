@@ -5,6 +5,7 @@ import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -55,6 +56,7 @@ final class QueryRunner {
             case Eval eval -> eval(eval, document, response, variables);
             case ResponseBody _ -> new String(response, StandardCharsets.UTF_8);
             case StreamItems _ -> throw new QueryException("An item stream gives no value");
+            case Reference reference -> reference(reference, variables);
         };
     }
 
@@ -114,6 +116,15 @@ final class QueryRunner {
     private static Object read(QueryLanguage language, Doc document) {
         Object node = document.node();
         return node != null && language.isItem(node) ? node : language.parse(document.bytes());
+    }
+
+    // the value of a name, with its type; a name the step does not see fails, which only a run after a process step
+    // can meet
+    private static Object reference(Reference reference, Map<String, Object> variables) {
+        if (!variables.containsKey(reference.name())) {
+            throw new QueryException("The value " + reference.name() + " is not set");
+        }
+        return variables.get(reference.name());
     }
 
     // the expression's value, with its type, in the scope of the variables and, with an input, the input's value

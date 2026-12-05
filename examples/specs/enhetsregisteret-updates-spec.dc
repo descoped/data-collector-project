@@ -1,21 +1,21 @@
 specification ENHETSREGISTERET-UPDATE "Collect Enhetsregiseret Updates" {
   topic "enhetsregister-update"
-  header accept = "application/json"
+  parameter since = "2021-03-11T00:00:00.000Z"
 
-  var baseURL    = "https://data.brreg.no/enhetsregisteret/api"
-  var offsetDate = "2021-03-11T00:00:00.000Z"
-  var pageSize   = 20
+  source "https://data.brreg.no/enhetsregisteret/api" {
+    header accept = "application/json"
+  }
 
-  feed updates "${baseURL}/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=${pageSize}" {
-    start id = get "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
+  feed updates "/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20" {
+    start id = get "/oppdateringer/enheter?dato=${since}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
     items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
       store entry
-      call event-document(eventURL = jq '._links.enhet.href') require position
+      call event(url = jq '._links.enhet.href')
     }
     next id = jq '._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid' as lastUpdateId | ${lastUpdateId + 1}
   }
 
-  get event-document ${eventURL} {
+  get event(url) "${url}" {
     accept 200, 410
     store event
   }

@@ -1,15 +1,16 @@
 specification INNER "Comments inside a statement" { // after the opening brace: it stays
-  // before the header
-  header accept = // after the equals sign: it goes before the header
-    "application/json" // at the end of the header: it stays
+  // before the source
+  source "u" { // after the opening brace of the source
+    header accept = // after the equals sign: it goes before the header
+      "application/json" // at the end of the header: it stays
+  }
 
   get page // after the name of a function
     "u" { // after the opening brace of a function
     call loop( // after the opening parenthesis
       // before the argument
       a = jq '.a' // after the argument
-    ) // after the closing parenthesis
-      require a // after the call: it stays
+    ) // after the call: it stays
     store entry with // before the opening brace of with
     { // after the opening brace of with
       a = "1"

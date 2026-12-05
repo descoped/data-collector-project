@@ -7,7 +7,8 @@ import java.util.Objects;
 /**
  * A function that sends one HTTP request and runs its steps on the response.
  *
- * @param id      the function's id
+ * @param id         the function's id
+ * @param parameters the names of its parameters, in the order written
  * @param method  the request's method
  * @param url     the request's URL
  * @param login   the id of the {@link Login} whose headers the request sends, or {@code null} for none
@@ -18,13 +19,14 @@ import java.util.Objects;
  * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
  * @param steps   the steps run on the response, in order
  */
-public record Request(String id, Method method, Value url, String login, Map<String, List<Value>> headers,
+public record Request(String id, List<String> parameters, Method method, Value url, String login, Map<String, List<Value>> headers,
                       RequestBody body, Retry retry, List<Accept> accept, List<Step> steps) implements Function {
 
     /**
      * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
      *
-     * @param id      the function's id
+     * @param id         the function's id
+     * @param parameters the names of its parameters
      * @param method  the method
      * @param url     the URL
      * @param login   the id of the login, or {@code null}
@@ -34,10 +36,12 @@ public record Request(String id, Method method, Value url, String login, Map<Str
      * @param accept  the answers the request accepts
      * @param steps   the steps
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
-     * @throws IllegalArgumentException if the id, the login or a header's name is blank, or if a header has no value
+     * @throws IllegalArgumentException if the id, a parameter, the login or a header's name is blank, a
+     *                                  parameter is named twice, or if a header has no value
      */
     public Request {
         ModelCollections.name(id, "id");
+        parameters = ModelCollections.uniqueNames(parameters, "parameters");
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(url, "url");
         ModelCollections.optionalName(login, "login");
@@ -57,14 +61,14 @@ public record Request(String id, Method method, Value url, String login, Map<Str
     }
 
     /**
-     * The id, the method, the login and the names of the headers, without the URL, a header's value or the body: each
-     * may hold a secret.
+     * The id, the parameters, the method, the login and the names of the headers, without the URL, a header's value or
+     * the body: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + ", method=" + method + (login == null ? "" : ", login=" + login) + ", headers="
+        return kind() + "[id=" + id + ", parameters=" + parameters + ", method=" + method + (login == null ? "" : ", login=" + login) + ", headers="
                 + headers.keySet() + "]";
     }
 }

@@ -1,1 +1,1 @@
-13:5 [295-300] syntax.expected: expected a request line (header, auth, retry, accept) or start, found 'strat'
+13:5 [301-306] syntax.expected: expected a request line (header, auth, retry, accept) or start, found 'strat'

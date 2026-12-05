@@ -1,15 +1,16 @@
 Specification
   id "Enhetsregisteret"
   name "Collect enhetsregiseret"
-  topic "enhetsregister"
-  headers {}
-  variables {}
-  certificate null
+  topic
+    Template "enhetsregister"
+  parameters {}
+  source null
   identities []
   logins []
   functions
     Request
       id "enheter-download"
+      parameters []
       method GET
       url
         Template "https://data.brreg.no/enhetsregisteret/api/enheter/lastned"

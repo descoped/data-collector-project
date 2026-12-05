@@ -1,6 +1,6 @@
 specification END "Comments at the end of a line" {
   topic "t" // after the topic
-  var a = "1" // after a tab
+  parameter a = "1" // after a tab
 
   get page "u" {
     items jq '.items[]' key jq '.id' {

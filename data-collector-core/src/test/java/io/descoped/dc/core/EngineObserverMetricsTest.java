@@ -123,7 +123,7 @@ class EngineObserverMetricsTest {
             rise = rise(samples, () -> assertEquals(Status.COMPLETED, engineCase.run("""
                     specification observer-feed "feed" {
                       topic "observer-topic"
-                      var nextPosition = "1"
+                      parameter nextPosition = "1"
 
                       feed page-loop "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
                         start fromPosition = ${nextPosition}

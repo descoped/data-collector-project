@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
@@ -181,6 +182,7 @@ final class TextTable {
             case StreamItems ignored -> null;
             case ResponseBody ignored -> "The response body is one value";
             case Eval ignored -> "An expression gives one value";
+            case Reference ignored -> "A name gives one value";
         };
         if (what != null) {
             report(at, SPLIT, QueryCodes.NOT_A_SPLIT, null, what + " and splits nothing: the split of items or"

@@ -1,1 +1,1 @@
-4:1 [96-97] syntax.expected: expected a function (get, post, put, delete, feed), found '}': a specification has at least one function
+4:1 [102-103] syntax.expected: expected a function (get, post, put, delete, feed), found '}': a specification has at least one function

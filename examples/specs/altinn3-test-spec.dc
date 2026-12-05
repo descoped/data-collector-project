@@ -1,16 +1,15 @@
 specification ALTINN-TEST "Altinn 3" {
   topic "altinn-test"
+  parameter appId = ${ENV.'ssb.altinn.appId'}
 
-  var appId                       = ${ENV.'ssb.altinn.appId'}
-  var clientId                    = ${ENV.'maskinporten.clientId'}
-  var jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}
+  source "https://platform.tt02.altinn.no"
 
   identity maskinporten jwt {
     bundle   "ssb-test-certs"
-    issuer   ${clientId}
+    issuer   ${ENV.'maskinporten.clientId'}
     audience "https://ver2.maskinporten.no/"
     scope    "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-    ttl      ${jwtGrantTimeToLiveInSeconds}
+    ttl      ${ENV.'maskinporten.jwtGrant.expiration'}
     claim resource = "https://tt02.altinn.no/maskinporten-api/"
   }
 
@@ -21,7 +20,7 @@ specification ALTINN-TEST "Altinn 3" {
       next maskinportenToken = jq '.access_token'
       expires after jq '.expires_in' seconds
     }
-    get "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten" {
+    get "/authentication/api/v1/exchange/maskinporten" {
       header Content-Type = "plain/text"
       header Authorization = "Bearer ${maskinportenToken}"
       next altinnToken = body
@@ -29,25 +28,26 @@ specification ALTINN-TEST "Altinn 3" {
     header Authorization = "Bearer ${altinnToken}"
   }
 
-  get page "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}" {
+  get page "/storage/api/v1/instances?org=ssb&appId=${appId}" {
     auth altinn
     items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
       var ownerPartyId = jq '.instanceOwner.partyId'
       store entry with {
         ownerPartyId = ${ownerPartyId}
-        instanceGuid = ${position}
-        ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}"
+        instanceGuid = ${key}
+        ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
       }
       each jq '.data[]' {
-        call download-file(
-          dataId = jq '.id',
-          instanceGuid = jq '.instanceGuid'
+        call download(
+          ownerPartyId,
+          instanceGuid = jq '.instanceGuid',
+          dataId = jq '.id'
         )
       }
     }
   }
 
-  get download-file "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
+  get download(ownerPartyId, instanceGuid, dataId) "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
     auth altinn
     header Accept = "application/xml"
     accept 200, 404, 500

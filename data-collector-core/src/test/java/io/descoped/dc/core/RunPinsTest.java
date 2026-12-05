@@ -88,7 +88,7 @@ class RunPinsTest {
                       get page "https://source.test/events?position=1&pageSize=3" {
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry with {
-                            key      = "key-${position}"
+                            key      = "key-${key}"
                             constant = ${10}
                           }
                         }
@@ -127,7 +127,7 @@ class RunPinsTest {
                         }
                       }
 
-                      get event-doc "https://source.test/events/${eventId}?type=event" {
+                      get event-doc(eventId) "https://source.test/events/${eventId}?type=event" {
                         accept 200..299
                         store event-doc
                       }
@@ -180,10 +180,11 @@ class RunPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             byte[] page = gzip(entries(10));
             engineCase.source().script(request -> new Answer(200, JSON, page, Duration.ZERO));
-            engineCase.settings().header(ACCEPT, JSON).variable("fromPosition", 1);
+            engineCase.settings().header(ACCEPT, JSON).parameter("fromPosition", 1);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification test "getPage" {
                       topic "topic"
+                      parameter fromPosition = 0
 
                       get page "https://source.test/events?gzip=true&position=${fromPosition}&pageSize=10" {
                         items json-items key jq '.id' {

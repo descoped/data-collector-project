@@ -1,21 +1,27 @@
 Specification
   id "TEST"
   name "paging"
-  topic "topic"
-  headers
-    "accept"
-      Template "application/xml"
-  variables
-    "baseURL"
+  topic
+    Template "topic"
+  parameters
+    "base"
       Template "http://0.0.0.0:PORT"
-  certificate null
+  source
+    Source
+      url
+        Template "${base}"
+      headers
+        "accept"
+          Template "application/xml"
+      certificate null
   identities []
   logins []
   functions
     Feed
       id "events"
+      parameters []
       url
-        Template "${baseURL}/api/events?position=${position}&pageSize=10"
+        Template "/api/events?position=${position}&pageSize=10"
       login null
       headers {}
       retry null
@@ -54,15 +60,14 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "event-doc"
+              target "event"
               arguments
-                "eventId"
+                "id"
                   LanguageQuery
                     language "xpath"
                     text "/entry/event-id"
                     input null
                     bindings {}
-              require []
       next
         Next
           name "position"
@@ -79,10 +84,11 @@ Specification
               bindings {}
       stop null
     Request
-      id "event-doc"
+      id "event"
+      parameters ["id"]
       method GET
       url
-        Template "${baseURL}/api/events/${eventId}?type=event"
+        Template "/api/events/${id}?type=event"
       login null
       headers {}
       body null

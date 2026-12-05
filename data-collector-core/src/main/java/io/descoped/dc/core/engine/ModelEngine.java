@@ -44,7 +44,8 @@ public final class ModelEngine {
      * @param texts           the specification's texts, compiled
      * @param queries         the specification's queries, compiled
      * @param certificates    the certificate bundles, or {@code null} when none are loaded
-     * @param workerVariables the variables given to the worker, which win over the specification's
+     * @param parameters      the values of the specification's parameters, those a task gave and the defaults
+     *                        evaluated ({@link #parameters})
      * @param workerHeaders   the headers given to the worker, sent when the specification has none
      * @param limit           the entry limit of the task, or {@code null} for none
      * @param entryCount      the count of the entry limit, kept by the worker over its runs, -1 before it counts
@@ -58,7 +59,7 @@ public final class ModelEngine {
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, CompiledTexts texts, CompiledQueries queries,
-                        CertificateFactory certificates, Map<String, Object> workerVariables,
+                        CertificateFactory certificates, Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
 
@@ -75,7 +76,7 @@ public final class ModelEngine {
             Objects.requireNonNull(configuration, "configuration");
             Objects.requireNonNull(texts, "texts");
             Objects.requireNonNull(queries, "queries");
-            Objects.requireNonNull(workerVariables, "workerVariables");
+            Objects.requireNonNull(parameters, "parameters");
             Objects.requireNonNull(workerHeaders, "workerHeaders");
             Objects.requireNonNull(entryCount, "entryCount");
             Objects.requireNonNull(committed, "committed");
@@ -94,7 +95,7 @@ public final class ModelEngine {
         public Setup withoutLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
-                    workerVariables, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events);
+                    parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events);
         }
 
         /**
@@ -105,7 +106,7 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
-                    workerVariables, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other);
+                    parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other);
         }
     }
 
@@ -131,7 +132,7 @@ public final class ModelEngine {
     }
 
     /**
-     * Runs the specification on the calling thread: evaluates its variables, then runs its start function, and
+     * Runs the specification on the calling thread: runs its start function, with the values of the parameters, and
      * returns when everything the run started has ended.
      *
      * @throws TerminationException when the run was stopped (see {@link #stop()})
@@ -190,56 +191,102 @@ public final class ModelEngine {
         return Masking.of(configuration).withSecretHeaders(Logins.headerNames(model.logins()));
     }
 
-    // the run's work: its variables, which the logins see too, then its start function
+    // the run's work: the parameters, which the logins see too, then its start function
     private void work() {
         Parts parts = parts(null);
-        Map<String, Object> variables = variables(parts.expressions());
-        parts.logins().runVariables(variables);
-        parts.functions().start(setup.model().start(), Frame.start(variables));
+        parts.logins().runVariables(setup.parameters());
+        parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
     }
 
     /**
-     * Runs one function of the specification on the calling thread, as a dry run of one page: the specification's
-     * variables are evaluated, then the function runs with its steps, and every call it makes is told and not followed
-     * ({@link Rehearsal}). A feed runs its first page: its paging value is the variable of its name when the variables
-     * give one, or else its start's; then its next value is read, and its stop. What the client and the content store
-     * of the setup are given is the caller's to record: a dry run gives a client that sends nothing and a store that
-     * keeps nothing.
+     * Runs one function of the specification on the calling thread, as a dry run of one page: the function runs with
+     * the parameters and its arguments, and every call it makes is told and not followed ({@link Rehearsal}). A feed
+     * runs its first page: its paging value is the argument of its name when the arguments give one, or else its
+     * start's; then its next value is read, and its stop. What the client and the content store of the setup are given
+     * is the caller's to record: a dry run gives a client that sends nothing and a store that keeps nothing.
      *
-     * @param function the id of a function of the specification
+     * @param function  the id of a function of the specification
+     * @param arguments the values of the function's parameters, and of a feed's paging value when one is given
      * @return what the steps did; a failure of a step is in it, with what the steps did before it
      */
-    public Rehearsal.Outcome rehearse(String function) {
+    public Rehearsal.Outcome rehearse(String function, Map<String, Object> arguments) {
         Rehearsal rehearsal = new Rehearsal();
         Parts parts = parts(rehearsal);
         Page page = null;
         Boolean ends = null;
         String kept = null;
+        Map<String, Object> parameters = setup.parameters();
         try {
-            Map<String, Object> variables = variables(parts.expressions());
+            Map<String, Object> variables = new LinkedHashMap<>(parameters);
             if (setup.model().functions().get(function) instanceof Feed feed) {
                 String name = feed.start().name();
-                Frame start = Frame.start(variables);
-                Object value = setup.workerVariables().containsKey(name) ? setup.workerVariables().get(name)
+                feed.parameters().forEach(parameter -> variables.put(parameter, arguments.get(parameter)));
+                Frame start = Frame.start(variables, parameters);
+                Object value = arguments.containsKey(name) ? arguments.get(name)
                         : parts.functions().start(feed, variables, start);
                 page = new Page(variables, value, false, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions(), parts.masking()),
-                            page).position();
+                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions(), parts.masking()), page).position();
                     FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
                 }
                 if (!page.isEndOfStream()) {
                     ends = page.ends();
                 }
             } else {
+                variables.putAll(arguments);
                 page = new Page(variables, null, false, rehearsal);
-                parts.functions().alone(function, variables, page);
+                parts.functions().alone(function, variables, parameters, page);
             }
             return rehearsal.outcome(page, ends, kept, null);
         } catch (RuntimeException e) {
             return rehearsal.outcome(page, ends, kept, e);
         }
+    }
+
+    /**
+     * The values of the parameters of a specification, as a run has them: a value given is used as it is, and wins; a
+     * default that holds an expression is the value of its first expression, with its type, read in the written order,
+     * so that it reads the parameters before it; a whole number or a boolean is itself, and any other default is its
+     * text.
+     *
+     * @param model         the model of the specification
+     * @param texts         its compiled texts
+     * @param configuration the configuration, which an expression reads as {@code ENV}
+     * @param given         the values given for the parameters, with their types
+     * @return the values, by name, in the order of the parameters
+     * @throws EvaluationException when a default cannot be evaluated; the message names the parameter, never a value
+     */
+    public static Map<String, Object> parameters(Specification model, CompiledTexts texts,
+                                                 ConfigurationMap configuration, Map<String, Object> given) {
+        Expressions expressions = new Expressions(texts, configuration);
+        Map<String, Object> values = new LinkedHashMap<>();
+        model.parameters().forEach((name, value) -> {
+            if (given.containsKey(name)) {
+                values.put(name, given.get(name));
+            } else if (value instanceof Literal literal) {
+                values.put(name, literal.value());
+            } else {
+                CompiledExpression expression = expressions.expression(Expressions.text(value));
+                values.put(name, expression.isExpression() ? evaluate(name, expression, expressions, values)
+                        : Expressions.text(value));
+            }
+        });
+        return values;
+    }
+
+    /**
+     * The topic of a specification, its template filled with the values of its parameters.
+     *
+     * @param model         the model of the specification
+     * @param texts         its compiled texts
+     * @param configuration the configuration, which an expression reads as {@code ENV}
+     * @param parameters    the values of its parameters ({@link #parameters})
+     * @return the topic
+     */
+    public static String topic(Specification model, CompiledTexts texts, ConfigurationMap configuration,
+                               Map<String, Object> parameters) {
+        return new Expressions(texts, configuration).fill(model.topic(), parameters, "topic");
     }
 
     // what runs the functions of the run, or of a dry run
@@ -255,8 +302,10 @@ public final class ModelEngine {
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
         GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
-        RequestSender sender = new RequestSender(setup.client(), settings, setup.model().headers(),
-                setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
+        String source = setup.model().source() == null ? null
+                : expressions.fill(setup.model().source().url(), setup.parameters(), "source.url");
+        RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
+                setup.parameters(), setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
                 queries, logins, events);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
@@ -267,33 +316,13 @@ public final class ModelEngine {
         return new Parts(expressions, logins, functions, settings.masking());
     }
 
-    // the specification's variables, each evaluated once, in the written order, a later one reading an earlier one;
-    // a variable given to the worker wins and is never evaluated. A text with an expression is the value of its first
-    // expression, with its type; a literal is its number or boolean; a text without an expression stays as it is
-    private Map<String, Object> variables(Expressions expressions) {
-        Map<String, Object> variables = new LinkedHashMap<>();
-        setup.model().variables().forEach((name, value) -> variables.put(name,
-                value instanceof Literal literal ? literal.value() : Expressions.text(value)));
-        variables.putAll(setup.workerVariables());
-        setup.model().variables().forEach((name, value) -> {
-            String text = Expressions.text(value);
-            if (!setup.workerVariables().containsKey(name) && text != null && !(value instanceof Literal)) {
-                CompiledExpression expression = expressions.expression(text);
-                if (expression.isExpression()) {
-                    variables.put(name, evaluate(name, expression, expressions, variables));
-                }
-            }
-        });
-        return variables;
-    }
-
     private static Object evaluate(String name, CompiledExpression expression, Expressions expressions,
                                    Map<String, Object> variables) {
         try {
             return expression.value(expressions.scope(variables));
         } catch (RuntimeException e) {
-            throw new EvaluationException("The specification's variable '" + name
-                    + "' could not be evaluated when the run started", e);
+            throw new EvaluationException("The default of the specification's parameter '" + name
+                    + "' could not be evaluated", e);
         }
     }
 }

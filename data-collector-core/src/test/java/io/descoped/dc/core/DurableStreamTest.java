@@ -46,7 +46,9 @@ class DurableStreamTest {
     static final String SPECIFICATION = """
             specification durable "pages" {
               topic "durable"
-              header accept = "application/xml"
+              source "https://source.test" {
+                header accept = "application/xml"
+              }
 
               feed loop "https://source.test/events?position=${fromPosition}" {
                 start fromPosition = %s

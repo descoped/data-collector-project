@@ -1,11 +1,13 @@
 specification CALLS "Calls" {
   get page "u" {
     call none()
-    call one(a = jq '.a') require a
+    call one(a = jq '.a')
     call two(
       a = jq '.a',
       b = body
-    ) require a, b
+    )
+    call bare(a, b)
+    call mixed(a, b = body)
     call three(
       a = jq '.a',
       b = body,

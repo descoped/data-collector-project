@@ -24,10 +24,12 @@ class MaskedModelTest {
         ReadResult read = SpecificationReader.read("masked.dc", """
                 specification masked "secrets in the text" {
                   topic "masked"
-                  header Authorization = "Bearer %1$s"
-                  header Accept = "application/json"
-                  var apiKey = "%1$s"
-                  var pageSize = "10"
+                  source "http://localhost" {
+                    header Authorization = "Bearer %1$s"
+                    header Accept = "application/json"
+                  }
+                  parameter apiKey = "%1$s"
+                  parameter pageSize = "10"
 
                   get list "http://localhost/list?token=%1$s&size=10" {
                     header X-Api-Key = "%1$s"

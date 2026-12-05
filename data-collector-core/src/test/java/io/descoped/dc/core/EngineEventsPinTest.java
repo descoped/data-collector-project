@@ -76,9 +76,11 @@ class EngineEventsPinTest {
     static final String SPECIFICATION = """
             specification EVENTS "events" {
               topic "events"
-              header accept = "application/json"
-              header Authorization = "Bearer synthetic-token"
-              var nextPage = "0"
+              source "https://source.test" {
+                header accept = "application/json"
+                header Authorization = "Bearer synthetic-token"
+              }
+              parameter nextPage = "0"
 
               feed loop "https://source.test%s?page=${fromPage}" {
                 start fromPage = ${nextPage}

@@ -152,9 +152,9 @@ sequenceDiagram
     alt the text has a mistake, or the check finds an error
         T-->>C: 400 Bad Request (diagnostics, each with its place)
     end
-    T->>S: createOrRejectTask(model)
-    S->>S: lock the id, look for a running task with it or on its topic
-    alt a task with this id or on this topic is running
+    T->>S: createOrRejectTask(model, settings and parameters)
+    S->>S: build the worker, fill in its topic, look for a running task on the topic
+    alt a task on this topic is running
         S-->>T: rejected
         T-->>C: 409 Conflict
     else
@@ -183,8 +183,9 @@ sequenceDiagram
 
 ## Tasks
 
-A task runs one specification. The server runs at most one task per specification `id` at a time. Task ids are UUIDv7
-values.
+A task runs one specification, with the values the request gives its parameters. A topic has one writer: the
+server runs at most one task on a topic at a time, so one text runs for two topics at once when its topic reads a
+parameter (`topic "sirius-person-${event}"`). Task ids are UUIDv7 values.
 
 ### PUT /tasks
 
@@ -193,7 +194,7 @@ Start a task.
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | the task's settings, each at most once, each optional: `limit`, `read-ahead`, `debug` (below) |
+| Query parameters | each at most once, each optional: the task's settings, `limit`, `read-ahead` and `debug`, and the values of the specification's parameters, every other name (below) |
 | Headers | none are read; `Content-Type: text/plain; charset=utf-8` is customary |
 | Request body | the text of a specification, in the [specification language](specification-language.md), read as UTF-8 whatever the request says. Send a file with `curl --data-binary`, which keeps its line ends; `-d` drops them, and a `//` comment then runs to the end of the body. |
 | Response body | none, except for a refused specification: the diagnostics, as JSON |
@@ -201,25 +202,38 @@ Start a task.
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | A task with the same specification `id` is running, or a running task writes to the specification's topic or its page topic (`<topic>-pages`): a topic has one writer. These are looked at after the text is checked, before the worker is built. |
+| `409 Conflict` | A running task writes to the task's topic, filled with the parameters' values, or its page topic (`<topic>-pages`): a topic has one writer. This is looked at after the worker is built, which opens no topic. |
 | `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found, and the warnings of the check with them. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
-| `400 Bad Request` | A query parameter is not a setting, is given twice, or has a value the setting does not take: `{"message":"..."}`, which names the setting and what it takes. The body is not read, and no task is created. |
+| `400 Bad Request` | A query parameter is given twice, or a setting has a value it does not take: `{"message":"..."}`, which names the setting or the parameter and what a setting takes. The body is not read, and no task is created. |
+| `400 Bad Request` | The default of a parameter of the specification cannot be evaluated: `{"message":"..."}`, which names the parameter and shows no value. No topic is opened. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
 | `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
 
 **The task's settings** are how the task runs, not what it collects, so they are not lines of the text. A setting
 the request does not give is the server's default ([Administration](administration.md#task-settings)).
 
+**The specification's parameters.** Every query parameter that is not a setting gives a value for a parameter of the
+specification (`parameter event = "utkast"`): `PUT /tasks?event=fastsatt`. The value is text, read as the type of
+the parameter's default: a whole number, `true` or `false`, or any text; it is never evaluated, so a `${` in it is
+text. A name the specification has no parameter of refuses the task (`variable.unknown-parameter`), and so does a
+value its type does not take (`variable.parameter-type`), with a message that names the type, never the value. A
+specification cannot have a parameter named `limit`, `read-ahead` or `debug` (`check.reserved-name`), so a name is
+either a setting or a parameter, never both. A parameter the request does not give is its default.
+
 | Setting | Takes | Meaning |
 |---|---|---|
 | `limit` | a whole number from 1 | The entry limit: the stream ends early, once the count of entries started and of `items` steps after the first reaches it, so a limit of 26 on pages of 10 writes 24 entries. The page it cuts is not kept, and a later task writes the rest of it. Default `data.collector.task.limit`, none. |
 | `read-ahead` | a whole number from 0 | How many positions a feed reads ahead of what is published. 0 asks for the next page once a page is complete. Default `data.collector.task.read-ahead`, 0. |
-| `debug` | `true` or `false` | Whether the task logs, at `INFO`, each response it fetches: its status and URL (masked), the variables (secret values masked) and the document. Default `data.collector.task.debug`, `false`. |
+| `debug` | `true` or `false` | Whether the task logs, at `INFO`, each response it fetches: its status and URL (masked), the names its step sees (secret values masked) and the document. Default `data.collector.task.debug`, `false`. |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?limit=499&read-ahead=30' \
   -H 'content-type: text/plain; charset=utf-8' \
   --data-binary @examples/specs/enhetsregisteret-test-spec.dc
+
+curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?read-ahead=150&event=fastsatt' \
+  -H 'content-type: text/plain; charset=utf-8' \
+  --data-binary @examples/specs/ske-sirius-person-spec.dc
 ```
 
 The server reads the body in steps, and each step runs only when the ones before it found no error:
@@ -232,7 +246,9 @@ The server reads the body in steps, and each step runs only when the ones before
    `POST /specifications/validate`. The answer holds every diagnostic of the check, errors and warnings; the limits
    of dc are looked at only when the checks found no error, and the texts and queries only when the limits found
    none. A warning alone does not stop a task.
-4. The worker is built: a processor or a certificate bundle the server does not have refuses the specification.
+   The values the request gives the parameters are checked here too.
+4. The worker is built: a processor or a certificate bundle the server does not have refuses the specification. The
+   parameters are evaluated and the topic filled in.
 
 A specification is refused for:
 
@@ -244,7 +260,7 @@ A specification is refused for:
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
 | `expression.*`, `query.*` | A text or a query a run evaluates does not compile: a wrong expression, a query in a language the server does not have (`query.unknown-language`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
-| `variable.*` | A variable is read where a call path does not set it: `variable.unset`, at the text, the binding, the `require`, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread` ([a variable that is not set](specification-language.md#a-variable-that-is-not-set)). |
+| `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](specification-language.md#a-variable-that-is-not-set)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.secrets.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
@@ -428,7 +444,7 @@ diagnostic as a line of text ([Administration: checking a specification file](ad
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | none |
+| Query parameters | the values of the specification's parameters, as `PUT /tasks` takes them: each is checked as a task's is |
 | Request body | the text of a specification, as for `PUT /tasks` |
 | Response | `200 OK`, `Content-Type: application/json`: `{"valid":...,"diagnostics":[...]}` |
 
@@ -487,7 +503,7 @@ an author uses it, and what it cannot do, is in
 | Path parameters | none |
 | Query parameters | `function`: the id of the request function or the feed to try, once |
 | Headers | none are read; `Content-Type: application/json` is customary |
-| Request body | one JSON object, read as UTF-8 whatever the request says: the text of the specification, the saved response and the variables (below) |
+| Request body | one JSON object, read as UTF-8 whatever the request says: the text of the specification, the saved response, the values of the specification's parameters and the arguments of the function (below) |
 | Response | `Content-Type: application/json`: what the page would do, or its diagnostics, or a message |
 
 The body is one JSON object, so the text of the specification and the response it is tried against arrive in one
@@ -500,20 +516,21 @@ parser and no temporary file. Its fields:
 | `response.status` | the status code, 100 to 599; 200 when it is left out |
 | `response.headers` | an object of header names, each value a text or a list of texts; the names may have any case. The content type a store writes comes from `Content-Type` |
 | `response.body` | the body, a text sent as UTF-8; or `response.bodyBase64`, the bytes in base64, for a body that is not text, such as a gzip file. Neither: an empty body |
-| `variables` | optional: an object of variables, each a text, a number, a boolean or `null`. A variable given wins over the specification's of the same name, which is then not evaluated, as for `WorkerBuilder.variable` |
+| `parameters` | optional: an object of the values of the specification's parameters, each a text, a whole number or a boolean, read as `PUT /tasks` reads its query parameters: as text, of the type of the parameter's default, never evaluated |
+| `arguments` | optional: an object of the function's arguments, as a call gives them, each a text, a number, a boolean or `null`: every parameter the function takes, and nothing else; for a feed, also its paging value under its name, to try a later page |
 
 The server reads the body in steps, each only when the ones before it found no error: the JSON object; the text of
 the specification, read and checked as `PUT /tasks` reads and checks it (steps 1 to 3 of
 [PUT /tasks](#put-tasks)); then the dry run. A dry run sees none of the server's configuration as `ENV`, so that no
-configuration value reaches its answer: an expression that reads `ENV` gets `null`, and a variable that reads it is
-given as a variable of the dry run. The server's `data.collector.secret-headers` are masked as in a run. Nothing is
-logged of the body, the text or a variable's value.
+configuration value reaches its answer: an expression that reads `ENV` gets `null`, and a parameter whose default
+reads it is given as a parameter of the dry run. The server's `data.collector.secret-headers` are masked as in a
+run. Nothing is logged of the body, the text, a parameter's or an argument's value.
 
 | Status | When |
 |---|---|
 | `200 OK` | The function ran on the saved response: the answer is what the page would do (below), also when a step of the page failed. |
 | `400 Bad Request` | The text of the specification is refused: `{"diagnostics":[...]}`, the [diagnostics](#the-diagnostic-object) as `PUT /tasks` gives them, each with its line and column in the text of `specification`. |
-| `400 Bad Request` | `{"message":"..."}`: the query parameter `function` is missing or given twice, the body is not the JSON object above, or the dry run cannot try the function (it is not a function of the specification, it is a feed whose start is a request and whose paging value the variables do not give, it has a `process` step, it signs its body or calls a function that does, or the saved status is the one its `retry while` sends the request again for). The message names fields and ids only, never a part of the body. |
+| `400 Bad Request` | `{"message":"..."}`: the query parameter `function` is missing or given twice, the body is not the JSON object above, or the dry run cannot try the function (it is not a function of the specification, it takes a parameter no argument gives, or an argument it does not take is given, it is a feed whose start is a request and whose paging value the arguments do not give, a parameter's default cannot be evaluated, it has a `process` step, it signs its body or calls a function that does, or the saved status is the one its `retry while` sends the request again for). The message names fields and ids only, never a part of the body. |
 | `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
 
 The answer of a page:
@@ -521,7 +538,7 @@ The answer of a page:
 | Field | Meaning |
 |---|---|
 | `function` | the id of the function tried |
-| `request` | the function's request, which the saved response answered: `method`, `url` (filled in), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a variable it reads is not set. A dry run runs no login: each header of the request's login is `****` |
+| `request` | the function's request, which the saved response answered: `method`, `url` (filled in), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a feed's first page) |
 | `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
@@ -585,8 +602,8 @@ always present:
 |---|---|
 | `severity` | `ERROR` (the specification does not run) or `WARNING` (it runs, but probably not as its author meant) |
 | `code` | a short, stable text that names the kind of problem, such as `expression.syntax` |
-| `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, a header or a variable of the specification, or a text with a mistake. Every address is in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in and the parts down to what is wrong, as in `list#1.0:split:input`; a finding that depends on the call path from the start function names the calls on it, as in `list#1/document#0`. |
-| `field` | the field the diagnostic is about, or `null`: the component of the model's record (`target`, `key`, `url`, `text`); for a header or a variable of the specification, its name in a map (`headers[Accept]`, `variables[from]`) |
+| `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, its topic, its source or one of its parameters, or a text with a mistake. Every address is in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in and the parts down to what is wrong, as in `list#1.0:split:input`; a finding that depends on the call path from the start function names the calls on it, as in `list#1/document#0`. |
+| `field` | the field the diagnostic is about, or `null`: the component of the model's record (`target`, `key`, `url`, `text`); for the topic, the source or a parameter of the specification, `topic`, `source.url`, its name in a map (`source.headers[Accept]`, `parameters[from]`) |
 | `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of a text or a query (`expression.*`, `query.*`), the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the limits has none |
 | `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the model is at the part its address and field name in the text, or else at the step or the function its address names; a diagnostic of a text or a query is at that text (a wrong URL at the URL, a wrong key of a store at the key); one with a call path in its address is at its place in the last function of the path. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
 | `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |

@@ -26,9 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * Each run takes the example's text (SpecificationSource), read into the model.
  *
- * The specification's baseURL is a placeholder (http://0.0.0.0:PORT) that its user fills in, as the server's own
- * test does. Here a baseURL variable given to the worker, which wins over the specification's, is a fixed origin, and
- * the host mapping sends that origin to the test server, so the manifests do not name the test server's port.
+ * The default of the specification's parameter base, the URL of its source, is a placeholder (http://0.0.0.0:PORT)
+ * that its user fills in, as the server's own test does. Here the value given for base, as a task gives it, is a
+ * fixed origin, and the host mapping sends that origin to the test server, so the manifests do not name the test server's port.
  *
  * Only the entry stream has a golden file. A page's content holds the feed's "next" link, which names the test
  * server's own port, so the page stream is checked by its positions.
@@ -55,7 +55,7 @@ class PageTestGoldenRunTest {
     void run(ContentStore contentStore) {
         CompiledRun.run(ExampleSettings.apply(Worker.newBuilder(), "page-test", null)
                 .specification(SpecificationSource.pageTest())
-                .variable("baseURL", ORIGIN)
+                .parameter("base", ORIGIN)
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true)

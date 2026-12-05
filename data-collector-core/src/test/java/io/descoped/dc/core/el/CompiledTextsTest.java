@@ -34,7 +34,7 @@ class CompiledTextsTest {
     static final String URL = "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}";
     static final String START_URL = "https://api.example.test/start";
     static final String SYNTAX = "expression.syntax";
-    static final String HEADER = "headers[Authorization]";
+    static final String HEADER = "source.headers[Authorization]";
     static final String NEXT_PAGE = "${nextPage}";
     static final String FIELD = "url";
     static final String PLACEHOLDER = "PLACEHOLDER";
@@ -43,15 +43,15 @@ class CompiledTextsTest {
     static final String SPECIFICATION = """
             specification TEXTS "compiled texts" {
               topic "texts"
-              var pageSize = "10"
-              var first    = ${cast.toLong(pageSize) + 1}
+              parameter pageSize = "10"
+              parameter first    = ${cast.toLong(pageSize) + 1}
 
               get start "https://api.example.test/start" {
                 call loop(nextPage = jq '.first')
                 call loop(nextPage = jq '.second')
               }
 
-              feed loop "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}" {
+              feed loop(nextPage) "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}" {
                 header x-page-size = "${pageSize}"
                 start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
@@ -94,25 +94,25 @@ class CompiledTextsTest {
     void thatTheTableHoldsEachTextOfASpecificationOnce() {
         CompiledTexts texts = texts(specification());
 
-        assertEquals(Set.of(START_URL, URL, "${pageSize}", "entry", NEXT_PAGE), texts.templateTexts(),
-                "the URLs, the header, the store's key, the start's value; a query's text is not a template");
+        assertEquals(Set.of(START_URL, URL, "${pageSize}", "entry", NEXT_PAGE, "texts"), texts.templateTexts(),
+                "the URLs, the header, the store's key, the start's value, the topic; a query's text is not a template");
         assertEquals(Set.of(NEXT_PAGE, "10", "${cast.toLong(pageSize) + 1}"), texts.expressionTexts(),
-                "the start's value, the specification's variables");
+                "the start's value, the specification's parameters");
 
         assertSame(texts.template(URL), texts.template(URL));
         assertSame(texts.expression(NEXT_PAGE), texts.expression(NEXT_PAGE));
         // a text the table does not hold is compiled each time and not kept
         assertNotSame(texts.template("${pageSize}-x"), texts.template("${pageSize}-x"));
-        assertEquals(5, texts.templateTexts().size());
+        assertEquals(6, texts.templateTexts().size());
     }
 
-    // a variable given to the worker is a value, never evaluated: its text is not looked at, and the worker is built
-    // with a text that would not parse as an expression, with the table of a worker built without it
+    // a parameter a task gives is a value, never evaluated: its text is not looked at, and the worker is built with a
+    // text that would not parse as an expression, with the table of a worker built without it
     @Test
-    void thatAVariableGivenToTheWorkerIsNeverCompiled() {
+    void thatAParameterATaskGivesIsNeverCompiled() {
         Worker worker = Worker.newBuilder()
                 .specification(specification())
-                .variable("password", "pa${ss +}word")
+                .parameter("first", "pa${ss +}word")
                 .build();
         Worker without = Worker.newBuilder().specification(specification()).build();
 
@@ -207,11 +207,11 @@ class CompiledTextsTest {
 
     // a variable of the specification has no step
     @Test
-    void thatAWrongSpecificationVariableIsOneDiagnosticWithoutAnAddress() {
+    void thatAWrongSpecificationParameterIsOneDiagnosticWithoutAnAddress() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
                 specification BROKEN "a broken variable" {
                   topic "broken"
-                  var first = ${cast.toLong(pageSize) +}
+                  parameter first = ${cast.toLong(pageSize) +}
 
                   get start "https://api.example.test/start" {
                   }
@@ -220,20 +220,22 @@ class CompiledTextsTest {
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         assertNull(diagnostics.getFirst().address());
-        assertEquals("variables[first]", diagnostics.getFirst().field());
+        assertEquals("parameters[first]", diagnostics.getFirst().field());
         assertEquals(new Diagnostic.Range(24, 25), diagnostics.getFirst().range());
-        assertTrue(diagnostics.getFirst().toString().contains("(specification) (variables[first])"),
+        assertTrue(diagnostics.getFirst().toString().contains("(specification) (parameters[first])"),
                 diagnostics.getFirst()::toString);
     }
 
-    // a header of the specification is a template and has no step; the same wrong header of a step is its own
+    // a header of the source is a template and has no step; the same wrong header of a step is its own
     // diagnostic, at the place of the header's value
     @Test
     void thatAWrongSpecificationHeaderIsOneDiagnosticWithoutAnAddress() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
                 specification BROKEN "a broken header" {
                   topic "broken"
-                  header Authorization = "Bearer ${token +}"
+                  source "https://api.example.test" {
+                    header Authorization = "Bearer ${token +}"
+                  }
 
                   get start "https://api.example.test/start" {
                     header Authorization = "Bearer ${token +}"

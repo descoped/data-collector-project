@@ -22,11 +22,13 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
@@ -38,6 +40,7 @@ import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.dsl.Tokens;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -99,9 +102,9 @@ final class RandomModels {
         for (String id : ids) {
             functions.put(id, random.nextInt(3) == 0 ? feed(id) : request(id));
         }
-        Map<String, Value> variables = new LinkedHashMap<>();
+        Map<String, Value> parameters = new LinkedHashMap<>();
         for (String name : distinctNames(random.nextInt(4))) {
-            variables.put(name, random.nextInt(3) == 0 ? null : value());
+            parameters.put(name, value());
         }
         List<JwtIdentity> identities = new ArrayList<>();
         for (String id : distinctNames(random.nextInt(3))) {
@@ -111,8 +114,14 @@ final class RandomModels {
         for (String id : distinctNames(random.nextInt(3))) {
             logins.add(login(id));
         }
-        return new Specification(name(), plain(true), plain(true), headers(), variables,
-                optional(() -> plain(true)), identities, logins, functions, ids.get(random.nextInt(ids.size())));
+        Source source = random.nextInt(3) == 0 ? null
+                : new Source(value(), headers(), optional(() -> plain(true)));
+        Template topic = template();
+        if (topic.text().isBlank()) {
+            topic = new Template("t" + topic.text());
+        }
+        return new Specification(name(), plain(true), topic, parameters, source, identities, logins, functions,
+                ids.get(random.nextInt(ids.size())));
     }
 
     private JwtIdentity identity(String id) {
@@ -156,7 +165,7 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             accept.add(accept());
         }
-        return new Request(id, Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
+        return new Request(id, distinctNames(random.nextInt(3)), Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
                 headers(),
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
@@ -171,7 +180,7 @@ final class RandomModels {
         Start start = random.nextBoolean() ? Start.of(paging, value()) : Start.get(paging, value(), query());
         Stop stop = random.nextBoolean() ? null
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
-        return new Feed(id, value(), optional(this::name), headers(), optional(this::retry), accept, start, steps(0),
+        return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), headers(), optional(this::retry), accept, start, steps(0),
                 new Next(random.nextInt(5) == 0 ? name() : paging, query()), stop);
     }
 
@@ -262,9 +271,9 @@ final class RandomModels {
     private Call call() {
         Map<String, Query> arguments = new LinkedHashMap<>();
         for (String name : distinctNames(random.nextInt(4))) {
-            arguments.put(name, query());
+            arguments.put(name, random.nextInt(3) == 0 ? new Reference(name) : query());
         }
-        return new Call(name(), arguments, distinctNames(random.nextInt(3)));
+        return new Call(name(), arguments);
     }
 
     private Items items(int depth) {
@@ -305,6 +314,10 @@ final class RandomModels {
     // ---- queries: a pipeline of one to four terms
 
     private Query query() {
+        if (random.nextInt(6) == 0) {
+            // a name alone is a query of its own, never the input of another
+            return new Reference(nameTerm());
+        }
         Query query = switch (random.nextInt(5)) {
             case 0 -> new ResponseBody();
             case 1 -> new StreamItems(random.nextBoolean() ? StreamFormat.JSON : StreamFormat.XML);
@@ -418,6 +431,12 @@ final class RandomModels {
 
     private String name() {
         return NAMES.get(random.nextInt(NAMES.size()));
+    }
+
+    // a name a query reads alone: not a word that starts a statement
+    private String nameTerm() {
+        List<String> names = NAMES.stream().filter(Tokens::isNameTerm).toList();
+        return names.get(random.nextInt(names.size()));
     }
 
     private String stringName() {

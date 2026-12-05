@@ -22,7 +22,7 @@ class RecoveryTest {
     private static final String TEXT = """
             specification RECOVER "Recover" {
               tpoic "recover"
-              var baseURL = "https://example.org"
+              parameter baseURL = "https://example.org"
 
               feed page "${baseURL}/page?from=${fromPage}" {
                 header Authorization =

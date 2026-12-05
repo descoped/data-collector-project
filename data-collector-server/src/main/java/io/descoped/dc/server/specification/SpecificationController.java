@@ -75,9 +75,13 @@ public class SpecificationController implements Controller {
         exchange.setStatusCode(400);
     }
 
-    // the request was understood whatever the text is, so the answer is 200, also for a body that does not read
+    // the request was understood whatever the text is, so the answer is 200, also for a body that does not read; the
+    // query parameters are values of the specification's parameters, checked as a task's are
     private static void validate(HttpServerExchange exchange, String body) {
-        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body).diagnostics());
+        Map<String, String> parameters = new LinkedHashMap<>();
+        exchange.getQueryParameters().forEach((name, values) -> parameters.put(name, values.getLast()));
+        DiagnosticsAnswer.validated(exchange, SpecificationBody.check(SpecificationBody.BODY, body, parameters)
+                .diagnostics());
     }
 
     // the body is read, the text checked as PUT /tasks checks it, and the function tried; a text the check refuses is
@@ -96,15 +100,15 @@ public class SpecificationController implements Controller {
             return;
         }
         CheckedSpecification checked = SpecificationBody.check(DryRunBody.SPECIFICATION_FILE, read.specification(),
-                read.variables().keySet());
+                read.parameters());
         if (checked.hasErrors()) {
             DiagnosticsAnswer.refused(exchange, checked.diagnostics());
             return;
         }
         DryRun.Result result;
         try {
-            result = DryRun.run(checked.model(), functions.getFirst(), read.response(), read.variables(),
-                    dryRunConfiguration);
+            result = DryRun.run(checked.model(), functions.getFirst(), read.response(), read.parameters(),
+                    read.arguments(), dryRunConfiguration);
         } catch (DryRunRefusedException e) {
             DryRunAnswer.refused(exchange, e.getMessage());
             return;

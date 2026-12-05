@@ -41,7 +41,7 @@ class MockDataTest {
                         }
                       }
 
-                      get event "%s/${eventId}?type=event" {
+                      get event(eventId) "%s/${eventId}?type=event" {
                         store event
                       }
                     }

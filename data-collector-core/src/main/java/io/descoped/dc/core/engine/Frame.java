@@ -6,41 +6,56 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Where a step runs: the variables it reads, the document its queries read, the response of the function it is a step
- * of, and, under an item, the item's slot in the stream. A frame belongs to one thread; a call, an item and an element
- * of an {@code each} run in a new frame made from it.
+ * Where a step runs: the variables it reads, the parameters of the specification, the document its queries read, the
+ * response of the function it is a step of, and, under an item, the item's slot in the stream. A frame belongs to one
+ * thread; a call, an item and an element of an {@code each} run in a new frame made from it. A call gives the function
+ * it calls the parameters of the specification and its arguments, nothing else of the frame.
  *
- * @param variables the variables, which the frame's own steps add to ({@code next})
- * @param document  the document queries read: the function's response, the item, or the element of an {@code each};
- *                  {@code null} before any request
- * @param response  the response of the function, {@code null} before any request
- * @param slot      the slot of the item the frame is under, or {@code null}
- * @param isItem    whether the frame is the item itself, whose {@code store} stores the item; under a call or in an
- *                  {@code each}, a {@code store} stores the function's response
- * @param retry     the {@code retry while} rule of the nearest {@code get} on the path that has one, or {@code null}
+ * @param variables  the variables, which the frame's own steps add to ({@code process})
+ * @param parameters the values of the specification's parameters, which every function sees
+ * @param document   the document queries read: the function's response, the item, or the element of an
+ *                   {@code each}; {@code null} before any request
+ * @param response   the response of the function, {@code null} before any request
+ * @param slot       the slot of the item the frame is under, or {@code null}
+ * @param isItem     whether the frame is the item itself, whose {@code store} stores the item; under a call or in an
+ *                   {@code each}, a {@code store} stores the function's response
+ * @param retry      the {@code retry while} rule of the nearest {@code get} on the path that has one, or {@code null}
  */
-record Frame(Map<String, Object> variables, Doc document, Fetched response, Slot slot, boolean isItem, Retry retry) {
+record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response, Slot slot,
+             boolean isItem, Retry retry) {
 
     /**
-     * The frame of a run's start, before any request.
+     * The frame of a run's start, before any request: its variables are the parameters.
      *
-     * @param variables the run's variables
+     * @param parameters the values of the specification's parameters
      * @return the frame
      */
-    static Frame start(Map<String, Object> variables) {
-        return new Frame(new LinkedHashMap<>(variables), null, null, null, false, null);
+    static Frame start(Map<String, Object> parameters) {
+        return start(parameters, parameters);
+    }
+
+    /**
+     * The frame of a function that runs alone, before any request.
+     *
+     * @param variables  the function's variables: the parameters and its own
+     * @param parameters the values of the specification's parameters
+     * @return the frame
+     */
+    static Frame start(Map<String, Object> variables, Map<String, Object> parameters) {
+        return new Frame(new LinkedHashMap<>(variables), parameters, null, null, null, false, null);
     }
 
     /**
      * The frame of a function that fetched a response.
      *
-     * @param variables the function's variables
+     * @param variables its variables
      * @param response  its response
      * @param retry     its {@code retry while} rule
      * @return the frame, under the same item as this one
      */
     Frame function(Map<String, Object> variables, Fetched response, Retry retry) {
-        return new Frame(new LinkedHashMap<>(variables), Doc.of(response.body()), response, slot, false, retry);
+        return new Frame(new LinkedHashMap<>(variables), parameters, Doc.of(response.body()), response, slot, false,
+                retry);
     }
 
     /**
@@ -52,7 +67,7 @@ record Frame(Map<String, Object> variables, Doc document, Fetched response, Slot
      * @return the frame
      */
     Frame item(Map<String, Object> variables, Doc item, Slot itemSlot) {
-        return new Frame(new LinkedHashMap<>(variables), item, response, itemSlot, true, retry);
+        return new Frame(new LinkedHashMap<>(variables), parameters, item, response, itemSlot, true, retry);
     }
 
     /**
@@ -62,7 +77,7 @@ record Frame(Map<String, Object> variables, Doc document, Fetched response, Slot
      * @return the frame, with a copy of the variables
      */
     Frame element(Doc element) {
-        return new Frame(new LinkedHashMap<>(variables), element, response, slot, false, retry);
+        return new Frame(new LinkedHashMap<>(variables), parameters, element, response, slot, false, retry);
     }
 
     /**

@@ -50,7 +50,9 @@ class RetryWhileTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification RETRY-WHILE "retry while" {
                       topic "retry-while"
-                      header accept = "application/xml"
+                      source "https://source.test" {
+                        header accept = "application/xml"
+                      }
 
                       get page "https://source.test/events?position=1&pageSize=10" {
                         retry while 404 every 300ms

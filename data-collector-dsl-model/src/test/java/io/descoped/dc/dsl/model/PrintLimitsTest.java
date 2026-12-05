@@ -41,7 +41,7 @@ class PrintLimitsTest {
         List<Step> steps = new ArrayList<>(STEPS);
         for (int i = 0; i < STEPS; i++) {
             steps.add(i % 2 == 0 ? new Store(new Template("entry-${position}"), Map.of())
-                    : new Call("g", Map.of("id", Models.jq(".id")), List.of()));
+                    : new Call("g", Map.of("id", Models.jq(".id"))));
         }
         Specification model = Models.specification(Models.get(F, steps.toArray(Step[]::new)));
         String text = Printed.text(model, "steps");

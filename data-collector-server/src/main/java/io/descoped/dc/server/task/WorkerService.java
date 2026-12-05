@@ -157,23 +157,24 @@ public class WorkerService implements Service {
     }
 
     /**
-     * Starts a worker for the model of a specification, unless one runs for its id or a running one writes to its
-     * topic.
+     * Starts a worker for the model of a specification, unless a running one writes to its topic, which the values of
+     * the specification's parameters fill in: the same specification may run for two topics at once.
      *
      * @param specification the model of the specification
      * @param settings      how the task runs: its entry limit, read-ahead and debug, each the configuration's default
-     *                      when it is not given
-     * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
-     * writes to the topic
+     *                      when it is not given, and the values of the specification's parameters
+     * @return the worker's id, or {@code null} if the task was rejected: a running task writes to the topic
      * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, the limits of
      *                                       dc or the compile of its texts and queries find an error, or it names a processor or a certificate
      *                                       bundle the server does not have; then no worker is built and no topic is
      *                                       opened
+     * @throws IllegalArgumentException      when the default of a parameter cannot be evaluated; the message names the
+     *                                       parameter, and no topic is opened
      */
     public String createOrRejectTask(Specification specification, TaskSettings settings) {
-        // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
-        // running one writes to is refused, as a second run of the same specification is (K2). One lock for every
-        // task, because the two specifications have different ids
+        // the store keeps what is buffered by topic, so a topic has one writer: a task on a topic a running one writes
+        // to is refused, whatever its specification (K2). One lock for every task, because two tasks on one topic may
+        // have different specifications
         createLock.lock();
         try {
             return createOrReject(specification, settings);
@@ -198,16 +199,6 @@ public class WorkerService implements Service {
     private String createOrReject(Specification specification, TaskSettings settings) {
         workManager.lock(specification.id());
         try {
-            if (workManager.isRunning(specification.id())) {
-                LOG.warn("The specification '{}' is already running!", specification.id());
-                return null;
-            }
-            String topic = specification.topic();
-            if (workManager.isWritten(WorkManager.topics(topic))) {
-                LOG.warn("The specification '{}' is refused: a running specification writes to its topic '{}'", specification.id(), topic);
-                return null;
-            }
-
             Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
                     .configuration(configuration.asMap())
                     .workerObserver(workerObserver)
@@ -217,6 +208,7 @@ public class WorkerService implements Service {
                     .stopAtNumberOfIterations(settings.limit())
                     .readAhead(settings.readAhead())
                     .debug(settings.debug());
+            settings.parameters().forEach(workerBuilder::parameter);
 
             if (printSpecification) {
                 workerBuilder.printConfiguration();
@@ -235,7 +227,13 @@ public class WorkerService implements Service {
                 workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
             }
 
-            return workManager.run(workerBuilder).workerId.toString();
+            // the worker is built, which opens no topic, to learn its topic, filled with the parameters' values
+            Worker worker = workerBuilder.build();
+            if (workManager.isWritten(WorkManager.topics(worker.topic()))) {
+                LOG.warn("The specification '{}' is refused: a running task writes to its topic '{}'", specification.id(), worker.topic());
+                return null;
+            }
+            return workManager.run(worker).workerId.toString();
         } finally {
             workManager.unlock(specification.id());
         }

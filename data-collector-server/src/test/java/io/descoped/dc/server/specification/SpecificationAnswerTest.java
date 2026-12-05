@@ -137,7 +137,9 @@ class SpecificationAnswerTest {
         return """
                 specification broken "n" {
                   topic "broken"
-                  header Authorization = "Bearer %s"
+                  source "http://localhost" {
+                    header Authorization = "Bearer %s"
+                  }
 
                   get list "http://localhost/list" {
                 """.formatted(SECRET);
@@ -308,6 +310,32 @@ class SpecificationAnswerTest {
         client.put(TASKS, withAWarning).expect201Created();
     }
 
+    // validate takes the values of the specification's parameters as query parameters, as PUT /tasks does: a value of
+    // the parameter's type is valid, a name the specification has no parameter of is not, and neither shows the value
+    @Test
+    @Timeout(60)
+    void thatValidateChecksTheParametersGiven() {
+        String text = """
+                specification parameters "parameters" {
+                  topic "parameters-${event}"
+                  parameter event = "utkast"
+                  parameter pages = 10
+
+                  get list "http://localhost/list?size=${pages}" {
+                  }
+                }
+                """;
+
+        JsonNode given = json(client.post(VALIDATE + "?event=fastsatt&pages=20", text).expect200Ok().body());
+        assertTrue(given.get("valid").booleanValue(), given::toString);
+        JsonNode unknown = json(client.post(VALIDATE + "?other=s3cr3t", text).expect200Ok().body());
+        assertFalse(unknown.get("valid").booleanValue(), unknown::toString);
+        assertEquals(List.of("variable.unknown-parameter"), codes(unknown));
+        JsonNode typed = json(client.post(VALIDATE + "?pages=s3cr3t", text).expect200Ok().body());
+        assertEquals(List.of("variable.parameter-type"), codes(typed));
+        assertFalse(unknown.toString().contains("s3cr3t") || typed.toString().contains("s3cr3t"), typed::toString);
+    }
+
     // the answer and the log say what kind of mistake the body has and where, never what the body holds
     @Test
     void thatAMistakeOfTheTextIsOneDiagnosticWithItsPlaceThatDoesNotShowTheBody() {
@@ -390,7 +418,7 @@ class SpecificationAnswerTest {
     void thatEveryExampleSpecificationIsValid() throws IOException {
         try (Stream<Path> files = Files.list(SpecificationTexts.EXAMPLES)) {
             List<Path> examples = files.filter(path -> path.toString().endsWith(".dc")).sorted().toList();
-            assertEquals(15, examples.size());
+            assertEquals(14, examples.size());
             for (Path file : examples) {
                 JsonNode answer = validated(Files.readString(file));
                 assertEquals("{\"valid\":true,\"diagnostics\":[]}", answer.toString(), file::toString);

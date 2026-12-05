@@ -22,8 +22,7 @@ final class ExampleSettings {
             Map.entry("ske-freg-konsument-test", 1500),
             Map.entry("ske-freg-brsv-konsument-test", 1500),
             Map.entry("ske-freg-playground", 1500),
-            Map.entry("ske-sirius-person-fastsatt", 150),
-            Map.entry("ske-sirius-person-utkast", 150),
+            Map.entry("ske-sirius-person", 150),
             Map.entry("toll-tvinn-test", 150),
             Map.entry("toll-tvinn-api-test", 150));
 

@@ -2,6 +2,7 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.StringLiteral;
@@ -145,8 +146,10 @@ class TokensTest {
     void everyTokenReadsBackInASpecification() {
         String text = """
                 specification S %s {
-                  header %s = %s
-                  var v = %s
+                  source "u" {
+                    header %s = %s
+                  }
+                  parameter v = %s
 
                   feed f "u" {
                     start n = 1
@@ -160,7 +163,8 @@ class TokensTest {
         ParseResult result = SpecificationParser.parse("tokens.dc", text);
         assertEquals(List.of(), result.diagnostics());
         assertEquals(text, SpecificationFormatter.format(result.tree()));
-        HeaderLine header = (HeaderLine) result.tree().specification().headers().getFirst();
+        HeaderLine header = (HeaderLine) ((Source) result.tree().specification().headers().getFirst()).lines()
+                .getFirst();
         assertEquals("X-\"${a}\".\\b c", header.name().text());
     }
 

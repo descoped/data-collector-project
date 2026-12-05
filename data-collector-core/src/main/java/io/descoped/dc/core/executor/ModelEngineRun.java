@@ -70,7 +70,7 @@ final class ModelEngineRun {
         Function start = model.functions().get(model.start());
         this.startKind = kind(start);
         this.startId = start.id();
-        this.specificationHeaders = texts(model.headers());
+        this.specificationHeaders = texts(model.sourceHeaders());
         this.threads = threads;
         this.keepsPages = keepsPages(model);
     }

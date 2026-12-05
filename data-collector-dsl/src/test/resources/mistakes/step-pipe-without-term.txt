@@ -1,1 +1,1 @@
-22:3 [516-517] syntax.expected: expected a query after '|' (jq '...', xpath '...', regex '...', body, json-items, xml-items or ${...}), found '}'
+22:3 [522-523] syntax.expected: expected a query after '|' (jq '...', xpath '...', regex '...', body, json-items, xml-items, ${...} or a name), found '}'

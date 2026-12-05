@@ -1,1 +1,1 @@
-25:15 [595-596] syntax.unexpected-character: unexpected character '.'
+25:15 [601-602] syntax.unexpected-character: unexpected character '.'

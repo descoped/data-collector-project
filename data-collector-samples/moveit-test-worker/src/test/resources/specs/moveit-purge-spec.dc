@@ -1,33 +1,38 @@
 specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
   topic "moveit-test-delete"
+  parameter base       = ${ENV.'moveIt.server.url'}
+  parameter rootFolder = "/Home/moveitapi"
+  parameter pageSize   = 5
 
-  var baseURL    = ${ENV.'moveIt.server.url'}
-  var rootFolder = "/Home/moveitapi"
-  var pageSize   = "5"
+  source "${base}"
 
-  post authorize "${baseURL}/api/v1/token" {
-    body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
-    call find-root-folder(accessToken = jq '.access_token')
+  auth moveit {
+    post "/api/v1/token" {
+      body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+      next token = jq '.access_token'
+      expires after jq '.expires_in' seconds
+    }
+    header Authorization = "Bearer ${token}"
   }
 
-  get find-root-folder "${baseURL}/api/v1/folders" {
-    header Authorization = "Bearer ${accessToken}"
-    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder }) require accessToken
+  get find-root-folder "/api/v1/folders" {
+    auth moveit
+    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
   }
 
-  feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=desc&sortField=uploadStamp" {
-    header Authorization = "Bearer ${accessToken}"
+  feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=desc&sortField=uploadStamp" {
+    auth moveit
     start page = 1
     items jq '.items[]' key jq '.id' {
       store entry
-      call delete-file()
+      call delete-file(file = key)
     }
     next page = ${page}
     stop when jq '.paging.totalPages' = ${0}
   }
 
-  delete delete-file "${baseURL}/api/v1/files/${position}" {
-    header Authorization = "Bearer ${accessToken}"
+  delete delete-file(file) "/api/v1/files/${file}" {
+    auth moveit
     accept 204, 404
     store receipt
   }

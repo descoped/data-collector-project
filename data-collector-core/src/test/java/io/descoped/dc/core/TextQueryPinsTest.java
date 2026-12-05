@@ -38,7 +38,7 @@ class TextQueryPinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification QUERIES "regex" {
                       topic "queries"
-                      var nextPage = "1"
+                      parameter nextPage = "1"
 
                       feed loop "https://source.test/events?position=${from}" {
                         start from = ${nextPage}
@@ -77,7 +77,7 @@ class TextQueryPinsTest {
                         call send(code = xpath '/feil/kode')
                       }
 
-                      post send "https://source.test/send" {
+                      post send(code) "https://source.test/send" {
                         body text "[${code}]"
                       }
                     }

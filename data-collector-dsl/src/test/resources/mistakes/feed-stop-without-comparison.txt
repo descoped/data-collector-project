@@ -1,1 +1,1 @@
-22:26 [561-563] syntax.expected: expected a comparison (=, !=, <, <=, >, >=) after the query, found 'jq'
+22:26 [567-569] syntax.expected: expected a comparison (=, !=, <, <=, >, >=) after the query, found 'jq'

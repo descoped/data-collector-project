@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -12,6 +13,7 @@ import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Term;
@@ -27,7 +29,7 @@ import java.util.Map;
  * holds {@code c} with the input {@code b}, whose input is {@code a}. <code>t as n | ${e}</code> is
  * {@code Eval(t, n, e)}; a lone <code>${e}</code> is {@code Eval(null, null, e)}. An expression after <code>|</code>
  * reads its input by the name after <code>as</code>, so the term before it has one. A binding <code>with { a }</code>
- * binds the variable of the same name.
+ * binds the variable of the same name. A name alone is a {@link Reference}, the value of that name.
  */
 final class QueryReader {
 
@@ -65,6 +67,7 @@ final class QueryReader {
             // an input without a name is reported: the expression stands alone
             case ExpressionTerm expression -> new Eval(bind == null ? null : input, bind == null ? null : bind.text(),
                     new io.descoped.dc.api.model.Expression(expression.expression().source()));
+            case NameTerm name -> new Reference(name.name().text());
         };
     }
 
@@ -99,7 +102,10 @@ final class QueryReader {
 
     private static void afterPipe(Reading reading, Term before, Term term) {
         String word = withoutInput(term);
-        if (word != null) {
+        if (term instanceof NameTerm name) {
+            reading.report(ModelCodes.MISPLACED_TERM, term.span(), "'" + Reading.shown(name.name().text())
+                    + "' gives the value of that name and takes no input, so it cannot stand after '|'");
+        } else if (word != null) {
             reading.report(ModelCodes.MISPLACED_TERM, term.span(), "'" + word + "' reads the response and takes no"
                     + " input, so it cannot stand after '|'");
         }
@@ -114,7 +120,7 @@ final class QueryReader {
             case BodyTerm _ -> "body";
             case JsonItemsTerm _ -> "json-items";
             case XmlItemsTerm _ -> "xml-items";
-            case LanguageTerm _, ExpressionTerm _ -> null;
+            case LanguageTerm _, ExpressionTerm _, NameTerm _ -> null;
         };
     }
 
@@ -139,7 +145,7 @@ final class QueryReader {
                         reading.put(level.part("bind"), bind.span());
                     }
                 }
-                case BodyTerm _, JsonItemsTerm _, XmlItemsTerm _ -> {
+                case BodyTerm _, JsonItemsTerm _, XmlItemsTerm _, NameTerm _ -> {
                     // no part of its own
                 }
             }

@@ -87,18 +87,19 @@ class SharedSpecificationTest {
         assertEquals(dump, SpecificationDump.dump(specification), "the runs wrote nothing into the specification");
     }
 
-    // the items of a page are split by a query that binds a variable given to each worker, a text to one and a number
-    // to the other; each run reads its own value from the one compiled query, and both keep every item
+    // the items of a page are split by a query that binds a parameter each worker is given another value of; each run
+    // reads its own value from the one compiled query, and both keep every item
     @Test
     @Timeout(120)
     void thatTwoWorkersEvaluateABoundQueryAtOnce() throws Exception {
         Specification specification = EngineCase.read(RecordedSourceTest.text(
-                "jq '.items[] | select(.name != $skipped)' with { skipped = skippedName }"));
+                "jq '.items[] | select(.name != $skipped)' with { skipped = skippedName }")
+                .replace("  topic \"sample-items\"\n", "  topic \"sample-items\"\n  parameter skippedName = \"\"\n"));
 
         try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
-            Iterator<Object> values = List.<Object>of("none", 0L).iterator();
+            Iterator<Object> values = List.<Object>of("none", "nobody").iterator();
             runAtOnce(engineCase, () -> {
-                engineCase.settings().variable("skippedName", values.next());
+                engineCase.settings().parameter("skippedName", values.next());
                 return engineCase.start(specification);
             }, "bound-text", "bound-number");
             assertGoldenStream(engineCase, "bound-text");
@@ -171,7 +172,7 @@ class SharedSpecificationTest {
             PlanException cycle = refusal(engineCase, """
                     specification CYCLE "a cycle" {
                       topic "cycle"
-                      var first = "1"
+                      parameter first = "1"
 
                       get start "https://source.test/start" {
                         call loop()

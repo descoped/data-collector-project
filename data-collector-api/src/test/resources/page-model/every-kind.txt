@@ -1,24 +1,28 @@
 Specification
   id "EVERY-KIND"
   name "Every kind"
-  topic "every-kind"
-  headers
-    "accept"
-      Template "application/json"
-      Template "application/xml"
-    "X-Trace"
-      Expression "traceId"
-  variables
-    "baseURL"
-      Template "http://localhost/api"
-    "token" null
+  topic
+    Template "every-kind-${host}"
+  parameters
+    "host"
+      Template "localhost"
     "start"
       Expression "cast.toLong('1')"
     "pageSize"
       Literal -25
     "verbose"
       Literal true
-  certificate "client-certs"
+  source
+    Source
+      url
+        Template "http://${host}/api"
+      headers
+        "accept"
+          Template "application/json"
+          Template "application/xml"
+        "X-Trace"
+          Expression "traceId"
+      certificate "client-certs"
   identities
     JwtIdentity
       id "signer"
@@ -43,7 +47,7 @@ Specification
         LoginRequest
           method POST
           url
-            Template "${baseURL}/oauth/token"
+            Template "/oauth/token"
           headers
             "Accept"
               Template "application/json"
@@ -81,7 +85,7 @@ Specification
         LoginRequest
           method GET
           url
-            Template "${baseURL}/exchange"
+            Template "https://${host}/exchange"
           headers
             "Authorization"
               Template "Bearer ${grant}"
@@ -103,9 +107,10 @@ Specification
   functions
     Request
       id "sign-in"
+      parameters []
       method POST
       url
-        Template "${baseURL}/token"
+        Template "/token"
       login null
       headers
         "Content-Type"
@@ -155,12 +160,12 @@ Specification
                 bindings {}
             "raw"
               ResponseBody
-          require []
     Request
       id "upload"
+      parameters ["token", "raw"]
       method PUT
       url
-        Template "${baseURL}/upload"
+        Template "/upload"
       login "api"
       headers {}
       body
@@ -187,13 +192,15 @@ Specification
       steps
         Call
           target "form-post"
-          arguments {}
-          require ["token"]
+          arguments
+            "token"
+              Reference "token"
     Request
       id "form-post"
+      parameters ["token"]
       method POST
       url
-        Template "${baseURL}/form"
+        Template "/form"
       login null
       headers {}
       body
@@ -207,11 +214,11 @@ Specification
         Call
           target "loop"
           arguments {}
-          require ["token"]
     Feed
       id "loop"
+      parameters []
       url
-        Template "${baseURL}/page?from=${from}"
+        Template "/page?from=${from}"
       login "api"
       headers
         "X-Page"
@@ -269,7 +276,7 @@ Specification
                 "name"
                   Expression "name"
                 "url"
-                  Template "${baseURL}/items/${position}"
+                  Template "/items/${key}"
             Each
               split
                 LanguageQuery
@@ -283,8 +290,9 @@ Specification
                   yields ["childId", "childName"]
         Call
           target "stream-loop"
-          arguments {}
-          require []
+          arguments
+            "folder"
+              Reference "from"
       next
         Next
           name "from"
@@ -323,8 +331,9 @@ Specification
                 "b" "token"
     Feed
       id "stream-loop"
+      parameters ["folder"]
       url
-        Template "${baseURL}/markers/${marker}"
+        Template "/markers/${folder}/${marker}"
       login null
       headers {}
       retry null
@@ -334,7 +343,7 @@ Specification
           name "marker"
           value null
           url
-            Template "${baseURL}/markers"
+            Template "/markers/${folder}"
           query
             LanguageQuery
               language "jq"
@@ -345,7 +354,6 @@ Specification
         Call
           target "stream"
           arguments {}
-          require []
       next
         Next
           name "marker"
@@ -358,9 +366,10 @@ Specification
       stop null
     Request
       id "stream"
+      parameters []
       method DELETE
       url
-        Template "${baseURL}/stream"
+        Template "/stream"
       login null
       headers {}
       body null

@@ -65,7 +65,7 @@ final class CaseCoverage {
                 "paging by position", "paging by page", "ends at no next", "stop when",
                 "split jq", "split xpath", "json-items", "xml-items",
                 "store", "store with state", "item variable", "each in the item", "each in the document",
-                "call argument of a variable", "specification header", "function header", "specification variable",
+                "call argument of a variable", "source header", "function header", "source parameter",
                 "retry while on the page", "retry while on the document", "accept codes", "accept when",
                 "task limit",
                 "several items fail at once on one thread", "several items fail at once on more threads"));

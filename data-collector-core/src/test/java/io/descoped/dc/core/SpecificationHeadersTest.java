@@ -20,10 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * A header the specification declares is a template, filled at each request in the request's scope, as a header of
- * the request itself is (F1): a variable that changes gives each request its value, a header without ${...} is sent
- * as written, a null fails the step before the request (D13), and a secret header's value is masked where a request
- * is shown (D17). A header of the request of the same name is sent too, after the specification's. The headers given
+ * A header of the specification's source is a template, filled at each request from the specification's parameters,
+ * never from the request's own names: each request sends the parameters' value, a header without ${...} is sent as
+ * written, a null fails the step before the request (D13), and a secret header's value is masked where a request is
+ * shown (D17). A header of the request of the same name is sent too, after the source's. The headers given
  * to the worker are values, sent as written, and only when the specification has none (F2). Each test is the text of
  * a specification (EngineCase) against a source it scripts, and looks at the headers the source got and at the
  * manifest stored with each entry.
@@ -45,20 +45,22 @@ class SpecificationHeadersTest {
     TestServer testServer;
 
     // start, then the item function twice, with v one and then two; each item request publishes its one item. The
-    // headers of the specification are put in at the mark.
+    // headers of the source are put in at the mark.
     static final String TWO_ITEMS = """
             specification HEADERS "the specification's headers" {
               topic "headers"
-              %s
-              var v = "start"
+              parameter kind = "spec"
+              source "https://source.test" {
+                %s
+              }
 
-              get start "https://source.test/start" {
+              get start "/start" {
                 call item(v = ${'one'})
                 call item(v = ${'two'})
               }
 
-              get item "https://source.test/item/${v}" {
-                header x-both = "node"
+              get item(v) "/item/${v}" {
+                header x-both = "node-${v}"
                 items jq '.items[]' key jq '.id' {
                   store entry
                 }
@@ -104,24 +106,25 @@ class SpecificationHeadersTest {
         return engineCase.messages(TOPIC).stream().map(message -> message.text(MANIFEST)).toList();
     }
 
-    // each request fills the template with its own v; the literal header is sent as written; the request's own x-both
-    // is sent after the specification's; the secret header is sent, and masked in the manifest
+    // each request fills the source's template with the parameter, and its own header with its own v; the literal
+    // header is sent as written; the request's own x-both is sent after the source's; the secret header is sent, and
+    // masked in the manifest
     @Test
     @Timeout(120)
     void thatASpecificationHeaderIsFilledAtEachRequest() throws Exception {
         try (EngineCase engineCase = headersCase()) {
             assertEquals(Status.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
                     header accept = "application/json"
-                      header x-v = "v-${v}"
-                      header x-both = "spec-${v}"
-                      header Authorization = "Bearer ${ENV.token}\"""")).status());
+                        header x-v = "v-${kind}"
+                        header x-both = "spec-${kind}"
+                        header Authorization = "Bearer ${ENV.token}\"""")).status());
 
             assertEquals(REQUESTS, engineCase.source().lines());
             for (String value : List.of("one", "two")) {
                 String target = "/item/" + value;
                 assertEquals(List.of("application/json"), sent(engineCase, target, "accept"));
-                assertEquals(List.of("v-" + value), sent(engineCase, target, X_V));
-                assertEquals(List.of("spec-" + value, "node"), sent(engineCase, target, X_BOTH));
+                assertEquals(List.of("v-spec"), sent(engineCase, target, X_V));
+                assertEquals(List.of("spec-spec", "node-" + value), sent(engineCase, target, X_BOTH));
                 assertEquals(List.of("Bearer " + SECRET), sent(engineCase, target, AUTHORIZATION));
             }
             List<String> manifests = manifests(engineCase);
@@ -131,10 +134,10 @@ class SpecificationHeadersTest {
                 assertTrue(manifest.contains("\"" + AUTHORIZATION + "\":\"****\""), manifest);
                 assertFalse(manifest.contains(SECRET), manifest);
             }
-            assertTrue(manifests.getFirst().contains("\"x-v\":\"v-one\""), manifests::getFirst);
-            assertTrue(manifests.getFirst().contains("\"x-both\":\"spec-one,node\""), manifests::getFirst);
-            assertTrue(manifests.get(1).contains("\"x-v\":\"v-two\""), () -> manifests.get(1));
-            assertTrue(manifests.get(1).contains("\"x-both\":\"spec-two,node\""), () -> manifests.get(1));
+            assertTrue(manifests.getFirst().contains("\"x-v\":\"v-spec\""), manifests::getFirst);
+            assertTrue(manifests.getFirst().contains("\"x-both\":\"spec-spec,node-one\""), manifests::getFirst);
+            assertTrue(manifests.get(1).contains("\"x-v\":\"v-spec\""), () -> manifests.get(1));
+            assertTrue(manifests.get(1).contains("\"x-both\":\"spec-spec,node-two\""), () -> manifests.get(1));
         }
     }
 
@@ -148,7 +151,7 @@ class SpecificationHeadersTest {
 
             assertEquals(Status.FAILED, ending.status());
             List<String> chain = ending.causes();
-            assertEquals("EvaluationException: The expression ${ENV.absent} in the specification's headers[Authorization]"
+            assertEquals("EvaluationException: The expression ${ENV.absent} in the source's headers[Authorization]"
                     + " is null: a null cannot be written into a text", chain.getLast(), chain::toString);
             assertTrue(chain.stream().noneMatch(message -> message.contains(SECRET)), chain::toString);
             assertEquals(List.of(), engineCase.source().lines());
@@ -163,9 +166,11 @@ class SpecificationHeadersTest {
             Ending ending = engineCase.run("""
                     specification HEADERS "the specification's headers" {
                       topic "headers"
-                      header Authorization = "Bearer ${ENV.token}"
+                      source "https://source.test" {
+                        header Authorization = "Bearer ${ENV.token}"
+                      }
 
-                      get start "https://source.test/refused" {
+                      get start "/refused" {
                       }
                     }
                     """);
@@ -184,16 +189,16 @@ class SpecificationHeadersTest {
     @Timeout(120)
     void thatAHeaderGivenToTheWorkerIsSentAsWritten() throws Exception {
         try (EngineCase engineCase = headersCase()) {
-            engineCase.settings().header(WORKER_HEADER, "w-${v}");
+            engineCase.settings().header(WORKER_HEADER, "w-${kind}");
             assertEquals(Status.COMPLETED, engineCase.run(TWO_ITEMS.formatted("")).status());
 
             assertEquals(REQUESTS, engineCase.source().lines());
             for (Received request : engineCase.source().requests()) {
-                assertEquals(List.of("w-${v}"), values(request, WORKER_HEADER), request::toString);
+                assertEquals(List.of("w-${kind}"), values(request, WORKER_HEADER), request::toString);
             }
             List<String> manifests = manifests(engineCase);
             assertEquals(2, manifests.size(), manifests::toString);
-            assertTrue(manifests.stream().allMatch(line -> line.contains("\"" + WORKER_HEADER + "\":\"w-${v}\"")), manifests::toString);
+            assertTrue(manifests.stream().allMatch(line -> line.contains("\"" + WORKER_HEADER + "\":\"w-${kind}\"")), manifests::toString);
         }
     }
 
@@ -204,16 +209,16 @@ class SpecificationHeadersTest {
         try (EngineCase engineCase = headersCase()) {
             engineCase.settings().header(WORKER_HEADER, "w");
             assertEquals(Status.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
-                    header x-v = "v-${v}\"""")).status());
+                    header x-v = "v-${kind}\"""")).status());
 
             for (Received request : engineCase.source().requests()) {
                 assertNull(request.header(WORKER_HEADER), request::toString);
             }
-            assertEquals(List.of("v-one"), sent(engineCase, "/item/one", X_V));
+            assertEquals(List.of("v-spec"), sent(engineCase, "/item/one", X_V));
             List<String> manifests = manifests(engineCase);
             assertEquals(2, manifests.size(), manifests::toString);
             assertTrue(manifests.stream().noneMatch(line -> line.contains(WORKER_HEADER)), manifests::toString);
-            assertTrue(manifests.getFirst().contains("\"x-v\":\"v-one\""), manifests::getFirst);
+            assertTrue(manifests.getFirst().contains("\"x-v\":\"v-spec\""), manifests::getFirst);
         }
     }
 }

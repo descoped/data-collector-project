@@ -25,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pins of the page mark a feed keeps in <topic>-pages, and of when a later run resumes from it: the values of the
- * mark are the variables and the ENV keys the feed's URL and its own headers read, by their values, except those under
- * a secret name. The same feed with other such values starts over; with the same, it resumes, also when a secret
- * changed. Each test is the text of a specification (EngineCase) against a source it scripts.
+ * mark are the feed's own parameters, by their values, except those under a secret name (a parameter of a secret name,
+ * and one a header of a secret name reads). The same feed with other such values starts over; with the same, it
+ * resumes, also when a secret changed. Each test is the text of a specification (EngineCase) against a source it scripts.
  *
  * The feed's pages: page 0 and page 1 have one item each and the next page; page 2 has none, which ends the stream.
  */
@@ -46,6 +46,22 @@ class PageMarkPinsTest {
                 call files(folder = jq '.folder')
               }
 
+              feed files(folder) "https://source.test/${folder}/files?page=${page}" {
+                start page = 0
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+              }
+            }
+            """;
+
+    // a feed whose folder is a parameter of the specification, a key of the configuration by default
+    static final String CONFIGURED = """
+            specification MARKS "configured" {
+              topic "marks"
+              parameter folder = ${ENV.'folder'}
+
               feed files "https://source.test/${folder}/files?page=${page}" {
                 start page = 0
                 items jq '.items[]' key jq '.id' {
@@ -56,27 +72,19 @@ class PageMarkPinsTest {
             }
             """;
 
-    // a feed whose folder is a key of the configuration
-    static final String CONFIGURED = """
-            specification MARKS "configured" {
-              topic "marks"
-
-              feed files "https://source.test/${ENV.'folder'}/files?page=${page}" {
-                start page = 0
-                items jq '.items[]' key jq '.id' {
-                  store item
-                }
-                next page = jq '.next'
-              }
-            }
-            """;
-
-    // a feed that sends a secret: a header of a secret name, and a variable of a secret name in its URL
+    // a feed that sends a secret: a parameter of a secret name in its URL, and a parameter that a header of a secret
+    // name reads; the task gives the secrets
     static final String SECRET = """
             specification MARKS "secret" {
               topic "marks"
+              parameter givenKey        = ""
+              parameter givenCredential = ""
 
-              feed files "https://source.test/a/files?page=${page}&key=${apiKey}" {
+              get folders "https://source.test/folders" {
+                call files(apiKey = ${givenKey}, credential = ${givenCredential})
+              }
+
+              feed files(apiKey, credential) "https://source.test/a/files?page=${page}&key=${apiKey}" {
                 header Authorization = "Bearer ${credential}"
                 start page = 0
                 items jq '.items[]' key jq '.id' {
@@ -139,10 +147,12 @@ class PageMarkPinsTest {
         }
     }
 
-    // a key of ENV the URL reads counts by its value: the folder of the configuration changed, and the feed starts over
+    // only the feed's own parameters count: a parameter of the specification, and the key of ENV its default reads,
+    // do not, so a run with another folder on the same topic resumes the feed as the same (before, a key of ENV or a
+    // variable the URL read counted, and the feed started over). The mark is that of a feed with no parameter
     @Test
     @Timeout(120)
-    void thatAFeedStartsOverWhenTheEnvKeyItReadsChanges() throws Exception {
+    void thatAParameterOfTheSpecificationDoesNotCountInTheMark() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
@@ -154,44 +164,47 @@ class PageMarkPinsTest {
 
             assertEquals(files("a", 0, 1, 2), first);
             assertEquals(files("a", 2), again);
-            assertEquals(files("b", 0, 1, 2), other);
+            assertEquals(files("b", 2), other);
+            String none = PageMark.hash(Map.of());
+            engineCase.positions(TOPIC + "-pages").forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
         }
     }
 
-    // a secret is no value of the mark: a header of a secret name and a variable of a secret name do not count, so a
-    // new credential and a new key resume the feed, and the mark is that of a feed that reads nothing besides its page
+    // a secret is no value of the mark: a parameter of a secret name and one a header of a secret name reads do not
+    // count, so a new credential and a new key resume the feed, and the mark is that of a feed with no parameter
     @Test
     @Timeout(120)
     void thatASecretDoesNotChangeTheMark() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
-            engineCase.settings().variable("credential", "first-credential").variable("apiKey", "first-key");
+            engineCase.settings().parameter("givenCredential", "first-credential").parameter("givenKey", "first-key");
             List<String> first = run(engineCase, SECRET);
             List<String> marks = engineCase.positions(TOPIC + "-pages");
-            engineCase.settings().variable("credential", "second-credential").variable("apiKey", "second-key");
+            engineCase.settings().parameter("givenCredential", "second-credential").parameter("givenKey", "second-key");
             List<String> again = run(engineCase, SECRET);
 
-            assertEquals(files("a", 0, 1, 2), first);
-            assertEquals(files("a", 2), again);
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 2)), again);
             assertEquals(2, marks.size());
             String none = PageMark.hash(Map.of());
             marks.forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
         }
     }
 
-    // a key of ENV that is not secret counts: the mark of a feed that reads one is not that of a feed that reads nothing
+    // a parameter of the feed that is not secret counts: the mark of a feed called with a folder is not that of a
+    // feed with no parameter
     @Test
     @Timeout(120)
-    void thatAnEnvKeyThatIsNotSecretCountsInTheMark() throws Exception {
+    void thatAParameterOfTheFeedThatIsNotSecretCountsInTheMark() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> source(request, new AtomicReference<>()));
+            engineCase.source().script(request -> source(request, new AtomicReference<>("a")));
 
-            engineCase.settings().configure("spec.folder", "a");
-            run(engineCase, CONFIGURED);
+            run(engineCase, CALLED);
             List<String> marks = engineCase.positions(TOPIC + "-pages");
 
             assertNotEquals(PageMark.hash(Map.of()), PageMark.parse(marks.getFirst()).values());
+            assertEquals(PageMark.hash(Map.of("folder", "a")), PageMark.parse(marks.getFirst()).values());
         }
     }
 

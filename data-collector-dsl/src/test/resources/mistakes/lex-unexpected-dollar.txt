@@ -1,1 +1,1 @@
-3:17 [70-71] syntax.unexpected-character: unexpected character '$'
+3:23 [76-77] syntax.unexpected-character: unexpected character '$'

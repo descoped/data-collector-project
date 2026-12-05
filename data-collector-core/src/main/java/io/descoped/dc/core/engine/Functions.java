@@ -24,18 +24,17 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * Runs the functions of a specification and their steps.
  * <p>
- * A call reads its arguments, in order, from the document of the frame it is made in (a function's own response, an
- * item, or an element of an {@code each}), each argument seeing those before it; with no document, it sets none. Its
- * {@code require} names must then be set. The called function sees the caller's variables and its arguments, and
- * gives nothing back. A request function fetches its response, and its steps read that response: so a call nested to
- * any depth reads what its own function fetched. A step after a call reads its own function's response.
+ * A call reads its arguments from the document of the frame it is made in (a function's own response, an item, or an
+ * element of an {@code each}), each in the scope of the frame; with no document, it gives none. The called function
+ * sees the parameters of the specification and its arguments, nothing else of its caller, and gives nothing back. A
+ * request function fetches its response, and its steps read that response: so a call nested to any depth reads what
+ * its own function fetched. A step after a call reads its own function's response.
  * <p>
  * A feed runs its pages ({@link FeedLoop}): each page is a {@code get} of the feed's URL with the page's paging value,
  * with the feed's headers, login, retry and accepts, and runs the feed's steps on its answer; its next value is read
@@ -115,12 +114,13 @@ final class Functions {
     /**
      * Runs a request function on its own, under a page that no feed reads: the one page of a dry run.
      *
-     * @param id        the function's id
-     * @param variables its variables
-     * @param page      the page
+     * @param id         the function's id
+     * @param variables  its variables: the parameters of the specification and its own
+     * @param parameters the values of the specification's parameters
+     * @param page       the page
      */
-    void alone(String id, Map<String, Object> variables, Page page) {
-        request((Request) functions.get(id), variables, Frame.start(variables), page, null);
+    void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
+        request((Request) functions.get(id), variables, Frame.start(variables, parameters), page, null);
     }
 
     /**
@@ -179,8 +179,7 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking)
-                    .run(variables, expressions);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking).run(variables, expressions);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -189,16 +188,13 @@ final class Functions {
         }
     }
 
-    // a call's variables: the caller's, then each argument, read from the caller's document
-    private Map<String, Object> arguments(Call call, Map<String, Object> callers, Doc document, byte[] body) {
-        Map<String, Object> variables = new LinkedHashMap<>(callers);
-        if (document != null) {
-            call.arguments().forEach((name, query) -> variables.put(name, queries.value(query, document, body, variables)));
-        }
-        for (String name : call.require()) {
-            if (!variables.containsKey(name)) {
-                throw new ExecutionException(String.format("Required input variable: '%s' NOT found!", name));
-            }
+    // a call's variables: the specification's parameters, then each argument, read from the caller's document in the
+    // caller's scope
+    private Map<String, Object> arguments(Call call, Frame frame) {
+        Map<String, Object> variables = new LinkedHashMap<>(frame.parameters());
+        if (frame.document() != null) {
+            call.arguments().forEach((name, query) -> variables.put(name,
+                    queries.value(query, frame.document(), frame.body(), frame.variables())));
         }
         return variables;
     }
@@ -316,22 +312,23 @@ final class Functions {
     // a call runs its function; in a dry run it is told, with the request its function would send first, and not
     // followed
     private void call(Call call, Frame frame) {
-        Map<String, Object> arguments = arguments(call, frame.variables(), frame.document(), frame.body());
+        Map<String, Object> arguments = arguments(call, frame);
         if (rehearsal == null) {
             run(functions.get(call.target()), arguments, frame);
         } else {
-            rehearsal.called(call, arguments, firstRequest(call, arguments), frame.slot());
+            rehearsal.called(call, arguments, firstRequest(call, arguments, frame.parameters()), frame.slot());
         }
     }
 
     // the request a called function sends first: a request function's own, a feed's start request, or the request of
     // a feed's first page from its start's value
-    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments) {
+    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments,
+                                                         Map<String, Object> parameters) {
         return switch (functions.get(call.target())) {
             case Request request -> sender.request(request, arguments);
             case Feed feed -> feed.start().isRequest() ? sender.request(starts.get(feed.id()), arguments)
                     : sender.request(pages.get(feed.id()), FeedLoop.pageVariables(feed, arguments,
-                    start(feed, arguments, Frame.start(arguments))));
+                    start(feed, arguments, Frame.start(arguments, parameters))));
         };
     }
 

@@ -18,12 +18,15 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /*
- * The settings of a task, the query parameters of PUT /tasks: limit, read-ahead and debug. What the request does not
- * give is the default of the server's configuration (data.collector.task.*). A setting that is not one, given twice
- * or with a value it does not take refuses the task with 400 and a message, and the body is not read.
+ * The query parameters of PUT /tasks: the settings of a task, limit, read-ahead and debug, and every other name a
+ * value for a parameter of the specification. What the request does not give is the default of the server's
+ * configuration (data.collector.task.*), or the parameter's default. A setting given twice or with a value it does not
+ * take refuses the task with 400 and a message, and the body is not read; a parameter the specification does not have,
+ * or a value its type does not take, refuses it with 400 and the check's diagnostics.
  */
 @ExtendWith(TestServerExtension.class)
 class TaskSettingsTest {
@@ -51,14 +54,22 @@ class TaskSettingsTest {
     @Test
     void thatTheParametersGiveTheSettings() {
         assertEquals(TaskSettings.DEFAULTS, TaskSettings.of(parameters()));
-        assertEquals(new TaskSettings(499, 30, Boolean.TRUE),
+        assertEquals(new TaskSettings(499, 30, Boolean.TRUE, Map.of()),
                 TaskSettings.of(parameters("limit", "499", "read-ahead", "30", "debug", "true")));
-        assertEquals(new TaskSettings(null, 0, Boolean.FALSE), TaskSettings.of(parameters("read-ahead", "0", "debug", "false")));
+        assertEquals(new TaskSettings(null, 0, Boolean.FALSE, Map.of()),
+                TaskSettings.of(parameters("read-ahead", "0", "debug", "false")));
+    }
+
+    // every name that is not a setting is a parameter of the specification, its value as text
+    @Test
+    void thatEveryOtherNameGivesAParameter() {
+        assertEquals(new TaskSettings(5, null, null, Map.of("event", "fastsatt", "until", "${x}")),
+                TaskSettings.of(parameters("event", "fastsatt", "limit", "5", "until", "${x}")));
+        assertEquals("The parameter event is given more than once", refusal("event", "a", "event", "b"));
     }
 
     @Test
     void thatAWrongSettingIsRefusedWithWhatItTakes() {
-        assertEquals("A task has no setting 'until': it takes limit, read-ahead and debug", refusal("until", "1"));
         assertEquals("The setting limit is given more than once", refusal("limit", "1", "limit", "2"));
         assertEquals("The setting limit takes a whole number from 1", refusal("limit", "0"));
         assertEquals("The setting limit takes a whole number from 1", refusal("limit", "many"));
@@ -85,5 +96,30 @@ class TaskSettingsTest {
         assertEquals("The setting read-ahead takes a whole number from 0", answer.get("message").textValue());
 
         client.put("/tasks?limit=1&read-ahead=0&debug=false", specification).expect201Created();
+    }
+
+    // PUT /tasks with a name the specification has no parameter of, or a value the parameter's type does not take:
+    // 400, with the check's diagnostic, which does not show the value; with a value it takes, the task runs
+    @Test
+    @Timeout(60)
+    void thatATaskWithAWrongParameterIsRefused() throws Exception {
+        String specification = """
+                specification parameters "parameters" {
+                  topic "parameters-${pages}"
+                  parameter pages = 1
+
+                  get list "%s" {
+                  }
+                }
+                """.formatted(server.testURL("/api/events?position=1&pageSize=1"));
+
+        JsonNode unknown = JSON.readTree(client.put("/tasks?until=1", specification).expect400BadRequest().body());
+        assertEquals("variable.unknown-parameter", unknown.get("diagnostics").get(0).get("code").textValue());
+        JsonNode typed = JSON.readTree(client.put("/tasks?pages=s3cr3t", specification).expect400BadRequest().body());
+        JsonNode diagnostic = typed.get("diagnostics").get(0);
+        assertEquals("variable.parameter-type", diagnostic.get("code").textValue());
+        assertFalse(typed.toString().contains("s3cr3t"), typed::toString);
+
+        client.put("/tasks?pages=2", specification).expect201Created();
     }
 }

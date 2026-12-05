@@ -14,9 +14,9 @@ public final class ModelCodes {
     public static final String DUPLICATE_FUNCTION = "model.duplicate-function";
 
     /**
-     * Two <code>var</code> lines of the specification with the same name.
+     * Two parameters of the specification, or of one function, with the same name.
      */
-    public static final String DUPLICATE_VARIABLE = "model.duplicate-variable";
+    public static final String DUPLICATE_PARAMETER = "model.duplicate-parameter";
 
     /**
      * Two identities with the same id.
@@ -59,8 +59,8 @@ public final class ModelCodes {
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
-     * A second line of a kind a block has at most one of: <code>topic</code> and <code>certificate</code> in the
-     * specification, <code>auth</code>, <code>body</code> and <code>retry</code> in a request or a feed,
+     * A second line of a kind a block has at most one of: <code>topic</code> and <code>source</code> in the
+     * specification, <code>certificate</code> in the source, <code>auth</code>, <code>body</code> and <code>retry</code> in a request or a feed,
      * <code>expires</code> in a request of a login, <code>start</code>, <code>next</code> and <code>stop</code> in a
      * feed, and each line but <code>claim</code> in an identity.
      */
@@ -133,7 +133,7 @@ public final class ModelCodes {
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_VARIABLE, DUPLICATE_IDENTITY,
+    public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
             DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE, DUPLICATE_BINDING,
             DUPLICATE_NEXT, REPEATED_LINE, BODY_WITH_PARTS, MISSING_TOPIC, MISSING_LINE, OUT_OF_RANGE, REVERSED_RANGE,
             AS_WITHOUT_EXPRESSION, EXPRESSION_WITHOUT_AS, MISPLACED_TERM, ESCAPED_EXPRESSION, NOT_PLAIN_TEXT,

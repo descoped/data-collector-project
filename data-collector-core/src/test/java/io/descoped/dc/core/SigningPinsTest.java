@@ -55,8 +55,8 @@ class SigningPinsTest {
     static final String SPECIFICATION = """
             specification signing "a signed grant" {
               topic "signing"
-              var clientId = "client one"
-              var aud      = "https://audience.example/"
+              parameter clientId = "client one"
+              parameter aud      = "https://audience.example/"
               identity grant jwt {
                 bundle   "test-certs"
                 issuer   "${clientId}"

@@ -30,6 +30,8 @@ import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.NameTerm;
+import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
@@ -38,6 +40,7 @@ import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.Step;
@@ -48,7 +51,6 @@ import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Value;
-import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +96,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>stop</td><td>{@link #stop()}</td><td>comparison</td><td>{@link #comparison()}</td></tr>
  *     <tr><td>auth</td><td>{@link #auth()}</td><td>data-name</td><td>{@link #dataName()}</td></tr>
  *     <tr><td>auth-request</td><td>{@link #authRequest()}</td><td>auth-step</td><td>{@link #authStep()}</td></tr>
+ *     <tr><td>source</td><td>{@link #source()}</td><td>source-line</td><td>{@link #sourceLine()}</td></tr>
+ *     <tr><td>parameters</td><td>{@link #parameters()}</td><td></td><td></td></tr>
  * </table>
  */
 class GrammarTest {
@@ -113,7 +117,7 @@ class GrammarTest {
         Specification full = specification("""
                 specification S "s" {
                   topic "t"
-                  var a
+                  parameter a = 1
                   get f "u" {}
                   feed p "u" { start a = 1 next a = body }
                 }""");
@@ -126,26 +130,68 @@ class GrammarTest {
     void header() {
         Specification specification = specification(wrap("""
                 topic "t"
-                certificate "b"
-                header accept = "application/json"
-                var a = "1"
-                var b
+                parameter a = "1"
+                parameter b = ${a}
+                source "https://example.org"
                 identity id jwt {}
                 auth login {
                  post "u" {}
                 }"""));
         var headers = specification.headers();
         assertEquals("\"t\"", assertInstanceOf(Topic.class, headers.get(0)).topic().written());
-        assertEquals("\"b\"", assertInstanceOf(Certificate.class, headers.get(1)).bundle().written());
-        HeaderLine header = assertInstanceOf(HeaderLine.class, headers.get(2));
+        Parameter parameter = assertInstanceOf(Parameter.class, headers.get(1));
+        assertEquals("a", parameter.name().text());
+        assertEquals("\"1\"", written(parameter.value()));
+        assertEquals("${a}", written(assertInstanceOf(Parameter.class, headers.get(2)).value()));
+        assertInstanceOf(Source.class, headers.get(3));
+        assertInstanceOf(Identity.class, headers.get(4));
+        assertInstanceOf(Auth.class, headers.get(5));
+    }
+
+    @Test
+    void source() {
+        Source smallest = (Source) specification(wrap("source \"https://example.org\"")).headers().getFirst();
+        assertEquals("\"https://example.org\"", written(smallest.url()));
+        assertEquals(List.of(), smallest.lines());
+        assertNull(smallest.close());
+
+        Source empty = (Source) specification(wrap("source ${base} {}")).headers().getFirst();
+        assertEquals("${base}", written(empty.url()));
+        assertEquals(List.of(), empty.lines());
+        assertNotNull(empty.close());
+
+        Source full = (Source) specification(wrap("""
+                source "https://example.org" {
+                 header accept = "application/json"
+                 certificate "b"
+                }""")).headers().getFirst();
+        assertEquals(2, full.lines().size());
+    }
+
+    @Test
+    void sourceLine() {
+        Source source = (Source) specification(wrap("""
+                source "u" {
+                 header accept = "application/json"
+                 certificate "b"
+                 header "X-Api.Version" = 2
+                }""")).headers().getFirst();
+        HeaderLine header = assertInstanceOf(HeaderLine.class, source.lines().get(0));
         assertEquals("accept", header.name().text());
         assertEquals("\"application/json\"", written(header.value()));
-        Var withValue = assertInstanceOf(Var.class, headers.get(3));
-        assertEquals("a", withValue.name().text());
-        assertEquals("\"1\"", written(withValue.value()));
-        assertNull(assertInstanceOf(Var.class, headers.get(4)).value());
-        assertInstanceOf(Identity.class, headers.get(5));
-        assertInstanceOf(Auth.class, headers.get(6));
+        assertEquals("\"b\"", assertInstanceOf(Certificate.class, source.lines().get(1)).bundle().written());
+        assertEquals("2", written(assertInstanceOf(HeaderLine.class, source.lines().get(2)).value()));
+    }
+
+    @Test
+    void parameters() {
+        Request none = (Request) specification(wrap("get f \"u\" {}")).functions().getFirst();
+        assertEquals(List.of(), none.parameters());
+        Request one = (Request) specification(wrap("get f(id) \"/u/${id}\" {}")).functions().getFirst();
+        assertEquals(List.of("id"), names(one.parameters()));
+        Feed many = (Feed) specification(wrap("feed p(a, b, c) \"u\" { start x = 1 next x = body }")).functions()
+                .getFirst();
+        assertEquals(List.of("a", "b", "c"), names(many.parameters()));
     }
 
     @Test
@@ -417,16 +463,15 @@ class GrammarTest {
                 call f()
                 call g(a = body)
                 call h(a = body, b = jq '.b', c = ${c})
-                call i() require x
-                call j(a = body) require x, y, z""");
+                call i(x)
+                call j(x, y = body, z)""");
         Call smallest = (Call) steps.get(0);
         assertEquals("f", smallest.function().text());
         assertEquals(List.of(), smallest.arguments());
-        assertEquals(List.of(), smallest.require());
         assertEquals(1, ((Call) steps.get(1)).arguments().size());
         assertEquals(3, ((Call) steps.get(2)).arguments().size());
-        assertEquals(List.of("x"), names(((Call) steps.get(3)).require()));
-        assertEquals(List.of("x", "y", "z"), names(((Call) steps.get(4)).require()));
+        assertNull(((Call) steps.get(3)).arguments().getFirst().query());
+        assertEquals(3, ((Call) steps.get(4)).arguments().size());
     }
 
     @Test
@@ -435,6 +480,10 @@ class GrammarTest {
         var argument = call.arguments().getFirst();
         assertEquals("accessToken", argument.name().text());
         assertEquals(1, argument.query().terms().size());
+
+        var bare = ((Call) steps("call f(folderId)").getFirst()).arguments().getFirst();
+        assertEquals("folderId", bare.name().text());
+        assertNull(bare.query());
     }
 
     @Test
@@ -534,6 +583,8 @@ class GrammarTest {
         assertEquals("e", expression.expression().source());
         assertEquals("f", expression.as().text());
         assertEquals("g", terms.get(6).as().text());
+        NameTerm name = assertInstanceOf(NameTerm.class, nextQuery("cursor").terms().getFirst());
+        assertEquals("cursor", name.name().text());
     }
 
     @Test
@@ -548,8 +599,9 @@ class GrammarTest {
 
     @Test
     void value() {
-        List<Var> vars = specification(wrap("var a = \"text ${x} \\\" end\"\nvar b = ${x + 1}\nvar c = 5\n"
-                + "var d = -1\nvar e = true\nvar f = false")).headers().stream().map(Var.class::cast).toList();
+        List<Parameter> vars = specification(wrap("parameter a = \"text ${x} \\\" end\"\nparameter b = ${x + 1}\n"
+                + "parameter c = 5\nparameter d = -1\nparameter e = true\nparameter f = false")).headers().stream()
+                .map(Parameter.class::cast).toList();
         StringLiteral string = assertInstanceOf(StringLiteral.class, vars.get(0).value());
         assertEquals(3, string.parts().size());
         Expression expression = assertInstanceOf(Expression.class, vars.get(1).value());
@@ -566,7 +618,9 @@ class GrammarTest {
     @Test
     void aNumberAndABooleanAreValuesWhereverAValueIsTaken() {
         Specification specification = specification(wrap("""
-                header X-Page-Size = 20
+                source "u" {
+                 header X-Page-Size = 20
+                }
                 identity id jwt {
                  ttl 30
                  claim admin = false
@@ -578,7 +632,8 @@ class GrammarTest {
                   done = true
                  }
                 }"""));
-        assertEquals("20", written(((HeaderLine) specification.headers().get(0)).value()));
+        assertEquals("20", written(((HeaderLine) ((Source) specification.headers().get(0)).lines().getFirst())
+                .value()));
         Identity identity = (Identity) specification.headers().get(1);
         assertEquals(30, assertInstanceOf(IntegerLiteral.class, ((TimeToLive) identity.lines().get(0)).value())
                 .value());
@@ -602,7 +657,9 @@ class GrammarTest {
     @Test
     void dataName() {
         Specification specification = specification(wrap("""
-                header "X-Api.Version" = "1"
+                source "u" {
+                 header "X-Api.Version" = "1"
+                }
                 identity id jwt {
                  claim "https://example.org/role" = "r"
                 }
@@ -614,7 +671,8 @@ class GrammarTest {
                   get = "g"
                  }
                 }"""));
-        assertEquals("\"X-Api.Version\"", ((HeaderLine) specification.headers().get(0)).name().written());
+        assertEquals("\"X-Api.Version\"", ((HeaderLine) ((Source) specification.headers().get(0)).lines().getFirst())
+                .name().written());
         Claim claim = (Claim) ((Identity) specification.headers().get(1)).lines().getFirst();
         assertEquals("https://example.org/role", claim.name().text());
         Request request = (Request) specification.functions().getFirst();
@@ -649,7 +707,7 @@ class GrammarTest {
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
         Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
-        assertEquals(30, productions.size(), productions::toString);
+        assertEquals(33, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

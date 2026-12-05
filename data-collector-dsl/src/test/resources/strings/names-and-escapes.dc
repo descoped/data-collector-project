@@ -1,7 +1,7 @@
 // names that another system reads, written as strings, and the escapes of a string
 specification NAMES "Names\tand escapes" { topic "names"
-header   "X-Api.Version"="1"
-header accept = "application/json"
+source "https://example.org" { header   "X-Api.Version"="1"
+header accept = "application/json" }
   identity grant jwt { bundle "certs"
   claim "https://example.org/role" = "reader" // a claim named by a URI
   claim plain="p" }

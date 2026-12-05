@@ -1,5 +1,5 @@
-SpecificationFile 0-473 1:1
-  specification Specification 0-472 1:1
+SpecificationFile 0-434 1:1
+  specification Specification 0-433 1:1
     id Name 14-30 1:15 text="Enhetsregisteret" written="Enhetsregisteret"
     name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
       parts
@@ -9,69 +9,65 @@ SpecificationFile 0-473 1:1
         topic StringLiteral 67-83 2:9 written="\"enhetsregister\""
           parts
             TextPart 68-82 2:10 written="enhetsregister" text="enhetsregister"
-      HeaderLine 86-120 3:3
-        name Name 93-99 3:10 text="accept" written="accept"
-        value StringLiteral 102-120 3:19 written="\"application/json\""
-          parts
-            TextPart 103-119 3:20 written="application/json" text="application/json"
-      Var 124-183 5:3
+      Source 87-183 4:3
         trivia blankLines=1
-        name Name 128-135 5:7 text="baseURL" written="baseURL"
-        value StringLiteral 139-183 5:18 written="\"https://data.brreg.no/enhetsregisteret/api\""
+        url StringLiteral 94-138 4:10 written="\"https://data.brreg.no/enhetsregisteret/api\""
           parts
-            TextPart 140-182 5:19 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
-      Var 186-203 6:3
-        name Name 190-198 6:7 text="pageSize" written="pageSize"
-        value IntegerLiteral 201-203 6:18 written="20" value=20
+            TextPart 95-137 4:11 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
+        lines
+          HeaderLine 145-179 5:5
+            name Name 152-158 5:12 text="accept" written="accept"
+            value StringLiteral 161-179 5:21 written="\"application/json\""
+              parts
+                TextPart 162-178 5:22 written="application/json" text="application/json"
     functions
-      Feed 207-470 8:3
+      Feed 187-431 8:3
         trivia blankLines=1
-        name Name 212-219 8:8 text="enheter" written="enheter"
-        url StringLiteral 220-271 8:16 written="\"${baseURL}/enheter/?page=${page}&size=${pageSize}\""
+        name Name 192-199 8:8 text="enheter" written="enheter"
+        parameters []
+        url StringLiteral 200-232 8:16 written="\"/enheter/?page=${page}&size=20\""
           parts
-            Expression 221-231 8:17 written="${baseURL}" source="baseURL"
-            TextPart 231-246 8:27 written="/enheter/?page=" text="/enheter/?page="
-            Expression 246-253 8:42 written="${page}" source="page"
-            TextPart 253-259 8:49 written="&size=" text="&size="
-            Expression 259-270 8:55 written="${pageSize}" source="pageSize"
+            TextPart 201-216 8:17 written="/enheter/?page=" text="/enheter/?page="
+            Expression 216-223 8:32 written="${page}" source="page"
+            TextPart 223-231 8:39 written="&size=20" text="&size=20"
         lines []
         paging
-          Start 278-292 9:5
-            name Name 284-288 9:11 text="page" written="page"
-            value IntegerLiteral 291-292 9:18 written="0" value=0
+          Start 239-253 9:5
+            name Name 245-249 9:11 text="page" written="page"
+            value IntegerLiteral 252-253 9:18 written="0" value=0
             url null
             query null
-          Next 389-466 13:5
-            name Name 394-398 13:10 text="page" written="page"
-            query Query 401-466 13:17
+          Next 350-427 13:5
+            name Name 355-359 13:10 text="page" written="page"
+            query Query 362-427 13:17
               terms
-                LanguageTerm 401-439 13:17
-                  language Name 401-403 13:17 text="jq" written="jq"
-                  text RawLiteral 404-418 13:20 written="'.page.number'" text=".page.number"
+                LanguageTerm 362-400 13:17
+                  language Name 362-364 13:17 text="jq" written="jq"
+                  text RawLiteral 365-379 13:20 written="'.page.number'" text=".page.number"
                   bindings []
-                  as Name 422-439 13:38 text="currentPageNumber" written="currentPageNumber"
-                ExpressionTerm 442-466 13:58
-                  expression Expression 442-466 13:58 written="${currentPageNumber + 1}" source="currentPageNumber + 1"
+                  as Name 383-400 13:38 text="currentPageNumber" written="currentPageNumber"
+                ExpressionTerm 403-427 13:58
+                  expression Expression 403-427 13:58 written="${currentPageNumber + 1}" source="currentPageNumber + 1"
                   as null
         steps
-          Items 297-384 10:5
-            split Query 303-328 10:11
+          Items 258-345 10:5
+            split Query 264-289 10:11
               terms
-                LanguageTerm 303-328 10:11
-                  language Name 303-305 10:11 text="jq" written="jq"
-                  text RawLiteral 306-328 10:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
+                LanguageTerm 264-289 10:11
+                  language Name 264-266 10:11 text="jq" written="jq"
+                  text RawLiteral 267-289 10:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
                   bindings []
                   as null
-            key Query 333-358 10:41
+            key Query 294-319 10:41
               terms
-                LanguageTerm 333-358 10:41
-                  language Name 333-335 10:41 text="jq" written="jq"
-                  text RawLiteral 336-358 10:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
+                LanguageTerm 294-319 10:41
+                  language Name 294-296 10:41 text="jq" written="jq"
+                  text RawLiteral 297-319 10:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
                   as null
             variables []
             steps
-              Store 367-378 11:7
-                name Name 373-378 11:13 text="enhet" written="enhet"
+              Store 328-339 11:7
+                name Name 334-339 11:13 text="enhet" written="enhet"
                 value null
                 state null

@@ -199,7 +199,7 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.http.request.retryCount` | `3` | Attempts per request, counting the first. |
 | `data.collector.http.request.napOnRetryInMillis` | `150` | Pause between attempts, in milliseconds. |
 | `data.collector.parallel.queueBuffer.threshold` | not set (off) | A value above `0` makes `items` wait for the entries it started to finish after every this many entries of a page, for a page split by a query. `json-items` and `xml-items` wait after every thousand entries, whatever the value. |
-| `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, variables and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
+| `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, parameters, arguments and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
 | `data.collector.secret-headers` | not set | Further secret headers, comma-separated, for services whose security schemes use headers of their own. See [Secrets in logs, messages and health](#secrets-in-logs-messages-and-health). |
 
 ### Tasks
@@ -224,7 +224,7 @@ the value. A blank value is not set.
 |---|---|---|
 | `data.collector.task.limit` | not set | The entry limit: the stream ends early, once the count of entries started and of `items` steps after the first reaches it. A whole number from 1. Not set: no limit. |
 | `data.collector.task.read-ahead` | 0 | How many positions a feed reads ahead of what is published: the next page is asked for while fewer than this are counted and not yet published. A whole number from 0; 0 asks for the next page once a page is complete. |
-| `data.collector.task.debug` | `false` | `true` or `false`. `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the variables (secret values masked) and the document. |
+| `data.collector.task.debug` | `false` | `true` or `false`. `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the names its step sees (secret values masked) and the document. |
 
 ### Secrets in logs, messages and health
 
@@ -234,7 +234,7 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `signature` or
   `password` (any case), when `data.collector.secret-headers` names it, or when a login (`auth`) of the
   specification gives it. This applies to the request and response headers in `manifest.json`, in the message of a
-  failed HTTP status, and to the specification's headers on `/health`.
+  failed HTTP status, and to the source's headers on `/health`.
 - **A login** (`auth`) keeps its `next` values to itself: no function, log or message gets them, and the headers it
   gives are secret headers.
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
@@ -245,12 +245,14 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   that logger on. A token endpoint's error body can echo the credentials it was sent: turn that logger on only where
   such a log may hold them. jq's own message for a failed query, which can quote a value, goes to `DEBUG` of
   `io.descoped.dc.core.engine.QueryRunner`.
-- **Variables** of a failed expression are logged by name only; the `debug` setting of a task masks the values of
-  variables whose names are secret, as for headers.
+- **Names** of a failed expression are logged by name only; the `debug` setting of a task masks the values of
+  names that are secret, as for headers. A value a task gives a parameter (`PUT /tasks?name=value`) is not logged,
+  and a message about it names the parameter and its type, never the value.
 - **Configuration values** are masked on `/health`.
 - **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
   values and state whose names are secret, as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the server's configuration as `ENV`, so no
-  configuration value reaches its answer, and it logs nothing of its body, the text or a variable's value.
+  configuration value reaches its answer, and it logs nothing of its body, the text, a parameter's or an argument's
+  value.
 
 ### Client certificate settings
 

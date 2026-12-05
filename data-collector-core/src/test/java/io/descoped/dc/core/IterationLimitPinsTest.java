@@ -33,7 +33,7 @@ class IterationLimitPinsTest {
     static final String SPECIFICATION = """
             specification LIMIT "limit" {
               topic "limit"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}

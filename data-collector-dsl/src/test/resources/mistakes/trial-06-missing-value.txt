@@ -1,1 +1,1 @@
-8:5 [179-184] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'start'
+8:5 [185-190] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'start'

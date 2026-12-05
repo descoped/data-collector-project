@@ -53,7 +53,7 @@ class WorkerHealthEventsTest {
     static final String EVENTS = """
             specification %1$s "%1$s" {
               topic "%1$s"
-              var nextPosition = "1"
+              parameter nextPosition = "1"
 
               feed page-loop "https://source.test/%1$s/events?position=${fromPosition}&pageSize=10&stopAt=%2$d" {
                 start fromPosition = ${nextPosition}

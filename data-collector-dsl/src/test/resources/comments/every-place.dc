@@ -5,17 +5,20 @@
 specification COMMENTS "Comments" { // after the opening brace of the specification
   // before the topic
   topic "comments" // at the end of the topic
-  certificate // after a word on a line of its own
-    "bundle"
-  header accept = // after the equals sign
-    "application/json"
+  source "https://example.org/api" { // after the opening brace of the source
+    certificate // after a word on a line of its own
+      "bundle"
+    header accept = // after the equals sign
+      "application/json"
+    // before the closing brace of the source
+  } // after the closing brace of the source
 
 
   // two blank lines before this comment, and one after it
 
-  var plain // a variable without a value
-  var url = "https://example.org/api" // a string with // inside is not a comment
-  var first = ${cast.toLong("1") + "//no comment".length()} // after an expression
+  parameter plain = "" // a parameter
+  parameter url = "https://example.org/api" // a string with // inside is not a comment
+  parameter first = ${cast.toLong("1") + "//no comment".length()} // after an expression
 
   identity grant jwt { // after the opening brace of an identity
     bundle "bundle" // after the bundle
@@ -51,16 +54,17 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     call page( // after the opening parenthesis
       // before the first argument
       accessToken = jq '.access_token', // after the first argument and its comma
-      other = body as text | ${text} // after the second argument
-    ) require accessToken, other // after the call
+      other = body as text | ${text}, // after the second argument
+      url // a name alone
+    ) // after the call
     // before the closing brace of a request
   }
 
-  feed page "${url}/page?from=${fromPage}" { // after the opening brace of a feed
+  feed page(accessToken, other, url) "/page?from=${fromPage}" { // after the opening brace of a feed
     auth login // after the auth of a feed
     header Authorization = "Bearer ${accessToken}" // after a header of a feed
     // before the start
-    start fromPage = get "${url}/first" // after the URL of a start
+    start fromPage = get "/first" // after the URL of a start
       jq '.first' // after the query of a start
     items jq '.items[]' // after the query of items, before key
       key jq '.id' with { id, other = name } { // after the opening brace of items

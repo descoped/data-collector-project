@@ -21,8 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Serves {@code /tasks}: starts a specification, with the settings of its task as query parameters
- * ({@link TaskSettings}), lists the running ones and cancels one.
+ * Serves {@code /tasks}: starts a specification, with the settings of its task and the values of its parameters as
+ * query parameters ({@link TaskSettings}), lists the running ones and cancels one.
  */
 public class TaskController implements Controller {
 
@@ -80,11 +80,7 @@ public class TaskController implements Controller {
         try {
             settings = TaskSettings.of(exchange.getQueryParameters());
         } catch (IllegalArgumentException e) {
-            ObjectNode answer = JsonParser.createJsonParser().createObjectNode();
-            answer.put("message", e.getMessage());
-            exchange.setStatusCode(400);
-            exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-            exchange.getResponseSender().send(JsonParser.createJsonParser().toPrettyJSON(answer));
+            refuse(exchange, e.getMessage());
             return;
         }
         SpecificationBody.receive(exchange, maxBodyBytes, (received, body) -> createWorkerTask(received, body, settings));
@@ -92,7 +88,7 @@ public class TaskController implements Controller {
 
     // a specification that is refused creates no task: the answer lists why, with the warnings of the check
     private void createWorkerTask(HttpServerExchange exchange, String body, TaskSettings settings) {
-        CheckedSpecification checked = SpecificationBody.check(SpecificationBody.BODY, body);
+        CheckedSpecification checked = SpecificationBody.check(SpecificationBody.BODY, body, settings.parameters());
         if (checked.hasErrors()) {
             refuse(exchange, new RefusedSpecificationException(checked.diagnostics()));
             return;
@@ -103,7 +99,20 @@ public class TaskController implements Controller {
             exchange.setStatusCode(statusCode);
         } catch (RefusedSpecificationException e) {
             refuse(exchange, e);
+        } catch (IllegalArgumentException e) {
+            // a default of a parameter that cannot be evaluated: the message names the parameter, never a value
+            LOG.info("{}", e.getMessage());
+            refuse(exchange, e.getMessage());
         }
+    }
+
+    // 400 with a message
+    private static void refuse(HttpServerExchange exchange, String message) {
+        ObjectNode answer = JsonParser.createJsonParser().createObjectNode();
+        answer.put("message", message);
+        exchange.setStatusCode(400);
+        exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
+        exchange.getResponseSender().send(JsonParser.createJsonParser().toPrettyJSON(answer));
     }
 
     // the log names the codes, never what the body holds

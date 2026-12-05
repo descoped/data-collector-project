@@ -1,6 +1,6 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes"
-  var baseURL =
+  parameter baseURL =
 
   identity grant jwt {
     bundle "certs"

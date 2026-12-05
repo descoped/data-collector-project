@@ -1,22 +1,26 @@
 Specification
   id "SKE-FREG-UTTREKK-BATCH"
   name "Collect FREG Bulk Uttrekk"
-  topic "freg-uttrekk-komplett"
-  headers {}
-  variables
-    "ProduksjonURL"
-      Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
+  topic
+    Template "freg-uttrekk-komplett"
+  parameters
     "fromFeedSequence"
       Literal 0
-  certificate "ske-p12-certs"
+  source
+    Source
+      url
+        Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1"
+      headers {}
+      certificate "ske-p12-certs"
   identities []
   logins []
   functions
     Request
       id "create-job"
+      parameters []
       method GET
       url
-        Template "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+        Template "/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
       login null
       headers {}
       body null
@@ -32,11 +36,11 @@ Specification
                 text ".jobbId"
                 input null
                 bindings {}
-          require ["jobId"]
     Feed
       id "batches"
+      parameters ["jobId"]
       url
-        Template "${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${batch}"
+        Template "/uttrekk/${jobId}/batch/${batch}"
       login null
       headers {}
       retry
@@ -72,15 +76,10 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "person-document"
+              target "person"
               arguments
-                "personDocumentId"
-                  LanguageQuery
-                    language "jq"
-                    text "."
-                    input null
-                    bindings {}
-              require []
+                "id"
+                  Reference "key"
       next
         Next
           name "batch"
@@ -92,10 +91,11 @@ Specification
                 Expression "batch + 1"
       stop null
     Request
-      id "person-document"
+      id "person"
+      parameters ["id"]
       method GET
       url
-        Template "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
+        Template "/personer/arkiv/${id}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
       login null
       headers
         "Accept"

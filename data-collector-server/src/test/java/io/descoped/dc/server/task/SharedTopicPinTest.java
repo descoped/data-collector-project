@@ -38,6 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The slow specification buffers "entry" at position 1 and then asks for a document, whose answer the recorded source
  * holds back. Meanwhile the quick one, on the same topic, is refused. Then the answer is released: the slow one buffers
  * "doc" and publishes position 1 with both. When it has ended, the topic is free and the quick one runs.
+ *
+ * The topic is the one the values of the specification's parameters fill in: a specification whose topic is a
+ * parameter is refused on the topic that is written, and runs on another at the same time.
  */
 @ExtendWith(TestServerExtension.class)
 class SharedTopicPinTest {
@@ -46,6 +49,7 @@ class SharedTopicPinTest {
     static final String TOPIC = "k2";
     static final String SLOW = "K2-SLOW";
     static final String QUICK = "K2-QUICK";
+    static final String NAMED = "K2-NAMED";
     static final String ENTRY = "entry";
 
     @Inject
@@ -83,6 +87,19 @@ class SharedTopicPinTest {
                     items jq '.items[]' key jq '.id' {
                       store entry
                     }
+                  }
+                }
+                """.formatted(url("/list/2")));
+    }
+
+    // a specification whose topic is its parameter name, k2 by default
+    Specification named() {
+        return SpecificationTexts.read("""
+                specification K2-NAMED "its topic a parameter" {
+                  topic "${name}"
+                  parameter name = "k2"
+
+                  get list "%s" {
                   }
                 }
                 """.formatted(url("/list/2")));
@@ -140,7 +157,11 @@ class SharedTopicPinTest {
 
             assertNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "the topic has a writer, so the second specification is refused");
             assertNull(workerService.createOrRejectTask(onThePageTopic(), TaskSettings.DEFAULTS), "and so is one that would write to its page topic");
+            assertNull(workerService.createOrRejectTask(named(), TaskSettings.DEFAULTS), "and one whose parameter names the topic");
             assertEquals(List.of(SLOW), workerService.list().stream().map(task -> task.specificationId).toList());
+            assertNotNull(workerService.createOrRejectTask(named(), new TaskSettings(null, null, null,
+                    Map.of("name", "k2-other"))), "on another topic, it runs beside the slow one");
+            assertTrue(awaitEnd(workerService, NAMED), "the specification on the other topic ends");
             RecordedSource.release(RECORDING);
             assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
 
@@ -160,7 +181,7 @@ class SharedTopicPinTest {
 
         JsonNode history = JsonParser.createJsonParser().mapper().valueToTree(health.getHealthResource(HealthWorkerHistoryResource.class).resource());
         // the history lists the latest first
-        assertEquals(List.of(QUICK, SLOW), history.findValuesAsText("specificationId"));
-        assertEquals(List.of("COMPLETED", "COMPLETED"), history.findValuesAsText("status"));
+        assertEquals(List.of(QUICK, SLOW, NAMED), history.findValuesAsText("specificationId"));
+        assertEquals(List.of("COMPLETED", "COMPLETED", "COMPLETED"), history.findValuesAsText("status"));
     }
 }

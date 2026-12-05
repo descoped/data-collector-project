@@ -1,5 +1,8 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.ModelCheckCodes;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
@@ -14,6 +17,7 @@ import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -55,11 +59,13 @@ class ExpressionCallSitePinsTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification PINS "call sites" {
                       topic "pins"
-                      header x-pin = "${a}-${a}"
+                      source "https://source.test" {
+                        header x-pin = "${a}-${a}"
+                      }
 
-                      var a      = "A"
-                      var first  = "1"
-                      var second = "2"
+                      parameter a      = "A"
+                      parameter first  = "1"
+                      parameter second = "2"
 
                       get items "https://source.test/items/${first}-${second}" {
                         header x-node = "${a}-${a}"
@@ -86,46 +92,48 @@ class ExpressionCallSitePinsTest {
         }
     }
 
-    // at a node the context wins: the argument of the call, not the specification's value
+    // one name is one value: a function cannot take a parameter of the name of a parameter of the specification, so
+    // the specification is refused and nothing is asked (before, the argument of the call hid the specification's
+    // value in the called function)
     @Test
     @Timeout(120)
-    void thatAtANodeTheContextWinsOverTheSpecification() throws Exception {
+    void thatAFunctionCannotTakeTheNameOfAParameterOfTheSpecification() {
         try (EngineCase engineCase = pinsCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.run("""
                     specification PINS "join" {
                       topic "pins"
-                      var v = "spec"
+                      parameter v = "spec"
 
                       get start "https://source.test/start" {
                         call target(v = ${'input'})
                       }
 
-                      get target "https://source.test/join/${v}" {
+                      get target(v) "https://source.test/join/${v}" {
                       }
                     }
-                    """).status());
-            assertEquals(List.of("GET /start", "GET /join/input"), engineCase.source().lines());
+                    """));
+            assertEquals(List.of(ModelCheckCodes.NAME_TAKEN),
+                    refused.diagnostics().stream().map(Diagnostic::code).toList());
+            assertEquals(List.of(), engineCase.source().lines());
         }
     }
 
-    // at the start of a feed the context wins too: the argument of the call, not the specification's value (before,
-    // the start of a paginate laid the specification's evaluated variables over its context, and the request was
-    // /merge/spec)
+    // the start of a feed sees the feed's parameter, the argument of the call, and the specification's parameters
+    // (before, the start of a paginate laid the specification's evaluated variables over its context)
     @Test
     @Timeout(120)
-    void thatAtAFeedsStartTheContextWins() throws Exception {
+    void thatAFeedsStartSeesItsParametersAndTheSpecifications() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
                       topic "pins"
-                      var v     = "spec"
-                      var start = "0"
+                      parameter start = "0"
 
                       get start "https://source.test/start" {
                         call loop(v = ${'input'})
                       }
 
-                      feed loop "https://source.test/merge/${v}?page=${fromPage}" {
+                      feed loop(v) "https://source.test/merge/${v}?page=${fromPage}" {
                         start fromPage = ${start}
                         next fromPage = jq '.next'
                       }
