@@ -55,7 +55,6 @@ final class Models {
     // altinn3-test-spec.dc
     static Specification altinn3Test() {
         Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put(NEXT_PAGE, null);
         variables.put("appId", new Expression("ENV.'ssb.altinn.appId'"));
         variables.put("clientId", new Expression("ENV.'maskinporten.clientId'"));
         variables.put("jwtGrantTimeToLiveInSeconds", new Expression("ENV.'maskinporten.jwtGrant.expiration'"));
@@ -79,10 +78,7 @@ final class Models {
                 ordered(entry("Content-Type", List.of(new Template("plain/text"))),
                         entry(AUTHORIZATION, List.of(new Template(BEARER)))),
                 List.of(),
-                List.of(new Call("loop", ordered(entry(ACCESS_TOKEN, new ResponseBody())), List.of())));
-
-        Paginate loop = new Paginate("loop", new Cursor("fromPage", NEXT_PAGE), new IsNull(NEXT_PAGE), 0, false,
-                new Call("page", Map.of(), List.of(ACCESS_TOKEN)));
+                List.of(new Call("page", ordered(entry(ACCESS_TOKEN, new ResponseBody())), List.of())));
 
         Request page = get("page", "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}",
                 ordered(entry(AUTHORIZATION, List.of(new Template(BEARER)))), List.of(),
@@ -108,7 +104,7 @@ final class Models {
                 List.of(store("file-${dataId}")));
 
         return new Specification("ALTINN-TEST", "Altinn 3", "altinn-test", null, Map.of(), variables, null,
-                List.of(maskinporten), functions(grant, replacement, loop, page, downloadFile),
+                List.of(maskinporten), functions(grant, replacement, page, downloadFile),
                 "maskinporten-jwt-grant");
     }
 

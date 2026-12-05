@@ -1,6 +1,8 @@
 package io.descoped.dc.core.el;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A text compiled as a template: its literal pieces and the expressions between them, each parsed once. A template is
@@ -57,6 +59,19 @@ public final class CompiledTemplate {
             filled.append(literals.get(i)).append(value);
         }
         return filled.append(literals.getLast()).toString();
+    }
+
+    /**
+     * The variables the template reads when it is filled: those of each of its expressions whose evaluation fails
+     * when the variable is not set. A name JEXL reads without failing when it is not set ({@code x ?? 'a'}) is not
+     * among them.
+     *
+     * @return the names, in the order of the text
+     */
+    public Set<String> variables() {
+        Set<String> names = new LinkedHashSet<>();
+        expressions.forEach(expression -> names.addAll(expression.variables()));
+        return names;
     }
 
     // the parsed expressions, in the order of the text

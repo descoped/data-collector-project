@@ -16,27 +16,18 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The 15 documents of the language's design printed from their models: each document is read, its model printed,
  * and the text read again, which gives the same model. And the printed text is the document itself, once every
  * comment and every blank line of the document are taken away and the rest is formatted: the formatter puts back the
  * blank lines its layout always has, before the first function and between functions.
- * <p>
- * One document differs for a reason of its own: altinn3-test-spec writes <code>read-ahead 0</code>, which says what
- * a paginate without the line has, so the printer leaves it out; the test takes that line out of the document too,
- * and checks that the document has it.
  */
 class PrintedDocumentsTest {
-
-    // the lines of a document that say a model's default, which the printer leaves out
-    private static final Map<String, String> DEFAULT_LINES = Map.of("altinn3-test-spec", "    read-ahead 0\n");
 
     @TestFactory
     Stream<DynamicTest> everyDocumentPrintsAndReadsBackAsItsModel() {
@@ -53,11 +44,6 @@ class PrintedDocumentsTest {
         return Texts.documents().stream().map(document -> DynamicTest.dynamicTest(Texts.name(document), () -> {
             String name = Texts.name(document);
             String expected = withoutCommentsAndBlankLines(Texts.read(document));
-            String defaults = DEFAULT_LINES.get(name);
-            if (defaults != null) {
-                assertTrue(expected.contains(defaults), "the document has no " + defaults.strip());
-                expected = expected.replace(defaults, "");
-            }
             Specification model = Texts.valid(Texts.read(document)).specification();
             assertEquals(expected, Printed.text(model, name));
         }));

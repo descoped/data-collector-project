@@ -165,7 +165,7 @@ final class CaseFaults {
         if (paging == null) {
             return pages.size() == 1 && shape.bare() < 0;
         }
-        return paging.readAhead() >= 1 && shape.split() == Split.QUERY && !shape.mark() && validBare(shape)
+        return paging.readAhead() >= 0 && shape.split() == Split.QUERY && !shape.mark() && validBare(shape)
                 && validCursor(paging, pages);
     }
 

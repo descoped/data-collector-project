@@ -38,7 +38,7 @@ public class PostTest {
             Ending ending = engineCase.run("""
                     specification AUTHORIZE "Authorize" {
                       topic "topic"
-                      var fromPosition = "1"
+                      var nextPosition = "1"
 
                       post authorize "https://source.test/api/authorize" {
                         body form "grant_type=password&user=${ENV.ns_username}&password=${ENV.ns_password}"
@@ -60,6 +60,7 @@ public class PostTest {
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry
                         }
+                        next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                       }
                     }
                     """);

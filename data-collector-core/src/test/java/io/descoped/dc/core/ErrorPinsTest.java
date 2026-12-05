@@ -1,5 +1,7 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
@@ -20,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -292,24 +295,49 @@ class ErrorPinsTest {
         }
     }
 
-    // D18: require checks presence: a call that requires a name nobody set fails before it runs
+    // a call that requires token, after the lines the blank gives
+    static final String REQUIRE = """
+            specification ERRORS "require" {
+              topic "errors"
+
+              get start "https://source.test/start" {
+                %s
+                call next-one() require token
+              }
+
+              get next-one "https://source.test/next" {
+              }
+            }
+            """;
+
+    // D18, N5a: require checks presence: a call that requires a name no path sets refuses the worker, at the call;
+    // before, the call failed when the run came to it. Nothing is asked
     @Test
     @Timeout(120)
-    void thatACallThatRequiresAMissingNameFails() throws Exception {
+    void thatACallThatRequiresAMissingNameIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
-            Ending ending = engineCase.run("""
-                    specification ERRORS "require" {
-                      topic "errors"
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(REQUIRE.formatted("")));
 
-                      get start "https://source.test/start" {
-                        call next-one() require token
-                      }
+            assertEquals(1, refused.diagnostics().size(), refused::getMessage);
+            Diagnostic diagnostic = refused.diagnostics().getFirst();
+            assertEquals("variable.unset", diagnostic.code());
+            assertEquals("start#0", diagnostic.address().toString());
+            assertEquals("require", diagnostic.field());
+            assertEquals(List.of(), engineCase.source().lines());
+        }
+    }
 
-                      get next-one "https://source.test/next" {
-                      }
-                    }
-                    """);
+    // D18: after a process step, whose variables the check cannot know, a call that requires a name the processor did
+    // not set fails before it runs
+    @Test
+    @Timeout(120)
+    void thatACallThatRequiresANameAProcessorDidNotSetFails() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> Answer.json(DOC));
+            engineCase.settings().processor(TestProcessors.Registered.class);
+            Ending ending = engineCase.run(REQUIRE.formatted("process \"" + TestProcessors.Registered.class.getName()
+                    + "\""));
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(START), engineCase.source().lines());

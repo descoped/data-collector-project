@@ -100,7 +100,7 @@ class RunHealthPinsTest {
 
                       paginate loop {
                         cursor position = first
-                        until nextPosition is null
+                        until ${true}
                         call page()
                       }
 

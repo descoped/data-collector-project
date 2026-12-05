@@ -47,7 +47,7 @@ class WorkerPageTopicTest {
 
               paginate loop {
                 cursor fromPosition = first
-                until nextPosition is null
+                until ${true}
                 keep-pages
                 call page()
               }
@@ -96,7 +96,7 @@ class WorkerPageTopicTest {
         assertEquals(List.of(PRODUCER + TOPIC, CLOSE_TOPIC + TOPIC),
                 topicsOpenedAndClosed("""
                         each jq '.[]' {
-                            call page()
+                            call page(fromPosition = jq '.id')
                           }"""));
     }
 

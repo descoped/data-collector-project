@@ -602,7 +602,8 @@ public class Worker {
 
 
         /**
-         * Builds the worker: checks and compiles the model ({@link SpecificationCheck#of(Specification)}), resolves the
+         * Builds the worker: checks and compiles the model with the names of its variables
+         * ({@link SpecificationCheck#of(Specification, java.util.Set)}), resolves the
          * processors the start function reaches, and registers the services (configuration, the compiled texts and
          * queries of the specification, processors, HTTP client, certificate factory, content store and committed
          * positions). The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
@@ -631,7 +632,7 @@ public class Worker {
 
             // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can
             // run without a worker; one that does not pass every step does not run
-            SpecificationCheck check = SpecificationCheck.of(model);
+            SpecificationCheck check = SpecificationCheck.of(model, variables.keySet());
             if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
                 LOG.info("Execute specification:\n{}", MaskedModel.dump(model, Masking.of(configurationMap)));
             }

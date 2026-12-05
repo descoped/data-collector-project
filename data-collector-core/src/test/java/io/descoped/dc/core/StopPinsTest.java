@@ -369,7 +369,7 @@ class StopPinsTest {
 
                       paginate loop {
                         cursor fromPage = nextPage
-                        until nextPage is null
+                        until ${true}
                         read-ahead 1
                         call page()
                       }

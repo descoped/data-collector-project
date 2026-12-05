@@ -582,8 +582,9 @@ The checks never throw for a model the records allow, and they are bounded: a cy
 the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
 are reached. The 15 example documents give no diagnostic.
 
-What the checks do not look at: an expression, a template or a query (a variable nothing writes, `require`, an `until`
-that is not a boolean), and what dc cannot run although the records fit together, which the check of a specification
+What the checks do not look at: an expression, a template or a query (a variable nothing writes and a `require` name,
+which the check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), an `until` that
+is not a boolean), and what dc cannot run although the records fit together, which the check of a specification
 reports with its `lower.` codes ([Architecture](architecture.md#the-check-of-a-specification)).
 
 A diagnostic of a text or a query (`expression.*`, `query.*`) has the address of the part of the model that holds
@@ -607,8 +608,9 @@ runs the start function, the first function of the text. How the engine is built
 - **`var`** lines are evaluated once, when the run starts, before the start function, in the written order. A value
   that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); any
   other value is kept as it is, and a `var` without a value is `null`. An expression reads the variables written
-  before it with their evaluated values, the variables given to the worker, `ENV`, the functions and `contentStream`
-  on the run's topic. A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
+  before it with their evaluated values, a variable written after it as its text as written (not evaluated), the
+  variables given to the worker, `ENV`, the functions and `contentStream` on the run's topic; a name that is none of
+  these refuses the specification (`variable.unset`). A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
   never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
   evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
   names the variable and shows no value.
@@ -660,11 +662,14 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
 `until` holds.
 
 - **`cursor alias = variable`**: each page starts with the value of `variable` as `alias`. The first page takes it
-  from the run's variables; each later page from the `next` values of the page before it. When `variable` is not
-  set, the page keeps the value `alias` has, and when that is not set either, the cursor is the text `${variable}`.
+  from the variables the paginate is called with; each later page from the `next` values of the page before it, or
+  else as the first page had it. A call path to the paginate that does not set `variable` refuses the specification
+  (`variable.unset`); after a `process` step, which the check cannot see through, a `variable` the processor did not
+  set gives the cursor `null`.
 - **`until variable is null`** holds when the page's `next` value of that name is `null`. **`until ${...}`** is an
   expression over that page's `next` values only, as text, without `ENV`; a failure of the expression fails the run,
-  and a value that is not a boolean fails it inside a `CompletionException`.
+  and a value that is not a boolean fails it inside a `CompletionException`. An `until` that reads a name that is not
+  a `next` of its page function refuses the specification (`variable.unset`).
 - A page whose items step finds no items ends the stream: the paging ends at it, and its `until` is not evaluated. A
   page whose function has no items pages on.
 - **`read-ahead n`**: the next page is asked for once the last page's steps are done, its `until` does not hold and it
@@ -673,8 +678,10 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   complete. Pages complete in order.
 - **`keep-pages`** writes each page's response body to `<topic>-pages` under the cursor (content key `page`) when the
   page is complete; see [Page documents](#page-documents).
-- **`call page(...)`**: the page function's arguments are read from the response of the page before it; on the first
-  page, with no response, they are not set. A paginate gives nothing back to its caller.
+- **`call page(...)`**: the page function's arguments are read from the response of the page before it, and on the
+  first page from the response of the function that called the paginate. A paginate that is the start function has
+  no response before its first page: its arguments are not set there, and a read of them refuses the specification
+  (`variable.unset`). A paginate gives nothing back to its caller.
 
 ### Steps
 
@@ -693,7 +700,8 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   or where the first `next` is when the function has no items.
 - **`call function(name = query, ...) require names`** runs another function. Each argument is read, in order, from the
   document of the step the call is in (its function's response, the item, or the element of an `each`), each seeing
-  those before it; then every `require` name must be set, or the call fails. The called function sees the caller's
+  those before it; then every `require` name must be set: a call path on which one is not refuses the specification
+  (`variable.unset`), and after a `process` step the call fails when one is not. The called function sees the caller's
   variables and its arguments, and gives nothing back. A request function fetches its own response, and its steps
   read that response, so a call nested to any depth reads what its own function fetched, and a step after a call
   reads its own function's response.
@@ -704,6 +712,8 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   `WorkerBuilder.processor(Class)`; no class is loaded by a name from a specification. The processor is given the
   response of the step's function and the variables the step sees (`Processor.Input`), and the variables it gives
   back are variables of the later steps of the function. The step fails when a name it `yields` is not among them.
+  A processor can give back any name, so the check of the variables reads nothing after a `process` step on its path
+  as not set: such a read is neither refused nor warned about, and fails the run when the processor did not set it.
 - **`console`** logs, at DEBUG, the response's status and URL (masked), the variables (secret values masked) and the
   document the step reads.
 
@@ -734,9 +744,10 @@ Every value a query gives is text: a number gives its text, and anything that is
 (`query.template`). A value of the run reaches a query through a **binding**, `with { name }` or `with { name =
 variable }`, which the query reads as `$name`. A bound value keeps its type: in jq a text is a string, a number a
 number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a number
-and a boolean a boolean, and there is no `null`. Any other value is its text in both. A query whose bound variable the
-run has not set, and in XPath one whose bound variable is `null`, fails the step with a message that names the
-binding and the variable, never a value. In moveit's example the folder to download from is a variable of the
+and a boolean a boolean, and there is no `null`. Any other value is its text in both. A binding of a variable that a
+call path does not set refuses the specification (`variable.unset`); a query whose bound variable the run has not set
+(after a `process` step), and in XPath one whose bound variable is `null`, fails the step with a message that names
+the binding and the variable, never a value. In moveit's example the folder to download from is a variable of the
 specification, and the query that finds its id binds it:
 
 ```
@@ -921,13 +932,74 @@ ERROR query.template start#0:split (text) [28-41]: A query text is not a templat
 ERROR query.syntax start#0:key (text) [4-5]: The jq query ".id ]" does not compile: Encountered " "]" "] "" at line 1, column 5.
 ```
 
+### A variable that is not set
+
+`WorkerBuilder.build()` refuses a specification that reads a variable where a call path from the start function to
+that place does not set it, in the same way, with one `Diagnostic` of the code `variable.unset` for each place and
+variable. The check runs when the texts and queries compile, and follows every call path, as the engine runs them.
+What it looks at:
+
+- every expression of a template (a URL, a header, a body, the key and the state of a `store`, the issuer and the time
+  to live of an identity, a header of the specification at each request), the expression of a query (`as n | ${...}`)
+  and of a `var` of the specification;
+- every binding of a query, every `require` name, the variable of a `cursor`;
+- an `until`, which sees only the `next` values of its page function, as text, without `ENV`.
+
+Who sets a variable, as the engine does it:
+
+- the run: every `var` of the specification and every variable given to the worker (`WorkerBuilder.variable`, so
+  `SpecificationCheck.of(model, names)` takes their names; `POST /specifications/validate` and the server's tasks
+  have none). A `var` reads the others: one written after it is its text as written;
+- a paginate: each page sees the cursor's alias, and a page after the first the `next` values of the page before it;
+  the arguments of its page call are read from the response before the page, which the first page of a paginate that
+  is the start function does not have;
+- a call: its arguments, in order, each seeing those before it; the called function sees its caller's variables and
+  gives nothing back;
+- a request function: its `next` values, for the steps after its `items` or its first `next`; an item: its `position`
+  and its `var` lines, each seeing those before it;
+- a `process` step: anything. No read after a `process` step on its path is a finding, neither an error nor a
+  warning: what a processor gives back cannot be known before the run.
+
+What an expression reads is what JEXL in strict mode fails on when the name is not set. The bound names (`ENV`,
+`cast`, `convert`, `contentStream` and the names of the `ExpressionFunctions` providers) are never findings. A read
+JEXL protects is not one either: `${x ?? 'a'}`, the condition of `${x ? a : b}` and `${x ?: b}`, and a name a property
+or a method follows (`${x.y}`, `${x.length()}`), which gives `null`. `${empty(x)}`, `${x == null}`, `${size(x)}` and
+`${x[0]}` fail on an `x` that is not set, and are refused. A branch of `? :` and the right side of `&&` and `||` are read
+whether a run takes them or not.
+
+The diagnostic has the address of the part that holds what reads the variable, and its field, as for a wrong
+expression (`url`, `value` of a body, `key` of a store, `expression` of an `Eval` or an `until`, `bindings`, `require`
+of a call, `variable` of a cursor or an `until`), in its function when one call path reaches the function, and with
+the call path of the first path that does not set the variable when more than one does (`start#1/doc`). A header or
+a variable of the specification has no address, and the field `headers[name]` or `variables[name]`. The message names
+the variable and where it is read, never a value or a text. For example, a paginate whose cursor nothing sets and
+whose `until` reads a variable of the specification
+
+```
+var max = "3"
+
+paginate loop {
+  cursor fromPage = never
+  until ${nextPage > max}
+  call page()
+}
+```
+
+is refused with
+
+```text
+ERROR variable.unset loop:cursor (variable): The variable never is the cursor of the paginate loop, and a call path from the start function to it does not set it
+ERROR variable.unset loop:until (expression): The until of the paginate loop reads max, which is not a next value of its page function page: an until sees only the next values of its page, as text, without ENV
+```
+
 ### Variables
 
 An expression sees the variables of the step it is in: the run's variables, a page's cursor and the `next` values of
-the page before it, a call's arguments, an item's `position` and `var` lines, and what a `process` step set. The JEXL
-engine runs in strict mode: a variable that is not set fails the evaluation, and the error is logged with the text of
-the expression and the names of the current variables, never their values. The text is always one of the
-specification, never a variable given to the worker or a value the run gave a variable.
+the page before it, a call's arguments, an item's `position` and `var` lines, and what a `process` step set. A read of
+a variable that is not set is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)). The
+JEXL engine runs in strict mode: after a `process` step, a variable that is not set fails the evaluation, and the error
+is logged with the text of the expression and the names of the current variables, never their values. The text is
+always one of the specification, never a variable given to the worker or a value the run gave a variable.
 
 ### Functions
 

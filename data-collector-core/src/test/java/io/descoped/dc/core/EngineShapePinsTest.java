@@ -178,6 +178,7 @@ class EngineShapePinsTest {
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
+                        next next = jq '.next'
                       }
                     }
                     """);
@@ -245,6 +246,7 @@ class EngineShapePinsTest {
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
+                        next next = jq '.next'
                       }
                     }
                     """;
