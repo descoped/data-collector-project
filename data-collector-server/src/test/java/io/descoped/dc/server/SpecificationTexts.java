@@ -39,16 +39,6 @@ public final class SpecificationTexts {
     }
 
     /**
-     * Whether the tests run on the engine that runs the model ({@code -Ddc.engine=model}), for a test of a behaviour
-     * in which the engines differ on purpose: it asserts each engine's own outcome.
-     *
-     * @return {@code true} on the engine that runs the model, {@code false} on today's engine
-     */
-    public static boolean onTheModelEngine() {
-        return "model".equals(System.getProperty("dc.engine", "nodes"));
-    }
-
-    /**
      * A text read into its model; the test fails when the text has a diagnostic.
      *
      * @param text the text

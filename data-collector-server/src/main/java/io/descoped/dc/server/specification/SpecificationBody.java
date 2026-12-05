@@ -57,8 +57,8 @@ public final class SpecificationBody {
      *   <li>the text is read into the model ({@link SpecificationReader}); its mistakes, of the syntax
      *       ({@code syntax.*}) and of what the model cannot hold ({@code model.*}), are the diagnostics;</li>
      *   <li>the model is checked ({@link SpecificationCheck#of(io.descoped.dc.api.model.Specification)}): the checks
-     *       on the model, its lowering to the engine's nodes, and the compile of the nodes. Each of their diagnostics
-     *       gets its place in the text where one is known ({@link DiagnosticPlaces}).</li>
+     *       on the model, the limits of dc, and the compile of its texts and queries. Each of their diagnostics gets
+     *       its place in the text where one is known ({@link DiagnosticPlaces}).</li>
      * </ol>
      * {@code PUT /tasks} and {@code POST /specifications/validate} run this on their body, and the image's command
      * {@code CheckSpecifications} on each file. It builds no worker and resolves no processor or certificate bundle.

@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build of a worker from a model: the refusals of {@code build()} are the same on both engines, and a model that
- * names no certificate is built with a source of certificates.
+ * The build of a worker from a model: the refusals of {@code build()}, and a model that names no certificate is built
+ * with a source of certificates.
  */
 class ModelWorkerBuildTest {
 
@@ -48,7 +48,7 @@ class ModelWorkerBuildTest {
     }
 
     @Test
-    void aWorkerThreadsSettingBelowOneIsRefusedAsTodaysPoolRefusesIt() {
+    void aWorkerThreadsSettingBelowOneIsRefused() {
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST))
                 .configuration(Map.of("data.collector.worker.threads", "0"));
@@ -56,8 +56,8 @@ class ModelWorkerBuildTest {
         assertThrows(IllegalArgumentException.class, builder::build);
     }
 
-    // a model always has a security configuration on today's engine, with or without a certificate, so a certificate
-    // source without a bundle name is no refusal for a model: the worker has a client without a certificate
+    // a certificate source without a bundle name is no refusal for a model that names no certificate: the worker has
+    // a client without a certificate
     @Test
     void aModelThatNamesNoCertificateIsBuiltWithACertificateSourceAndNoBundleName(@TempDir Path certificates) {
         Worker worker = Worker.newBuilder()

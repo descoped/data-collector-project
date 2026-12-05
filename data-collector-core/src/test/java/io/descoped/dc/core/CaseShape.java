@@ -9,7 +9,7 @@ import java.util.List;
  * <p>
  * The source holds a feed of entries at the positions 1 to {@link #entries()}, in pages: page {@code p} holds
  * {@code pages().get(p)} entries, after those of the pages before it. Every entry stores something, so no position
- * is left without content (X3 in docs/new-engine.md).
+ * is left without content (X3).
  *
  * @param format   the format of the source's documents
  * @param split    how the items are split from a page
@@ -85,7 +85,7 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     /**
      * How a paginate walks the pages.
      *
-     * @param readAhead       the read-ahead, 1 to 5 (0 waits for ever on today's engine: X1)
+     * @param readAhead       the read-ahead, 1 to 5
      * @param keepPages       whether the pages are kept
      * @param byPosition      whether the cursor is a position (the page from it), not the number of a page
      * @param untilExpression whether the {@code until} is an expression, not {@code is null}
@@ -171,9 +171,8 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * The number of pages a run from the start asks for: a page without entries ends the stream on both engines
-     * ("a page that has no entries is the last one", docs/specification-dsl.md), so a paginate asks for no page after
-     * the first page without entries.
+     * The number of pages a run from the start asks for: a page without entries is the last one, so a paginate asks
+     * for no page after the first page without entries.
      *
      * @return the number of pages
      */

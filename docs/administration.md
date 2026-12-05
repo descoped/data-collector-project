@@ -52,7 +52,7 @@ services:
 
 Every key is listed in `GET /health?config`, with its value masked: configuration values never reach health output. A specification reads only the keys that start with
 `spec.`, without that prefix: `spec.maskinporten.clientId` is `${ENV.'maskinporten.clientId'}` (see [Specification
-DSL](specification-dsl.md#functions)). Values a specification needs, client ids and credentials of the services it
+language](specification-language.md#functions)). Values a specification needs, client ids and credentials of the services it
 reads included, are configured under `spec.`; nothing else is visible to it.
 
 ## Configuration reference
@@ -188,7 +188,7 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.worker.threads` | available processors + 2 | Size of each task's fixed thread pool. |
+| `data.collector.worker.threads` | available processors + 2 | The most entries each task works on at once. Its pages and entries run on virtual threads; a page takes no place. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2` (any case). |
 | `data.collector.http.followRedirects` | not set: the Java HTTP client's default, `NEVER` | `NEVER`, `ALWAYS`, or `NORMAL` (always, except from HTTPS to HTTP); any case. |
 | `data.collector.http.hostMapping` | not set | Sends every request for an origin (`scheme://host[:port]`) to another base URL instead: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. A mapped request keeps all its headers, credentials included, so each task logs a warning with the number of mapped origins (not the values). Meant for tests and staging against a recorded or simulated source; a redirect from the mapped server is not mapped. An origin may appear once. |
@@ -196,8 +196,8 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.http.request.timeout.seconds` | `15` | How long to wait for each response. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request, counting the first. |
 | `data.collector.http.request.napOnRetryInMillis` | `150` | Pause between attempts, in milliseconds. |
-| `data.collector.parallel.queueBuffer.threshold` | `-1` (off) | A value above `-1` makes a `Parallel` node wait for its running entries to finish after every this many entries of a page, for responses that are not streamed to a body handler. `0` fails with a division by zero. |
-| `data.collector.print-specification` | `false` | `true` logs each task's specification (its model dump, with the values of secret headers, variables and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
+| `data.collector.parallel.queueBuffer.threshold` | not set (off) | A value above `0` makes `items` wait for the entries it started to finish after every this many entries of a page, for a page split by a query. `json-items` and `xml-items` wait after every thousand entries, whatever the value. |
+| `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, variables and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
 | `data.collector.secret-headers` | not set | Further secret headers, comma-separated, for services whose security schemes use headers of their own. See [Secrets in logs, messages and health](#secrets-in-logs-messages-and-health). |
 
 ### Tasks
@@ -220,13 +220,13 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
   information become `****`, and the fragment is left out.
 - **Bodies and documents** are given by their length and content type, never their content: a failed HTTP status, a
-  failed jq, XPath or regular expression query, a retry and a failed `Parallel` variable. The body of a failed HTTP
-  status is logged at `DEBUG` by `io.descoped.dc.core.handler.HttpStatusValidationHandler`, for an operator who turns
+  failed jq, XPath or regular expression query, and a retry. The body of a failed HTTP
+  status is logged at `DEBUG` by `io.descoped.dc.core.engine.Acceptance`, for an operator who turns
   that logger on. A token endpoint's error body can echo the credentials it was sent: turn that logger on only where
   such a log may hold them. jq's own message for a failed query, which can quote a value, goes to `DEBUG` of
-  `io.descoped.dc.core.handler.JqPathHandler`.
-- **Variables** of a failed expression are logged by name only; the `console()` node and the `INFO` log of a page
-  prefetch mask the values of variables whose names are secret, as for headers.
+  `io.descoped.dc.core.engine.QueryRunner`.
+- **Variables** of a failed expression are logged by name only; the `console` step masks the values of variables
+  whose names are secret, as for headers.
 - **Configuration values** are masked on `/health`.
 
 ### Client certificate settings
@@ -717,7 +717,7 @@ rawdata.encryption.salt=<name of the secret with the salt>
 ## Client certificates
 
 Specifications that call services with client certificates (business certificates, Maskinporten) name a certificate
-bundle in their `Security` configuration (see [Specification DSL](specification-dsl.md)). The server loads bundles
+bundle with `certificate` and the `bundle` of an identity (see [Specification language](specification-language.md#identities)). The server loads bundles
 in one of two ways, each time a task starts.
 
 ### From a directory

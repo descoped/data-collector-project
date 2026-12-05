@@ -1,11 +1,11 @@
 name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
-# run: build, tests and Javadoc of every module, and the three server images, each built and started without being
-# pushed; beside it, every test of every module again on the engine that runs the model (job model-engine). Pushes
-# to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has neither: its
-# findings cost a round on every pull request, and master's analysis shows the same code after the merge.
-# Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After both builds are green, a push to
+# run: build, tests and Javadoc of every module, the made-up cases of the engine again on one processor, and the three
+# server images, each built and started without being pushed. Pushes to master and release tags add coverage and the
+# SonarCloud analysis (not gating). A pull request has neither: its findings cost a round on every pull request, and
+# master's analysis shows the same code after the merge.
+# Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After the build is green, a push to
 # master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io (job snapshot), never a release;
 # images are released only by release.yml.
 on:
@@ -70,6 +70,14 @@ jobs:
         if: env.ANALYSE == 'true'
         run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc -P coverage
 
+      # An engine test holds on one processor as on many: the made-up cases again, with one processor.
+      - name: Made-up cases on one processor
+        env:
+          JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Djacoco.skip=true
+          -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
+
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example until it is ready: a Dockerfile or a runtime that misses a module is
       # found here, not at a release. The example writes rawdata under /target, which the container's user (10001)
@@ -97,7 +105,7 @@ jobs:
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/wrong-expression.dc 1 \
-              '/spec.dc: ERROR expression.syntax list (url) \[*\] at /spec.dc:4:3: *'
+              '/spec.dc: ERROR expression.syntax list (url) \[*\] at /spec.dc:4:12: *'
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 \
               --env "DC_http.authentication.bearer.token=$token" \
@@ -124,35 +132,6 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
         run: ./mvnw --batch-mode --no-transfer-progress -P sonar org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
 
-  # Every test of every module on the engine that runs the model (the development switch dc.engine, see
-  # docs/new-engine.md), beside the build: no coverage, no analysis, no images, no SNAPSHOTs.
-  model-engine:
-    name: Build on the new engine (JDK 27)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: '27'
-          distribution: temurin
-          cache: maven
-
-      - name: Build and test on the engine that runs the model
-        run: ./mvnw --batch-mode --no-transfer-progress verify -Ddc.engine=model -Djacoco.skip=true
-
-      - name: Compare the engines on one processor
-        env:
-          JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
-        run: >-
-          ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Ddc.engine=model
-          -Djacoco.skip=true -Dtest='EngineComparisonTest,GeneratedCasesTest' -Dsurefire.failIfNoSpecifiedTests=false
-
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on
   # any other branch as X.Y.Z-<branch>-SNAPSHOT, so it never replaces master's. Never on a pull request or a tag. The
@@ -161,7 +140,7 @@ jobs:
   # before anything is uploaded. The samples are not published.
   snapshot:
     name: Publish SNAPSHOTs
-    needs: [build, model-engine]
+    needs: [build]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/master')
       || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/'))

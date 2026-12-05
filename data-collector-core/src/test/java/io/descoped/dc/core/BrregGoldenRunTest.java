@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with golden streams in src/test/resources/golden/<specification>/. The golden files pin the behaviour of the code as
  * it was recorded, defects included: a change to them is a change of behaviour and needs its reason.
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * Each recording ends where the iteration limit stops the run, so no request goes beyond it. The limit counts both
  * pages and entries (ParallelHandler: the count starts at -1 and adds one for each page and one for each entry, on the

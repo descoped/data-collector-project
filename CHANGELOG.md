@@ -35,8 +35,7 @@ may change. Every such change is listed here.
   identities, its functions (`Request`, and `Paginate` with one cursor), and the steps of a page (`Items` with one
   split and one key, `Store`, `Next`, `Call`, `Each`, `ProcessStep`, `Console`). The `toString` of a record never shows
   the text of a template, an expression or a query. `SpecificationDump.dump(specification)` prints a model as text,
-  one line per record and per field. Nothing reads or runs this model yet: the engine runs the nodes of
-  `io.descoped.dc.api.node`.
+  one line per record and per field. The engine runs this model.
 - **The text of a specification can be read into the model.** The new module `data-collector-dsl-model`
   (`io.descoped.dc.dsl.model`) has `SpecificationReader.read(file, text)`: it parses the text, turns it into the
   records of `io.descoped.dc.api.model`, and gives the model with a source map, or the mistakes. A mistake is a
@@ -46,11 +45,6 @@ may change. Every such change is listed here.
   start function is the first function in the text. The reader never throws for anything in the text and never shows
   the text of a string, a query or an expression in a message. The server reads the body of `PUT /tasks` with it.
   See [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
-- **The engine can run a specification written as text.** `Lowering.lower(model)` (`data-collector-core`, package
-  `io.descoped.dc.core.lower`, not exported) turns the model of a specification into the nodes the engine runs, the
-  same nodes the Java builders give, or gives what the nodes cannot hold as `Diagnostic`s with `lower.` codes, addressed
-  so that the source map can point into the text. The tests read each of the 15 example texts and lower it, and
-  every golden run runs from the text. See [Architecture](docs/architecture.md#specifications-and-nodes).
 - **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
   text of a specification's model, in the layout of the formatter, and the text reads back to the same model, with
   the start function first. What the text cannot say (an id or the name of a variable that is not a name of the
@@ -60,7 +54,7 @@ may change. Every such change is listed here.
   writes a text as a name, a string, an expression or a raw literal, and the name of a header, a claim, a part or a
   state entry as a word or a string, as the lexer reads it back. Nothing uses the printer yet.
   See [Specification language](docs/specification-language.md#printing-a-model).
-- **The model of a specification is checked before it is lowered.** `ModelChecks.check(model)`
+- **The model of a specification is checked before it runs.** `ModelChecks.check(model)`
   (`data-collector-api`, package `io.descoped.dc.api.plan`) finds where the records of a model do not fit together,
   from the model's structure alone: a start or a call that names no function, a cycle of calls, a body signed by an
   identity the specification does not have, more than one `items` in a function, an `items` inside `items` or `each`,
@@ -68,55 +62,26 @@ may change. Every such change is listed here.
   or `xml-items` anywhere but as the split of `items` directly in a request, and a header whose name is not a token
   of HTTP. Each is an error, a `Diagnostic` with a
   `check.` code at the step's address, with the call path where the finding depends on it. A function nothing reaches
-  and two header names that differ only in case are warnings. `Lowering.lower` runs the checks first and lowers
-  nothing when they give an error. The 15 example texts give no diagnostic. See
+  and two header names that differ only in case are warnings. The check of a specification runs them first and
+  compiles nothing more when they give an error. The 15 example texts give no diagnostic. See
   [Specification language](docs/specification-language.md#checks-on-the-model).
-- **A model dump.** `io.descoped.dc.api.ModelDump.dump(specification)` prints a built specification as plain text:
-  one line per node and per property, in a fixed order. The nodes of each example specification, read from its text
-  and lowered, have their dump as a golden file in `data-collector-core/src/test/resources/lowering`, so a change to
-  how specifications are read, lowered or built shows as a diff.
-- **A worker takes a built specification:** `WorkerBuilder.specification(Specification)`. The entry that takes a
-  `SpecificationBuilder` builds it first.
-- **A worker takes the model of a specification:** `WorkerBuilder.specification(io.descoped.dc.api.model.Specification)`,
-  as `SpecificationReader` reads it from a text. `build()` checks the model, lowers it to the nodes the engine runs
-  and compiles them, and refuses it with a `PlanException` when one of them finds an error. The server runs a task
-  from the model of its text.
-- **`Specification` shows what it holds:** `startFunctionId()`, `functions()` (the functions by id, in the order they
-  were declared), `flowContext()` and `security()`.
-- **`NodeWalker` visits the nodes a function reaches** (`io.descoped.dc.api.node.NodeWalker`), through the
-  specification's function table: depth first, into the steps of an HTTP function, a `Parallel` and a `ForEach`, the
-  targets of a `Paginate`, and the function an `Execute` names. Each function is visited once, known by its id.
-- **`WorkerBuilder.processor(Class)`** registers a processor's class for a specification built in Java with
-  `process(Class)`.
-- **`Worker.services()`** gives the worker's services (the configuration, the content store, the HTTP client, the
-  certificates, the processors) without an execution context.
-- **`Value`, `Template` and `Expression`** (`io.descoped.dc.api.node`) mark text that the engine evaluates. A
-  `Template` is text with `${...}` in it and gives text; an `Expression` gives a value. `Eval.expression()` and the
-  expression of `WhenExpressionIsTrue` and the position of `AddContent` and `Publish` are an `Expression`; the URL of
-  `Get`, `Post`, `Put` and `Delete`, the content key of `AddContent`, the text of a `StringBodyPublisherProducer` and
-  the token of a `JwtTokenBodyPublisherProducer` are a `Template`. How each is evaluated is unchanged, but a `null`
-  in a template stops the step (below).
-- **A plan sits between the specification and the engine** (`io.descoped.dc.api.plan`). `Plans.compile(specification)`
-  expands a specification from its start function along its `execute` calls into a tree of steps (`PlanStep`): each
-  node at each place it is reached, with its flow steps, its parts (queries, conditions, validators, body, producers,
-  response predicates) and, for an `Execute`, the function it calls as its child steps. A function reached from two
-  places has two subtrees. Each step has an address (`StepAddress`): the function ids on the call path joined by
-  `/`, then `#` and the step's index path, then the field of a part, as in `loop#0/fetch-page#1:splitQuery`. The
-  compile gives its findings as `Diagnostic`s (a severity, a code, the address, the field, an offset range, a message
-  and an origin), and no plan when one is an error: a start function the specification does not have
-  (`specification.no-start-function`), an `execute` of an id that is no function (`execute.unknown-function`),
-  functions that execute each other in a cycle (`execute.cycle`), and a plan of more than 100 000 steps
-  (`plan.too-large`).
-- **A check of a specification without a worker:** `SpecificationCheck.of(specification)`
-  (`io.descoped.dc.core.executor`) compiles it in both passes and gives the diagnostics and whether one is an error.
-  It builds no worker and opens no topic. `WorkerBuilder.build()` runs the same check. `SpecificationCheck.of(model)`
-  checks the model of a specification first (`ModelChecks`) and lowers it, then compiles the nodes:
-  `modelDiagnostics()` are those of the checks and the lowering, addressed in the model's terms, and
-  `compileDiagnostics()` those of the compile, addressed in the terms of the nodes.
+- **A worker takes the model of a specification:** `WorkerBuilder.specification(model)`, as `SpecificationReader`
+  reads it from a text. `build()` checks the model and compiles its texts and queries, and refuses it with a
+  `PlanException` when the check finds an error. The server runs a task from the model of its text.
+- **`WorkerBuilder.processor(Class)`** registers a processor's class, under its qualified name, which a `process`
+  step can name.
+- **`Worker.services()`** gives the worker's services: the configuration, the content store, the HTTP client, the
+  certificates, the processors, the compiled texts and queries and the committed positions.
+- **A check of a specification without a worker:** `SpecificationCheck.of(model)` (`io.descoped.dc.core.executor`)
+  runs the checks on the model, then the limits of dc (what the engine cannot run, codes `lower.*`), then compiles
+  the texts and queries a run evaluates (codes `expression.*` and `query.*`), each step only when the one before it
+  found no error. `diagnostics()` gives every diagnostic, with an address in the model's terms, and `hasErrors()`
+  whether one is an error. It builds no worker, opens no topic and makes no HTTP client. `WorkerBuilder.build()` runs
+  the same check.
 - **`POST /specifications/validate`** checks a specification without running it. The body is the text of a
   specification, as for `PUT /tasks`. The answer is `200` with `{"valid":...,"diagnostics":[...]}`, also for a body
-  that does not read. It creates no task, opens no topic and sends no request, and needs authentication as every endpoint
-  does.
+  that does not read. It creates no task, opens no topic and sends no request, and needs authentication as every
+  endpoint does.
 - **The image checks specification files without a server:**
   `docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java <image> @/opt/dc/check.args /spec.dc`
   runs the check of `POST /specifications/validate` on each file named and prints one line for each diagnostic, the
@@ -136,32 +101,40 @@ may change. Every such change is listed here.
   too. Whoever starts the server's jars with a `java` of their own must give it `--enable-preview`. The build turns
   them on as well: javac, Javadoc and every test JVM. dc uses them only for structured concurrency
   (`StructuredTaskScope`).
-- **The handlers are found from an explicit table.** `Handlers` maps each node type to its handler's constructor, and
-  the document parsers to theirs. Start-up scans nothing and creates no handler by reflection. A node type without a
-  handler fails with an `IllegalStateException` that names the type.
+- **The engine runs the model of a specification.** A worker is built from the model alone: the check of the
+  specification, the processors, the HTTP client, the topic and the content store, and nothing in between. The run
+  is a structured task scope: every page and every entry runs on a virtual thread of its own, a stop or a failure
+  cancels everything the run started, and when the run returns nothing of it still runs. One writer owns every write
+  to the stream. The run starts no platform thread of its own, and a worker makes no thread pool.
+- **`data.collector.worker.threads` is the most entries a run works on at once.** Each entry takes one place,
+  whatever it calls, to any depth, and gives it back when it is done; a page takes none, so a page read ahead can be
+  asked for beside the entries of the page before it. Before, it was the size of a thread pool that pages and entries
+  shared, and `json-items` took two threads for each entry. `data.collector.parallel.queueBuffer.threshold` makes
+  `items` wait for the entries it started after every that many entries of a page split by a query; not set, or 0,
+  it does not wait.
+- **A step reads its own function's response, and a call gives nothing back.** A request function's steps read the
+  response it fetched, so a call nested to any depth reads what its own function fetched, and a step after a `call`
+  reads its own function's `next` values, items and response. A call reads its arguments from the document of the
+  step it is in: its function's response, the item, or the element of an `each`; an `each` splits the document of its
+  step. A called function gives no `next` value and no variable a `process` step set back to its caller. Before, a
+  step after a call read the called function's response, an argument under an item was read from the item at any
+  depth, and a called function gave its `next` values back.
+- **A diagnostic of a text or a query is placed at the text itself.** Its address is the part of the model that
+  holds the text (a request's `url`, a store's `key`, a query's `text`, a header's value, a body's `value`, an
+  identity's `issuer` at the body's `sign`), which the source map finds, so `PUT /tasks`,
+  `POST /specifications/validate` and the check of the image give the line and column of the text. Its code, message
+  and range are as before; a fault of a query is reported once. Before, it was placed at the function it is in.
+- **The message of a range of `accept` that holds no status code dc knows** says so: "The range 100..199 holds no
+  status code dc knows" (`lower.unknown-status`).
 - Core no longer depends on ClassGraph.
-- **A built specification is immutable.** A run writes nothing into it, so one `Specification` can be run many times,
-  also by several workers at once. `FlowContext` is plain data: `headers()`, `variables()` and `globalState()` are
-  unmodifiable maps in the specification's order. The worker registers a `SpecificationRun` in the run's services:
-  the run's topic, the security, the specification's headers, variables and global state, and the variables given
-  to the worker. The handlers read the
-  specification there. How the specification's global state reaches a run is unchanged; its variables are
-  evaluated when the run starts, and its headers are templates (below).
-- **An `Execute` holds the id of its function.** The plan expands the call, so the function is the child step of the
-  `Execute`'s step, and nothing looks a function up while the specification runs.
-- **The engine runs plan steps.** `WorkerBuilder.build()` compiles the specification, and the worker runs the plan's
-  root step. `Executor.execute` takes a `PlanStep`, each handler is made with its step and reads its node from it,
-  and a handler runs a child (a step, a target, a query, a condition, a validator, a body, a producer, a response
-  predicate, the function an `Execute` calls) by its child step. `Queries.from` and `Conditions.untilCondition` take
-  the step of the query or the condition. What a run does, and the events the engine observers get, are unchanged.
-- **A specification that does not compile is refused by `WorkerBuilder.build()`** with a `PlanException`, which
-  carries the diagnostics and lists them in its message, one per line. A start function the specification does not
-  have is one of them; before, it was an `IllegalStateException` (`Start function is incorrect!`).
-- **An `execute` of an id that is no function, and functions that execute each other in a cycle, are refused by the
-  compile**, with the diagnostics `execute.unknown-function` and `execute.cycle` at the step's address.
-  `SpecificationBuilder.end()` builds them as written. Before, `end()` refused an unknown id with an
-  `IllegalStateException`, and a cycle ended in a `StackOverflowError`. An unknown id or a cycle in a function the
-  start function does not reach is no longer refused: it never runs.
+- **A specification the check finds an error in is refused by `WorkerBuilder.build()`** with a `PlanException`,
+  which carries the diagnostics and lists them in its message, one per line. A start function the specification does
+  not have is one of them (`check.no-start-function`); before, it was an `IllegalStateException`
+  (`Start function is incorrect!`).
+- **A call of a function the specification does not have, and functions that call each other in a cycle, are
+  refused by the check**, with the diagnostics `check.unknown-function` and `check.cycle` at the call's address.
+  Before, an unknown function was an `IllegalStateException` when the specification was built, and a cycle ended in
+  a `StackOverflowError`.
 - **`PUT /tasks` answers a specification it refuses with `400 Bad Request` and the diagnostics**, as JSON
   (`{"diagnostics":[...]}`, each with its severity, code, address, field, range, line, column and message), and
   creates no task. Before, it answered `500` with no useful body. An empty body is one diagnostic,
@@ -172,160 +145,101 @@ may change. Every such change is listed here.
 - **The server takes a specification as text.** The body of `PUT /tasks` and of `POST /specifications/validate` is
   the text of the [specification language](docs/specification-language.md), as UTF-8; JSON and YAML are not read.
   The text is read into the model, and a mistake of the text (`syntax.*`, `model.*`) is answered with the reader's
-  diagnostics; otherwise the model is checked, lowered and compiled, and the answer holds every diagnostic, errors
-  and warnings. A warning alone does not stop a task. No answer and no log line shows the text of the body.
+  diagnostics; otherwise the model is checked and compiled, and the answer holds every diagnostic, errors and
+  warnings. A warning alone does not stop a task. No answer and no log line shows the text of the body.
 - **The answer says where a diagnostic is in the text:** `line` and `column`, from 1, beside `range`. A mistake of the
-  text is at its own place; a diagnostic of the checks on the model or of the lowering is at the part, step or
-  function its address names; a diagnostic of the compile is at the function its address ends in. Both are `null`
-  when the place is not known. See [REST API](docs/rest-api.md#the-diagnostic-object).
+  text is at its own place; a diagnostic of the checks on the model or of the limits of dc is at the part, step or
+  function its address names; a diagnostic of a text or a query is at the text. Both are `null` when the place is
+  not known. See [REST API](docs/rest-api.md#the-diagnostic-object).
 - **The example specifications are text:** `examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`,
   in the specification language. The make targets of `examples` send them as the body of `PUT /tasks`.
 - **A processor or a certificate bundle the worker does not have fails `WorkerBuilder.build()` with an
   `UnresolvedNameException`**, an `IllegalStateException` whose `code()` names which. Before, an unknown bundle was an
   `IllegalArgumentException`.
-- `printConfiguration()` logs the specification as its model dump, not as YAML, with the value masked of every
-  header, variable, state key, claim and URL query parameter whose name is secret (`ModelDump.dump(specification,
-  masking)`). Before, the log held a literal `Authorization` value as the specification gave it.
-- `BuildContext.of(Security)` gives the identities a node is built with; it replaces `BuildContext.of(Map, Map)`.
-- **The node interfaces are data only.** A node has its properties and nothing that acts. `Base` has one member,
-  `kind()`: the simple name of the node's record (`Get`, `JqPath`), which the node metrics use as their `type` label,
-  as before.
-- **A `Processor` has a second method, on plain values.** `process(Processor.Input)` is given the response of the
+- `printConfiguration()` logs the specification as the canonical text of its model, not as YAML, with the value
+  masked of every header, variable, state entry, claim and URL query parameter whose name is secret, when the check
+  finds no error. Before, the log held a literal `Authorization` value as the specification gave it.
+- **A `Processor` has one method, on plain values.** `process(Processor.Input)` is given the response of the
   function the `process` step is in and the variables the step sees (`Processor.Input`, a record, so it can grow),
-  and returns the variables it sets as a map. The engine that runs the model calls it; today's engine calls
-  `process(ExecutionContext)`, as before. Both methods are abstract, so a processor implements both, doing the same
-  in each.
-- **A `Process` names its processor and holds no class.** `processor()` is the name of the processor's provider, or,
-  for `process(Class)` with a class no provider registers, the class's qualified name (before: its simple name). The
-  worker resolves every name once, when it is built, among the `ProcessorProvider`s and the classes registered with
-  `WorkerBuilder.processor(Class)`, and `build()` fails for a name that is neither. Before, the name was looked up when
-  the step ran, and a class given to `process(Class)` ran without being registered. No name is turned into a class by
-  loading it.
+  and returns the variables it sets as a map, which the later steps of the function see. Before, it was
+  `process(ExecutionContext)`.
+- **A `process` step names its processor.** The name is that of the processor's provider, or the qualified name of
+  a class registered with `WorkerBuilder.processor(Class)`. The worker resolves every name once, when it is built,
+  and `build()` fails for a name that is neither. Before, the name was looked up when the step ran. No name is turned
+  into a class by loading it.
 - **`printConfiguration()` is the one way to log the specification.** The server's key for it is
-  `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked model
-  dump of each task's specification.
-- **Every node is a record** in `io.descoped.dc.api.node`, with the name its interface had. The flow nodes: `Get`,
-  `Post`, `Put`, `Delete`, `Paginate`, `Sequence`, `NextPage`, `Parallel`, `ForEach`, `Execute`, `Process`,
-  `AddContent`, `Publish` and `Console`. The queries, conditions, validators, bodies, identities and configuration:
-  `JqPath`, `XPath`, `RegEx`, `Eval`, `Body`, `JsonToken`, `XmlToken`, `WhenVariableIsNull`, `WhenExpressionIsTrue`,
-  `HttpStatusValidation`, `BodyContains`, `HttpStatusRetryWhile`, `BodyPublisher`, `BodyPart`,
-  `StringBodyPublisherProducer`, `JwtTokenBodyPublisherProducer`, `JwtIdentity`, `Security` and `FlowContext`. The
-  builders build them. Two nodes are equal when all their properties are equal; before, some were equal only to
-  themselves (`Console`, `Eval`, `Body`, `JsonToken`, `XmlToken`, `StringBodyPublisherProducer`), `Get`, `Post`,
-  `Put`, `Delete` and `Paginate` left out their id, `Get` its retry rules, and `Security` compared only its bundle
-  name. Their lists and maps are unmodifiable copies, in the order given, and may hold `null`, so a change to a
-  builder after `build` does not reach what it built (before, a `Get`, `Post`, `Put` or `Delete` shared its request
-  headers with its builder). A state value of an `AddContent` is kept as the object it was given. The interfaces `Node`, `NodeWithId`, `Operation`, `Query`, `Condition`, `Validator`,
-  `ResponsePredicate`, `BodyPublisherProducer`, `IdentityTokenBodyPublisherProducer`, `Identity` and `Configuration`
-  are the families of these records. `Configuration` is a `Leaf`, as the nodes built from it already were. The
-  families, `Base`, `Leaf` and `OperationPublisher` among them, are sealed: each permits exactly its records and
-  sub-families, so no class outside `io.descoped.dc.api.node` can be a node.
-- **The request headers of an operation are a map** of names to values (`Operation.headers()`), unmodifiable and in
-  the order given, not a `Headers`. The handler adds them to each request it sends, evaluated as before.
-- **A builder compares by identity.** The builders in `io.descoped.dc.api.node.builder` have no `equals`,
-  `hashCode` or `toString` of their own: a builder is a tool, and what it builds is the value to compare. Before, two
-  builders with the same settings were equal, and a builder printed its settings, URLs, header values and bodies
-  among them.
-- **Building an operation does not change its builder.** A `Get`, `Post`, `Put` or `Delete` built without a validator
-  gets the default one (status 200) in the node it builds; before, `build` also added it to the builder, so the
-  builder held it after the first build.
-- **`Specification` is a record** (`id`, `name`, `flowContext`, `security`, `startFunctionId`, `functions`), created
-  with its constructor. Its `toString` prints its id, name and function ids, never a node.
-- **Accessors renamed:** `BodyContains.getQuery()` and `getEqualToStringLiteral()` are `query()` and
-  `equalToStringLiteral()`; `BodyPublisher.getEncoding()`, `getPlainText()`, `getUrlEncodedData()` and `getParts()`
-  are `encoding()`, `plainText()`, `urlEncodedData()` and `parts()`; the fields `name`, `filename`, `value` and
-  `charset` of `BodyPart` are the accessors `name()`, `filename()`, `value()` and `charset()`; `JwtClaims.getClaims()`
-  is `claims()`; `WhenExpressionIsTrue.identifier()` is `expression()`; `Paginate.variableNames()` and
-  `variable(name)` are `variables()`, and so are those of `Parallel`; `Execute.inputVariable()` is
-  `inputVariables()`.
-- **A record that may hold a secret prints no value of it:** `StringBodyPublisherProducer`,
-  `JwtTokenBodyPublisherProducer`, `BodyPart`, `JwtIdentity` and `Security` print their names and ids only, as
-  `FlowContext` does. `Get`, `Post`, `Put` and `Delete` print their kind and id only, not their URL, headers or
-  steps, `AddContent` prints its position, its content key and the keys of its state, not the state's values, and
-  `Paginate` prints its id, the names of its variables and the ids of its targets.
-  `Specification` and the run value `SpecificationRun` print ids, names and keys only. A collection a record is not
-  given is an empty one.
-- **`JwtHeaderClaims` and `JwtClaims` are values.** Each setter (`alg`, `x509CertChain`, `issuer`, `audience`,
-  `timeToLiveInSeconds`, `claim`) gives a new instance and leaves the one it is called on as it was.
-- **The handler of a node is found by its class**, since every node is a record. Metric labels and the health field
-  of the start function are unchanged.
+  `data.collector.print-specification` (before: `data.collector.print-execution-plan`); it logs the masked canonical
+  text of the model of each task's specification.
 - **Expressions are compiled once per run, by one compiler.** The JEXL engine and its sandbox are in
   data-collector-core (`io.descoped.dc.core.el`), which exports the package to JEXL only; data-collector-api keeps the
   service interface `ExpressionFunctions` and no longer depends on JEXL. `WorkerBuilder.build()` compiles every text
-  the plan's steps evaluate, and the specification's variables, once, and the threads of the run share what it
-  compiled. A text of a step run without a worker is compiled when it is evaluated and is not kept. How each field
-  is evaluated, and when, is unchanged by this; when the specification's variables are evaluated changed later
-  (below). The message of a JEXL
+  the run evaluates, and the specification's headers and variables, once, and the threads of the run share what it
+  compiled. How each value is evaluated is unchanged by this; when the specification's variables are evaluated
+  changed (below). The message of a JEXL
   exception names the Java class and line that parsed the expression, which are now in core.
 - The `ExpressionFunctions` providers are loaded when the worker is built, as the first expression is compiled.
   Before, they were loaded when the first expression was evaluated.
 - **An expression ends at the `}` that closes it.** Braces inside an expression nest, and a brace inside a quoted
-  string of the expression (`'...'`, `"..."` or in backticks) does not count, so `${ {'a': 1}.a }` and `${x == '}' ? 1 : 2}` are
-  each one expression. The text after an expression is kept as it is written: `${id}}` gives the value of `id`
-  followed by `}`. Before, an expression ended at its first `}`, and every `}` right after it was dropped, so `${id}}`
-  gave the value of `id` alone.
+  string of the expression (`'...'`, `"..."` or in backticks) does not count, so `${ {'a': 1}.a }` and `${x == '}' ? 1
+  : 2}` are each one expression. The text after an expression is kept as it is written: `${id}}` gives the value of
+  `id` followed by `}`. Before, an expression ended at its first `}`, and every `}` right after it was dropped, so
+  `${id}}` gave the value of `id` alone.
 - **A wrong expression refuses the specification when the worker is built.** `WorkerBuilder.build()` throws a
-  `PlanException` with one diagnostic for each wrong expression in a text a step evaluates or in a variable of the
-  specification: `expression.syntax` for an expression that JEXL does not parse or that is empty (`${}`), and
-  `expression.unterminated` for a `${` that nothing closes. A diagnostic names the step's address, the field (such as
-  `url` or `headers[Authorization]`), the offsets of the problem in the field's text, and shows the expression. A
-  function reached from two places reports a wrong text once. Before, the worker was built, and an expression that
+  `PlanException` with one diagnostic for each wrong expression in a text a run evaluates or in a header or a variable
+  of the specification: `expression.syntax` for an expression that JEXL does not parse or that is empty (`${}`), and
+  `expression.unterminated` for a `${` that nothing closes. A diagnostic names the address of the part of the model
+  that holds the text, the field (such as `url` or `headers[Authorization]`), the offsets of the problem in the
+  text, and shows the expression. A wrong text is reported once. Before, the worker was built, and an expression that
   did not parse failed the run when its step was reached; an empty `${}` and a `${` that nothing closed were kept as
-  text in most fields and failed in the others. A text of a step run without a worker still fails when it is
-  evaluated, now with an `ExpressionSyntaxException`.
-- **The JWT grant evaluates no variable.** The issuer and the time to live of a `JwtIdentity` are templates over the
+  text in most fields and failed in the others.
+- **The JWT grant evaluates no variable.** The issuer and the time to live of an identity are templates over the
   run's variables as they are. Before, the producer took the current value of every variable of the run, also one a
   response gave, and evaluated it as a template, so text that came from outside could run as an expression, and a
   variable that was not text failed the grant with a `ClassCastException`. The examples' grants, which declare
   `clientId` and the time to live as `${ENV...}`, send what they sent.
 - **The specification's variables are evaluated once, when the run starts.** Before the start function runs, the
-  worker evaluates each variable of the `SpecificationContext` in the written order: a text that holds an expression
-  becomes the value of its first `${...}`, with its type, and any other value is kept as it is. An expression reads
-  the variables written before it with their evaluated values, the variables given to the worker, `ENV`, the
-  functions and `contentStream` on the run's topic. The values are the variables of the run's first context, so every
-  node sees them. A variable that fails fails the run before any request, with an `EvaluationException` that names
-  the variable and shows no value. Before, a `Paginate` evaluated the variables each time it started, each over the
-  written texts of the others, and laid them over its context, so they replaced a value the run had given a variable
-  of the same name; every other node, a step before the first paginate too, used the written text. A paginate now
-  lays no variable over its context. A `contentStream` resume mark in a variable is read once, when the run starts.
-  The info log line "Evaluate global configuration variable", which a paginate start wrote for each variable, is
-  gone.
+  worker evaluates each `var` of the specification in the written order: a text that holds an expression becomes the
+  value of its first `${...}`, with its type, and any other value is kept as it is. An expression reads the variables
+  written before it with their evaluated values, the variables given to the worker, `ENV`, the functions and
+  `contentStream` on the run's topic. The values are the run's variables, so every step sees them. A variable that
+  fails fails the run before any request, with an `EvaluationException` that names the variable and shows no value.
+  Before, a `Paginate` evaluated the variables each time it started, each over the written texts of the others, and
+  laid them over its context, so they replaced a value the run had given a variable of the same name; every other
+  step, one before the first paginate too, used the written text. A `contentStream` resume mark in a variable is read
+  once, when the run starts. The info log line "Evaluate global configuration variable", which a paginate start wrote
+  for each variable, is gone.
 - **A variable given to the worker is a value** (`WorkerBuilder.variable`). It is used as it is and never evaluated,
   also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run;
   that variable is then not evaluated. Before, a paginate's start laid the specification's variable over it, and a JWT
   grant evaluated it as a template; when the specification had a JWT grant, the worker refused a variable given to it
   that held a wrong expression.
-- **A query's text is never a template; a value reaches a query through a binding.** A `JqPath` and an `XPath` have
-  `bindings`: each maps a name in the query to a variable of the run, and the query reads the variable's value as
-  `$name`, with its type (in jq a text is a string, a number a number, a boolean a boolean, a JSON node itself and
-  `null` is `null`; in XPath a text, a number or a boolean, and no `null`). In Java it is `jqpath(text).bind(name)` or
-  `.bind(name, variable)`, the same for `xpath`. A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message
-  that names the binding and the variable. A `${` in the text of a jq or an XPath query refuses the specification when
-  the worker is built (`query.template`), and so does a binding on the split query of a `ForEach`, or on a query under
-  it, which is evaluated without the run's variables (`query.binding-out-of-scope`), and a binding whose name a
-  query cannot read as `$name` (`query.binding-name`). Before, every `${...}` in a jq or
-  an XPath text was filled as a template with the run's variables at each evaluation, and then the query was compiled.
-  Moveit's example, whose query found the root folder with `"${rootFolder}"`, binds `rootFolder` instead and collects
-  what it collected.
+- **A query's text is never a template; a value reaches a query through a binding.** A jq and an XPath query have
+  bindings, `with { name }` or `with { name = variable }`: each maps a name in the query to a variable of the run, and
+  the query reads the variable's value as `$name`, with its type (in jq a text is a string, a number a number, a
+  boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text, a number or a boolean, and no `null`).
+  A bound variable the run has not set, and in XPath one that is `null`, fails the step with a message that names the
+  binding and the variable. A `${` in the text of a jq or an XPath query refuses the specification when the worker is
+  built (`query.template`), and so does a binding on the split of an `each`, or on a query under it, which is
+  evaluated without the run's variables (`query.binding-out-of-scope`), and a binding whose name a query cannot read
+  as `$name` (`query.binding-name`). Before, every `${...}` in a jq or an XPath text was filled as a template with the
+  run's variables at each evaluation, and then the query was compiled. Moveit's example, whose query found the root
+  folder with `"${rootFolder}"`, binds `rootFolder` instead and collects what it collected.
 - **A query is compiled once, and a wrong one refuses the specification when the worker is built.** A jq query and a
   regular expression are compiled once per run, when the worker is built, and the threads of the run share them; an
   XPath expression is checked then and still compiled each time it is evaluated. A query that does not compile is a
-  diagnostic `query.syntax` at the query's step, with the field `expression`, a message that names the language and
+  diagnostic `query.syntax` at the query's address, with the field `text`, a message that names the language and
   shows the query and the library's problem, and the offsets where jq or the regular expression found it. Before, jq
   and XPath compiled the query at each evaluation, regular expressions were kept in a cache that never shrank, and a
-  query that did not compile failed the run when its step was reached. A query of a step run without a worker is still
-  compiled when it is evaluated, and a jq query or a regular expression that does not compile fails there with a
-  `QuerySyntaxException`.
+  query that did not compile failed the run when its step was reached.
 - **A null in a template stops the step.** When an expression of a template evaluates to `null`, the step fails with
   an `EvaluationException` that names the field and shows the expression, never a value, as in
   `The expression ${nextPage} in url is null: a null cannot be written into a text`. This holds for every template dc
-  uses as text: the URL, a request header, a body text, a content key, a state value of an `AddContent`, and the
-  issuer, the time to live and the token of a JWT grant. A URL, a header or a body with a null is never sent, and
+  uses as text: the URL, a request header, a body text, a content key, a state value of a `store`, and the issuer and
+  the time to live of a JWT grant. A URL, a header or a body with a null is never sent, and
   a content key or a state value with a null is never published. Before, the `null` became the text `null`, so a
   request asked `...?q=null` or sent `Bearer null`. A JWT time to live written as the text `null` is no longer a
-  missing time to live: it is a text that is not a number. A log line that fills a template, the one a `Paginate`
-  writes when its condition holds, still shows a `null` as `null`.
-- **The specification's request headers are templates.** Each value of a header of the `SpecificationContext` is
+  missing time to live: it is a text that is not a number.
+- **The specification's request headers are templates.** Each value of a header of the specification is
   filled at each request, in the request's scope, as a value of the request's own headers is: a variable
   that changes gives each request its value, a header without `${...}` is sent as written, a `null` stops the step,
   and a secret header is masked as before. A wrong expression in one refuses the specification when the worker is
@@ -333,61 +247,54 @@ may change. Every such change is listed here.
   request have is still sent with both values, the specification's first. The headers given to the worker
   (`WorkerBuilder.header`) are values, sent as written, and only when the specification has none. Before, the
   specification's headers were sent as written, and a paginate laid them into its context's state.
-- **The engine's events carry what a worker's health shows.** A `NodeEvent` has the id of the worker that runs the
-  node. New events tell the rest: `runStarted`, with a `RunEvent` (the worker, when the run started, its start node,
-  its topic, the HTTP timeouts, the size of its pool, the name of its certificate bundle, and the specification's
-  headers with the values of secret headers masked); `runEnded`, with the outcome, when it ended and the failure;
-  `attemptFailed` for each failed attempt of a request; `requestCompleted`, with how long the attempts of an HTTP
-  node's request took; `paginateStarted`, with the prefetch threshold; `pageStarted` and `pageEntriesCompleted`;
+- **The engine's events carry what a worker's health shows.** A `NodeEvent` names a function by its kind and id,
+  with the id of the worker that runs it. New events tell the rest: `runStarted`, with a `RunEvent` (the worker, when
+  the run started, its start function, its topic, the HTTP timeouts, the number of entries it works on at once, the
+  name of its certificate bundle, and the specification's headers with the values of secret headers masked);
+  `runEnded`, with the outcome, when it ended and the failure, the last event of a run; `attemptFailed` for each
+  failed attempt of a request; `requestCompleted`, with how long the attempts of a function's request took;
+  `paginateStarted`, with the read-ahead; `pageStarted` and `pageEntriesCompleted`;
   `positionsExpected` and `positionsCompleted`, with their counts; `positionsReleased`, with the first and the last
   position of the positions released in order (a `PositionEvent`); and `positionRead`, the last position of a topic
-  read from the content store. An observer can be added to the engine for a while with
-  `EngineObservers.instance().add(observer)` and removed with `remove`. The health output is unchanged.
+  read from the content store. `entryFannedOut` names the step kind `Items` and the id of its function. An
+  observer can be added to the engine for a while with `EngineObservers.instance().add(observer)` and removed with
+  `remove`. The health output is unchanged.
 - **A worker's health is built from the engine's events.** `HealthWorkerMonitor` is an engine observer of one worker,
   known by its id; the server adds it to the engine observers when the worker starts and removes it when the worker
-  finishes. Core exports `io.descoped.dc.core.observer`, so that the server, and a test, can add one. The handlers
-  and the worker no longer update it, and nothing registers it in the run's services. It is made with the worker's
+  finishes. Core exports `io.descoped.dc.core.observer`, so that the server, and a test, can add one. The worker no
+  longer updates it. It is made with the worker's
   id and the content store's monitor: `new HealthWorkerResource(workerId, contentStore.monitor())`, added to the
   server's health with `HealthResourceFactory.addHealthResource(id, resource)`. Two values of the health output
-  change. `start-function` is the kind of the start node (`Paginate`), where it was the name of a Java class
+  change. `start-function` is the kind of the start function (`Paginate`), where it was the name of a Java class
   (`io.descoped.dc.api.node.Paginate`). A worker's start position is the first position it published: when the
   first publish fails, it stays empty instead of naming the position that was not published.
 
 ### Removed
 
 - `HealthResourceUtils.updateMonitorLastPosition`, which reached the core module's health monitor by reflection.
-- `HealthResourceFactory.createAndAdddHealthResource(UUID, Class)`, which made a resource by reflection, and
-  `FixedThreadPool.asThreadPoolInfo()`. The setters of `HealthWorkerMonitor` are gone: it is told by events only.
+- `HealthResourceFactory.createAndAdddHealthResource(UUID, Class)`, which made a resource by reflection. The setters
+  of `HealthWorkerMonitor` are gone: it is told by events only.
 - The annotations `@Handler`, `@SupportHandler` and `@CompositionHandler` (`io.descoped.dc.api.handler`), and
   `Handlers.createCompositionHandlerFor`, which no handler used.
-- `Node.configurations()`, the class `Configurations` and `SpecificationBuilder.GLOBAL_CONFIGURATION`: no node holds
-  the specification's configuration any more.
-- `FlowContext.globalContext()`, `Execute.target()`, `WorkerBuilder.getSpecificationBuilder()`, the public `Worker`
-  constructor, and `WorkerBuilder.specification(NodeBuilder)`: a single node runs as a specification with one
-  function.
-- `Node.iterator()` and `Node.traverse(...)`: a node does not walk the specification.
-- `Node.toPrintableExecutionPlan()`, the class `PrintableExecutionPlan` and `WorkerBuilder.printExecutionPlan()`.
-- `Base.instanceOf`, `Base.cast` and both `Base.given`, and the class `AbstractBaseNode` that implemented them, and
-  `NodeBuilder.FlowNode`, the base class of the flow nodes that implemented the traversal.
-- `Console.log()`, which did nothing.
-- `Process.processorClass()`.
-- `Query.expression()` and `Condition.identifier()`: each record has its own properties, and `Body`, `JsonToken` and
-  `XmlToken` have none (before, their expression was the text `void`).
-- The node classes nested in the builders (`SecurityBuilder.SecurityNode`,
-  `StringBodyPublisherProducerBuilder.StringBodyPublisherProducerNode`, and the package-private ones), and the base
-  classes `NodeWithIdBuilder.FlowNodeWithId`, `OperationBuilder.OperationNode`, `LeafNodeBuilder.LeafNode`,
-  `QueryBuilder.QueryNode` and `ConditionBuilder.ConditionNode`.
-- `Specification.create(...)`.
 - `io.descoped.dc.api.el.ExpressionLanguage`, and from data-collector-api `ELCast`, `ELConvert`, `ELContentStream`,
   `EvaluationException` (`io.descoped.dc.api.el`) and `EvaluateLastContentStreamPosition`
   (`io.descoped.dc.api.content`): they are part of the engine, in core.
-- `AbstractQueryHandler.evaluateExpression(String)`, which filled a query's text as a template, and the cache of
-  regular expressions of `RegExHandler`.
-- The JSON and YAML form of a specification: a specification is no longer read or written as JSON or YAML.
-  `Specification.deserialize`, the builders' `serialize()` and `serializeAsYaml()`, `NodeBuilderDeserializer`,
-  `BuilderType`, `AbstractBuilder`, the Jackson annotations of the builders, `BodyPart` and `Headers`,
-  `SpecificationContextBuilder.headerMap()`, `JsonParser.createYamlParser(...)` and the dependency on
-  jackson-dataformat-yaml are gone.
+- The JSON and YAML form of a specification: a specification is no longer read or written as JSON or YAML, and dc
+  no longer depends on jackson-dataformat-yaml.
+- **The Java form of a specification.** A specification is its text, read into its model
+  (`io.descoped.dc.api.model`). The Java API has no nodes (`io.descoped.dc.api.node`), no node builders
+  (`io.descoped.dc.api.node.builder`, the factories of `io.descoped.dc.api.Builders`), no `Specification` built from
+  nodes, no plan of nodes, no node handlers (`io.descoped.dc.core.handler`), no `Executor` and no
+  `ExecutionContext`. `Processor.process(ExecutionContext)`, `Worker.context()`, `WorkerBuilder.globalState`,
+  `WorkerBuilder.state`, `WorkerBuilder.getSpecification`, the `WorkerBuilder.specification` of a built specification
+  or a builder, and `SpecificationCheck.modelDiagnostics()` and `compileDiagnostics()` are gone. `Worker.run()`
+  returns nothing, and `Worker.runAsync()` a `CompletableFuture<Void>`.
+- **The node metrics and events.** `dc_node_duration` and `dc_node_failure`, and the engine observer's
+  `nodeStarted`, are gone: the engine runs functions and steps, not nodes. The request, page, position, worker and
+  content store metrics are as before.
+- **The diagnostic `plan.too-large`.** A model whose functions call each other very often is compiled, each function
+  once, and runs; before, it was refused when the plan, which repeated a function at every place that called it, had
+  more than 100 000 steps.
 
 ### Fixed
 
@@ -397,17 +304,42 @@ may change. Every such change is listed here.
   shared the JVM's common pool, which has one thread on a machine or in a container with one or two processors: the
   first task, or the export, which never ends, held that thread, and every task, check and recovery started after it
   waited for ever. `Worker.runAsync()` no longer uses the common pool.
+- **A stop is seen everywhere.** A run without a paginate and without items, a `retry while` loop, the attempts of a
+  request and a paginate's wait for its next page all end at a stop, and the run ends as `CANCELED`; once the stop
+  has returned, no step starts and nothing more is written. Before, these ignored the stop: a run without items
+  completed, a `retry while` loop ran on, a request's attempts ran out and failed the run, and a paginate could wait
+  for ever.
+- **A failure cancels everything at once.** The requests in flight are aborted, nothing more is published, and
+  nothing is sent after the run has ended. Before, the entries in flight finished and an earlier one was still
+  published, and the thread pool ran what was queued for up to 5 seconds and sent requests after the run had failed.
+- **A request that is not waited for any more is aborted**: after a timeout, a stop or a failure, its connection is
+  closed. Before, a request that timed out ran on beside the next attempt.
+- **The temporary file of `json-items` and `xml-items` is deleted** when the steps of its function have ended, however
+  they end, and when its request fails. Before, it was never deleted, and a server filled its disk with every feed
+  it downloaded.
+- **`read-ahead 0` reads one page at a time.** Before, a paginate without read-ahead stopped after its first page and
+  waited for ever.
+- **An entry that stores nothing holds nothing back.** It is no message, and every position after it is published.
+  Before, every position after it was held back and dropped at the end of a run that said `COMPLETED`, and a
+  paginate that read ahead one page waited for ever.
+- **A page without items pages on**, also with a `call` after its items; a page waits for its items. Before, the run
+  failed with a `NullPointerException` after the first page.
+- **A page whose items step finds no items ends the paging before its `until` is evaluated.** Before, an `until`
+  expression that read a `next` value failed the run on the null of the feed's last page.
+- **An `each` split with XPath walks the XPath nodes.** Before, it failed with a `ClassCastException`.
+- **`json-items` under a paginate no longer locks up.** Each entry takes one place; before, it took two threads of
+  the pool, and with one thread the run deadlocked.
 - **A text that `cast` cannot turn into a number is no longer in the failure's message.** `cast.toLong`,
   `cast.toInteger`, `cast.toFloat` and `cast.toDouble` throw a `NumberFormatException` that says what the text is not
-  (`The text is not a number of the type Long`). Before, the message was the JDK's, which holds the text, so a value such as a secret
-  read from the configuration could reach a log or the health output through the failure.
+  (`The text is not a number of the type Long`). Before, the message was the JDK's, which holds the text, so a value
+  such as a secret read from the configuration could reach a log or the health output through the failure.
 - **A topic given to the worker is the topic of the whole run** (`WorkerBuilder.topic`). The worker opens its
   producers, reads the committed positions, evaluates the specification's variables (`contentStream.lastPosition()`
   and the others) and publishes on that topic. Before, everything a run read before its first node ran used the
   specification's topic, so a specification that starts with a paginate read its resume mark from the
   specification's empty topic, started over, and published every position again on the worker's topic.
-- **A paginate reached through a `ForEach` has its page topic opened** before the run and closed when it ends, as a
-  paginate reached any other way has. Before, the worker's traversal did not go into the steps of a `ForEach`: the
+- **A paginate reached through an `each` has its page topic opened** before the run and closed when it ends, as a
+  paginate reached any other way has. Before, the worker's traversal did not go into the steps of an `each`: the
   producer of `<topic>-pages` was opened only when the store wrote the first page, after the run had read what was
   committed, and the worker did not close it when the run ended.
 - **`GET /health` no longer fails while a task starts.** The server lists a worker before the worker has set its

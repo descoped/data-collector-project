@@ -2,8 +2,7 @@ package io.descoped.dc.core.compile;
 
 /**
  * The codes of the limits of dc that a model can go past ({@code ModelLimits}): what the engine cannot run. Each names
- * the kind of finding; the diagnostic's address and field say where it is. The lowering to today's nodes reports the
- * same findings with the same codes.
+ * the kind of finding; the diagnostic's address and field say where it is.
  */
 public final class LimitCodes {
 

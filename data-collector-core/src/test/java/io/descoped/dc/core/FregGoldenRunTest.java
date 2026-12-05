@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the simulated Maskinporten. The Svalbard register (BRSV) is not publicly documented, so its runs are regression only.
  * The certificate bundles the specifications name are made by TestCertificates; plain HTTP does not use them.
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */

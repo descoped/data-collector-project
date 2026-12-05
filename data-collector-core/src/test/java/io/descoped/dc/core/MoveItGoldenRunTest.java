@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Transfer (MoveItSimulator, built from its public REST API reference: 23 made-up files in the root folder, read 5
  * to a page).
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */

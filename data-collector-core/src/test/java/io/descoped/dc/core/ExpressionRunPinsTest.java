@@ -127,8 +127,7 @@ class ExpressionRunPinsTest {
 
     // G16, J5: what the sandbox refuses when the expression is compiled, a new instance, refuses the worker: the text
     // passes the reader and the checks, the worker is not built, and nothing is asked. The diagnostic shows the
-    // expression. Its address is the node's on today's engine, the call's argument on the engine that runs the model (B1
-    // in new-engine.md)
+    // expression; its address is the call's argument (B1)
     @Test
     @Timeout(60)
     void thatAnExpressionTheSandboxRefusesAtCompileRefusesTheWorker() {
@@ -136,8 +135,7 @@ class ExpressionRunPinsTest {
             String text = SPECIFICATION.formatted("${new('java.io.File', '/tmp')}");
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
 
-            String at = EngineCase.onTheModelEngine() ? "list#0.0:arguments[v]" : "list#1.0:inputVariables[v]";
-            assertTrue(refused.getMessage().contains("expression.syntax " + at + " (expression): The expression ${new('java.io.File', '/tmp')} does not parse: create instance error"),
+            assertTrue(refused.getMessage().contains("expression.syntax list#0.0:arguments[v] (expression): The expression ${new('java.io.File', '/tmp')} does not parse: create instance error"),
                     refused::getMessage);
             assertEquals(List.of(), engineCase.source().lines());
         }

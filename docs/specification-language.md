@@ -1,15 +1,16 @@
 # Specification language
 
 dc has a text language for specifications. This document describes it: the lexical rules, the grammar, the syntax
-tree, the mistakes the parser reports, the layout the formatter prints, and how a text is read into dc's model.
+tree, the mistakes the parser reports, the layout the formatter prints, how a text is read into dc's model, and what
+each part of a specification does when it runs: requests, paginates, steps, queries, expressions and positions.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
 reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
 and knows nothing of dc's model, plan or engine. The module `data-collector-dsl-model` (JPMS
 `io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with the mistakes and a source
-map, and prints a model as text. Core lowers that model to the nodes the engine runs (`Lowering`, see
-[Architecture](architecture.md#specifications-and-nodes)), and its tests run every example from its text; the server
-takes a specification as text ([REST API](rest-api.md#put-tasks)).
+map, and prints a model as text. The engine in data-collector-core runs that model (see
+[Architecture](architecture.md#execution-model)), and its tests run every example from its text; the server takes a
+specification as text ([REST API](rest-api.md#put-tasks)).
 
 - [An example](#an-example)
 - [Lexical rules](#lexical-rules)
@@ -22,6 +23,12 @@ takes a specification as text ([REST API](rest-api.md#put-tasks)).
 - [Formatting](#formatting)
 - [Reading a text into the model](#reading-a-text-into-the-model)
 - [Printing a model](#printing-a-model)
+- [Checks on the model](#checks-on-the-model)
+- [How a specification runs](#how-a-specification-runs)
+- [Expressions](#expressions)
+- [Positions and the content stream](#positions-and-the-content-stream)
+- [Configuration keys that affect a specification](#configuration-keys-that-affect-a-specification)
+- [Further examples](#further-examples)
 
 ## An example
 
@@ -540,8 +547,8 @@ is no deeper than the items and each blocks of the model nest.
 `ModelChecks.check(model)` (`io.descoped.dc.api.plan`, data-collector-api) checks whether the records of a model fit
 together, as far as the structure of the model decides it: it parses no expression and compiles no query. It gives a
 list of `Diagnostic`s with the codes of `ModelCheckCodes`, ordered by address, the findings about the whole
-specification first; an empty list when the records fit together. `Lowering.lower` in core runs it first (see
-[Architecture](architecture.md#specifications-and-nodes)).
+specification first; an empty list when the records fit together. The check of a specification in core runs it
+first (see [Architecture](architecture.md#the-check-of-a-specification)).
 
 A finding is an error when a specification that has it cannot do what it says, and a warning when it is legal and
 probably a mistake.
@@ -576,16 +583,427 @@ the model without recursion, and past their limits they stop with `check.too-lar
 are reached. The 15 example documents give no diagnostic.
 
 What the checks do not look at: an expression, a template or a query (a variable nothing writes, `require`, an `until`
-that is not a boolean), and what today's engine nodes cannot hold, which the lowering reports with its `lower.`
-codes.
+that is not a boolean), and what dc cannot run although the records fit together, which the check of a specification
+reports with its `lower.` codes ([Architecture](architecture.md#the-check-of-a-specification)).
 
-A diagnostic of a text or a query (`expression.*`, `query.*`) has, on today's engine, the address of the node it was
-lowered to, and the server places it at the function it is in. On the engine that runs the model (the development
-switch `dc.engine` at `model`, [The engine that runs the model](new-engine.md#the-path-of-a-model)) it has the
-address of the part of the model that holds the text, which the source map finds: the server places it at the text
-itself. A value of a record is its record's address with the component as the field (a request's `url`, a body's
-`value`, a store's `key`, a language query's `text`, an `Eval`'s `expression`, the `variable` of a `cursor` or of an
-`until`, the `expression` of an `until`); a value in a list or a map has an address of its own and no field (a
-header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer and the time to live of the identity
-of a signed body are at the body's `sign`. A header or a variable of the specification has no address on both
-engines, and no place.
+A diagnostic of a text or a query (`expression.*`, `query.*`) has the address of the part of the model that holds
+the text, which the source map finds: the server places it at the text itself. A value of a record is its record's
+address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language query's
+`text`, an `Eval`'s `expression`, the `variable` of a `cursor` or of an `until`, the `expression` of an `until`); a
+value in a list or a map has an address of its own and no field (a header's value `:headers[name][i]`, a state entry
+`:state[name]`); the issuer and the time to live of the identity of a signed body are at the body's `sign`. A header
+or a variable of the specification has no address, and no place.
+
+## How a specification runs
+
+A `Worker` (data-collector-core) runs the model of a specification: it evaluates the specification's variables, then
+runs the start function, the first function of the text. How the engine is built is in
+[Architecture](architecture.md#execution-model); this section says what each part of a specification does.
+
+### The specification
+
+- **`topic`** is the topic the run publishes to; a topic given to the worker (`WorkerBuilder.topic`) replaces it for
+  the whole run: the run reads its resume marks from it and publishes to it.
+- **`var`** lines are evaluated once, when the run starts, before the start function, in the written order. A value
+  that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); any
+  other value is kept as it is, and a `var` without a value is `null`. An expression reads the variables written
+  before it with their evaluated values, the variables given to the worker, `ENV`, the functions and `contentStream`
+  on the run's topic. A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
+  never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
+  evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
+  names the variable and shows no value.
+- **`header`** lines of the specification are sent with every request, each value a template filled at each request,
+  before the request's own headers; a header that both have is sent with both values, the specification's first.
+  When the specification has no header, the headers given to the worker (`WorkerBuilder.header`) are sent instead, as
+  written.
+- **`limit n entries`** ends the stream early: the count adds one for each `items` step that runs and one for each
+  item started, from -1, and an item is not started once the count has reached the limit; the stream ends there. So
+  `limit 26 entries` on pages of 10 writes 24 entries. The page the limit cuts is not kept (see
+  [Page documents](#page-documents)), so a later run writes the rest of it. A limit given to the worker
+  (`WorkerBuilder.stopAtNumberOfIterations`) wins over the specification's.
+- **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
+  [Client certificates](developer-guide.md#client-certificates).
+
+### Requests
+
+A `get`, `post`, `put` or `delete` function sends one request, then runs its steps in order on the response. A step
+that fails ends the function there, and the steps after it do not run.
+
+- The URL and each header value are templates, filled once before the first attempt. A URL that is not a URI fails
+  at once, without an attempt.
+- **`body text`** and **`body form`** are a template filled once, sent in the platform's charset; a form has the
+  `Content-Type` `application/x-www-form-urlencoded`, and its filled values are not URL-encoded. `body form sign
+  identity as name "..."` signs a JWT grant with the identity (below) and fills it into the template under `name`.
+  **`part`** lines make one multipart body (`multipart/form-data`, a random boundary), sent as written: a value and a
+  file name are not filled in, a text part is sent in UTF-8 whatever charset it names, and a file part has no
+  `Content-Type` of its own. A `put` sends its body as a `post` does; a `get` and a `delete` send none.
+- **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges that dc knows
+  (200 to 206, 300 to 305, 400 to 415 and 500 to 505), either whatever the body, or, with `when query is "a", "b"`,
+  when the query of the body gives one of the values. A code that one `accept` takes without a `when` is accepted
+  whatever another says. Any other answer fails the attempt with an `HttpErrorException`, whose message masks the
+  URL's query and the secret headers and gives the body by its size and type only.
+- **Attempts.** An attempt that fails (no answer within `data.collector.http.request.timeout.seconds`, a refused
+  connection, an answer `accept` does not take) is tried again after `data.collector.http.request.napOnRetryInMillis`,
+  up to `data.collector.http.request.retryCount` attempts; then the request fails with `No response received` and the
+  last failure as its cause. An attempt that is not waited for any more (a timeout, a stop, a failure of the run) is
+  aborted: its connection is closed.
+- **`retry while status every duration`** (a `get` only) sends the request again after the wait while its answer has
+  that status, with no limit. Every request under a `get` with `retry while`, to any depth, follows the rule too,
+  whatever its method.
+- When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
+  are read from. The file is deleted when the steps of its function have ended, however they end, and when the
+  request fails.
+
+### Paginate
+
+A `paginate` calls its page function once for each page, reading pages ahead, until a page ends the stream or its
+`until` holds.
+
+- **`cursor alias = variable`**: each page starts with the value of `variable` as `alias`. The first page takes it
+  from the run's variables; each later page from the `next` values of the page before it. When `variable` is not
+  set, the page keeps the value `alias` has, and when that is not set either, the cursor is the text `${variable}`.
+- **`until variable is null`** holds when the page's `next` value of that name is `null`. **`until ${...}`** is an
+  expression over that page's `next` values only, as text, without `ENV`; a failure of the expression fails the run,
+  and a value that is not a boolean fails it inside a `CompletionException`.
+- A page whose items step finds no items ends the stream: the paging ends at it, and its `until` is not evaluated. A
+  page whose function has no items pages on.
+- **`read-ahead n`**: the next page is asked for once the last page's steps are done, its `until` does not hold and it
+  did not end the stream, while fewer than `n` positions are counted and not yet published, over all pages so far.
+  With `read-ahead 0` (the default) the pages are read one at a time: the next page is asked for when the last one is
+  complete. Pages complete in order.
+- **`keep-pages`** writes each page's response body to `<topic>-pages` under the cursor (content key `page`) when the
+  page is complete; see [Page documents](#page-documents).
+- **`call page(...)`**: the page function's arguments are read from the response of the page before it; on the first
+  page, with no response, they are not set. A paginate gives nothing back to its caller.
+
+### Steps
+
+- **`items split key query { ... }`** splits the response into items and gives each its key, read by `key` from the
+  item, as the variable `position`, and its own `var` lines, read from the item. The items are counted first, and
+  then each item's steps run on a thread of its own, at most `data.collector.worker.threads` items at once; the items
+  of a response split by a query are waited for after every `data.collector.parallel.queueBuffer.threshold` items
+  when that is set, and those of `json-items` or `xml-items` after every thousand. A response without items ends the
+  stream, and the function's later steps do not run. Once an item has failed, or the entry limit has ended the
+  stream, no item starts any more and the rest of the response is not read.
+- **`store key`** buffers content under the position of the item it is in, with the content key `key` (a template).
+  Directly in `items` it stores the item itself, with the state of its `with` block (each value a template); in an
+  `each`, or in a function called from the item, it stores the response of its function, without state. An item that stores nothing is no message and holds nothing back. A `store` must be inside `items` on every
+  call path ([Checks on the model](#checks-on-the-model)).
+- **`next name = query`** reads a value for the next page from the function's response, after its items are counted,
+  or where the first `next` is when the function has no items.
+- **`call function(name = query, ...) require names`** runs another function. Each argument is read, in order, from the
+  document of the step the call is in (its function's response, the item, or the element of an `each`), each seeing
+  those before it; then every `require` name must be set, or the call fails. The called function sees the caller's
+  variables and its arguments, and gives nothing back. A request function fetches its own response, and its steps
+  read that response, so a call nested to any depth reads what its own function fetched, and a step after a call
+  reads its own function's response.
+- **`each split { ... }`** runs its steps for each element of the document of its step, one after the other, on the
+  thread it is on. Its split, and a query under it, is evaluated without the run's variables, so it takes no binding.
+- **`process "name" yields names`** runs a processor (`io.descoped.dc.api.Processor`): a new one of the given name
+  for each step, made by the worker from a `ProcessorProvider` of that name or a class registered with
+  `WorkerBuilder.processor(Class)`; no class is loaded by a name from a specification. The processor is given the
+  response of the step's function and the variables the step sees (`Processor.Input`), and the variables it gives
+  back are variables of the later steps of the function. The step fails when a name it `yields` is not among them.
+- **`console`** logs, at DEBUG, the response's status and URL (masked), the variables (secret values masked) and the
+  document the step reads.
+
+### Queries
+
+A query reads a value or a list of parts from a document. A pipeline `a | b` gives the result of `a` to `b`.
+
+- **jq** (`jq '...'`, jackson-jq with the jq 1.6 function set) reads JSON. The document must be a JSON object at the
+  top: an array at the top fails; `json-items` splits one. As a split every result is a part; as a value the first
+  result is used.
+- **XPath** (`xpath '...'`) reads XML, parsed without namespaces; a document with a DOCTYPE fails. As a split each
+  node found becomes a document of its own, so a query on an item starts at the item's root element (`/entry/id`).
+  As a value an element gives its text, an attribute or a text node its value, and a query that finds nothing fails.
+- **regex** (`regex '...'`, a Java regular expression) reads the text of its input and gives the whole first match,
+  or `null` when nothing matches. It needs an input and takes no binding.
+- **An expression** after `as`: `jq '.page.number' as n | ${cast.toLong(n) + 1}` evaluates the expression with the
+  result before it as `n`, and gives its value as text. A lone `${...}` is evaluated without input.
+- **`body`** gives the body of the function's response as text, for example to pass a token on: `call
+  next(accessToken = body)`.
+- **`json-items`** and **`xml-items`** split a large body without holding it in memory, only as the split of `items`
+  directly in a `get`. `json-items` gives each object of a JSON array at the top; query the items with jq.
+  `xml-items` gives each child element of the root as a document of its own, read without namespaces as XPath reads
+  a body, with the namespace declarations of the root: `<hendelser><hendelse>...</hendelse></hendelser>` gives each
+  `hendelse`, queried as `/hendelse/sekvensnummer`.
+
+Every value a query gives is text: a number gives its text, and anything that is neither a number nor a text gives
+`null`. A query's text is never a template: a `${` in the text of a jq or an XPath query refuses the specification
+(`query.template`). A value of the run reaches a query through a **binding**, `with { name }` or `with { name =
+variable }`, which the query reads as `$name`. A bound value keeps its type: in jq a text is a string, a number a
+number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a number
+and a boolean a boolean, and there is no `null`. Any other value is its text in both. A query whose bound variable the
+run has not set, and in XPath one whose bound variable is `null`, fails the step with a message that names the
+binding and the variable, never a value. In moveit's example the folder to download from is a variable of the
+specification, and the query that finds its id binds it:
+
+```
+call loop(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+```
+
+### Identities
+
+An `identity name jwt { ... }` signs a JWT grant for a `body ... sign name as ...`, as Maskinporten takes it. The grant
+is signed with RS256 with the key of the certificate bundle of `bundle`; its header holds `alg` and `x5c`, the
+bundle's certificates, each checked for validity. `iss` is the `issuer` filled in, `aud` the `audience` as written;
+then every `claim` and every line of the identity is sent under its own name, as written; then `iat` (now), `exp` (now
+plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the run's
+variables as they are: no variable is evaluated for the grant.
+
+## Expressions
+
+### Syntax
+
+An expression is written `${...}`. The text inside is an [Apache Commons JEXL](https://commons.apache.org/proper/commons-jexl/)
+3.7 expression, parsed and evaluated in data-collector-core (`io.descoped.dc.core.el`).
+
+An expression starts at `${` and ends at the `}` that closes it:
+
+- braces inside it nest, so `${ {'a': 1}.a }` is one expression (a JEXL map, then its key `a`);
+- a brace inside a quoted string of the expression, `'...'`, `"..."` or a string in backticks, does not count, so
+  `${x == '}' ? 1 : 2}` is one expression; a backslash in a string escapes the next character, as in JEXL (`'it\'s'`);
+- the text after the closing brace is kept as it is written, so `"${id}}"` gives the value of `id` followed by `}`.
+
+A `${` that nothing closes, and an expression with nothing but blanks between its braces (`${}`, `${ }`), are wrong,
+as is an expression JEXL does not parse: see [A wrong expression](#a-wrong-expression).
+
+Examples from the shipped specifications:
+
+```
+"${baseURL}/api/events?position=${fromPosition}&pageSize=10"
+${contentStream.lastOrInitialPosition(1)}
+${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+${ENV.'maskinporten.clientId'}
+${nextPage > totalPages}
+```
+
+### How a value is evaluated
+
+Each value is evaluated in one of these ways:
+
+- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A string without
+  an expression is used as written. An expression whose value is `null` fails the step with an
+  `EvaluationException` that names the field and shows the expression, never a value
+  (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
+  URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
+- **value**: the first `${...}` is evaluated and its value is kept with its type; the text around it is dropped.
+- **condition**: the value of the expression must be a boolean.
+
+| Part | Evaluation | When |
+|---|---|---|
+| `var` of the specification | value, for a value that holds an expression; any other value is kept as it is; not for a name a variable given to the worker has | once, when the run starts, in the written order |
+| `header` of the specification | template, in the scope of the request | each request, once before its attempts |
+| URL and `header` of a request | template | each request, once before its attempts |
+| `body text`, `body form` | template | each request, once before its attempts |
+| `issuer`, `ttl` of an identity | template, over the run's variables as they are | each grant |
+| other lines of an identity, `part` lines | not evaluated | |
+| `until ${...}` | condition, over the page's `next` values, as text | each page, when its steps are done |
+| `store` key, values of its `with` block | template | each `store` |
+| an expression in a query (`as n \| ${...}`) | value, given as text | each evaluation of the query |
+
+Each text is compiled once per run: `WorkerBuilder.build()` compiles every expression of every text the run
+evaluates, in the functions the start function reaches and in the specification's headers and variables, into a
+table that the threads of the run share. No value a run gives a variable, and no variable or header given to the
+worker, is ever compiled.
+
+### A wrong expression
+
+A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`; the
+server answers `PUT /tasks` with the diagnostics, and `POST /specifications/validate` gives them without running
+anything ([REST API](rest-api.md#post-specificationsvalidate)). Every `${...}` of every text a run evaluates is
+checked, also those after the first in a value that uses only the first; a variable or a header given to the worker
+is a value, and its text is not looked at. Each wrong expression is one `Diagnostic`, with
+
+- the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
+  for one JEXL does not parse;
+- the address of the part of the model that holds the text, and the field: the record's component (`url`, `value` of
+  a body, `key` of a store, `expression` of an `Eval`, `variable` of a cursor), or, for a value in a list or a map, an
+  address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer
+  and the time to live of the identity of a signed body are at the body's `sign`. A header or a variable of the
+  specification has no address, and the field `headers[name]` or `variables[name]`;
+- the offsets in the text of the character where JEXL found the problem, of the whole expression when the expression
+  is empty, or from the `${` to the end of the text when nothing closes it;
+- a message that shows the expression and says what is wrong. An expression that nothing closes is named by its
+  offset and not shown: what follows its `${` is the rest of the text, which may be a credential.
+
+The server gives each diagnostic its place in the text through the source map, so it points at the text itself. A
+wrong text is reported once. For example, the start function
+
+```
+get start "https://api.example.test/${cast.toLong(page) +}" { ... }
+```
+
+is refused with
+
+```text
+ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) +} does not parse: parsing error in '+', at line 1, column 19 of the expression
+```
+
+The message shows the expression, which is the specification's text, and never a value a run gives or any part of
+a variable given to the worker.
+
+### A wrong query
+
+`WorkerBuilder.build()` refuses a specification with a wrong query in the same way, with a `Diagnostic` for each, at
+the query's address and the field `text` (or `bindings`):
+
+- `query.syntax`: a jq query, an XPath expression or a regular expression that does not compile. The message names
+  the language and shows the query's text, which is the specification's, and the library's problem. The offsets are
+  those of the character the library names (the end of the text when the text ended too soon); XPath does not say
+  where, and its diagnostic has none.
+- `query.template`: a `${` in the text of a jq or an XPath query, with the offsets of the `${...}`. The text is not
+  compiled, and a value is given to the query with a binding. The rule has no exception: a `${` inside a string of
+  the query is refused too.
+- `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
+  then letters, digits and underscores (jq reads `$a-b` as a subtraction).
+- `query.binding-out-of-scope`: a binding on the split of an `each`, or on a query under it, which is evaluated
+  without the run's variables, so its bindings can have no value.
+
+A query is reported once. For example, the items of the start function `start`
+
+```
+items jq '.items[] | select(.path == "${rootFolder}")' key jq '.id ]' { store item }
+```
+
+are refused with
+
+```text
+ERROR query.template start#0:split (text) [28-41]: A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given to a query with a binding, which the query reads as $name
+ERROR query.syntax start#0:key (text) [4-5]: The jq query ".id ]" does not compile: Encountered " "]" "] "" at line 1, column 5.
+```
+
+### Variables
+
+An expression sees the variables of the step it is in: the run's variables, a page's cursor and the `next` values of
+the page before it, a call's arguments, an item's `position` and `var` lines, and what a `process` step set. The JEXL
+engine runs in strict mode: a variable that is not set fails the evaluation, and the error is logged with the text of
+the expression and the names of the current variables, never their values. The text is always one of the
+specification, never a variable given to the worker or a value the run gave a variable.
+
+### Functions
+
+Every evaluation binds four objects, and the functions of every `io.descoped.dc.api.el.ExpressionFunctions` provider
+under its name:
+
+| Name | Class | Members |
+|---|---|---|
+| `ENV` | `Map` | The keys of the worker's configuration that start with `spec.`, without that prefix: `spec.maskinporten.clientId` is read as `ENV.'maskinporten.clientId'` (keys with dots are quoted). No other configuration value is visible. In the server the configuration is the server's: configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties. |
+| `cast` | `ELCast` | `toInteger(String)`, `toLong(String)`, `toFloat(String)`, `toDouble(String)`. A `null` argument gives `null`. |
+| `convert` | `ELConvert` | `utcDateToEpoc(String)`: the epoch second of an ISO date-time. A date with an offset or zone is read with it; one without is read as UTC. |
+| `contentStream` | `ELContentStream` | See below. |
+
+`contentStream` reads the last published position of the run's topic from the content store. All positions are
+strings.
+
+| Method | Returns |
+|---|---|
+| `hasLastPosition()` | `true` if the topic has a last position. |
+| `lastPosition()` | The last position of the topic, or `null`. |
+| `lastOrInitialPosition(value)` | The last position, or `value` (a string, `Integer` or `Long`) as text if there is none. |
+| `hasLastPagePosition()` | `true` if the topic `<topic>-pages` has a last position. |
+| `lastPagePosition()` | The last position of `<topic>-pages`, or `null`. |
+| `lastOrInitialPagePosition(value)` | The last page position, or `value` as text. |
+
+These functions fail with `Topic is null!` when no topic is set, and with `ContentStore is null or closed!` when there
+is no open content store.
+
+A deployment adds functions of its own, for example to sign requests for a service with a security scheme of its own,
+as a provider of `ExpressionFunctions` (`provides` in its `module-info.java` and `META-INF/services`): `name()` is the
+name expressions use, and the public methods of the object `functions()` returns can be called, as
+`${sign.hmac(body)}`. The providers are loaded once, when the first expression is compiled, and the object is shared by
+every expression of every worker, so it must be thread-safe. A name that is not an identifier, is taken, or is one of
+the four above makes every evaluation of an expression fail with an error that names it. See the
+[developer guide](developer-guide.md#expression-functions).
+
+### Security of expressions
+
+Expressions run in a sandbox. The engine (`io.descoped.dc.core.el`) builds the JEXL engine (Apache Commons JEXL 3.7)
+with `cache(512)`, `strict(true)`, `silent(false)` and closed-world permissions (`JexlPermissions.create`): an
+expression can call only
+
+- the methods of `String`, `CharSequence`, the number classes, `Boolean` and `Character` (`java.lang`), `BigInteger`
+  and `BigDecimal`, and `java.util` (the collections that variables hold);
+- `cast`, `convert`, `contentStream` and the registered `ExpressionFunctions`.
+
+`new(...)`, imports, pragmas, annotations, loops and scripts are turned off, so an expression cannot create an object
+or reach a class. A call of anything else is not made: like navigation through `null` (JEXL's default), it gives
+`null`. `ENV` holds only the `spec.` keys, so secrets and dc's own settings are out of reach.
+
+## Positions and the content stream
+
+A position names one published item, for example an event id or a sequence number. dc buffers content in the
+content store under a position, and publishes positions to the specification's topic. The content store provider is
+chosen with `content.stream.connector` (`discarding`, the default of a `Worker` built without the setting, or
+`rawdata`, which the server's `application-defaults.properties` sets and the only one in the server image); see
+[Architecture](architecture.md#the-content-stream).
+
+### Publishing order
+
+Each item of `items` has its place in the stream, in the order its page gives the items, and pages in the order they
+come. What an item stores is buffered at its position at once, and the item is done when its steps are. An item is
+released when it and every item before it are done, so positions are published in the order of the source, while
+items run at once. Several `store` steps with different keys add several documents to one position, and become one
+message. A position twice, in a page or across pages, is published twice.
+
+### Page documents
+
+With `keep-pages`, each page's response body is published to `<topic>-pages`, with content key `page`, at the
+position given by the cursor, when the page is complete: when every item of it, and of every page before it, is
+published. A page without items, a failed page and a page the entry limit cut are not kept, so the page topic's last
+position is always the last complete page.
+
+### Resuming
+
+`contentStream.lastOrInitialPosition(initial)` in a `var` of the specification reads the last published position
+when the run starts, once. A specification resumes from where the last run stopped by computing its first request
+from that value, for example `${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}` for sequence numbers, or by
+passing it to an API that gives the entries after a position. `lastOrInitialPagePosition` does the same with the page
+topic: the last complete page.
+
+A position that a run committed is never written again. A resumed run that fetches the last complete page again (for
+example by resuming on `lastOrInitialPagePosition` without moving on) does not write its page document again, and
+writes only the entries after the topic's last position: those the page gained since, when the source's last page
+grows. The page topic keeps the document as it was first written. In the first page that holds the topic's last
+position, the entries up to and including it are not written again either. A specification may therefore resume on
+the last entry, on the next page or on the last page; the stream holds each position once.
+
+## Configuration keys that affect a specification
+
+These keys are read from the worker's configuration (the server's configuration). See
+[Administration](administration.md) for all keys.
+
+| Key | Default | Effect |
+|---|---|---|
+| `data.collector.http.request.timeout.seconds` | `15` | Time an attempt waits for its answer. |
+| `data.collector.http.client.timeout.seconds` | `20` | HTTP connect timeout. |
+| `data.collector.http.request.retryCount` | `3` | Attempts per request. |
+| `data.collector.http.request.napOnRetryInMillis` | `150` | Pause after a failed attempt, in milliseconds. |
+| `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
+| `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
+| `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
+| `data.collector.worker.threads` | number of processors + 2 | The most items a run works on at once. |
+| `content.stream.connector` | `discarding` (the server's `application-defaults.properties` sets `rawdata`) | Content store provider. |
+
+## Further examples
+
+Real-world specifications are in [`examples/specs`](../examples/specs). Every one is read, checked and run by the
+tests of data-collector-core.
+
+| File | Shows |
+|---|---|
+| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A JSON API paged with jq, an expression for the next page |
+| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `get` start function that computes inputs with expressions and calls a paginate; `console` |
+| [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
+| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | A Maskinporten JWT grant (`identity`, `body form sign`), `body`, `each`, the state of a `store`, an `Authorization` header |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A `post` with a text body built from `ENV` values, an `until` expression, a binding |
+| [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position |
+| [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
+| [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `accept ... when` |
+| [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten JWT grant and an XML feed |
+
+[`page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
+server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's
+position, and keeps the pages. `baseURL` holds the placeholder `PORT`, which `DockerServerTest` replaces before it
+sends the file to `PUT /tasks`.

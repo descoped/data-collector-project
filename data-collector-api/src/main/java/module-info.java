@@ -1,6 +1,6 @@
 /**
- * The specification DSL of the Data Collector, and the service interfaces of the engine: HTTP, content stores, health,
- * metrics and the functions of the expression language.
+ * The contracts of the Data Collector: the model of a specification and its checks, and the service interfaces of the
+ * engine: HTTP, content stores, processors, health, the engine observers and the functions of the expression language.
  */
 module io.descoped.dc.api {
     // Types of these modules appear in this module's exported API.
@@ -16,11 +16,8 @@ module io.descoped.dc.api {
     uses io.descoped.dc.api.http.Response.Builder;
 
     exports io.descoped.dc.api;
-    exports io.descoped.dc.api.context;
     exports io.descoped.dc.api.health;
     exports io.descoped.dc.api.model;
-    exports io.descoped.dc.api.node;
-    exports io.descoped.dc.api.node.builder;
     exports io.descoped.dc.api.observer;
     exports io.descoped.dc.api.plan;
     exports io.descoped.dc.api.el;

@@ -129,7 +129,7 @@ final class ModelLimits {
             for (StatusRange range : accept.codes()) {
                 if (HttpStatus.range(range.from(), range.to()).isEmpty()) {
                     error(LimitCodes.UNKNOWN_STATUS, acceptAt, "codes", "The range " + range.from() + ".."
-                            + range.to() + " holds no status code today's nodes know");
+                            + range.to() + " holds no status code dc knows");
                 }
             }
         }

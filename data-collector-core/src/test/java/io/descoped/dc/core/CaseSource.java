@@ -21,7 +21,7 @@ import java.util.stream.IntStream;
  * The source a made-up case calls: the script of the scripted source for one run. It answers the pages of the case's
  * feed, the document of each entry and the referrals nested in it, all made up from the positions, and the fault of
  * the case when the run has one. A document holds the fields and the parts of its entry, so a call or an {@code each}
- * reads the same values from the entry and from the document (X13, I2 in docs/new-engine.md).
+ * reads the same values from the entry and from the document (X13, I2).
  * <p>
  * The requests the source answers:
  * <ul>
@@ -77,7 +77,8 @@ final class CaseSource {
     }
 
     /**
-     * The bodies of the item streams the source sent, which today's engine leaves in the temporary directory (X4).
+     * The bodies of the item streams the source sent, whose files a run must not leave in the temporary directory
+     * (X4).
      *
      * @return the bodies
      */
@@ -109,8 +110,8 @@ final class CaseSource {
     private Answer pageByNumber(int page, Received request) {
         int pages = shape.pages().size();
         boolean expression = shape.paging().untilExpression();
-        // an XML page with entries always links to the next: an XPath that finds nothing fails (X27, X28 in
-        // docs/new-engine.md), so an XML feed ends with an empty page without a link
+        // an XML page with entries always links to the next: an XPath that finds nothing fails (X27, X28), so an XML
+        // feed ends with an empty page without a link
         boolean linked = expression || shape.format() == Format.XML && page < pages;
         String next = page < pages - 1 || linked ? String.valueOf(page + 1) : null;
         Answer faulted = pageFault(page, request, next);

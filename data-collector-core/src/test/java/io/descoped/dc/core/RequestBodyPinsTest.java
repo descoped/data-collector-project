@@ -38,13 +38,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what today's engine does with the body of an answer (inventory groups F and G): a content encoding (a gzip
+ * Pins of what the engine does with the body of an answer (inventory groups F and G): a content encoding (a gzip
  * body split with jq, A15, is pinned in StorePinsTest), a charset, an empty body, a body that is not what the query
  * language reads, a large body (10 MB) split with each kind of split, and the streamed splits json-items and xml-items.
  * What the engine holds in memory is not visible here; that the run completes and what it writes is.
  *
- * A streamed body is left in the temporary directory (X4, pinned in LeftBehindPinsTest); each test deletes the files
- * its runs left, so it does not add to the directory.
+ * A streamed body leaves no file in the temporary directory (X4, pinned in LeftBehindPinsTest); should a run leave
+ * one, the test deletes it, so it does not add to the directory.
  */
 @ExtendWith(TestServerExtension.class)
 class RequestBodyPinsTest {

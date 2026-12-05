@@ -53,8 +53,7 @@ public final class SpecificationSource {
     }
 
     /**
-     * The model of an example specification, which a worker runs on the engine the development switch
-     * {@code dc.engine} picks.
+     * The model of an example specification.
      *
      * @param name the example's name, without {@code -spec}
      * @return the model

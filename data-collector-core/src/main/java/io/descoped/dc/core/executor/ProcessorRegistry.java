@@ -11,13 +11,13 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * The processors a run executes, by the name a {@code Process} node gives. A name is the name of a
+ * The processors a run executes, by the name a {@code process} step gives. A name is the name of a
  * {@link ProcessorProvider}, found with {@link java.util.ServiceLoader} ({@link ProcessorProvider#find(String)}), or
  * the qualified name of a class registered on the worker ({@link Worker.WorkerBuilder#processor(Class)}). The names
  * are resolved once, when the worker is built; a name is never turned into a class by loading it.
  * <p>
- * The worker registers the registry in the services of the run's context, and the handler of a {@code Process} node
- * reads it there.
+ * The worker registers the registry in its services, and makes a new processor of the registry for each
+ * {@code process} step that runs.
  */
 public final class ProcessorRegistry {
 
@@ -28,7 +28,7 @@ public final class ProcessorRegistry {
     }
 
     /**
-     * Resolves the names a run's {@code Process} nodes give.
+     * Resolves the names a run's {@code process} steps give.
      *
      * @param names      the names to resolve
      * @param registered the classes registered on the worker, each under its qualified name
@@ -69,7 +69,7 @@ public final class ProcessorRegistry {
     /**
      * The class of the processor with a name.
      *
-     * @param name the name a {@code Process} node gives
+     * @param name the name a {@code process} step gives
      * @return the class
      * @throws IllegalStateException if the run has no processor of that name
      */

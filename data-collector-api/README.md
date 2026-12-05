@@ -1,8 +1,8 @@
 # Data Collector API
 
-The specification DSL (`Builders`, the node model and its builders), the plan, and the service interfaces for HTTP, content stores, health and expression functions that the other modules implement.
+The model of a specification as an author writes it (`io.descoped.dc.api.model`), the checks on the model and their diagnostics (`io.descoped.dc.api.plan`), the interfaces of a processor, and the service interfaces for HTTP, content stores, health, engine observers and expression functions that the other modules implement.
 
 JPMS module: `io.descoped.dc.api`. Part of [Data Collector](../README.md); built and released with the whole repository.
 
-- [Specification DSL](../docs/specification-dsl.md)
+- [Specification language](../docs/specification-language.md)
 - [Architecture](../docs/architecture.md)

@@ -29,10 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins of the health a run reports (L3, L5, L6, L7, L18 of the engine inventory): the worker's health JSON, as the
  * server lists it in /health, with every property name and the values that do not depend on time or on the machine.
  * Each test is the text of a specification (EngineCase) against a source it scripts; the run has its health as the
- * server gives a worker its health (EngineCase.Settings#health). The health names no node or handler of today's
- * engine: "start-function" is the kind of the text's first function (paginate, as the model's Paginate), and
- * "start-function-id" its name. The node types of the same run (the "type" label of dc_node_duration) go with today's
- * engine: OldEngineEventsPinsTest pins them.
+ * server gives a worker its health (EngineCase.Settings#health): "start-function" is the kind of the text's first
+ * function (paginate, as the model's Paginate), and "start-function-id" its name.
  *
  * Run with -Dgolden.update=true to rewrite the golden file after a deliberate change, and read its diff.
  */

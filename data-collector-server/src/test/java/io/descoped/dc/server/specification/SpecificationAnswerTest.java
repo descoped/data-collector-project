@@ -210,10 +210,9 @@ class SpecificationAnswerTest {
         }
     }
 
-    // a diagnostic of the compile has the place of its function on today's engine; on the engine that runs the model,
-    // whose compile names the part of the model that holds the text, the place of the text (B1 in new-engine.md)
+    // a diagnostic of a text has the place of the text: the compile names the part of the model that holds it (B1)
     @Test
-    void thatAWrongExpressionIsAnsweredWithItsDiagnosticAtItsFunction() {
+    void thatAWrongExpressionIsAnsweredWithItsDiagnosticAtItsText() {
         JsonNode answer = refused(wrongExpression());
 
         assertEquals(1, answer.get(DIAGNOSTICS).size(), answer::toString);
@@ -225,25 +224,22 @@ class SpecificationAnswerTest {
         assertEquals("list", diagnostic.get(ADDRESS).textValue());
         assertEquals("url", diagnostic.get(FIELD).textValue());
         assertTrue(diagnostic.get(RANGE).get("start").isInt() && diagnostic.get(RANGE).get("end").isInt(), diagnostic::toString);
-        assertEquals(SpecificationTexts.onTheModelEngine() ? List.of(4, 12) : List.of(4, 3), place(diagnostic),
-                "the URL on the engine that runs the model, else the function list");
+        assertEquals(List.of(4, 12), place(diagnostic), "the URL");
         assertFalse(diagnostic.get("message").textValue().isBlank());
 
         assertNoTask("wrong-expression");
     }
 
-    // the nodes the engine runs keep the ids of the text's functions, also for a step that the lowering nests in
-    // nodes of its own: its diagnostic has the place of the function it is written in
+    // a diagnostic of a nested step has the place of the text it is about, in the function it is written in
     @Test
-    void thatAWrongExpressionInANestedStepIsAnsweredAtTheFunctionItIsWrittenIn() {
+    void thatAWrongExpressionInANestedStepIsAnsweredAtItsText() {
         JsonNode answer = refused(wrongExpressionInANestedStep());
 
         assertEquals(List.of(EXPRESSION_SYNTAX), codes(answer), answer::toString);
         JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
         assertTrue(diagnostic.get(ADDRESS).textValue().contains("page"), diagnostic::toString);
-        assertEquals(SpecificationTexts.onTheModelEngine() ? List.of(12, 13) : List.of(10, 3), place(diagnostic),
-                "the store's key on the engine that runs the model, else the function page, not the paginate that"
-                        + " calls it");
+        assertEquals(List.of(12, 13), place(diagnostic), "the store's key in the function page, not the paginate that"
+                + " calls it");
     }
 
     @Test
@@ -252,14 +248,9 @@ class SpecificationAnswerTest {
 
         assertEquals("query.syntax", diagnostic.get(CODE).textValue());
         assertTrue(diagnostic.get(ADDRESS).textValue().startsWith("list#0"), diagnostic::toString);
-        if (SpecificationTexts.onTheModelEngine()) {
-            assertEquals("text", diagnostic.get(FIELD).textValue());
-            assertEquals("list#0:split", diagnostic.get(ADDRESS).textValue());
-            assertEquals(5, place(diagnostic).getFirst(), "the query's text");
-        } else {
-            assertEquals("expression", diagnostic.get(FIELD).textValue());
-            assertEquals(List.of(4, 3), place(diagnostic), "the function list");
-        }
+        assertEquals("text", diagnostic.get(FIELD).textValue());
+        assertEquals("list#0:split", diagnostic.get(ADDRESS).textValue());
+        assertEquals(5, place(diagnostic).getFirst(), "the query's text");
     }
 
     // a diagnostic of the checks on the model has the place of what it is about
@@ -281,14 +272,10 @@ class SpecificationAnswerTest {
 
         assertEquals(List.of(EXPRESSION_SYNTAX, EXPRESSION_SYNTAX), codes(answer));
         assertEquals("url", answer.get(DIAGNOSTICS).get(0).get(FIELD).textValue());
-        if (SpecificationTexts.onTheModelEngine()) {
-            // the header's value has an address of its own
-            assertTrue(answer.get(DIAGNOSTICS).get(1).get(FIELD).isNull());
-            assertEquals("list:headers[Accept][0]", answer.get(DIAGNOSTICS).get(1).get(ADDRESS).textValue());
-            assertEquals(5, place(answer.get(DIAGNOSTICS).get(1)).getFirst(), "the header's value");
-        } else {
-            assertEquals("headers[Accept]", answer.get(DIAGNOSTICS).get(1).get(FIELD).textValue());
-        }
+        // the header's value has an address of its own
+        assertTrue(answer.get(DIAGNOSTICS).get(1).get(FIELD).isNull());
+        assertEquals("list:headers[Accept][0]", answer.get(DIAGNOSTICS).get(1).get(ADDRESS).textValue());
+        assertEquals(5, place(answer.get(DIAGNOSTICS).get(1)).getFirst(), "the header's value");
     }
 
     // the answer to a refused text holds its warnings too, the model's first, and validate gives the same

@@ -1,7 +1,6 @@
 package io.descoped.dc.core.el;
 
 import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.context.ExecutionContext;
 import org.apache.commons.jexl3.JexlContext;
 import org.apache.commons.jexl3.MapContext;
 
@@ -22,28 +21,11 @@ public final class ExpressionScope {
     private final Map<String, Object> variables;
     private final EvaluateLastContentStreamPosition evaluateLastContentStreamPosition;
 
-    private ExpressionScope(ExecutionContext context) {
-        this.configuration = context.services().get(ConfigurationMap.class);
-        this.variables = new LinkedHashMap<>(context.variables());
-        this.evaluateLastContentStreamPosition = new EvaluateLastContentStreamPosition(context);
-    }
-
     private ExpressionScope(ConfigurationMap configuration, Map<String, ?> variables,
                             EvaluateLastContentStreamPosition positions) {
         this.configuration = configuration;
         this.variables = new LinkedHashMap<>(variables);
         this.evaluateLastContentStreamPosition = positions;
-    }
-
-    /**
-     * The scope of a context: a copy of its variables, with the configuration from its services, and
-     * {@code contentStream} reading the topic and the content store of the context.
-     *
-     * @param context the context
-     * @return the scope
-     */
-    public static ExpressionScope of(ExecutionContext context) {
-        return new ExpressionScope(context);
     }
 
     /**

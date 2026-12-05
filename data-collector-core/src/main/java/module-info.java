@@ -3,8 +3,8 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 
 /**
- * The engine of the Data Collector: the worker, the node handlers, the expression language, the HTTP client, client
- * certificates and metrics.
+ * The engine of the Data Collector: the worker, the compile of the model of a specification, the engine that runs it,
+ * the expression language, the HTTP client, client certificates and metrics.
  */
 module io.descoped.dc.core {
     requires io.descoped.dynamic.config;
@@ -49,7 +49,6 @@ module io.descoped.dc.core {
 
     exports io.descoped.dc.core.content;
     exports io.descoped.dc.core.executor;
-    exports io.descoped.dc.core.handler;
     exports io.descoped.dc.core.http;
     exports io.descoped.dc.core.health;
     exports io.descoped.dc.core.metrics;

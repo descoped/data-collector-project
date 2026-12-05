@@ -1,9 +1,5 @@
 package io.descoped.dc.core.observer;
 
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.Base;
-import io.descoped.dc.api.node.Identity;
-import io.descoped.dc.api.node.NodeWithId;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
@@ -25,7 +21,6 @@ import java.util.List;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -95,56 +90,6 @@ public final class EngineObservers implements EngineObserver {
     }
 
     /**
-     * The worker a context belongs to: the event the worker registers in the services of its context.
-     *
-     * @param context the context, or {@code null}
-     * @return the worker, or {@code null} for a context that no worker made
-     */
-    public static WorkerEvent worker(ExecutionContext context) {
-        return context == null || context.services() == null ? null : context.services().get(WorkerEvent.class);
-    }
-
-    /**
-     * The id of the worker a context belongs to.
-     *
-     * @param context the context, or {@code null}
-     * @return the worker's id, or {@code null} for a context that no worker made
-     */
-    public static UUID workerId(ExecutionContext context) {
-        WorkerEvent worker = worker(context);
-        return worker == null ? null : worker.workerId();
-    }
-
-    /**
-     * The event of a node that a worker runs.
-     *
-     * @param context the context the node runs with, which tells the worker
-     * @param node    the node
-     * @return the worker's id and the node's type and id
-     */
-    public static NodeEvent nodeEvent(ExecutionContext context, Base node) {
-        String type = node.kind();
-        String id = switch (node) {
-            case NodeWithId withId -> withId.id();
-            case Identity identity -> identity.id();
-            default -> null;
-        };
-        return new NodeEvent(workerId(context), type, id);
-    }
-
-    /**
-     * The event of a position of a topic that a worker sees.
-     *
-     * @param context  the context, which tells the worker
-     * @param topic    the topic
-     * @param position the position, or {@code null}
-     * @return the event
-     */
-    public static PositionEvent positionEvent(ExecutionContext context, String topic, String position) {
-        return new PositionEvent(workerId(context), topic, position);
-    }
-
-    /**
      * The event of a request.
      *
      * @param url the request's URL, or {@code null}
@@ -176,11 +121,6 @@ public final class EngineObservers implements EngineObserver {
     @Override
     public void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
         each("runEnded", observer -> observer.runEnded(worker, status, ended, failure));
-    }
-
-    @Override
-    public Observation nodeStarted(NodeEvent node) {
-        return start("nodeStarted", observer -> observer.nodeStarted(node));
     }
 
     @Override

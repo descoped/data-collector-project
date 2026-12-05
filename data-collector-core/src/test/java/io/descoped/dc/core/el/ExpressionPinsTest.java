@@ -84,7 +84,7 @@ class ExpressionPinsTest {
             ${a +}         | throws ExpressionSyntaxException | throws ExpressionSyntaxException | throws ExpressionSyntaxException
             ${a}-${b +}    | throws ExpressionSyntaxException | throws ExpressionSyntaxException | throws ExpressionSyntaxException
             """)
-    void thatAnExpressionShapeGivesTodaysOutcome(String input, String isExpression, String expressionValue, String filledTemplate) {
+    void thatAnExpressionShapeGivesItsOutcome(String input, String isExpression, String expressionValue, String filledTemplate) {
         ExpressionScope scope = scope(null);
         assertEquals(isExpression, outcome(() -> ExpressionCompiler.template(input).isExpression()), "isExpression of a template");
         assertEquals(isExpression, outcome(() -> ExpressionCompiler.expression(input).isExpression()), "isExpression of an expression");
@@ -112,7 +112,7 @@ class ExpressionPinsTest {
     }
 
     // a null in a template fails with a message that names the field and shows the expression, and no value of the
-    // text, also not the value of an expression before it; a log line shows the null as the text null
+    // text, also not the value of an expression before it
     @Test
     void thatANullInATemplateNamesTheFieldAndTheExpression() {
         ExpressionScope scope = scope(Map.of("spec.token", "s3cr3t"));
@@ -123,7 +123,6 @@ class ExpressionPinsTest {
         assertEquals("The expression ${nothing} in headers[Authorization] is null: a null cannot be written into a text",
                 failure.getMessage());
         assertFalse(failure.getMessage().contains("s3cr3t"));
-        assertEquals("Bearer s3cr3t null", template.logText(scope));
         assertEquals("plain", ExpressionCompiler.template("plain").text(scope, FIELD), "a text without an expression");
         assertEquals("null", outcome(() -> ExpressionCompiler.template(null).text(scope, FIELD)), "a template without a text");
     }

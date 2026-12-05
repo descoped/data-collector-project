@@ -15,9 +15,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -25,18 +23,16 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what a run of today's engine leaves behind when it ends (inventory group K), as a caller can see it: the
+ * Pins of what a run leaves behind when it ends (inventory group K), as a caller can see it: the
  * threads it started (by name, compared with those that lived before it), the content it buffered in the store and
  * did not publish, and the files it wrote to the temporary directory. The test server's own threads (XNIO) start
  * when it needs them, so they are not the run's and are left out. Open connections to the source cannot be seen:
- * the scripted source sees requests, not connections. The engine that runs the model deletes the file of an item
- * stream when the steps of its function have ended, however they end (X4 in docs/new-engine.md): the tests of the
- * files assert each engine's own outcome.
+ * the scripted source sees requests, not connections. The engine deletes the file of an item stream when the steps of
+ * its function have ended, however they end (X4).
  */
 @ExtendWith(TestServerExtension.class)
 class LeftBehindPinsTest {
@@ -99,11 +95,10 @@ class LeftBehindPinsTest {
         return end == Ends.FAILED && DOC_2.equals(request.path()) ? Answer.json(404, "{}") : Answer.json(EMPTY);
     }
 
-    // K2, J4, A20: while item 2's document is held, the run has started the pool's threads, the HTTP client's and its
-    // own, and item 3 is buffered in the store. However the run ends, completed, failed (item 2 refused) or stopped,
-    // every thread it started has ended a short while after it, and nothing it buffered stays in the store. The
-    // engine that runs the model (K2 in docs/new-engine.md) has no pool: its items run on virtual threads, which a
-    // list of the JVM's threads does not show
+    // K2, J4, A20: while item 2's document is held, the run has started the HTTP client's thread and its own, and item 3
+    // is buffered in the store; its items run on virtual threads, which a list of the JVM's threads does not show, and
+    // it starts no platform thread of its own. However the run ends, completed, failed (item 2 refused) or stopped,
+    // every thread it started has ended a short while after it, and nothing it buffered stays in the store
     @ParameterizedTest
     @EnumSource(Ends.class)
     @Timeout(60)
@@ -119,9 +114,7 @@ class LeftBehindPinsTest {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "item 2 asks for its document");
                 EngineCase.await(() -> "1".equals(engineCase.store().lastPosition(TOPIC))
                         && !engineCase.store().contentKeys(TOPIC, "3").isEmpty(), "item 1 is published and item 3 is buffered");
-                assertEquals(EngineCase.onTheModelEngine()
-                        ? Set.of("HttpClient-N-Worker-N", "engine-case-run")
-                        : Set.of("HttpClient-N-Worker-N", "engine-case-run", "pool-N-thread-N"), started(before));
+                assertEquals(Set.of("HttpClient-N-Worker-N", "engine-case-run"), started(before));
                 if (end == Ends.STOPPED) {
                     run.stop();
                 }
@@ -156,13 +149,11 @@ class LeftBehindPinsTest {
         }
     }
 
-    // K1, X4: a body streamed for xml-items is left in the temporary directory after a run that completed: one file,
-    // readable and writable by its owner only, that holds the body as it came. The test deletes it. The engine that
-    // runs the model leaves none
+    // K1, X4: a body streamed for xml-items leaves no file in the temporary directory after a run that completed. Should
+    // one be left, the test deletes it
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatAStreamedXmlBodyIsLeftInTheTemporaryDirectory() throws Exception {
+    void thatAStreamedXmlBodyLeavesNoFileInTheTemporaryDirectory() throws Exception {
         Set<Path> before = LeftBehindFiles.snapshot();
         byte[] body = """
                 <feed><entry><id>1</id><m>left behind by xml-items</m></entry></feed>""".getBytes(StandardCharsets.UTF_8);
@@ -174,25 +165,17 @@ class LeftBehindPinsTest {
             left = LeftBehindFiles.holding(before, body);
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(List.of(), left);
-            } else {
-                assertEquals(1, left.size(), left::toString);
-                assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
-                assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
-                        Files.getPosixFilePermissions(left.getFirst()));
-            }
+            assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);
         }
     }
 
-    // K1, X4: a body streamed for json-items is left in the temporary directory after a run that was stopped too.
-    // The test deletes it. The engine that runs the model leaves none
+    // K1, X4: a body streamed for json-items leaves no file in the temporary directory after a run that was stopped
+    // either. Should one be left, the test deletes it
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatAStreamedJsonBodyIsLeftInTheTemporaryDirectoryAfterAStop() throws Exception {
+    void thatAStreamedJsonBodyLeavesNoFileInTheTemporaryDirectoryAfterAStop() throws Exception {
         Set<Path> before = LeftBehindFiles.snapshot();
         byte[] body = """
                 [{"id": "1", "m": "left behind by a stopped run"}, {"id": "2"}, {"id": "3"}]""".getBytes(StandardCharsets.UTF_8);
@@ -212,12 +195,7 @@ class LeftBehindPinsTest {
             left = LeftBehindFiles.holding(before, body);
 
             assertEquals(Status.CANCELED, ending.status(), ending.causes()::toString);
-            if (EngineCase.onTheModelEngine()) {
-                assertEquals(List.of(), left);
-            } else {
-                assertEquals(1, left.size(), left::toString);
-                assertArrayEquals(body, Files.readAllBytes(left.getFirst()));
-            }
+            assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);
         }

@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /**
  * The event of a run's start that the engine observers hear, from text: the kind and id of the start function, the
  * topic, the timeouts, the request headers (the worker's when it was given some, else the specification's as written,
- * secret values masked), the certificate bundle and the number of threads. Both engines tell the same: the engine
- * that runs the model tells it from the model and plain values, with no node and no thread pool.
+ * secret values masked), the certificate bundle and the number of items the run works on at once, told from the
+ * model and plain values.
  */
 @ExtendWith(TestServerExtension.class)
 class RunStartEventTest {

@@ -2,8 +2,7 @@
 
 How to build and test Data Collector (dc), use it as a library, and extend it with a content store connector or a
 server controller. For how dc is put together, read [Architecture](architecture.md) first. A specification is written
-in the [specification language](specification-language.md); the nodes the engine runs and their Java builders are in
-[Specification DSL](specification-dsl.md).
+in the [specification language](specification-language.md).
 
 - [Building](#building)
 - [Testing](#testing)
@@ -45,9 +44,9 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 
 - javac runs with `-Xlint:all,-classfile,-this-escape -Werror`. `-classfile` is off because dependencies' class files
   reference annotation classes they do not ship. `-this-escape` is off because some classes that stay open for
-  subclassing call their own overridable methods, or hand out `this`, from their constructors: the operation and
-  paginate builders, `BufferingContentStore`, two classes of the server, a health resource and a template engine of
-  the test utilities. The nodes are sealed records and do not.
+  subclassing call their own overridable methods, or hand out `this`, from their constructors:
+  `BufferingContentStore`, two classes of the server, a health resource and a template engine of the test
+  utilities.
 - No annotation processors run (`<proc>none</proc>`).
 - Javadoc runs with doclint `all` and `failOnWarnings`.
 - A module that is not yet revised lists the lint categories it still breaks in the properties `lint.exclusions` and
@@ -58,7 +57,8 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `master`, release tags, pull requests to `master`, and by hand. It builds
-on JDK 27 (Temurin) with `./mvnw --batch-mode --no-transfer-progress verify javadoc:javadoc`. For pushes to `master`
+on JDK 27 (Temurin) with `./mvnw --batch-mode --no-transfer-progress verify javadoc:javadoc`, then runs the made-up
+cases of the engine again on one processor ([Made-up cases](#made-up-cases)). For pushes to `master`
 and release tags, it adds the `coverage` profile and a SonarCloud analysis (project
 `descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
 analysed. It also builds the three
@@ -263,16 +263,6 @@ the test server. Only its entry stream has a golden file: a page's content holds
 the test server's port, so the page stream is checked by its positions. `RetryWhileTest` covers `retry while` on its
 own (a GET that gets 404 twice waits after each and then goes on), since the simulated sources answer polling at once.
 
-**Model dumps** hold what a specification reads to, not what it publishes. `ModelDump.dump(specification)`
-(data-collector-api) prints a built specification as text: one line per node and per property, every property also
-when it is empty, in a fixed order, with text quoted and escaped. It reads the nodes' accessors only, not
-the nodes' `equals` or `toString`, so it stays the same while the model's classes change.
-`ModelDumpTest` compares the dump of a specification built in Java that holds every node kind and property the
-examples leave out with `data-collector-api/src/test/resources/model/hand-built.txt`, and `ExampleLoweringTest`
-(data-collector-core) the dump of each of the 15 examples, read and lowered, with
-`data-collector-core/src/test/resources/lowering/<name>.txt`. A missing file is written and the test fails once;
-`-Dgolden.update=true` rewrites them.
-
 **Syntax trees and mistakes** of the text language (data-collector-dsl) have golden files too. `DocumentsTest`
 parses the 15 example specifications (`examples/specs/<name>.dc` and the server's `worker.config/page-test.dc`),
 which must have no mistake, and compares a dump of each tree with `syntax/<name>.txt`; `MistakesTest` compares the diagnostics of each
@@ -314,34 +304,30 @@ the printer takes; `ResultsTest` checks that a print result and a read result ho
 data-collector-dsl, `TokensTest` checks the escapes of each kind of token.
 
 **The golden runs run from the text.** Every golden run of data-collector-core takes its example from
-`SpecificationSource`: the text in `examples/specs` (or the server's `page-test.dc`), read into the model and
-lowered to the engine's nodes (`Lowering`, `io.descoped.dc.core.lower`), with no diagnostic. A run that gives a
-different file is a defect of the lowering, the reader or the example, never a reason to change the golden file.
-`ExampleLoweringTest` lowers each of the 15 examples and compares the `ModelDump` of the nodes with its golden file
-in `src/test/resources/lowering`, and `SpecificationCheckTest` checks that the model of each example checks with no
-diagnostic (`SpecificationCheck`). `LoweringDiagnosticsTest` has a test for each code of `LoweringCodes`.
+`SpecificationSource`: the text in `examples/specs` (or the server's `page-test.dc`), read into the model, with no
+diagnostic. A run that gives a different file is a defect of the engine, the reader or the example, never a reason to
+change the golden file. `SpecificationCheckTest` checks that the model of each example checks with no diagnostic
+(`SpecificationCheck`), and every golden run asserts that the engine found every text and query it evaluated in the
+compiled tables (`CompiledRun`).
 
 `BaselineTest` (data-collector-core) measures two runs by hand, never in CI: it runs only with `-Dbaseline=true`,
 and its header says how to read the time and the heap. One run is the 3000-entry feed; the other streams a large JSON
 array (`/api/large-array?items=&payloadBytes=`, which the mock server writes item by item) to a slowed store.
 
-Pins hold behaviour the golden runs do not reach, on the code as it is, defects included; a change to the engine that
-moves one changes its pin on purpose. `ExpressionPinsTest` (core) and `ExpressionCallSitePinsTest` pin the expression
-language and where each call site uses it. `EngineShapePinsTest` pins shapes as text against the scripted source: a
-request under a request with `retry while` follows the rule too, an answer with no items ends the steps, a `store`
-under a paginate stores the item, and a worker topic that differs from the specification's. The same function
-storing the whole answer when it is called from an item is a shape the text cannot say (`check.nested-items`): it is
-pinned in `OldEngineOnlyPinsTest`.
+Pins hold behaviour the golden runs do not reach, on the code as it is, odd behaviours included (see
+[Architecture](architecture.md#odd-behaviours-the-engine-keeps)); a change to the engine that moves one changes its
+pin on purpose. `ExpressionPinsTest` (core) and `ExpressionCallSitePinsTest` pin the expression language and where
+each call site uses it. `EngineShapePinsTest` pins shapes as text against the scripted source: a request under a
+request with `retry while` follows the rule too, an answer with no items ends the steps, a `store` under a paginate
+stores the item, and a worker topic that differs from the specification's.
 `WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
 time and of the machine masked), `WorkerHealthEventsTest` that it is built from the engine's events alone,
 `EngineEventsPinTest` the events an observer hears (`golden/events`) and `EngineObserverMetricsTest` the Prometheus
-metrics of a run, all from text. What names a node of today's engine (`nodeStarted` for every node, the order the
-pool's events interleave with it, the `type` label of `dc_node_duration` and `dc_node_failure`) is pinned node-built
-in `OldEngineEventsPinsTest` (`golden/old-engine-events`) and goes with today's engine.
+metrics of a run, all from text.
 
-Known defects are pinned the same way, each reproduced first, so the change that fixes one changes its test:
-`DefectPinsTest` (a paginate without read-ahead stops after its first page; a position without content holds back
-every position after it), and in
+Defects found by reading are pinned the same way, each reproduced first, so the change that fixes one changes its
+test: `DefectPinsTest` (now holding the fixes: a paginate without read-ahead reads one page at a time; a position
+without content holds nothing back), and in
 data-collector-server `DisagreeingMarksPinTest` (a lost buffer folder of the entry topic loses a page of entries, on
 the filesystem provider) and `SharedTopicPinTest` (two specifications on one topic: the first to end discards what
 the other has buffered).
@@ -423,17 +409,15 @@ the specification matches its source. As with a recording, the specification is 
 
 ### Engine tests written as text
 
-**An engine test is written against the text of a specification and what a caller can see**, never against today's
-nodes, builders or engine classes. The engine is being replaced: a test written with `Builders` or on a handler dies
-with the old engine and takes its proof with it, while a test written as text runs on the old engine and on the new
-one, and shows they do the same.
+**An engine test is written against the text of a specification and what a caller can see**, never against the
+engine's classes: a test written as text holds what dc does, however the engine does it.
 
 `EngineCase` (data-collector-core's tests) is the harness of such a test, a case:
 
 - The specification is text, in the test as a text block. The case reads it with `SpecificationReader` and gives the
   model to `Worker.newBuilder().specification(model)`; a text with a diagnostic fails the test. One method,
-  `EngineCase.worker`, builds every worker, so every case runs on the engine the development switch `dc.engine`
-  picks (below), and `EngineCase.onTheModelEngine()` tells a test which one that is.
+  `EngineCase.worker`, builds every worker, and every run of a case asserts that the engine found every text and
+  query it evaluated in the compiled tables.
 - The source is the scripted source, at `https://source.test` in the text (`EngineCase.ORIGIN`); the worker is sent
   there by `data.collector.http.hostMapping`.
 - The store is a `rawdata` store in memory, opened with the case and closed with it. Every run of the case writes to
@@ -453,9 +437,7 @@ one, and shows they do the same.
 - `buildOnly(text)` builds a worker with the case's settings and does not run it, for what a build alone does or
   refuses.
 
-The test names no class of `io.descoped.dc.api.node`, `io.descoped.dc.api.node.builder`, `Builders`,
-`io.descoped.dc.api.context`, `io.descoped.dc.core.handler` or `io.descoped.dc.core.executor`, and reads no state of
-the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
+The test reads no state of the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
 `EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest`, `JwtGrantPinTest`,
 `WorkerHealthPinTest`, `WorkerHealthEventsTest`, `EngineEventsPinTest`, `EngineObserverMetricsTest`,
 `IterationLimitPinsTest`, `CommittedPositionsPinsTest`, `GetTest`, `PostTest`, `MockDataTest`,
@@ -463,30 +445,18 @@ the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEnd
 `WorkerPageTopicTest` are written this way, and
 so are the pins of what the engine does with the stream: `StorePinsTest`,
 `PaginationPinsTest`, `ErrorPinsTest`, `StopPinsTest`, `VariablePinsTest` and `NestedCallPinsTest`, with
-`NestedFetchTest` (the owner's case of nested fetches), and of what unit
-tests of today's engine show a caller: `RunPinsTest`, `RunHealthPinsTest`, `StatusPinsTest`, `MaskingPinsTest` and
+`NestedFetchTest` (the owner's case of nested fetches), and of what a caller sees of a run: `RunPinsTest`, `RunHealthPinsTest`, `StatusPinsTest`, `MaskingPinsTest` and
 `TextQueryPinsTest`, and of what a source receives, what queries and expressions give, how much runs at once and
 what a run leaves behind: `RequestPinsTest`, `SigningPinsTest`, `RequestStatusPinsTest`, `RequestBodyPinsTest`,
 `QueryPinsTest`, `ExpressionRunPinsTest`, `ConcurrencyPinsTest`, `LimitPinsTest` and `LeftBehindPinsTest`. A test of
-an odd behaviour of today's engine (a defect or an accident it is pinned with) carries
-`@Tag("odd")`. A shape the text cannot say (two `items` in one request, a paginate with two calls, an `items` reached
-from inside another, an identity without `ttl`, a position template with text around its expression, a state name that
-is an expression, a state value that is a number and not text, a binding with an empty name) has no text test; its pin
-stays node-built in `OldEngineOnlyPinsTest` and goes with the old engine.
+an odd behaviour (a defect or an accident it is pinned with) carries `@Tag("odd")`.
 
-Every test file is one of two kinds, and `TestsThatStayTest` (core) holds it: a file that stays names nothing of
-today's engine (a node, a builder, the node-built `Specification`, an execution context, the plan of nodes, a handler,
-the lowering, `Executor`, `FixedThreadPool`, `WorkerTasks`, `SpecificationRun`, `NodeEngineRun`, `ModelDump`,
-`NodeWalker`, a call of `context()`), so it runs on both engines; a file that goes with today's engine is in the
-test's list, by the reason it goes. A test of something that stays builds its input from the text of a specification
-(`EngineCase`, or `TextModels` for a model), or calls the thing with plain values, as the engine that runs the model
-calls it (`ExpressionScope.of(configuration, variables, positions)`, `CorrelationIds.create()`, the parsers of
+A test of something that is not a run builds its input from the text of a specification (`EngineCase`, or
+`TextModels` for a model), or calls the thing with plain values, as the engine calls it
+(`ExpressionScope.of(configuration, variables, positions)`, `CorrelationIds.create()`, the parsers of
 `io.descoped.dc.core.document`, `CompiledModel.compile(model)`, `QueryBindings`); it reads a worker's services through
-`Worker.services()`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils), which
-a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`): a processor implements
-`process(ExecutionContext)` for today's engine beside `process(Input)`, so the two files are in a second list of the
-test, which lets them name an execution context and nothing else of today's engine; the swap deletes that method from
-each processor.
+`Worker.services()`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils),
+which a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`).
 
 `start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
 `start(text, beforeStart)` gives the run's worker id to the test before the run starts, so the test can listen for
@@ -525,25 +495,40 @@ void thatAPageIsPublishedInOrder() throws Exception {
 }
 ```
 
-### The development switch `dc.engine`
+### Made-up cases
 
-Two engines live side by side while the engine that runs the model is built: today's engine, which runs the nodes
-the lowering makes from the model, and the engine that runs the model directly (`io.descoped.dc.core.engine`, see
-[The engine that runs the model](new-engine.md)). The system property `dc.engine` is a **development switch**, read
-in one place (`EngineSwitch`, when a worker is built from a model): `nodes`, the default, runs today's engine, and
-`model` runs the new one. Any other value fails the worker's build. A worker built from nodes or from a
-`SpecificationBuilder` always runs today's engine. Nothing in the server, the image or the examples sets the switch;
-it exists so that the same tests run on both engines, and it goes when the new engine replaces today's.
+`GeneratedCasesTest` (data-collector-core) runs made-up cases on the engine and requires that each keeps the
+guarantees of the stream (`StreamGuarantees`): a run without a fault completes and its stream holds every entry of the
+feed once, in the source's order; the stream of a run with a fault is a prefix of the stream without it (one message
+per position, in order, no position twice, nothing at or after a refused publish); a page is in `<topic>-pages` once,
+in order, and only when every entry of it is in the stream; and the resume completes the stream.
+
+A case is the text of a specification and the script of its source, made from a seed and a number (`CaseGenerator`;
+the same seed and number give the same case on every machine): one `get` of a list or a paginate of up to 8 pages of
+up to 12 entries (an empty page, a short last page, a page without its items field), JSON or XML, split by jq, XPath,
+`json-items` or `xml-items`, keys read by a query, a regular expression or an expression, items that store at once or
+call their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
+bodies), `each`, variables, headers, `retry while`, `accept`, entry limits and 1, 2, 4 or the default number of
+threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
+`accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without
+its items field, an entry without its key, every document of a page refused, a refused publish, a stop at the n-th
+request, or an entry limit that cuts the run. After the fault, the case runs again on the same topic and store with
+no fault, and the stream must then be the stream of the case without the fault. What a case leaves out, and why, is
+in the comment of `CaseGenerator`. The default run is 400 cases of seed 1, and checks that they cover every shape and
+every kind of fault (`CaseCoverage`). A case that breaks a guarantee is made as small as it can be (`CaseShrinker`),
+and the failure shows its seed, number, text, script and outcome.
 
 ```sh
-./mvnw verify -Ddc.engine=model                                   # every module's tests on the new engine
-./mvnw verify -pl data-collector-core -am -Ddc.engine=model -Dtest=DurableStreamTest -Dsurefire.failIfNoSpecifiedTests=false
+# one case again, alone
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=1 -Dcomparison.case=13
+# another seed, and more cases
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=7 -Dcomparison.cases=2000
 ```
 
-Surefire passes the property to each forked test JVM (core, server and samples). A test of a behaviour in which the
-engines differ on purpose asserts each engine's own outcome with `EngineCase.onTheModelEngine()`, never a weaker
-assertion that both pass; the difference is in the table of `docs/new-engine.md`. CI runs every test of every module
-on the new engine too, in a job of its own beside the build (`ci.yml`, the job `model-engine`).
+An engine test holds on a machine with one processor as on many, so CI runs the made-up cases again with one
+processor (`JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1`, the step "Made-up cases on one processor" of `ci.yml`).
 
 ## Using dc as a library
 
@@ -589,12 +574,17 @@ The BOM:
     </dependency>
     <dependency>
         <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-dsl-model</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>io.descoped.dc</groupId>
         <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
     </dependency>
 </dependencies>
 ```
 
-`data-collector-core` brings `data-collector-api` with it. It does not bring a connector: add
+`data-collector-core` brings `data-collector-api` with it; `data-collector-dsl-model` reads the text of a
+specification into its model. It does not bring a connector: add
 `data-collector-connector-content-stream-discarding` for the `discarding` provider, which the `Worker` uses when no
 connector is configured, or `data-collector-connector-content-stream-rawdata` for `rawdata`. The BOM does not manage
 rawdata-client providers; add the one you use (for example `io.descoped.rawdata:rawdata-client-provider-filesystem`)
@@ -609,68 +599,51 @@ dc is compiled with JDK 27's preview features on (structured concurrency): start
 
 ### Running a specification
 
-Build a specification with the DSL (see [Specification DSL](specification-dsl.md)), give it to
-`Worker.newBuilder()`, and run it. This one pages through an XML feed, splits each page into entries, buffers each
-entry and publishes it as a position:
+Read the text of a specification into its model with `SpecificationReader.read(file, text)`
+(data-collector-dsl-model), give the model to `Worker.newBuilder().specification(model)`, and run it. This one pages
+through an XML feed, stores each entry and publishes it as a position:
 
 ```java
-import io.descoped.dc.api.Specification;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.context.ExecutionContext;
-import io.descoped.dc.api.node.builder.SpecificationBuilder;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.dsl.model.ReadResult;
+import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.util.Map;
 
-import static io.descoped.dc.api.Builders.addContent;
-import static io.descoped.dc.api.Builders.context;
-import static io.descoped.dc.api.Builders.execute;
-import static io.descoped.dc.api.Builders.get;
-import static io.descoped.dc.api.Builders.nextPage;
-import static io.descoped.dc.api.Builders.paginate;
-import static io.descoped.dc.api.Builders.parallel;
-import static io.descoped.dc.api.Builders.publish;
-import static io.descoped.dc.api.Builders.regex;
-import static io.descoped.dc.api.Builders.sequence;
-import static io.descoped.dc.api.Builders.status;
-import static io.descoped.dc.api.Builders.whenVariableIsNull;
-import static io.descoped.dc.api.Builders.xpath;
-
 public class Collect {
 
     public static void main(String[] args) throws Exception {
-        SpecificationBuilder specification = Specification.start("events", "Collect events", "page-loop")
-                .configure(context()
-                        .topic("events")
-                        .header("accept", "application/xml")
-                        .variable("baseURL", "https://api.example.com")
-                        .variable("nextPosition", "${contentStream.lastOrInitialPosition(1)}")
-                )
-                .function(paginate("page-loop")
-                        .variable("fromPosition", "${nextPosition}")
-                        .addPageContent("fromPosition")
-                        .iterate(execute("page"))
-                        .prefetchThreshold(5)
-                        .until(whenVariableIsNull("nextPosition"))
-                )
-                .function(get("page")
-                        .url("${baseURL}/events?position=${fromPosition}&pageSize=10")
-                        .validate(status().successRange(200, 299).failRange(300, 599))
-                        .pipe(sequence(xpath("/feed/entry"))
-                                .expected(xpath("/entry/id"))
-                        )
-                        .pipe(nextPage()
-                                .output("nextPosition", regex(xpath("/feed/link[@rel=\"next\"]/@href"), "(?<=[?&]position=)[^&]*"))
-                        )
-                        .pipe(parallel(xpath("/feed/entry"))
-                                .variable("position", xpath("/entry/id"))
-                                .pipe(addContent("${position}", "entry"))
-                                .pipe(publish("${position}"))
-                        )
-                        .returnVariables("nextPosition")
-                );
+        ReadResult read = SpecificationReader.read("events.dc", """
+                specification events "Collect events" {
+                  topic "events"
+                  header accept = "application/xml"
+
+                  var baseURL      = "https://api.example.com"
+                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+
+                  paginate page-loop {
+                    cursor fromPosition = nextPosition
+                    until nextPosition is null
+                    read-ahead 5
+                    keep-pages
+                    call page()
+                  }
+
+                  get page "${baseURL}/events?position=${fromPosition}&pageSize=10" {
+                    items xpath '/feed/entry' key xpath '/entry/id' {
+                      store entry
+                    }
+                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                  }
+                }
+                """);
+        if (read.hasErrors()) {
+            read.diagnostics().forEach(System.out::println);
+            return;
+        }
 
         Map<String, String> configuration = Map.of(
                 "content.stream.connector", "rawdata",
@@ -678,8 +651,8 @@ public class Collect {
 
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class,
                 configuration.get("content.stream.connector"), configuration)) {
-            ExecutionContext output = Worker.newBuilder()
-                    .specification(specification)
+            Worker.newBuilder()
+                    .specification(read.specification())
                     .configuration(configuration)
                     .contentStore(contentStore)
                     .build()
@@ -693,38 +666,35 @@ public class Collect {
 
 | Method | Effect |
 |---|---|
-| `specification(Specification)` | Runs a built specification. It is immutable, so one `Specification` can be given to many workers, also running at once. `specification(SpecificationBuilder)` builds it with `end()` first. |
-| `specification(io.descoped.dc.api.model.Specification)` | Runs the model of a specification, as `SpecificationReader.read(file, text)` (data-collector-dsl-model) reads it from the [specification language](specification-language.md). `build()` checks the model, lowers it to the nodes the engine runs and compiles them. |
-| `header(name, value)` | A request header sent with every request, unless the specification context sets headers of its own; then only those are sent. The value is sent as written, never evaluated. |
+| `specification(Specification)` | The model of the specification (`io.descoped.dc.api.model.Specification`), as `SpecificationReader.read(file, text)` reads it from the [specification language](specification-language.md). It is immutable, so one model can be given to many workers, also running at once. `build()` checks the model and compiles its texts and queries. |
+| `header(name, value)` | A request header sent with every request, unless the specification has headers of its own; then only those are sent. The value is sent as written, never evaluated. |
 | `variable(name, value)` | A variable of the run. It is a value: used as it is and never evaluated, also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run, which is then not evaluated. |
-| `globalState(key, value)`, `state(key, value)` | Initial context values. |
 | `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the resume marks it reads, and what it publishes. |
 | `contentStore(ContentStore)` | The content store to use; the worker never closes it. Without it, each `build()` creates one, logs a warning, and the worker closes that store when the run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
-| `stopAtNumberOfIterations(Integer)` | End the stream early: the count adds one for each page and each entry, and once it has reached the limit, the stream ends before the next entry. The page it ends in is not committed, so a later run writes the rest of it. Meant for tests. |
-| `processor(Class)` | Registers a processor's class, under its qualified name, for a specification built in Java with `process(Class)` from a class no `ProcessorProvider` registers. Without it, `build()` fails for such a class. |
-| `printConfiguration()` | Log the specification as its model dump (`ModelDump`), with the values of secret names masked. |
+| `stopAtNumberOfIterations(Integer)` | End the stream early, as `limit n entries` does, and wins over it: the count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. Meant for tests. |
+| `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
+| `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
 
-`run()` blocks and returns the output context. `runAsync()` returns a `CompletableFuture<ExecutionContext>`.
-`terminate()` asks a running worker to stop; the run then ends with status `CANCELED`.
+`run()` blocks until nothing of the run runs any more, and returns nothing. `runAsync()` returns a
+`CompletableFuture<Void>`. `terminate()` asks a running worker to stop; the run then ends with status `CANCELED`.
 
-`build()` refuses a specification that does not compile with a `PlanException`, which carries the diagnostics, and one
+`build()` refuses a specification the check finds an error in with a `PlanException`, which carries the diagnostics, and one
 that names a processor or a certificate bundle the worker does not have with an `UnresolvedNameException`, whose
-`code()` names which. To check a specification without building a worker, call `SpecificationCheck.of(specification)`:
-its `diagnostics()` are those `build()` would refuse it with, and `hasErrors()` says whether it would.
-`SpecificationCheck.of(model)` checks a model as the server's `POST /specifications/validate` does: first the checks
-on the model and its lowering, whose diagnostics (`modelDiagnostics()`) have addresses in the model's terms, which
-the reader's `SourceMap` finds in the text, then the compile of the nodes, whose diagnostics (`compileDiagnostics()`)
-have addresses in the terms of the nodes. The server turns each refusal into a `400`
+`code()` names which. To check a specification without building a worker, call `SpecificationCheck.of(model)`, as
+the server's `POST /specifications/validate` does: its `diagnostics()` are those `build()` would refuse it with, and
+`hasErrors()` says whether it would. Each diagnostic has an address in the model's terms, which the reader's
+`SourceMap` finds in the text ([Architecture](architecture.md#the-check-of-a-specification)). The server turns each
+refusal into a `400`
 answer that lists the diagnostics ([REST API](rest-api.md#put-tasks)). The server image checks specification files the
 same way, with the main class `io.descoped.dc.server.CheckSpecifications`
 ([Administration: checking a specification file](administration.md#checking-a-specification-file)).
 
 ```java
-SpecificationCheck check = SpecificationCheck.of(specification);
+SpecificationCheck check = SpecificationCheck.of(read.specification());
 if (check.hasErrors()) {
     check.diagnostics().forEach(diagnostic -> System.out.println(diagnostic));
 }
@@ -732,12 +702,12 @@ if (check.hasErrors()) {
 
 ### Worker configuration
 
-`WorkerBuilder.configuration(Map<String, String>)` sets the configuration. The worker and the handlers read these keys:
+`WorkerBuilder.configuration(Map<String, String>)` sets the configuration. The worker and the engine read these keys:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `content.stream.connector` | `discarding` | Provider name of the content store the worker creates when none is given. |
-| `data.collector.worker.threads` | available processors + 2 | Threads in the worker's pool. |
+| `data.collector.worker.threads` | available processors + 2 | The most items a run works on at once. A page takes no place, and nothing else of a run counts. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | not set (the `java.net.http` default, never) | `NEVER`, `ALWAYS` or `NORMAL`. |
 | `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. A mapped request keeps all its headers; the worker logs a warning with the number of mapped origins. Meant for tests against recorded sources. |
@@ -745,7 +715,7 @@ if (check.hasErrors()) {
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | 150 | Pause between attempts, in milliseconds. |
-| `data.collector.parallel.queueBuffer.threshold` | not set | `parallel` waits for its running tasks after this many entries. |
+| `data.collector.parallel.queueBuffer.threshold` | not set | `items` split by a query waits for the items it started after this many items. |
 
 The whole map is also passed to the content store provider; expressions see its `spec.` keys, without the prefix, as
 `ENV`.
@@ -781,7 +751,7 @@ The metric names are listed in [Architecture](architecture.md#metrics-and-monito
 A deployment gives specifications functions of its own, for example to sign a request for a service with a security
 scheme of its own, as a provider of `io.descoped.dc.api.el.ExpressionFunctions` (data-collector-api). `name()` is the
 name expressions call the functions by, as `${sign.hmac(body)}`, and the public methods of the object `functions()`
-returns can be called, beside the sandbox's allow-list (see [Specification DSL](specification-dsl.md#security-of-expressions)).
+returns can be called, beside the sandbox's allow-list (see [Specification language](specification-language.md#security-of-expressions)).
 
 ```java
 public final class SigningFunctions implements ExpressionFunctions {
@@ -836,10 +806,10 @@ The three builders are services. `io.descoped.dc.api` declares `uses Client.Buil
 
 Without a `BodyHandler` the body is read into a `byte[]`. With one, the client uses
 `HttpResponse.BodyHandlers.fromSubscriber(bodyHandler)`, and the result is in `response.bodyHandler()`. The engine
-does this for `get` followed by a token-based `sequence`: `TempFileBodyHandler` writes the body to a temporary file.
+does this for a `get` whose items are split with `json-items` or `xml-items`: `TempFileBodyHandler` writes the body to
+a temporary file.
 
-Multipart bodies (`bodyPublisher().formPart(...)`, `textPart(...)`) are built with Methanol's
-`MultipartBodyPublisher`.
+Multipart bodies (the `part` lines of a request) are built with Methanol's `MultipartBodyPublisher`.
 
 ### Client certificates
 
@@ -873,13 +843,13 @@ passphrase, and optional trust anchors, `trustCertificates()`). The server's imp
 
 A specification selects a bundle in two places:
 
-- For the TLS connection: `certificate "<bundle>"` in the text of a specification, and
-  `security().sslBundleName("<bundle>")` in `configure(...)` of a Java builder. The worker builds its `Client` with that bundle's `SSLContext`.
+- For the TLS connection: `certificate "<bundle>"` in the text of a specification. The worker builds its `Client`
+  with that bundle's `SSLContext`.
   `buildCertificateFactory(Path, String)` names the bundle from code instead. Without a bundle name, the client uses the
   JDK's default `SSLContext`.
-- For a Maskinporten JWT grant: the JWT identity's header claim `sslBundleName`, set with
-  `headerClaims().x509CertChain("<bundle>")`. `JwtTokenBodyPublisherProducerHandler` signs the grant with the bundle's
-  private key (RS256) and puts the bundle's certificates in the `x5c` header.
+- For a Maskinporten JWT grant: the `bundle` line of the identity. The engine signs the grant with the bundle's
+  private key (RS256) and puts the bundle's certificates in the `x5c` header
+  ([Identities](specification-language.md#identities)).
 
 The bundle's `SSLContext` uses TLSv1.2. Its trust manager is the JDK's PKIX trust manager over `cacerts`, and over the
 bundle's trust anchors too when it has some (`TrustManagers`): a server's chain is verified up to a trust anchor, and is
@@ -926,17 +896,18 @@ public class MyContentStoreInitializer implements ContentStoreInitializer {
 
 ### The ContentStore contract
 
-The engine calls a `ContentStore` from many threads at once. What it calls and when:
+The engine calls a `ContentStore` from many threads at once; everything that writes goes through its one writer of the
+stream (`StreamWriter`). What it calls and when:
 
 | Method | Called by | Expected behaviour |
 |---|---|---|
-| `bufferPaginationEntryDocument(topic, position, contentKey, content, httpRequestInfo, state)` | `addContent` inside `parallel` | Keep the entry content for the position until it is published. |
-| `bufferDocument(topic, position, contentKey, content, httpRequestInfo)` | `addContent` in a function run from `parallel`, or inside `forEach` | Keep the response body for the position until it is published. |
-| `contentKeys(topic, position)` | `publish` | The content keys buffered for the position. An empty set means the position is not published. |
-| `lock(topic)`, `unlock(topic)` | `publish` | Serialize publishing per topic. |
-| `publish(topic, positions...)` | `publish`, with the positions in source order | Write each position's buffers as one message, then drop the buffers. |
-| `addPaginationDocument(topic, position, contentKey, content, httpRequestInfo)` | `paginate` with `addPageContent`, when the page is complete | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
-| `discard(topic, positions...)` | `publish`, for positions an earlier run committed | Drop the positions' buffers without writing them. |
+| `bufferPaginationEntryDocument(topic, position, contentKey, content, httpRequestInfo, state)` | `store` directly in `items` | Keep the entry content for the position until it is published. |
+| `bufferDocument(topic, position, contentKey, content, httpRequestInfo)` | `store` in a function called from an item, or in an `each` | Keep the response body for the position until it is published. |
+| `contentKeys(topic, position)` | the contract suite (`ContentStoreContract`); the engine does not call it | The content keys buffered for the position. |
+| `lock(topic)`, `unlock(topic)` | the writer, around each release | Serialize publishing per topic. |
+| `publish(topic, positions...)` | the writer, with the positions released together, in source order | Write each position's buffers as one message, then drop the buffers. |
+| `addPaginationDocument(topic, position, contentKey, content, httpRequestInfo)` | a `paginate` with `keep-pages`, when the page is complete | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
+| `discard(topic, positions...)` | the writer, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | `contentStream.lastPosition()` and related expressions | The last published position, or null. |
 | `limits()` | a caller that wants to know them, and the contract suite | The limits the store was built with: the longest position and the most one write carries. The store's producers check each write against the same limits. |

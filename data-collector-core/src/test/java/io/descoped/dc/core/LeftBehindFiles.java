@@ -13,9 +13,9 @@ import java.util.stream.Stream;
 
 /**
  * The temporary files a run leaves behind, as a caller can see them: a streamed response ({@code json-items},
- * {@code xml-items}) goes to a file in the temporary directory that today's engine never deletes (inventory K1, X4).
- * A test takes a snapshot of the directory before its run, finds the new files that hold the body it served, and
- * deletes them, so it does not add to what it pins. Other builds on the machine share the directory: only a file
+ * {@code xml-items}) goes to a file in the temporary directory, which the engine deletes (inventory K1, X4). A test
+ * takes a snapshot of the directory before its run, finds the new files that hold the body it served, and deletes
+ * them, so it never adds to the directory. Other builds on the machine share the directory: only a file
  * that is new, is named as a temporary file is, and holds exactly the body the test served is counted or deleted.
  */
 final class LeftBehindFiles {

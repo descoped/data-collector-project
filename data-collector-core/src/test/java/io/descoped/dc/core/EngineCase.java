@@ -21,7 +21,6 @@ import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -43,8 +42,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * An engine test written as text: the harness of a case. A case has the text of a specification, a source the test
  * scripts ({@link ScriptedSource}: what it answers, and the record of every request it got), and a content store that
  * is read back. A test asserts only what a caller can see: the stream and its pages, the requests the source got, and
- * how each run ended. It names no node, builder, context, handler or executor class of today's engine, so the same
- * test runs on any engine that runs the text.
+ * how each run ended. It names no class of the engine, so the test holds whatever the engine does inside.
  * <p>
  * The specification's requests go to {@link #ORIGIN}, which the worker sends to the scripted source. The store is a
  * {@code rawdata} store in memory, opened for the case and closed with it; every run of the case writes to it, so a
@@ -60,15 +58,6 @@ final class EngineCase implements AutoCloseable {
      */
     static final String ORIGIN = "https://source.test";
 
-    /**
-     * The development switch that picks the engine a worker built from a model runs on, which the worker reads:
-     * {@code nodes} (today's engine, the default) or {@code model} (the engine that runs the model).
-     */
-    static final String ENGINE = "dc.engine";
-
-    private static final String NODE_ENGINE = "nodes";
-
-    private static final String MODEL_ENGINE = "model";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
     // how long close waits for a run once it has interrupted the run's thread
@@ -231,18 +220,8 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
-     * Whether the tests run on the engine that runs the model ({@code -Ddc.engine=model}), for a test of a behaviour
-     * in which the engines differ on purpose: it asserts each engine's own outcome.
-     *
-     * @return {@code true} on the engine that runs the model, {@code false} on today's engine
-     */
-    static boolean onTheModelEngine() {
-        return MODEL_ENGINE.equals(System.getProperty(ENGINE, NODE_ENGINE));
-    }
-
-    /**
-     * The worker of a run: the one place that builds it. It is built from the model, as a caller does, so it runs on
-     * the engine the development switch {@link #ENGINE} picks, and it tells the status of the run when the run ends.
+     * The worker of a run: the one place that builds it. It is built from the model, as a caller does, and it tells
+     * the status of the run when the run ends.
      */
     private static Worker worker(Specification model, Map<String, String> configuration, ContentStore store,
                                  AtomicReference<Status> status, Settings settings, WorkerObserver health) {
@@ -350,8 +329,8 @@ final class EngineCase implements AutoCloseable {
      * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
      * the store. A run that a stop does not end within its wait (a paginate that waits for a page nobody asks for)
      * has its thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An
-     * interrupt of the closing thread ends the wait, and is kept. Last, on the engine that runs the model, it asserts
-     * that every run found each text and query it evaluated in its worker's tables ({@link CompiledRun}).
+     * interrupt of the closing thread ends the wait, and is kept. Last, it asserts that every run found each text and
+     * query it evaluated in its worker's tables ({@link CompiledRun}).
      */
     @Override
     public void close() {
@@ -453,19 +432,6 @@ final class EngineCase implements AutoCloseable {
             thread.join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
             assertFalse(thread.isAlive(), "the run ends");
             return new Ending(status.get(), failure.get());
-        }
-
-        /**
-         * Waits at most a given time for the run's thread to end, and tells whether it did: a run that hangs is shown
-         * with a bounded wait. Unlike {@link #awaitEnd()} it does not fail the test.
-         *
-         * @param bound how long to wait
-         * @return whether the run's thread has ended
-         * @throws InterruptedException when the test is interrupted
-         */
-        boolean endsWithin(Duration bound) throws InterruptedException {
-            thread.join(bound.toMillis());
-            return !thread.isAlive();
         }
     }
 

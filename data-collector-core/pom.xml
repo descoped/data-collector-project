@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Core</name>
-    <description>The data collector engine: executes specifications with the HTTP client, the node handlers, the expression language, client certificates and metrics.</description>
+    <description>The data collector engine: checks, compiles and runs the model of a specification with the HTTP client, the expression language, client certificates and metrics.</description>
 
     <properties>
         <!-- requires-automatic: jackson-jq and the Prometheus client (client_java) are automatic modules,
@@ -118,7 +118,7 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the tests read each example's text into the model and lower it to the engine's nodes -->
+        <!-- the tests read each example's text into the model -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-dsl-model</artifactId>

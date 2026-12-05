@@ -14,10 +14,10 @@ import java.time.Instant;
  * provider overrides what it needs.
  * <p>
  * The events carry no bodies and no request headers. The one with settings is the start of a run
- * ({@link RunEvent}): the HTTP timeouts, the size of the worker's pool, the name of its certificate bundle and the
- * specification's headers, with the values of secret headers masked, as the health output shows them.
- * The worker, run, node and position events carry the worker's id, so that an observer can tell the workers of one
- * JVM apart; the request and content events do not.
+ * ({@link RunEvent}): the HTTP timeouts, the number of items the run works on at once, the name of its certificate
+ * bundle and the specification's headers, with the values of secret headers masked, as the health output shows them.
+ * The worker, run, function and position events carry the worker's id, so that an observer can tell the workers of
+ * one JVM apart; the request and content events do not.
  */
 public interface EngineObserver {
 
@@ -47,12 +47,10 @@ public interface EngineObserver {
     }
 
     /**
-     * A worker's run ended: its start node returned or failed, and its outcome is known. The worker then closes what
-     * it opened and tells its worker observers, and {@link #workerFinished(WorkerEvent, String)} comes last. Told
-     * also when the run did not start, because a worker observer's start threw. A run that failed or was cancelled
-     * ends while tasks of its pool may still be at work: their events (a request that completes, an attempt that
-     * fails, positions that complete) can come after this one, until the pool has stopped, which is before
-     * {@code workerFinished}.
+     * A worker's run ended: its start function returned or failed, and its outcome is known; nothing the run started
+     * still runs. The worker then closes what it opened and tells its worker observers, and
+     * {@link #workerFinished(WorkerEvent, String)} comes last. Told also when the run did not start, because a worker
+     * observer's start threw.
      *
      * @param worker  the worker
      * @param status  how it ended: {@code COMPLETED}, {@code CANCELED} or {@code FAILED}
@@ -60,16 +58,6 @@ public interface EngineObserver {
      * @param failure what the run threw, or {@code null} when it completed
      */
     default void runEnded(WorkerEvent worker, String status, Instant ended, Throwable failure) {
-    }
-
-    /**
-     * A node starts to execute.
-     *
-     * @param node the node
-     * @return the observation of the execution, closed when it ends
-     */
-    default Observation nodeStarted(NodeEvent node) {
-        return Observation.NONE;
     }
 
     /**
@@ -92,19 +80,19 @@ public interface EngineObserver {
     }
 
     /**
-     * An attempt to send the request of an HTTP node failed: no response, or one its validators refused. Told for
-     * each failed attempt, the last one too, before {@link #requestRetried(RequestEvent, int)}.
+     * An attempt to send the request of a function failed: no response, or one it does not accept. Told for each
+     * failed attempt, the last one too, before {@link #requestRetried(RequestEvent, int)}.
      *
-     * @param operation the HTTP node
+     * @param operation the function, by the method of its request and its id
      * @param attempt   the attempt that failed, from 1
      */
     default void attemptFailed(NodeEvent operation, int attempt) {
     }
 
     /**
-     * The request of an HTTP node completed: it was answered, or its last attempt failed.
+     * The request of a function completed: it was answered, or its last attempt failed.
      *
-     * @param operation the HTTP node
+     * @param operation the function, by the method of its request and its id
      * @param duration  how long its attempts took, together
      */
     default void requestCompleted(NodeEvent operation, Duration duration) {
@@ -120,61 +108,61 @@ public interface EngineObserver {
     }
 
     /**
-     * A paginate node completed a page.
+     * A paginate completed the steps of a page.
      *
-     * @param paginate the paginate node
+     * @param paginate the paginate
      */
     default void pageCompleted(NodeEvent paginate) {
     }
 
     /**
-     * A paginate node starts.
+     * A paginate starts.
      *
-     * @param paginate          the paginate node
-     * @param prefetchThreshold the number of pending positions below which it fetches the next page
+     * @param paginate          the paginate
+     * @param prefetchThreshold its read-ahead: the number of pending positions below which it fetches the next page
      */
     default void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
     }
 
     /**
-     * A paginate node starts to fetch a page.
+     * A paginate starts to fetch a page.
      *
-     * @param paginate the paginate node
+     * @param paginate the paginate
      */
     default void pageStarted(NodeEvent paginate) {
     }
 
     /**
-     * Every entry of a page a paginate node completed has completed; told after
-     * {@link #pageCompleted(NodeEvent)}, and not when an entry failed.
+     * Every entry of a page a paginate completed has completed; told after {@link #pageCompleted(NodeEvent)}, and not
+     * when an entry failed.
      *
-     * @param paginate the paginate node
+     * @param paginate the paginate
      */
     default void pageEntriesCompleted(NodeEvent paginate) {
     }
 
     /**
-     * A page of a paginate node expects positions: the entries it splits into.
+     * A page of a paginate expects positions: the entries it splits into.
      *
-     * @param paginate the paginate node
+     * @param paginate the paginate
      * @param count    the number of positions
      */
     default void positionsExpected(NodeEvent paginate, int count) {
     }
 
     /**
-     * Positions of a paginate node's pages completed: they were released in order and published.
+     * Positions of a paginate's pages completed: they were released in order and published.
      *
-     * @param paginate the paginate node
+     * @param paginate the paginate
      * @param count    the number of positions
      */
     default void positionsCompleted(NodeEvent paginate, int count) {
     }
 
     /**
-     * A parallel node started the steps of one entry.
+     * The steps of one item started.
      *
-     * @param parallel the parallel node
+     * @param parallel the step that split the items, by its kind ({@code Items}) and the id of its function
      */
     default void entryFannedOut(NodeEvent parallel) {
     }

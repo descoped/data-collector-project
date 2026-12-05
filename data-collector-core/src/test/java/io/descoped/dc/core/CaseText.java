@@ -13,12 +13,11 @@ import java.util.Locale;
 /**
  * The text of the specification of a made-up case, as a file of {@code examples/specs} is written.
  * <p>
- * Where both engines differ on purpose, the text keeps out of it: a {@code call} is the last step of its block, so no
- * step reads the response of a called function (X12, H3a in docs/new-engine.md); the page function ends in its items
- * and its {@code next} (X11); an {@code each} splits JSON only (X26). A call below an item reads its argument from the
- * document it is in on the engine that runs the model and from the item on today's (X13), and an {@code each} in the
- * document's function splits the document there and the item on today's (I2): the source gives every document the
- * fields and the parts of its item, so both read the same values.
+ * A {@code call} is the last step of its block, so no step after a call reads a response (X12, H3a); the page
+ * function ends in its items and its {@code next} (X11); an {@code each} splits JSON only (X26). A call below an item
+ * reads its argument from the document it is in (X13), and an {@code each} in the document's function splits the
+ * document (I2): the source gives every document the fields and the parts of its item, so the item and the document
+ * hold the same values.
  */
 final class CaseText {
 
@@ -119,9 +118,8 @@ final class CaseText {
         line(1, "paginate loop {");
         line(2, "cursor from = " + next);
         if (paging.untilExpression()) {
-            // the expression holds when the page has no next value too: on the last page, which has no entries, today's
-            // engine evaluates it and fails on the null, and the engine that runs the model ends the paging (N3a in
-            // docs/new-engine.md)
+            // the expression holds when the page has no next value too; the last page, which has no entries, ends the
+            // paging before the until is evaluated (N3a)
             line(2, paging.byPosition()
                     ? "until ${cast.toLong(nextPosition) == null || cast.toLong(nextPosition) > " + shape.entries() + "}"
                     : "until ${cast.toLong(nextPage) == null || cast.toLong(nextPage) >= " + shape.pages().size() + "}");

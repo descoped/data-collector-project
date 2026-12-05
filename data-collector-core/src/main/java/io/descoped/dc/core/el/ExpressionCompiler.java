@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Compiles the evaluated texts of a specification, each once, into the forms the handlers evaluate: a
+ * Compiles the evaluated texts of a specification, each once, into the forms the engine evaluates: a
  * {@link CompiledTemplate} gives text, a {@link CompiledExpression} gives a value. Each expression is parsed by the
  * sandbox's JEXL engine when the text is compiled, and a text that holds an expression that is not valid does not
  * compile: it throws {@link ExpressionSyntaxException}.

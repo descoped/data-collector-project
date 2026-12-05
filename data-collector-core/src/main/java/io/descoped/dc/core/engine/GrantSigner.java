@@ -23,8 +23,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Signs the JWT grant of an identity with the key of its certificate bundle, RS256, as today's engine signs it (what
- * a closed source receives is kept exactly): the header holds {@code alg} and {@code x5c} (each certificate checked
+ * Signs the JWT grant of an identity with the key of its certificate bundle, RS256 (what a closed source receives
+ * is kept exactly): the header holds {@code alg} and {@code x5c} (each certificate checked
  * for validity); {@code iss} is the issuer filled in; {@code aud} is the audience as written; then every claim and
  * every field of the identity under its own name, as written, by name; then {@code iat} now, {@code exp} that plus
  * the time to live filled in, and {@code jti} a new random id.

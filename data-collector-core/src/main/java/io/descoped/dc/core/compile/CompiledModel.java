@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The compile of the model of a specification for the engine that runs the model: what a run needs of it, compiled
+ * The compile of the model of a specification: what a run needs of it, compiled
  * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has three
  * steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
  * find; the warnings of an earlier step come first:

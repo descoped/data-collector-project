@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.concurrent.Flow;
 
 /**
- * The body of a request, made once before its first attempt, as today's engine makes it: a text is the template
+ * The body of a request, made once before its first attempt: a text is the template
  * filled in, in the platform's charset, with no {@code Content-Type}; a form is the same with the {@code Content-Type}
  * {@code application/x-www-form-urlencoded}, its values not encoded. A signed body is filled with the grant of its
  * identity under its name. A multipart body sends its parts as written, with the {@code Content-Type}

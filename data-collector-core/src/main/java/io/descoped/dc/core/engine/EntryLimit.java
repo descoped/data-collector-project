@@ -3,7 +3,7 @@ package io.descoped.dc.core.engine;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The entry limit of a run, counted as today's engine counts it: once a limit is set, the count adds one for each
+ * The entry limit of a run: once a limit is set, the count adds one for each
  * {@code items} step that runs and one for each item started, from -1; an item is not started once the count has
  * reached the limit, and the stream ends there. So {@code limit 26 entries} on pages of 10 writes 24 entries.
  */

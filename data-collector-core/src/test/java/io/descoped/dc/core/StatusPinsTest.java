@@ -19,9 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Which statuses a request accepts (D15, F12, F13), as text (EngineCase): what the unit tests of today's status
- * validation (HttpStatusValidationHandlerTest) and of the lowering of accept lines (LoweringRulesTest) prove that a
- * caller sees. The scripted source answers /status?code=c&error=e with the status c and the body
+ * Which statuses a request accepts (D15, F12, F13), as text (EngineCase), as a caller sees it. The scripted source answers /status?code=c&error=e with the status c and the body
  * <feil><kode>e</kode></feil>. An answer not accepted is a failed attempt: it is tried three times, then the run fails.
  */
 @ExtendWith(TestServerExtension.class)
@@ -82,7 +80,7 @@ class StatusPinsTest {
     }
 
     // a range accepts the codes in it that dc knows: 206 is accepted, 207, which it does not know, is not, and 500 is
-    // refused with its status in the message (LoweringRulesTest, HttpStatusValidationHandlerTest#validateFailure)
+    // refused with its status in the message
     @Test
     @Timeout(120)
     void thatARangeAcceptsTheKnownCodesInIt() throws Exception {
@@ -115,7 +113,7 @@ class StatusPinsTest {
     }
 
     // a code accepted without a condition in one accept line passes whatever the body, also when another accept line
-    // has a condition for it (F13, LoweringRulesTest#theAcceptsOfARequestAreOneStatusValidation)
+    // has a condition for it (F13)
     @Test
     @Timeout(120)
     void thatACodeAcceptedWithoutAConditionPassesWhateverTheBody() throws Exception {

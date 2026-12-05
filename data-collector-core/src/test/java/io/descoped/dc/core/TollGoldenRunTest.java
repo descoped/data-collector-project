@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the specifications match Toll. The certificate bundles they name are made by TestCertificates; plain HTTP on the
  * test server does not use them, so mTLS is not covered here.
  *
- * Each run takes the example's text (SpecificationSource), read into the model and lowered to the engine's nodes.
+ * Each run takes the example's text (SpecificationSource), read into the model.
  *
  * The iteration limit counts pages and entries, so with pages of 10 entries, 11 * k publishes k whole pages and cuts
  * the next one before its first entry. Run with -Dgolden.update=true to rewrite the golden files after a deliberate

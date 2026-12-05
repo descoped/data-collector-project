@@ -1,7 +1,7 @@
 package io.descoped.dc.core.observer;
 
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
@@ -27,7 +27,7 @@ class EngineObserversTest {
         }
 
         @Override
-        public Observation nodeStarted(NodeEvent node) {
+        public Observation addingPage(ContentEvent content) {
             return new Observation() {
                 @Override
                 public void failed(Throwable failure) {
@@ -56,8 +56,8 @@ class EngineObserversTest {
         }
 
         @Override
-        public Observation nodeStarted(NodeEvent node) {
-            calls.add("nodeStarted " + node.type());
+        public Observation addingPage(ContentEvent content) {
+            calls.add("addingPage " + content.topic());
             return new Observation() {
                 @Override
                 public void failed(Throwable failure) {
@@ -90,15 +90,15 @@ class EngineObserversTest {
 
         assertDoesNotThrow(() -> {
             observers.workerStarted(new WorkerEvent(UUID.randomUUID(), "specification", "name"));
-            Observation node = observers.nodeStarted(new NodeEvent(UUID.randomUUID(), "Get", "page"));
-            node.failed(new IllegalStateException("the node failed"));
-            node.close();
+            Observation page = observers.addingPage(new ContentEvent("topic"));
+            page.failed(new IllegalStateException("adding the page failed"));
+            page.close();
             RequestObservation request = observers.requestStarted(new RequestEvent("http://localhost"));
             request.responded(200, false);
             request.close();
         });
 
-        assertEquals(List.of("workerStarted", "nodeStarted Get", "failed", "close", "requestStarted http://localhost", "responded 200"), recording.calls);
+        assertEquals(List.of("workerStarted", "addingPage topic", "failed", "close", "requestStarted http://localhost", "responded 200"), recording.calls);
     }
 
     @Test

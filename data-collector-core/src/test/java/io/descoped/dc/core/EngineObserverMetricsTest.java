@@ -34,9 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * specification (EngineCase) against a source it scripts, and compares each metric before and after one run: the
  * metrics are the JVM's, so this holds while test classes run one after another. The events of requests that fail
  * are heard by an observer the case listens with.
- *
- * The metrics of nodes (dc_node_duration and dc_node_failure, labelled with a node type of today's engine) go with
- * today's engine: OldEngineEventsPinsTest pins them.
  */
 @ExtendWith(TestServerExtension.class)
 class EngineObserverMetricsTest {

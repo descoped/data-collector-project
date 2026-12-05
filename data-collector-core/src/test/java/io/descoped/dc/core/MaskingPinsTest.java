@@ -29,9 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * A secret never reaches what a caller of a run sees, written as text (EngineCase): the failure of a run and its causes
  * (the health output shows them), a refusal of the worker and its diagnostics, the health of a run and the manifests
- * of the stream. Each stands for a unit test of today's classes: QueryErrorMaskingTest (a page that does not parse
- * is given by its size), PlansTest#thatDiagnosticsAndAddressesPrintNoUrlHeaderValueOrBody (a refusal names no URL,
- * header value or body), and the masked request headers of the run's health and manifests.
+ * of the stream: a page that does not parse is given by its size, a refusal names no URL, header value or body, and
+ * the request headers of the run's health and manifests are masked.
  */
 @ExtendWith(TestServerExtension.class)
 class MaskingPinsTest {
