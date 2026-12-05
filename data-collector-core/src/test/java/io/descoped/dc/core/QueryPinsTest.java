@@ -107,9 +107,11 @@ class QueryPinsTest {
         }
     }
 
-    // G8, G10, G11, G13: jq as a value is the text of a number or a string, the first of several results; nothing,
-    // null, an object, a boolean or an array is null, which fails the text. regex gives group 0 of its first match,
-    // or null. `q as n | ${e}` gives n the text of q: n + 1 joins texts. A binding gives the query the run's value
+    // G8, G10, G11, G13: jq as a value is a number, a string or a boolean, with its type, the first of several
+    // results, written into the text as its text (a number in decimal, 1.50 as 1.5, a boolean true); nothing, null, an
+    // object or an array is null, which fails the text. regex gives group 0 of its first match, or null. `q as n |
+    // ${e}` gives n the value of q with its type: n + 1 adds, and 1.5 * 2 is written 3. A binding gives the query the
+    // run's value
     static Stream<Arguments> jqValues() {
         return Stream.of(
                 Arguments.of("jq '.num'", "42", null),
@@ -119,13 +121,15 @@ class QueryPinsTest {
                 Arguments.of("jq '.nope'", null, NULL_IN_TEXT),
                 Arguments.of("jq '.n'", null, NULL_IN_TEXT),
                 Arguments.of("jq '.obj'", null, NULL_IN_TEXT),
-                Arguments.of("jq '.b'", null, NULL_IN_TEXT),
+                Arguments.of("jq '.b'", "true", null),
                 Arguments.of("jq '.arr'", null, NULL_IN_TEXT),
                 Arguments.of("jq '.s' | regex 'zz'", null, NULL_IN_TEXT),
                 Arguments.of("jq '.s' | regex 'a(b)c'", "abc", null),
                 Arguments.of("jq '.s' | regex '[0-9]'", "1", null),
                 Arguments.of("jq '.s' | regex '(?<=id=)[0-9]+'", "34", null),
-                Arguments.of("jq '.num' as n | ${n + 1}", "421", null),
+                Arguments.of("jq '.num' as n | ${n + 1}", "43", null),
+                Arguments.of("jq '.f' as n | ${n * 2}", "3", null),
+                Arguments.of("jq '.b' as b | ${b ? 'yes' : 'no'}", "yes", null),
                 Arguments.of("jq '.num' as n | ${cast.toLong(n) + 1}", "43", null),
                 Arguments.of("jq '.v[] | select(.k == $w) | .x' with { w = want }", "B", null),
                 Arguments.of("jq '$w' with { w = none }", null, NULL_IN_TEXT));
@@ -170,15 +174,16 @@ class QueryPinsTest {
         }
     }
 
-    // A16, A19, G8: a key is the text of its query's first result, so a number keeps its JSON text (1.50 is 1.5) and
-    // the first of several is the position; a key that is null (here a boolean) fails the run at the store, with a
+    // A16, A19, G8: a key is the text of its query's first result, so a number is its decimal text (1.50 is 1.5), a
+    // boolean true, and the first of several is the position; a key that is null fails the run at the store, with a
     // NullPointerException of the position, and nothing is published
     static Stream<Arguments> keys() {
         return Stream.of(
                 Arguments.of("jq '.num'", "42"),
                 Arguments.of("jq '.f'", "1.5"),
                 Arguments.of("jq '.arr[]'", "x"),
-                Arguments.of("jq '.b'", null));
+                Arguments.of("jq '.b'", "true"),
+                Arguments.of("jq '.n'", null));
     }
 
     @ParameterizedTest

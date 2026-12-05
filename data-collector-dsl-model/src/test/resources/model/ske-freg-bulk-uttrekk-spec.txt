@@ -8,9 +8,9 @@ Specification
     "ProduksjonURL"
       Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
     "fromFeedSequence"
-      Template "0"
+      Literal 0
     "nextBatch"
-      Template "0"
+      Literal 0
   certificate "ske-p12-certs"
   identities []
   functions
@@ -99,7 +99,7 @@ Specification
               input null
               bind null
               expression
-                Expression "cast.toLong(fromBatch) + 1"
+                Expression "fromBatch + 1"
     Request
       id "person-document"
       method GET

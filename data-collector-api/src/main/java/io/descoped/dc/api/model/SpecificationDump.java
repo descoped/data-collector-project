@@ -265,6 +265,7 @@ public final class SpecificationDump {
         switch (value) {
             case Template(String template) -> line(depth, "Template " + quote(template));
             case Expression(String expression) -> line(depth, "Expression " + quote(expression));
+            case Literal literal -> line(depth, "Literal " + literal.text());
         }
     }
 

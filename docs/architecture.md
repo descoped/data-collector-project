@@ -370,9 +370,8 @@ The engine does these on purpose for now, each held by a test, where a later dec
   written (`JwtGrantPinTest`, `SigningPinsTest`).
 - The entry limit counts one for each `items` step after the first, so a limit writes fewer entries than it says
   (`StopPinsTest`, `DurableStreamTest`, `IterationLimitPinsTest`).
-- The `until` after a page compares that page's `next` values as text. A failure of its expression fails the run as
-  it is; a value that is not a boolean fails it inside a `CompletionException` (`PaginationPinsTest`, the `until`
-  pins).
+- A failure of the expression of an `until` fails the run as it is; a value that is not a boolean fails it inside a
+  `CompletionException` (`PaginationPinsTest`, the `until` pins).
 - A `store` under a call, or in an `each`, stores its function's response without state (`StorePinsTest`).
 - Every request under a `get` with `retry while` follows its rule, whatever its method (`EngineShapePinsTest`).
 - The wait between attempts also follows the last failed attempt

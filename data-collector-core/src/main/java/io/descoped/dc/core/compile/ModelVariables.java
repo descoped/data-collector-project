@@ -226,7 +226,7 @@ final class ModelVariables {
         pending.push(new Enter(target, pageAt.function(target.id()), first.and(later)));
     }
 
-    // an until sees the next values of its page alone, as text, without ENV
+    // an until sees the next values of its page alone, without ENV
     private void until(Paginate paginate, StepAddress at, List<String> nexts) {
         switch (paginate.until()) {
             case IsNull isNull -> {
@@ -251,7 +251,7 @@ final class ModelVariables {
     private static String untilMessage(Paginate paginate, String variable) {
         return "The until of the paginate " + paginate.id() + " reads " + variable + ", which is not a next value of"
                 + " its page function " + paginate.page().target() + ": an until sees only the next values of its"
-                + " page, as text, without ENV";
+                + " page, without ENV";
     }
 
     // the steps of a function or of a block, in order; a block under them, and a function a call calls, is later work

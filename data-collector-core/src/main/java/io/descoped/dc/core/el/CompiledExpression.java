@@ -53,17 +53,6 @@ public final class CompiledExpression {
     }
 
     /**
-     * The value turned to text: a number gives its text, and {@code null} stays {@code null}.
-     *
-     * @param scope the scope
-     * @return the text of the value, or {@code null}
-     */
-    public String text(ExpressionScope scope) {
-        Object value = value(scope);
-        return value != null ? value.toString() : null;
-    }
-
-    /**
      * The value as a condition: the text must hold an expression, and its value must be a {@code Boolean}.
      *
      * @param scope the scope

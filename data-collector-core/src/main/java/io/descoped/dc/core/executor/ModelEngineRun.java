@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
@@ -142,6 +143,7 @@ final class ModelEngineRun {
         return switch (value) {
             case Template template -> template.text();
             case Expression expression -> "${" + expression.text() + "}";
+            case Literal literal -> literal.text();
         };
     }
 

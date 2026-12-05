@@ -135,7 +135,8 @@ class DryRunEndpointTest {
         assertEquals("{\"organisasjonsnummer\":\"910000001\",\"navn\":\"A\"}",
                 answer.get("items").get(0).get("stored").get(0).get("text").textValue());
         assertEquals("application/json", answer.get("items").get(0).get("stored").get(0).get("contentType").textValue());
-        assertEquals("5", answer.get("next").get("nextPage").textValue());
+        assertTrue(answer.get("next").get("nextPage").isIntegralNumber(), "the next page is a JSON number");
+        assertEquals(5, answer.get("next").get("nextPage").longValue());
         assertFalse(answer.get("until").booleanValue());
         assertEquals("4", answer.get("keptPage").textValue());
     }

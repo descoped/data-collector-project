@@ -1,15 +1,19 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
 import io.descoped.dc.dsl.syntax.TextPart;
 
 /**
  * Values: a string is a {@link Template}, its parts joined, the text as cooked and each expression as
- * <code>${source}</code>; an expression alone is an {@link io.descoped.dc.api.model.Expression}. A string where the
+ * <code>${source}</code>; an expression alone is an {@link io.descoped.dc.api.model.Expression}; a whole number and
+ * <code>true</code> or <code>false</code> are a {@link Literal} of a {@code Long} or a {@code Boolean}. A string where the
  * model holds plain text is its text, without an expression.
  */
 final class ValueReader {
@@ -25,6 +29,8 @@ final class ValueReader {
         return switch (value) {
             case StringLiteral string -> template(reading, string);
             case Expression expression -> new io.descoped.dc.api.model.Expression(expression.source());
+            case IntegerLiteral number -> new Literal(number.value());
+            case BooleanLiteral bool -> new Literal(bool.value());
         };
     }
 

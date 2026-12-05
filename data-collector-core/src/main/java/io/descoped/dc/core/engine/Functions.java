@@ -145,7 +145,7 @@ final class Functions {
     private Map<String, Object> arguments(Call call, Map<String, Object> callers, Doc document, byte[] body) {
         Map<String, Object> variables = new LinkedHashMap<>(callers);
         if (document != null) {
-            call.arguments().forEach((name, query) -> variables.put(name, queries.text(query, document, body, variables)));
+            call.arguments().forEach((name, query) -> variables.put(name, queries.value(query, document, body, variables)));
         }
         for (String name : call.require()) {
             if (!variables.containsKey(name)) {
@@ -232,7 +232,7 @@ final class Functions {
     private void next(Request request, Frame frame, Map<String, Object> next) {
         for (Step step : request.steps()) {
             if (step instanceof Next(String name, io.descoped.dc.api.model.Query query)) {
-                String value = queries.text(query, Doc.of(frame.body()), frame.body(), frame.variables());
+                Object value = queries.value(query, Doc.of(frame.body()), frame.body(), frame.variables());
                 frame.variables().put(name, value);
                 next.put(name, value);
             }

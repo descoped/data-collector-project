@@ -2,6 +2,8 @@ package io.descoped.dc.core.el;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,6 +18,22 @@ class ELCastTest {
         assertEquals(1.5d, cast.toDouble("1.5"));
         assertEquals(42, cast.toInteger("42"));
         assertEquals(42L, cast.toLong("42"));
+    }
+
+    // a number is cast by its text, as a template writes it: a whole number, also 5.0, is cast to every type
+    @Test
+    void thatANumberIsCastByItsText() {
+        assertEquals(42L, cast.toLong(42L));
+        assertEquals(42L, cast.toLong(42));
+        assertEquals(5L, cast.toLong(5.0));
+        assertEquals(5L, cast.toLong(new BigDecimal("5")));
+        assertEquals(42, cast.toInteger(42L));
+        assertEquals(1.5d, cast.toDouble(new BigDecimal("1.5")));
+        assertEquals(2.5f, cast.toFloat(2.5));
+        assertEquals("The text is not a number of the type Long",
+                assertThrows(NumberFormatException.class, () -> cast.toLong(new BigDecimal("1.5"))).getMessage());
+        assertEquals("The text is not a number of the type Long",
+                assertThrows(NumberFormatException.class, () -> cast.toLong(true)).getMessage());
     }
 
     @Test

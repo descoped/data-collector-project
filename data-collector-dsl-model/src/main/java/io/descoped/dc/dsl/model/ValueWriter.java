@@ -1,17 +1,20 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 
 import java.util.Optional;
 
 /**
  * Values, the mirror of {@link ValueReader}: a {@link Template} is a string, its text escaped where the lexer needs
- * it and each of its expressions as written; an {@link Expression} is <code>${...}</code>; plain text is a string
+ * it and each of its expressions as written; an {@link Expression} is <code>${...}</code>; a {@link Literal} is its
+ * whole number, or <code>true</code> or <code>false</code>; plain text is a string
  * with each <code>${</code> escaped, so that it holds no expression. A string holds a line break as an escape, an
  * expression cannot hold one. A message names the field, never its text.
  */
@@ -35,6 +38,16 @@ final class ValueWriter {
         return switch (value) {
             case Template template -> template(printing, template, address, field, what);
             case Expression expression -> expression(printing, expression, address, field, what);
+            case Literal literal -> literal(literal);
+        };
+    }
+
+    // a whole number as an integer of the text, a boolean as true or false
+    private static io.descoped.dc.dsl.syntax.Value literal(Literal literal) {
+        return switch (literal.value()) {
+            case Long number -> Printing.integer(number);
+            case Boolean bool -> new BooleanLiteral(Printing.NO_SPAN, bool);
+            default -> throw new IllegalStateException("A literal is a Long or a Boolean");
         };
     }
 

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.core.el.ValueText;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,12 +67,13 @@ public final class CommittedPositions {
     /**
      * Whether a page is the last complete page, which is never written again.
      *
-     * @param pagePosition the page's position, or {@code null} if it has none
+     * @param pagePosition the page's position, or {@code null} if it has none; a value that is not text is compared
+     *                     by its text ({@link ValueText})
      * @return true if it is
      */
     public boolean isCommittedPage(Object pagePosition) {
         String page = lastPage;
-        return pagePosition != null && page != null && page.equals(pagePosition.toString());
+        return pagePosition != null && page != null && page.equals(ValueText.of(pagePosition));
     }
 
     /**

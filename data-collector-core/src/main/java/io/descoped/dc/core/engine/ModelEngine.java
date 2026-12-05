@@ -5,11 +5,13 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.el.CompiledExpression;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.EvaluationException;
+import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
@@ -215,7 +217,7 @@ public final class ModelEngine {
                 pageVariables.put(alias, cursor);
                 parts.functions().page(paginate.page(), pageVariables, null, null, Frame.start(variables), page);
                 if (PageLoop.isKept(page, setup.committed())) {
-                    kept = page.cursor().toString();
+                    kept = ValueText.of(page.cursor());
                 }
                 if (!page.isEndOfStream()) {
                     until = PageLoop.until(paginate, page.next(), parts.expressions());
@@ -263,14 +265,15 @@ public final class ModelEngine {
 
     // the specification's variables, each evaluated once, in the written order, a later one reading an earlier one;
     // a variable given to the worker wins and is never evaluated. A text with an expression is the value of its first
-    // expression, with its type; a text without one stays as it is
+    // expression, with its type; a literal is its number or boolean; a text without an expression stays as it is
     private Map<String, Object> variables(Expressions expressions) {
         Map<String, Object> variables = new LinkedHashMap<>();
-        setup.model().variables().forEach((name, value) -> variables.put(name, Expressions.text(value)));
+        setup.model().variables().forEach((name, value) -> variables.put(name,
+                value instanceof Literal literal ? literal.value() : Expressions.text(value)));
         variables.putAll(setup.workerVariables());
         setup.model().variables().forEach((name, value) -> {
             String text = Expressions.text(value);
-            if (!setup.workerVariables().containsKey(name) && text != null) {
+            if (!setup.workerVariables().containsKey(name) && text != null && !(value instanceof Literal)) {
                 CompiledExpression expression = expressions.expression(text);
                 if (expression.isExpression()) {
                     variables.put(name, evaluate(name, expression, expressions, variables));

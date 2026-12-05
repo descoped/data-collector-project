@@ -7,12 +7,15 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
   var baseURL  = "https://example.org/api"
   var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
   var token
+  var pageSize = 20
+  var below    = -9223372036854775808
+  var verbose  = true
   identity grant jwt {
     bundle   "jwt-certs"
     issuer   ${clientId}
     audience "https://example.org/"
     scope    "read write"
-    ttl      "30"
+    ttl      30
     claim resource = "https://example.org/resource"
   }
 
@@ -46,6 +49,10 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
         id = ${position}
       }
       store "file-${id}"
+      store "true" with {
+        count = -7
+      }
+      store false
       each jq '.parts[]' {
         call part(
           body = body,

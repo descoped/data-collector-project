@@ -3,8 +3,8 @@ package io.descoped.dc.api.model;
 import java.util.Objects;
 
 /**
- * A query that gives the value of an expression, as text. With an input, the expression reads the input's result by
- * a name: the input and the name go together, both or neither.
+ * A query that gives the value of an expression, with its type. With an input, the expression reads the input's
+ * result, with its type, by a name: the input and the name go together, both or neither.
  *
  * @param input      the query whose result the expression reads, or {@code null} for none
  * @param bind       the name the expression reads the input's result by, or {@code null} when there is no input

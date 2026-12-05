@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
@@ -124,7 +125,9 @@ final class Parser {
 
     private static final String A_FUNCTION = "a function (get, post, put, delete, paginate)";
     private static final String A_STEP = "a step (call, items, each, store, next, console, process)";
-    private static final String A_VALUE = "a value (a string or ${...})";
+    private static final String A_VALUE = "a value (a string, ${...}, a whole number, true or false)";
+    private static final String TRUE = "true";
+    private static final String FALSE = "false";
     private static final String OR_CLOSE = " or '}'";
     private static final String AFTER_EQUALS = " after '='";
     private static final String EQUALS_SIGN = "'='";
@@ -628,7 +631,7 @@ final class Parser {
             Token open;
             try {
                 name = name("the name of the function after '" + first.text() + "'");
-                url = value("the URL (a string or ${...}) after the name of the function");
+                url = value("the URL (a string, ${...}, a whole number, true or false) after the name of the function");
                 open = openBlock(TO_OPEN + "request");
             } catch (Failure failure) {
                 open = skipToOpen(failure);
@@ -681,7 +684,7 @@ final class Parser {
                 Name variable = name("the name of a variable after 'as'");
                 sign = new Sign(span(signWord), identity, variable);
             }
-            Value value = value("the body (a string or ${...})");
+            Value value = value("the body (" + A_VALUE.substring("a value (".length()));
             return new Body(span(first), sink.trivia(), encoding, sign, value);
         });
     }
@@ -692,7 +695,7 @@ final class Parser {
             Value file = null;
             if (isWord("file")) {
                 advance();
-                file = value("the name of the file (a string or ${...}) after 'file'");
+                file = value("the name of the file (a string, ${...}, a whole number, true or false) after 'file'");
             }
             expect(Kind.EQUALS, file == null ? EQUALS_AFTER + "part" : "'=' after the name of the file");
             Value value = value(A_VALUE + AFTER_EQUALS);
@@ -955,10 +958,10 @@ final class Parser {
         return statement((sink, first) -> {
             Name name = null;
             Value value = null;
-            if (is(Kind.WORD)) {
+            if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE)) {
                 name = name("a content key");
             } else {
-                value = value("a content key (a name, a string or ${...}) after 'store'");
+                value = value("a content key (a name, a string, ${...} or a whole number) after 'store'");
             }
             State state = isWord("with") ? state(sink) : null;
             return new Store(span(first), sink.trivia(), name, value, state);
@@ -1140,9 +1143,14 @@ final class Parser {
         return (StringLiteral) expect(Kind.STRING, expected).value();
     }
 
+    // a string, an expression, a whole number, or true or false
     private Value value(String expected) {
-        if (is(Kind.STRING) || is(Kind.EXPRESSION)) {
+        if (is(Kind.STRING) || is(Kind.EXPRESSION) || is(Kind.NUMBER)) {
             return (Value) advance().value();
+        }
+        if (isWord(TRUE) || isWord(FALSE)) {
+            Token word = advance();
+            return new BooleanLiteral(word.span(), TRUE.equals(word.text()));
         }
         throw fail(expected);
     }

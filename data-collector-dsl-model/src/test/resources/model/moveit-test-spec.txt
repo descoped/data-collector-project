@@ -10,7 +10,7 @@ Specification
     "rootFolder"
       Template "/Home/moveitapi"
     "pageSize"
-      Template "5"
+      Literal 5
     "nextPage"
       Expression "cast.toLong(contentStream.lastOrInitialPagePosition(1))"
   certificate null
@@ -145,7 +145,7 @@ Specification
                   bindings {}
               bind "lastPage"
               expression
-                Expression "cast.toLong(lastPage) + 1"
+                Expression "lastPage + 1"
         Next
           name "totalPages"
           query

@@ -15,6 +15,10 @@ Specification
     "token" null
     "start"
       Expression "contentStream.lastOrInitialPosition(0)"
+    "pageSize"
+      Literal -25
+    "verbose"
+      Literal true
   certificate "client-certs"
   identities
     JwtIdentity

@@ -75,7 +75,8 @@ final class Lexer {
             scanName();
             return Kind.WORD;
         }
-        if (isDigit(c)) {
+        if (isDigit(c) || c == '-') {
+            // startsToken lets a '-' through only when a digit follows it
             value = number(start, column);
             return value instanceof DurationLiteral ? Kind.DURATION : Kind.NUMBER;
         }
@@ -178,7 +179,8 @@ final class Lexer {
     private boolean startsToken(int i) {
         char c = text.charAt(i);
         return isNameStart(c) || isDigit(c) || "\"'{}()=,|".indexOf(c) >= 0
-                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.'));
+                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.'))
+                || (c == '-' && i + 1 < text.length() && isDigit(text.charAt(i + 1)));
     }
 
     // ---- words and numbers
@@ -189,18 +191,26 @@ final class Lexer {
         }
     }
 
+    // a whole number, with a '-' before it when it is negative, from Long.MIN_VALUE to Long.MAX_VALUE: counted as a
+    // negative number, which reaches one further than a positive one
     private SyntaxNode number(int start, int column) {
+        boolean negative = text.charAt(pos) == '-';
+        if (negative) {
+            pos++;
+        }
+        long limit = negative ? Long.MIN_VALUE : -Long.MAX_VALUE;
         long amount = 0;
         boolean tooLarge = false;
         while (pos < text.length() && isDigit(text.charAt(pos))) {
             int digit = text.charAt(pos) - '0';
-            if (amount > (Long.MAX_VALUE - digit) / 10) {
+            if (amount < limit / 10 || amount * 10 < limit + digit) {
                 tooLarge = true;
             } else {
-                amount = amount * 10 + digit;
+                amount = amount * 10 - digit;
             }
             pos++;
         }
+        amount = negative ? amount : -amount;
         if (tooLarge) {
             report(SyntaxCodes.NUMBER_TOO_LARGE, start, "the number " + Reporter.shown(text.substring(start, pos))
                     + " is too large");

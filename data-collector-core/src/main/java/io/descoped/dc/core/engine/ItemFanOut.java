@@ -256,7 +256,7 @@ final class ItemFanOut {
             Map<String, Object> variables = new LinkedHashMap<>(frame.variables());
             variables.put("position", queries.text(items.key(), item, frame.body(), variables));
             items.variables().forEach((name, query) ->
-                    variables.put(name, queries.text(query, item, frame.body(), variables)));
+                    variables.put(name, queries.value(query, item, frame.body(), variables)));
             return variables;
         }
     }

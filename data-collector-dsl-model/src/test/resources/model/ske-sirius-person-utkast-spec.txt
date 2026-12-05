@@ -12,7 +12,7 @@ Specification
     "rettighetspakke"
       Template "ssb"
     "hentAntallMeldingerOmGangen"
-      Template "100"
+      Literal 100
     "hendelse"
       Template "utkast"
     "nextSequence"

@@ -186,6 +186,33 @@ class LexerTest {
         assertEquals(List.of(Kind.NUMBER, Kind.RANGE, Kind.NUMBER), kinds(tokens("200..206")));
     }
 
+    // a number may start with '-', and holds every long, the smallest too
+    @Test
+    void aNumberMayBeNegative() {
+        assertEquals(-1, ((IntegerLiteral) tokens("-1").getFirst().value()).value());
+        assertEquals("-1", ((IntegerLiteral) tokens("-1").getFirst().value()).written());
+        assertEquals(Long.MIN_VALUE, ((IntegerLiteral) tokens("-9223372036854775808").getFirst().value()).value());
+        assertEquals(Long.MAX_VALUE, ((IntegerLiteral) tokens("9223372036854775807").getFirst().value()).value());
+        for (String tooLarge : List.of("-9223372036854775809", "9223372036854775808")) {
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  var a = " + tooLarge
+                    + "\n  get f \"u\" {}\n}");
+            assertEquals(List.of(SyntaxCodes.NUMBER_TOO_LARGE),
+                    result.diagnostics().stream().map(SyntaxDiagnostic::code).toList(), tooLarge);
+        }
+    }
+
+    // a '-' is a number's only when a digit follows it; in a name it is part of the name, and alone it starts no
+    // token
+    @Test
+    void aMinusStartsANumberOnlyBeforeADigit() {
+        assertEquals(List.of(Kind.WORD), kinds(tokens("a-1")));
+        assertEquals(List.of(Kind.WORD, Kind.NUMBER), kinds(tokens("a -1")));
+        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  var a = - 1\n"
+                + "  get f \"u\" {}\n}");
+        assertEquals(SyntaxCodes.UNEXPECTED_CHARACTER, result.diagnostics().getFirst().code());
+        assertEquals("unexpected character '-'", result.diagnostics().getFirst().message());
+    }
+
     @Test
     void aDurationIsANumberAndAUnit() {
         List<String> units = new ArrayList<>();

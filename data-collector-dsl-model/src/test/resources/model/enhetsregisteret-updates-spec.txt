@@ -12,9 +12,9 @@ Specification
     "offsetDate"
       Template "2021-03-11T00:00:00.000Z"
     "page"
-      Template "0"
+      Literal 0
     "pageSize"
-      Template "20"
+      Literal 20
   certificate null
   identities []
   functions
@@ -48,7 +48,7 @@ Specification
                     bindings {}
                 bind "updateId"
                 expression
-                  Expression "fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition"
+                  Expression "fromStartPosition == 1 ? updateId : fromStartPosition"
           require []
     Paginate
       id "loop-pages-until-done"
@@ -117,7 +117,7 @@ Specification
                   bindings {}
               bind "lastUpdateId"
               expression
-                Expression "cast.toLong(lastUpdateId) + 1L"
+                Expression "lastUpdateId + 1"
     Request
       id "event-document"
       method GET

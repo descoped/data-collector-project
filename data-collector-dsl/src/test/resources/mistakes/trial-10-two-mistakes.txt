@@ -1,2 +1,2 @@
 8:5 [151-157] syntax.expected: expected cursor, until, read-ahead, keep-pages or call, found 'untill'
-14:5 [276-281] syntax.expected: expected a value (a string or ${...}) after '=', found 'items'
+14:5 [276-281] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'items'

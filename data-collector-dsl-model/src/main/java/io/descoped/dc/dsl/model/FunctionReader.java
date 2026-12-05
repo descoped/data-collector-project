@@ -120,6 +120,11 @@ final class FunctionReader {
                     + Reading.shown(readAhead.positions().written()) + " is larger than " + Integer.MAX_VALUE);
             return 0;
         }
+        if (positions < 0) {
+            reading.report(ModelCodes.OUT_OF_RANGE, readAhead.positions().span(), "read-ahead "
+                    + Reading.shown(readAhead.positions().written()) + " is below 0");
+            return 0;
+        }
         return (int) positions;
     }
 

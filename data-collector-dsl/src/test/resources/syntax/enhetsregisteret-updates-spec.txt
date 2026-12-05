@@ -1,5 +1,5 @@
-SpecificationFile 0-1397 1:1
-  specification Specification 0-1396 1:1
+SpecificationFile 0-1363 1:1
+  specification Specification 0-1362 1:1
     id Name 14-37 1:15 text="ENHETSREGISTERET-UPDATE" written="ENHETSREGISTERET-UPDATE"
     name StringLiteral 38-71 1:39 written="\"Collect Enhetsregiseret Updates\""
       parts
@@ -25,147 +25,143 @@ SpecificationFile 0-1397 1:1
         value StringLiteral 227-253 6:20 written="\"2021-03-11T00:00:00.000Z\""
           parts
             TextPart 228-252 6:21 written="2021-03-11T00:00:00.000Z" text="2021-03-11T00:00:00.000Z"
-      Var 256-276 7:3
+      Var 256-274 7:3
         name Name 260-264 7:7 text="page" written="page"
-        value StringLiteral 273-276 7:20 written="\"0\""
-          parts
-            TextPart 274-275 7:21 written="0" text="0"
-      Var 279-300 8:3
-        name Name 283-291 8:7 text="pageSize" written="pageSize"
-        value StringLiteral 296-300 8:20 written="\"20\""
-          parts
-            TextPart 297-299 8:21 written="20" text="20"
+        value IntegerLiteral 273-274 7:20 written="0" value=0
+      Var 277-296 8:3
+        name Name 281-289 8:7 text="pageSize" written="pageSize"
+        value IntegerLiteral 294-296 8:20 written="20" value=20
     functions
-      Request 304-698 10:3 method=GET
+      Request 300-678 10:3 method=GET
         trivia blankLines=1
-        name Name 308-327 10:7 text="find-first-position" written="find-first-position"
-        url StringLiteral 328-395 10:27 written="\"${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1\""
+        name Name 304-323 10:7 text="find-first-position" written="find-first-position"
+        url StringLiteral 324-391 10:27 written="\"${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1\""
           parts
-            Expression 329-339 10:28 written="${baseURL}" source="baseURL"
-            TextPart 339-367 10:38 written="/oppdateringer/enheter?dato=" text="/oppdateringer/enheter?dato="
-            Expression 367-380 10:66 written="${offsetDate}" source="offsetDate"
-            TextPart 380-394 10:79 written="&page=0&size=1" text="&page=0&size=1"
+            Expression 325-335 10:28 written="${baseURL}" source="baseURL"
+            TextPart 335-363 10:38 written="/oppdateringer/enheter?dato=" text="/oppdateringer/enheter?dato="
+            Expression 363-376 10:66 written="${offsetDate}" source="offsetDate"
+            TextPart 376-390 10:79 written="&page=0&size=1" text="&page=0&size=1"
         lines []
         steps
-          Console 402-409 11:5
-          Call 414-694 12:5
-            function Name 419-440 12:10 text="loop-pages-until-done" written="loop-pages-until-done"
+          Console 398-405 11:5
+          Call 410-674 12:5
+            function Name 415-436 12:10 text="loop-pages-until-done" written="loop-pages-until-done"
             arguments
-              Argument 448-526 13:7
-                name Name 448-465 13:7 text="fromStartPosition" written="fromStartPosition"
-                query Query 468-526 13:27
+              Argument 444-522 13:7
+                name Name 444-461 13:7 text="fromStartPosition" written="fromStartPosition"
+                query Query 464-522 13:27
                   terms
-                    ExpressionTerm 468-526 13:27
-                      expression Expression 468-526 13:27 written="${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}" source="cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
+                    ExpressionTerm 464-522 13:27
+                      expression Expression 464-522 13:27 written="${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}" source="cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
                       as null
-              Argument 534-688 14:7
-                name Name 534-546 14:7 text="nextPosition" written="nextPosition"
-                query Query 549-688 14:22
+              Argument 530-668 14:7
+                name Name 530-542 14:7 text="nextPosition" written="nextPosition"
+                query Query 545-668 14:22
                   terms
-                    LanguageTerm 549-613 14:22
-                      language Name 549-551 14:22 text="jq" written="jq"
-                      text RawLiteral 552-601 14:25 written="'._embedded.oppdaterteEnheter[0]?.oppdateringsid'" text="._embedded.oppdaterteEnheter[0]?.oppdateringsid"
+                    LanguageTerm 545-609 14:22
+                      language Name 545-547 14:22 text="jq" written="jq"
+                      text RawLiteral 548-597 14:25 written="'._embedded.oppdaterteEnheter[0]?.oppdateringsid'" text="._embedded.oppdaterteEnheter[0]?.oppdateringsid"
                       bindings []
-                      as Name 605-613 14:78 text="updateId" written="updateId"
-                    ExpressionTerm 616-688 14:89
-                      expression Expression 616-688 14:89 written="${fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition}" source="fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition"
+                      as Name 601-609 14:78 text="updateId" written="updateId"
+                    ExpressionTerm 612-668 14:89
+                      expression Expression 612-668 14:89 written="${fromStartPosition == 1 ? updateId : fromStartPosition}" source="fromStartPosition == 1 ? updateId : fromStartPosition"
                       as null
             require []
-      Paginate 702-884 18:3
+      Paginate 682-864 18:3
         trivia blankLines=1
-        name Name 711-732 18:12 text="loop-pages-until-done" written="loop-pages-until-done"
+        name Name 691-712 18:12 text="loop-pages-until-done" written="loop-pages-until-done"
         lines
-          Cursor 739-773 19:5
-            name Name 746-758 19:12 text="fromPosition" written="fromPosition"
-            variable Name 761-773 19:27 text="nextPosition" written="nextPosition"
-          UntilNull 778-804 20:5
-            variable Name 784-796 20:11 text="nextPosition" written="nextPosition"
-          ReadAhead 809-822 21:5
-            positions IntegerLiteral 820-822 21:16 written="30" value=30
-          KeepPages 827-837 22:5
-        call Call 842-880 23:5
-          function Name 847-857 23:10 text="fetch-page" written="fetch-page"
+          Cursor 719-753 19:5
+            name Name 726-738 19:12 text="fromPosition" written="fromPosition"
+            variable Name 741-753 19:27 text="nextPosition" written="nextPosition"
+          UntilNull 758-784 20:5
+            variable Name 764-776 20:11 text="nextPosition" written="nextPosition"
+          ReadAhead 789-802 21:5
+            positions IntegerLiteral 800-802 21:16 written="30" value=30
+          KeepPages 807-817 22:5
+        call Call 822-860 23:5
+          function Name 827-837 23:10 text="fetch-page" written="fetch-page"
           arguments []
           require
-            Name 868-880 23:31 text="nextPosition" written="nextPosition"
-      Request 888-1318 26:3 method=GET
+            Name 848-860 23:31 text="nextPosition" written="nextPosition"
+      Request 868-1284 26:3 method=GET
         trivia blankLines=1
-        name Name 892-902 26:7 text="fetch-page" written="fetch-page"
-        url StringLiteral 903-999 26:18 written="\"${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}\""
+        name Name 872-882 26:7 text="fetch-page" written="fetch-page"
+        url StringLiteral 883-979 26:18 written="\"${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}\""
           parts
-            Expression 904-914 26:19 written="${baseURL}" source="baseURL"
-            TextPart 914-952 26:29 written="/oppdateringer/enheter?oppdateringsid=" text="/oppdateringer/enheter?oppdateringsid="
-            Expression 952-967 26:67 written="${nextPosition}" source="nextPosition"
-            TextPart 967-973 26:82 written="&page=" text="&page="
-            Expression 973-980 26:88 written="${page}" source="page"
-            TextPart 980-987 26:95 written="&&size=" text="&&size="
-            Expression 987-998 26:102 written="${pageSize}" source="pageSize"
+            Expression 884-894 26:19 written="${baseURL}" source="baseURL"
+            TextPart 894-932 26:29 written="/oppdateringer/enheter?oppdateringsid=" text="/oppdateringer/enheter?oppdateringsid="
+            Expression 932-947 26:67 written="${nextPosition}" source="nextPosition"
+            TextPart 947-953 26:82 written="&page=" text="&page="
+            Expression 953-960 26:88 written="${page}" source="page"
+            TextPart 960-967 26:95 written="&&size=" text="&&size="
+            Expression 967-978 26:102 written="${pageSize}" source="pageSize"
         lines []
         steps
-          Items 1006-1178 27:5
-            split Query 1012-1048 27:11
+          Items 986-1158 27:5
+            split Query 992-1028 27:11
               terms
-                LanguageTerm 1012-1048 27:11
-                  language Name 1012-1014 27:11 text="jq" written="jq"
-                  text RawLiteral 1015-1048 27:14 written="'._embedded.oppdaterteEnheter[]?'" text="._embedded.oppdaterteEnheter[]?"
+                LanguageTerm 992-1028 27:11
+                  language Name 992-994 27:11 text="jq" written="jq"
+                  text RawLiteral 995-1028 27:14 written="'._embedded.oppdaterteEnheter[]?'" text="._embedded.oppdaterteEnheter[]?"
                   bindings []
                   as null
-            key Query 1053-1073 27:52
+            key Query 1033-1053 27:52
               terms
-                LanguageTerm 1053-1073 27:52
-                  language Name 1053-1055 27:52 text="jq" written="jq"
-                  text RawLiteral 1056-1073 27:55 written="'.oppdateringsid'" text=".oppdateringsid"
+                LanguageTerm 1033-1053 27:52
+                  language Name 1033-1035 27:52 text="jq" written="jq"
+                  text RawLiteral 1036-1053 27:55 written="'.oppdateringsid'" text=".oppdateringsid"
                   bindings []
                   as null
             variables []
             steps
-              Store 1082-1093 28:7
-                name Name 1088-1093 28:13 text="entry" written="entry"
+              Store 1062-1073 28:7
+                name Name 1068-1073 28:13 text="entry" written="entry"
                 value null
                 state null
-              Call 1100-1172 29:7
-                function Name 1105-1119 29:12 text="event-document" written="event-document"
+              Call 1080-1152 29:7
+                function Name 1085-1099 29:12 text="event-document" written="event-document"
                 arguments
-                  Argument 1120-1154 29:27
-                    name Name 1120-1128 29:27 text="eventURL" written="eventURL"
-                    query Query 1131-1154 29:38
+                  Argument 1100-1134 29:27
+                    name Name 1100-1108 29:27 text="eventURL" written="eventURL"
+                    query Query 1111-1134 29:38
                       terms
-                        LanguageTerm 1131-1154 29:38
-                          language Name 1131-1133 29:38 text="jq" written="jq"
-                          text RawLiteral 1134-1154 29:41 written="'._links.enhet.href'" text="._links.enhet.href"
+                        LanguageTerm 1111-1134 29:38
+                          language Name 1111-1113 29:38 text="jq" written="jq"
+                          text RawLiteral 1114-1134 29:41 written="'._links.enhet.href'" text="._links.enhet.href"
                           bindings []
                           as null
                 require
-                  Name 1164-1172 29:71 text="position" written="position"
-          Next 1183-1314 31:5
-            name Name 1188-1200 31:10 text="nextPosition" written="nextPosition"
-            query Query 1203-1314 31:25
+                  Name 1144-1152 29:71 text="position" written="position"
+          Next 1163-1280 31:5
+            name Name 1168-1180 31:10 text="nextPosition" written="nextPosition"
+            query Query 1183-1280 31:25
               terms
-                LanguageTerm 1203-1278 31:25
-                  language Name 1203-1205 31:25 text="jq" written="jq"
-                  text RawLiteral 1206-1262 31:28 written="'._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid'" text="._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
+                LanguageTerm 1183-1258 31:25
+                  language Name 1183-1185 31:25 text="jq" written="jq"
+                  text RawLiteral 1186-1242 31:28 written="'._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid'" text="._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
                   bindings []
-                  as Name 1266-1278 31:88 text="lastUpdateId" written="lastUpdateId"
-                ExpressionTerm 1281-1314 31:103
-                  expression Expression 1281-1314 31:103 written="${cast.toLong(lastUpdateId) + 1L}" source="cast.toLong(lastUpdateId) + 1L"
+                  as Name 1246-1258 31:88 text="lastUpdateId" written="lastUpdateId"
+                ExpressionTerm 1261-1280 31:103
+                  expression Expression 1261-1280 31:103 written="${lastUpdateId + 1}" source="lastUpdateId + 1"
                   as null
-      Request 1322-1394 34:3 method=GET
+      Request 1288-1360 34:3 method=GET
         trivia blankLines=1
-        name Name 1326-1340 34:7 text="event-document" written="event-document"
-        url Expression 1341-1352 34:22 written="${eventURL}" source="eventURL"
+        name Name 1292-1306 34:7 text="event-document" written="event-document"
+        url Expression 1307-1318 34:22 written="${eventURL}" source="eventURL"
         lines
-          Accept 1359-1374 35:5
+          Accept 1325-1340 35:5
             codes
-              Code 1366-1369 35:12
-                from IntegerLiteral 1366-1369 35:12 written="200" value=200
+              Code 1332-1335 35:12
+                from IntegerLiteral 1332-1335 35:12 written="200" value=200
                 to null
-              Code 1371-1374 35:17
-                from IntegerLiteral 1371-1374 35:17 written="410" value=410
+              Code 1337-1340 35:17
+                from IntegerLiteral 1337-1340 35:17 written="410" value=410
                 to null
             when null
             values []
         steps
-          Store 1379-1390 36:5
-            name Name 1385-1390 36:11 text="event" written="event"
+          Store 1345-1356 36:5
+            name Name 1351-1356 36:11 text="event" written="event"
             value null
             state null

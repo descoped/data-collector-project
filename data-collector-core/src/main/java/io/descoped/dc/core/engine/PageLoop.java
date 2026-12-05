@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.model.IsNull;
 import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 
 import java.util.ArrayDeque;
@@ -22,7 +23,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * while fewer positions than the read-ahead are counted and not released, over all pages so far, and no page is asked
  * for already. A page completes when its items are done: it is then kept, when the paginate keeps pages, it has items,
  * the entry limit did not cut it and an earlier run did not keep it last. The paging ends at a complete page that ended
- * the stream or whose {@code until} holds, seeing that page's {@code next} values only, as text. When no page is asked
+ * the stream or whose {@code until} holds, seeing that page's {@code next} values only, with their types. When no page is asked
  * for once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A page
  * that failed fails the paginate, in a {@link CompletionException}, when it is the oldest page not complete.
  * <p>
@@ -217,7 +218,7 @@ final class PageLoop implements Page.Listener {
     // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last
     private void complete(Page page) {
         if (isKept(page, committed)) {
-            writer.page(page.cursor().toString(), page.fetched().body(), page.fetched().info());
+            writer.page(ValueText.of(page.cursor()), page.fetched().body(), page.fetched().info());
         }
         events.pageComplete(paginate.id());
     }
@@ -239,8 +240,8 @@ final class PageLoop implements Page.Listener {
     }
 
     /**
-     * Whether the {@code until} of a paginate holds for a page. It sees that page's next values only, as text, without
-     * {@code ENV}. A failure of the expression is the run's as it is; a value that is not a boolean is a failure of
+     * Whether the {@code until} of a paginate holds for a page. It sees that page's next values only, with their types,
+     * without {@code ENV}. A failure of the expression is the run's as it is; a value that is not a boolean is a failure of
      * the paginate.
      *
      * @param paginate    the paginate

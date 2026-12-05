@@ -4,8 +4,8 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
   var clientId                    = ${ENV.'ssb.ske.freg.prod.clientId'}
   var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
   var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
-  var fromFeedSequence            = "0"
-  var nextBatch                   = "0"
+  var fromFeedSequence            = 0
+  var nextBatch                   = 0
 
   identity maskinporten jwt {
     bundle   "ske-p12-certs"
@@ -41,7 +41,7 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
       store entry
       call person-document(personDocumentId = jq '.') require accessToken
     }
-    next nextBatch = ${cast.toLong(fromBatch) + 1}
+    next nextBatch = ${fromBatch + 1}
   }
 
   get person-document "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk" {

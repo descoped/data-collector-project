@@ -4,3 +4,5 @@
 14:26 [280-282] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
 15:17 [299-302] model.out-of-range: the status code 600 is not from 100 to 599
 23:27 [492-509] model.out-of-range: the duration 9999999999999999h is too long
+30:16 [625-627] model.out-of-range: read-ahead -1 is below 0
+35:27 [715-718] model.out-of-range: the duration -5s is negative; a retry waits longer than zero

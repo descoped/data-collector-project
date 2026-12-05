@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
@@ -46,8 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The printed text of one model that has every kind of record, every optional field and each writing that is not the
- * plain one (a store key that is a name, a range of one code, a duration in its largest unit, escapes in a string, a
- * binding to its own name), built here: the golden file {@code src/test/resources/printer/every-kind.dc}. The text
+ * plain one (a store key that is a name, a store key true written as a string, a range of one code, a duration in its
+ * largest unit, escapes in a string, a binding to its own name), and whole numbers and booleans, built here: the golden file {@code src/test/resources/printer/every-kind.dc}. The text
  * reads back as the model. Run with {@code -Dgolden.update=true} to rewrite it after a deliberate change.
  */
 class PrintedGoldenTest {
@@ -73,6 +74,9 @@ class PrintedGoldenTest {
         variables.put("baseURL", new Template("https://example.org/api"));
         variables.put(NEXT_PAGE, new Expression("cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"));
         variables.put(TOKEN, null);
+        variables.put("pageSize", new Literal(20L));
+        variables.put("below", new Literal(Long.MIN_VALUE));
+        variables.put("verbose", new Literal(true));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(grant(), loop(), until(), page(), download(), upload(), remove())) {
             functions.put(function.id(), function);
@@ -80,7 +84,7 @@ class PrintedGoldenTest {
         return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", "every-kind", 1000L,
                 Map.of("Accept", List.of(new Template("application/json"), new Expression("accept"))), variables,
                 "client-certs", List.of(new JwtIdentity(GRANT, "jwt-certs", new Expression("clientId"),
-                new Template("https://example.org/"), new Template("read write"), new Template("30"),
+                new Template("https://example.org/"), new Template("read write"), new Literal(30L),
                 Map.of("resource", new Template("https://example.org/resource")))), functions, GRANT);
     }
 
@@ -110,6 +114,8 @@ class PrintedGoldenTest {
                 Map.of("name", jq(".name")), List.of(
                 new Store(new Template("entry"), Map.of(ID, new Expression("position"))),
                 new Store(new Template("file-${id}"), Map.of()),
+                new Store(new Template("true"), Map.of("count", new Literal(-7L))),
+                new Store(new Literal(false), Map.of()),
                 new Each(jq(".parts[]"), List.of(new Call("part", arguments, List.of(TOKEN, ID)))),
                 new ProcessStep("processor", List.of("one", "two")),
                 new Console()));

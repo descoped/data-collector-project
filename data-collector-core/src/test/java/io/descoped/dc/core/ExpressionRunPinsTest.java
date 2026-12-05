@@ -62,14 +62,19 @@ class ExpressionRunPinsTest {
         return engineCase;
     }
 
-    // G5, G6, G16, inventory question 1: an expression's value is its text: 7 / 2 is 3 (whole numbers), and two
-    // texts compare as texts ('10' is below '9'). ENV of a key that is not configured is null; a call the sandbox
-    // does not allow (a method of Object, a class of java.lang) is null too, and null fails the text
+    // G5, G6, G16, inventory question 1: an expression's value keeps its type and is written into the text as its
+    // text: 7 / 2 is 3 (whole numbers), 2.5 * 2 is written 5 (never 5.0) and 1.5 + 1 is 2.5; two texts compare as
+    // texts ('10' is below '9'), two numbers as numbers, and a boolean is written true or false. ENV of a key that is
+    // not configured is null; a call the sandbox does not allow (a method of Object, a class of java.lang) is null
+    // too, and null fails the text
     static Stream<Arguments> values() {
         return Stream.of(
                 Arguments.of("${1 + 2}", "3"),
                 Arguments.of("${7 / 2}", "3"),
                 Arguments.of("${'10' > '9'}", "false"),
+                Arguments.of("${10 > 9}", "true"),
+                Arguments.of("${2.5 * 2}", "5"),
+                Arguments.of("${1.5 + 1}", "2.5"),
                 Arguments.of("${ENV.nothing}", null),
                 Arguments.of("${''.getClass().getName()}", null),
                 Arguments.of("${java.lang.System.getenv()}", null));

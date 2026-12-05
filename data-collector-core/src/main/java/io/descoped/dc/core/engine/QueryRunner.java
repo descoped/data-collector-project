@@ -14,6 +14,7 @@ import io.descoped.dc.core.document.JqPathParser;
 import io.descoped.dc.core.document.JsonTokenParser;
 import io.descoped.dc.core.document.XPathParser;
 import io.descoped.dc.core.document.XmlTokenParser;
+import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryBindings;
 import net.thisptr.jackson.jq.JsonQuery;
@@ -38,10 +39,12 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 
 /**
- * Evaluates the queries of the model on a document, as text or as a list of parts. Every result that is a value is
- * text: a number gives its text, and anything that is not a number or a text gives {@code null}. A failure never
- * shows the document or the text of a query, which may hold a secret, except where a failure names the query's
- * text.
+ * Evaluates the queries of the model on a document, as a value, as text or as a list of parts. A value keeps its
+ * type: in jq a whole number is a {@code Long} and any other number a {@code BigDecimal}, a boolean a
+ * {@code Boolean}, a string a {@code String} and JSON's null {@code null}, while an object or an array gives
+ * {@code null}; XPath, regex and {@code body} give text; an expression gives its value with its type. As text a value
+ * is written as {@link ValueText} writes it. A failure never shows the document or the text of a query, which may
+ * hold a secret, except where a failure names the query's text.
  */
 final class QueryRunner {
 
@@ -60,7 +63,30 @@ final class QueryRunner {
     }
 
     /**
-     * The result of a query as text.
+     * The result of a query as a value, with its type.
+     *
+     * @param query     the query
+     * @param document  the document it reads
+     * @param response  the body of the response in scope, which {@code body} reads
+     * @param variables the variables, which bindings and expressions read
+     * @return the value, or {@code null}
+     */
+    Object value(Query query, Doc document, byte[] response, Map<String, Object> variables) {
+        return switch (query) {
+            case LanguageQuery language -> switch (language.language()) {
+                case JQ -> jqValue(language, document, variables);
+                case XPATH -> xpathText(language, document, variables);
+                case REGEX -> regex(language, document, response, variables);
+                default -> throw new QueryException("No query language " + language.language());
+            };
+            case Eval eval -> eval(eval, document, response, variables);
+            case ResponseBody _ -> new String(response, StandardCharsets.UTF_8);
+            case StreamItems _ -> throw new QueryException("An item stream gives no value");
+        };
+    }
+
+    /**
+     * The result of a query as text: its value written as {@link ValueText} writes it.
      *
      * @param query     the query
      * @param document  the document it reads
@@ -69,17 +95,7 @@ final class QueryRunner {
      * @return the text, or {@code null}
      */
     String text(Query query, Doc document, byte[] response, Map<String, Object> variables) {
-        return switch (query) {
-            case LanguageQuery language -> switch (language.language()) {
-                case JQ -> jqText(language, document, variables);
-                case XPATH -> xpathText(language, document, variables);
-                case REGEX -> regex(language, document, response, variables);
-                default -> throw new QueryException("No query language " + language.language());
-            };
-            case Eval eval -> eval(eval, document, response, variables);
-            case ResponseBody _ -> new String(response, StandardCharsets.UTF_8);
-            case StreamItems _ -> throw new QueryException("An item stream gives no text");
-        };
+        return ValueText.of(value(query, document, response, variables));
     }
 
     /**
@@ -144,7 +160,7 @@ final class QueryRunner {
         }
     }
 
-    private String jqText(LanguageQuery query, Doc document, Map<String, Object> variables) {
+    private Object jqValue(LanguageQuery query, Doc document, Map<String, Object> variables) {
         JsonNode json = null;
         try {
             json = document.node() instanceof JsonNode node ? node : jqObject(document);
@@ -163,19 +179,34 @@ final class QueryRunner {
         }
     }
 
-    // a number or a text gives its text, a null gives null, and any other kind gives null, logged
-    private static String literal(LanguageQuery query, JsonNode node) {
+    // a number, a text and a boolean give their value, a null gives null, and any other kind gives null, logged
+    private static Object literal(LanguageQuery query, JsonNode node) {
         return switch (node.getNodeType()) {
-            case NUMBER, STRING -> node.asText();
+            case NUMBER -> number(node);
+            case STRING -> node.asText();
+            case BOOLEAN -> node.booleanValue();
             case NULL -> null;
             default -> {
                 if (LOG.isErrorEnabled()) {
-                    LOG.error("Expression: '{}' caused failure. Node-type {} is not valid for string literal",
+                    LOG.error("Expression: '{}' caused failure. Node-type {} is not a value: the query gives null",
                             query.text(), node.getNodeType());
                 }
                 yield null;
             }
         };
+    }
+
+    // a whole number that a long holds is a Long, any other finite number a BigDecimal, and one that is not finite,
+    // which jq can compute, a Double
+    private static Object number(JsonNode node) {
+        boolean whole = node.isIntegralNumber() || node.canConvertToExactIntegral();
+        if (whole && node.canConvertToLong()) {
+            return node.longValue();
+        }
+        if ((node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())) {
+            return node.doubleValue();
+        }
+        return node.decimalValue();
     }
 
     private JsonQuery jq(LanguageQuery query) {
@@ -242,13 +273,14 @@ final class QueryRunner {
         return matcher.find() ? matcher.group(0) : null;
     }
 
-    // the expression's value as text, in the scope of the variables and, with an input, its text under its name
-    private String eval(Eval eval, Doc document, byte[] response, Map<String, Object> variables) {
+    // the expression's value, with its type, in the scope of the variables and, with an input, the input's value
+    // under its name
+    private Object eval(Eval eval, Doc document, byte[] response, Map<String, Object> variables) {
         Map<String, Object> scope = variables;
         if (eval.input() != null) {
             scope = new LinkedHashMap<>(variables);
-            scope.put(eval.bind(), text(eval.input(), document, response, variables));
+            scope.put(eval.bind(), value(eval.input(), document, response, variables));
         }
-        return expressions.expression(Expressions.text(eval.expression())).text(expressions.scope(scope));
+        return expressions.expression(Expressions.text(eval.expression())).value(expressions.scope(scope));
     }
 }

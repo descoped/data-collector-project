@@ -6,6 +6,7 @@ import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
@@ -18,6 +19,7 @@ import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
@@ -63,6 +65,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -463,12 +466,55 @@ class GrammarTest {
 
     @Test
     void value() {
-        List<Var> vars = specification(wrap("var a = \"text ${x} \\\" end\"\nvar b = ${x + 1}")).headers().stream()
-                .map(Var.class::cast).toList();
+        List<Var> vars = specification(wrap("var a = \"text ${x} \\\" end\"\nvar b = ${x + 1}\nvar c = 5\n"
+                + "var d = -1\nvar e = true\nvar f = false")).headers().stream().map(Var.class::cast).toList();
         StringLiteral string = assertInstanceOf(StringLiteral.class, vars.get(0).value());
         assertEquals(3, string.parts().size());
         Expression expression = assertInstanceOf(Expression.class, vars.get(1).value());
         assertEquals("x + 1", expression.source());
+        assertEquals(5, assertInstanceOf(IntegerLiteral.class, vars.get(2).value()).value());
+        assertEquals(-1, assertInstanceOf(IntegerLiteral.class, vars.get(3).value()).value());
+        assertTrue(assertInstanceOf(BooleanLiteral.class, vars.get(4).value()).value());
+        assertFalse(assertInstanceOf(BooleanLiteral.class, vars.get(5).value()).value());
+        assertEquals("-1", written(vars.get(3).value()));
+        assertEquals("false", written(vars.get(5).value()));
+    }
+
+    // a number and a boolean are values wherever a value is taken: a header, a line of an identity, a body
+    @Test
+    void aNumberAndABooleanAreValuesWhereverAValueIsTaken() {
+        Specification specification = specification(wrap("""
+                header X-Page-Size = 20
+                identity id jwt {
+                 ttl 30
+                 claim admin = false
+                }
+                post f "u" {
+                 body text 42
+                 store entry with {
+                  count = -7
+                  done = true
+                 }
+                }"""));
+        assertEquals("20", written(((HeaderLine) specification.headers().get(0)).value()));
+        Identity identity = (Identity) specification.headers().get(1);
+        assertEquals(30, assertInstanceOf(IntegerLiteral.class, ((TimeToLive) identity.lines().get(0)).value())
+                .value());
+        assertEquals("false", written(((Claim) identity.lines().get(1)).value()));
+        Request request = (Request) specification.functions().getFirst();
+        assertEquals("42", written(((Body) request.lines().getFirst()).value()));
+        var entries = ((Store) request.steps().getFirst()).state().entries();
+        assertEquals(List.of("-7", "true"), entries.stream().map(entry -> written(entry.value())).toList());
+    }
+
+    // in a store, true and false are booleans, the content keys true and false; any other word is a name
+    @Test
+    void aStoreOfTrueOrFalseHasABooleanAsItsKey() {
+        List<Step> steps = steps("store true\nstore false\nstore truth");
+        assertTrue(assertInstanceOf(BooleanLiteral.class, ((Store) steps.get(0)).value()).value());
+        assertNull(((Store) steps.get(0)).name());
+        assertFalse(assertInstanceOf(BooleanLiteral.class, ((Store) steps.get(1)).value()).value());
+        assertEquals("truth", ((Store) steps.get(2)).name().text());
     }
 
     @Test
@@ -602,6 +648,8 @@ class GrammarTest {
         return switch (value) {
             case StringLiteral string -> string.written();
             case Expression expression -> expression.written();
+            case IntegerLiteral number -> number.written();
+            case BooleanLiteral bool -> bool.written();
         };
     }
 
