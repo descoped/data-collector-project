@@ -5,7 +5,6 @@ Specification
   entryLimit null
   headers {}
   variables
-    "nextPage" null
     "appId"
       Expression "ENV.'ssb.altinn.appId'"
     "clientId"
@@ -71,27 +70,11 @@ Specification
       accept []
       steps
         Call
-          target "loop"
+          target "page"
           arguments
             "accessToken"
               ResponseBody
           require []
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromPage"
-          variable "nextPage"
-      until
-        IsNull
-          variable "nextPage"
-      readAhead 0
-      keepPages false
-      page
-        Call
-          target "page"
-          arguments {}
-          require ["accessToken"]
     Request
       id "page"
       method GET

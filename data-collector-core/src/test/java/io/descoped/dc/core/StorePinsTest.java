@@ -293,7 +293,7 @@ class StorePinsTest {
     }
 
     // B9: a kept page whose items are read with json-items is kept with an empty body: the streamed response has
-    // none. The page has no next, so the paginate ends after it (C6). Four threads: with json-items the page's thread
+    // none. The until holds after the page, so the paginate ends after it. Four threads: with json-items the page's thread
     // waits for its items and each item holds two threads (F21), so too few threads would hang the run
     @Test
     @Timeout(120)
@@ -308,7 +308,7 @@ class StorePinsTest {
 
                       paginate loop {
                         cursor fromPage = nextPage
-                        until nextPage is null
+                        until ${true}
                         read-ahead 1
                         keep-pages
                         call page()

@@ -204,7 +204,8 @@ public final class DryRun {
         Objects.requireNonNull(response, "response");
         Objects.requireNonNull(variables, "variables");
         Objects.requireNonNull(configuration, "configuration");
-        SpecificationCheck check = SpecificationCheck.of(model);
+        // the variables of the dry run are given, as a worker's are: a read of one is not refused
+        SpecificationCheck check = SpecificationCheck.of(model, variables.keySet());
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }

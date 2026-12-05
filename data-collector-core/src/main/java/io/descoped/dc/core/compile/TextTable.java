@@ -201,6 +201,26 @@ final class TextTable {
     }
 
     /**
+     * A text as it was compiled as a template.
+     *
+     * @param text the text
+     * @return the template, or {@code null} when the text was not compiled as one
+     */
+    CompiledTemplate compiledTemplate(String text) {
+        return text == null ? null : templates.get(text);
+    }
+
+    /**
+     * A text as it was compiled as an expression.
+     *
+     * @param text the text
+     * @return the expression, or {@code null} when the text was not compiled as one
+     */
+    CompiledExpression compiledExpression(String text) {
+        return text == null ? null : expressions.get(text);
+    }
+
+    /**
      * The compiled texts.
      *
      * @return the table

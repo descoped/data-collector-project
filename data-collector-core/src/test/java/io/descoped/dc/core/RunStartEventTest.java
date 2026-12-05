@@ -35,6 +35,7 @@ class RunStartEventTest {
               topic "start-topic"
               header Authorization = "Bearer not-shown"
               header Accept = "application/json"
+              var next = "0"
 
               paginate loop {
                 cursor from = next

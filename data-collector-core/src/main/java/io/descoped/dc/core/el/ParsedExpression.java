@@ -6,6 +6,8 @@ import org.apache.commons.jexl3.JexlExpression;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Set;
+
 /**
  * One JEXL expression, parsed once by the sandbox's engine. A parsed expression is immutable and is evaluated by many
  * threads at once. One that is not parsed is parsed when it is evaluated, so its evaluation throws: a text that holds
@@ -19,11 +21,13 @@ final class ParsedExpression {
     private final String source;
     private final String expression;
     private final JexlExpression parsed;
+    private final Set<String> variables;
 
     private ParsedExpression(String source, String expression, JexlExpression parsed) {
         this.source = source;
         this.expression = expression;
         this.parsed = parsed;
+        this.variables = VariableReads.of(parsed);
     }
 
     /**
@@ -100,5 +104,10 @@ final class ParsedExpression {
     // the parsed expression, or null when it is not parsed
     JexlExpression parsed() {
         return parsed;
+    }
+
+    // the variables the expression reads (VariableReads); none when it is not parsed
+    Set<String> variables() {
+        return variables;
     }
 }

@@ -156,11 +156,43 @@ class DryRunEndpointTest {
         assertEquals(12, diagnostic.get("column").intValue());
     }
 
+    // a variable the text reads and nothing in it sets is given by the dry run: the check counts it as set, as for a
+    // worker given variables; without it, the check refuses the text with variable.unset at its place
+    @Test
+    @Timeout(60)
+    void thatAVariableGivenToTheDryRunIsNotRefusedByTheCheck() {
+        String specification = """
+                specification GIVEN "a variable given to the dry run" {
+                  topic "given"
+
+                  get list "https://source.test/list?account=${account}" {
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                  }
+                }
+                """;
+        String page = """
+                {"items": [{"id": "1"}]}""";
+
+        JsonNode answer = tried("list", body(specification, 200, "application/json", page, Map.of("account", "a-1")));
+        assertEquals("https://source.test/list?account=a-1", answer.get("request").get("url").textValue());
+        assertEquals(List.of("1"), positions(answer));
+
+        ResponseHelper<String> refused = client.post(DRY_RUN + "?function=list",
+                body(specification, 200, "application/json", page, Map.of())).expect400BadRequest();
+        JsonNode diagnostic = json(refused.body()).get("diagnostics").get(0);
+        assertEquals("variable.unset", diagnostic.get("code").textValue());
+        assertEquals(4, diagnostic.get("line").intValue());
+    }
+
     // what the request lacks, and what the dry run cannot do, is answered with a message that shows no part of the body
     @Test
     @Timeout(60)
     void thatWhatCannotBeTriedIsAnsweredWithAMessage() {
         String specification = SpecificationAnswerTest.specification("paging", """
+                var more = "1"
+
                 paginate loop {
                   cursor from = more
                   until more is null

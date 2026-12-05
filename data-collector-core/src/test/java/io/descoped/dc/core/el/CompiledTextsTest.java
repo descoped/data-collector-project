@@ -47,8 +47,8 @@ class CompiledTextsTest {
               var first    = ${cast.toLong(pageSize) + 1}
 
               get start "https://api.example.test/start" {
-                call loop()
-                call items()
+                call loop(nextPage = jq '.first')
+                call items(fromPage = jq '.first')
               }
 
               paginate loop {

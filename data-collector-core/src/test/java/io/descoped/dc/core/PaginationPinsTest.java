@@ -1,5 +1,7 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
@@ -23,10 +25,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of what the engine does when it pages (group C of the engine inventory, and X3, X10, X11, X30 of its odd
+ * Pins of what the engine does when it pages (group C of the engine inventory, and X3 and X11 of its odd
  * behaviours), written as text on EngineCase. Each pins what the engine does, also where that looks wrong; a test of
  * an odd behaviour carries the tag "odd" and names its id.
  *
@@ -512,21 +515,27 @@ class PaginationPinsTest {
                 {"items": [{"id": "%d"}], "next": "%d"}""".formatted(page + 1, page + 1));
     }
 
-    // C7, X10: an until that reads a variable of the specification fails the run after page 0: the check after a
-    // page sees only the page's next values (the check inside the page sees every variable, and passes)
-    @Test
-    @Tag("odd")
-    @Timeout(120)
-    void thatAnUntilThatReadsAnotherVariableFailsAfterTheFirstPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(UNTIL.formatted("${nextPage > max}"));
+    // the one diagnostic a text is refused with when its worker is built; nothing is asked
+    static Diagnostic refused(EngineCase engineCase, String text) {
+        PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(text));
+        assertEquals(1, refused.diagnostics().size(), refused::getMessage);
+        assertEquals(List.of(), engineCase.source().lines());
+        Diagnostic diagnostic = refused.diagnostics().getFirst();
+        assertEquals("variable.unset", diagnostic.code());
+        return diagnostic;
+    }
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
-            assertEquals(get(pageTarget(0)), engineCase.source().lines());
-            assertEquals(List.of("1"), engineCase.positions(TOPIC));
-            assertEquals(List.of("Variable"), ending.kinds(), ending.causes()::toString);
-            assertTrue(ending.causes().getFirst().endsWith("variable 'max' is undefined"), ending.causes()::toString);
+    // C7, X10, N5a: an until sees only its page's next values, so one that reads a variable of the specification is
+    // refused before the run, at the until; before, it failed the run after page 0
+    @Test
+    @Timeout(120)
+    void thatAnUntilThatReadsAnotherVariableIsRefused() {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Diagnostic diagnostic = refused(engineCase, UNTIL.formatted("${nextPage > max}"));
+
+            assertEquals("loop:until", diagnostic.address().toString());
+            assertEquals("expression", diagnostic.field());
+            assertTrue(diagnostic.message().contains("reads max"), diagnostic::message);
         }
     }
 
@@ -619,6 +628,44 @@ class PaginationPinsTest {
         }
     }
 
+    // a page whose cursor is null cannot be kept, since a kept page is written under its cursor: the next value is
+    // null, the until does not end the paging, and the page (whose URL does not read the cursor) is asked for; the
+    // paginate then fails with the engine's message, before the page's steps run. A cursor that is null after a
+    // process step fails the same way
+    @Test
+    @Timeout(120)
+    void thatAKeptPageWithoutACursorFailsThePaginate() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> Answer.json("""
+                    {"items": [{"id": "1"}]}"""));
+            Ending ending = engineCase.run("""
+                    specification PAGINATION "a kept page without a cursor" {
+                      topic "pagination"
+                      var more = "1"
+
+                      paginate loop {
+                        cursor from = more
+                        until ${more == 'end'}
+                        keep-pages
+                        call page()
+                      }
+
+                      get page "https://source.test/items" {
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
+                        next more = jq '.next'
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(
+                    "Unable to resolve position for function page.addPageContent(cursor)!")), ending.causes()::toString);
+            assertEquals(get("/items", "/items"), engineCase.source().lines(), "the second page has no cursor");
+        }
+    }
+
     // C3, question 2: the cursor of the first page is the start value as evaluated, a number; later cursors are the
     // next values, text. The URL adds one to the cursor: 0 + 1 is 1, and "1" + 1 is "11"
     @Test
@@ -656,15 +703,13 @@ class PaginationPinsTest {
         }
     }
 
-    // C2, X30: a cursor whose variable is not set is the literal text of a reference to it, which no URL can hold:
-    // the first page fails before any request
+    // C2, X30, N5a: a cursor whose variable no path to the paginate sets is refused before the run, at the cursor;
+    // before, it was the literal text of a reference to it, which no URL can hold, and the first page failed
     @Test
-    @Tag("odd")
     @Timeout(120)
-    void thatACursorOfAnUnsetVariableIsItsReferenceAsText() throws Exception {
+    void thatACursorOfAnUnsetVariableIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run("""
+            Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "an unset cursor" {
                       topic "pagination"
 
@@ -684,10 +729,9 @@ class PaginationPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
-            assertEquals(List.of(), engineCase.source().lines());
-            assertEquals(List.of(COMPLETION, "IllegalArgumentException", "URISyntaxException"), ending.kinds());
-            assertTrue(ending.causes().get(1).endsWith("https://source.test/items?page=${never}"), ending.causes()::toString);
+            assertEquals("loop:cursor", diagnostic.address().toString());
+            assertEquals("variable", diagnostic.field());
+            assertTrue(diagnostic.message().contains("never"), diagnostic::message);
         }
     }
 
@@ -735,14 +779,14 @@ class PaginationPinsTest {
         }
     }
 
-    // H2c: a paginate that is the start function has no response before its first page: the argument is not set,
-    // and the URL that reads it fails as on any variable that is not defined (not as on a null)
+    // H2c, N5a: a paginate that is the start function has no response before its first page: the argument is not set
+    // there, so the URL that reads it is refused before the run; before, the first page failed as on any variable that
+    // is not defined
     @Test
     @Timeout(120)
-    void thatAPageCallArgumentWithoutAResponseIsNotSet() throws Exception {
+    void thatAPageCallArgumentWithoutAResponseIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run("""
+            Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "no response for the argument" {
                       topic "pagination"
                       var nextPage = "0"
@@ -763,10 +807,9 @@ class PaginationPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
-            assertEquals(List.of(), engineCase.source().lines());
-            assertEquals(List.of(COMPLETION, "Variable"), ending.kinds(), ending.causes()::toString);
-            assertTrue(ending.causes().get(1).endsWith("variable 'x' is undefined"), ending.causes()::toString);
+            assertEquals("page", diagnostic.address().toString());
+            assertEquals("url", diagnostic.field());
+            assertTrue(diagnostic.message().contains("The variable x "), diagnostic::message);
         }
     }
 }

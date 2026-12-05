@@ -145,7 +145,7 @@ class ItemsFanOutTest {
 
               paginate loop {
                 cursor fromPosition = start
-                until nextPosition is null
+                until ${true}
                 call page()
               }
             """;

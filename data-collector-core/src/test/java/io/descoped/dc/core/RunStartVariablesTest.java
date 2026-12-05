@@ -1,5 +1,7 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
@@ -16,6 +18,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -104,13 +107,14 @@ class RunStartVariablesTest {
         }
     }
 
-    // a variable that fails when the run starts fails the run before any request; the message names it and shows no
-    // value, also not the value of the variable it reads
+    // N5a: a variable that reads a name nobody sets refuses the worker before the run; before, it failed the run when
+    // the run started. The diagnostic names the variable and the name, and shows no value, also not the value of the
+    // variable it reads
     @Test
     @Timeout(120)
-    void thatAVariableThatFailsAtTheStartFailsTheRunBeforeAnyRequest() throws Exception {
+    void thatAVariableThatReadsANameNobodySetsIsRefused() {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            Ending ending = engineCase.run("""
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification VARIABLES "a failing variable" {
                       topic "variables"
                       var secret = ${ENV.token}
@@ -119,12 +123,14 @@ class RunStartVariablesTest {
                       get start "https://source.test/start/${bad}" {
                       }
                     }
-                    """);
+                    """));
 
-            assertEquals(Status.FAILED, ending.status());
-            assertEquals("EvaluationException: " + FAILED_AT_THE_START, ending.causes().getFirst());
-            // the health output shows the failure with its causes
-            assertFalse(CommonUtils.captureStackTrace(ending.failure()).contains(SECRET));
+            assertEquals(1, refused.diagnostics().size(), refused::getMessage);
+            Diagnostic diagnostic = refused.diagnostics().getFirst();
+            assertEquals("variable.unset", diagnostic.code());
+            assertEquals("variables[bad]", diagnostic.field());
+            assertTrue(diagnostic.message().contains("undefinedName"), diagnostic::message);
+            assertFalse(CommonUtils.captureStackTrace(refused).contains(SECRET));
             assertEquals(List.of(), engineCase.source().lines());
         }
     }
@@ -157,7 +163,7 @@ class RunStartVariablesTest {
 
     // two paginates start in one run, the second after the first published 1001 and 1002: both ask from the resume
     // mark the run started with, as the variable is evaluated once (before, each paginate start evaluated it again, and
-    // the second asked from 1002). Neither page has a next, so each paginate ends after its first page; the second's
+    // the second asked from 1002). The until of each holds after its first page; the second's
     // page has no items
     @Test
     @Timeout(120)
@@ -175,7 +181,7 @@ class RunStartVariablesTest {
 
                       paginate first {
                         cursor fromPosition = from
-                        until next is null
+                        until ${true}
                         call first-page()
                       }
 
@@ -187,7 +193,7 @@ class RunStartVariablesTest {
 
                       paginate second {
                         cursor fromPosition = from
-                        until next is null
+                        until ${true}
                         call second-page()
                       }
 

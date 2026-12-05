@@ -1,7 +1,6 @@
 specification ALTINN-TEST "Altinn 3" {
   topic "altinn-test"
 
-  var nextPage
   var appId                       = ${ENV.'ssb.altinn.appId'}
   var clientId                    = ${ENV.'maskinporten.clientId'}
   var jwtGrantTimeToLiveInSeconds = ${ENV.'maskinporten.jwtGrant.expiration'}
@@ -24,14 +23,7 @@ specification ALTINN-TEST "Altinn 3" {
   get altinn-jwt-replacement-token "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten" {
     header Content-Type = "plain/text"
     header Authorization = "Bearer ${accessToken}"
-    call loop(accessToken = body)
-  }
-
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    read-ahead 0
-    call page() require accessToken
+    call page(accessToken = body)
   }
 
   get page "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}" {

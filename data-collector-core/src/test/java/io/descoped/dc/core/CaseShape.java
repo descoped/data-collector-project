@@ -85,7 +85,7 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     /**
      * How a paginate walks the pages.
      *
-     * @param readAhead       the read-ahead, 1 to 5
+     * @param readAhead       the read-ahead, 0 to 5
      * @param keepPages       whether the pages are kept
      * @param byPosition      whether the cursor is a position (the page from it), not the number of a page
      * @param untilExpression whether the {@code until} is an expression, not {@code is null}

@@ -24,7 +24,6 @@ import java.util.stream.IntStream;
  * <p>
  * What the generator leaves out (the ids are those of the engine inventory; the pin tests hold each of them):
  * <ul>
- * <li>{@code read-ahead 0} (X1). The read-ahead is 1 to 5.</li>
  * <li>An item that stores nothing (X3). Every item stores itself, or calls its document, which stores.</li>
  * <li>A page function without items, or with a {@code call} after them (X11); a step after a {@code call} (X12,
  * H3a): {@link CaseText} puts every call last.</li>
@@ -36,9 +35,11 @@ import java.util.stream.IntStream;
  * ({@code EngineNodeKindPinsTest}).</li>
  * <li>A {@code process} step that sets the cursor of its paginate: the engine does not let it (the {@code until}
  * sees the variable as undefined).</li>
- * <li>A cursor of a variable that is not set (X30), an {@code until} that reads another variable than the next values
- * (X10), signed bodies and certificates.</li>
+ * <li>Signed bodies and certificates.</li>
  * </ul>
+ * A read of a variable that is not set, a cursor of one among them, and an {@code until} that reads another variable
+ * than the next values, the check of the variables refuses (the tests of {@code ModelVariables}). The read-ahead is 0
+ * to 5.
  */
 final class CaseGenerator {
 
@@ -150,7 +151,7 @@ final class CaseGenerator {
     // position resumes after the last entry, and keeps its pages or not
     private Paging paging() {
         boolean byPosition = random.nextBoolean();
-        return new Paging(1 + random.nextInt(5), !byPosition || random.nextBoolean(), byPosition, random.nextBoolean());
+        return new Paging(random.nextInt(6), !byPosition || random.nextBoolean(), byPosition, random.nextBoolean());
     }
 
     // the entries of each page: few pages and few entries are more likely than many

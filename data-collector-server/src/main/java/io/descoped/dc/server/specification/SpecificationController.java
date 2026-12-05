@@ -92,7 +92,8 @@ public class SpecificationController implements Controller {
             DryRunAnswer.refused(exchange, e.getMessage());
             return;
         }
-        CheckedSpecification checked = SpecificationBody.check(DryRunBody.SPECIFICATION_FILE, read.specification());
+        CheckedSpecification checked = SpecificationBody.check(DryRunBody.SPECIFICATION_FILE, read.specification(),
+                read.variables().keySet());
         if (checked.hasErrors()) {
             DiagnosticsAnswer.refused(exchange, checked.diagnostics());
             return;

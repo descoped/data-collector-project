@@ -1,6 +1,5 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.model.Cursor;
 import io.descoped.dc.api.model.IsNull;
 import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Paginate;
@@ -204,19 +203,15 @@ final class PageLoop implements Page.Listener {
     }
 
     /**
-     * The cursor of a page: the value of its variable; else the value it has; else the text of its variable's name.
+     * The cursor of a page: the value of its variable, which the check finds set on every path to the paginate; after
+     * a process step, which the check cannot see through, a variable it did not set is null.
      *
      * @param paginate  the paginate
      * @param variables the variables the page starts with
-     * @return the cursor
+     * @return the cursor, or {@code null}
      */
     static Object cursor(Paginate paginate, Map<String, Object> variables) {
-        Cursor cursor = paginate.cursor();
-        if (variables.containsKey(cursor.variable())) {
-            return variables.get(cursor.variable());
-        }
-        Object value = variables.get(cursor.alias());
-        return value != null ? value : "${" + cursor.variable() + "}";
+        return variables.get(paginate.cursor().variable());
     }
 
     // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last

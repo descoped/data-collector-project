@@ -7,10 +7,12 @@ import io.descoped.dc.core.compile.CompiledModel;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The check of the model of a specification: the compile of the model ({@link CompiledModel}), and nothing else: the
- * checks on the model ({@link ModelChecks}), the limits of dc and the texts and queries a run evaluates. The check
+ * checks on the model ({@link ModelChecks}), the limits of dc, the texts and queries a run evaluates, and the variables
+ * they read, each set where it is read. The check
  * builds no worker, opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be
  * run on any model, as often as wanted. {@link Worker.WorkerBuilder#build()} runs the same check and refuses a model
  * it finds an error in, so a model the check accepts is never refused by {@code build()} for a diagnostic.
@@ -35,8 +37,22 @@ public final class SpecificationCheck {
      * @throws NullPointerException if the model is {@code null}
      */
     public static SpecificationCheck of(Specification model) {
+        return of(model, Set.of());
+    }
+
+    /**
+     * Checks the model of a specification that a worker runs with variables given to it
+     * ({@link Worker.WorkerBuilder#variable(String, Object)}): a variable the specification reads is set when the worker
+     * is given it. {@link #of(Specification)} checks a model without them.
+     *
+     * @param model     the model of the specification
+     * @param variables the names of the variables given to the worker
+     * @return the check
+     * @throws NullPointerException if the model or the names are {@code null}
+     */
+    public static SpecificationCheck of(Specification model, Set<String> variables) {
         Objects.requireNonNull(model, "model");
-        return new SpecificationCheck(CompiledModel.compile(model));
+        return new SpecificationCheck(CompiledModel.compile(model, variables));
     }
 
     /**

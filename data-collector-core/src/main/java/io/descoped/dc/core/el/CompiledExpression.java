@@ -1,5 +1,7 @@
 package io.descoped.dc.core.el;
 
+import java.util.Set;
+
 /**
  * A text compiled as one expression: the first {@code ${...}} of the text, parsed once, and the text around it
  * dropped; a text that holds none is parsed as an expression itself, so a bare name is a variable. A compiled
@@ -75,6 +77,17 @@ public final class CompiledExpression {
             throw new IllegalStateException("Not a valid expression: " + text);
         }
         return (boolean) value(scope);
+    }
+
+    /**
+     * The variables the expression reads when it is evaluated: those of the expression that is evaluated, the first of
+     * the text, whose evaluation fails when the variable is not set. A name JEXL reads without failing when it is not
+     * set ({@code x ?? 'a'}) is not among them; a text that is not parsed reads none.
+     *
+     * @return the names
+     */
+    public Set<String> variables() {
+        return parsed.variables();
     }
 
     // the parsed expression

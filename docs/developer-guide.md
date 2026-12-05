@@ -301,8 +301,7 @@ point of the formatter (`Printed`). `RandomModelsTest` prints 2,000 models of a 
 names a failing model by its seed, and checks that the generator gives every record type of the model, every subtype
 of each sealed family, every enum constant, every field filled and every optional field left out.
 `PrintedDocumentsTest` reads, prints and reads again each of the 15 documents, and checks that the printed text is
-the document formatted without its comments and blank lines (one document writes `read-ahead 0`, which the printer
-leaves out). `PrintedGoldenTest` compares the text of a model built with every kind with
+the document formatted without its comments and blank lines. `PrintedGoldenTest` compares the text of a model built with every kind with
 `src/test/resources/printer/every-kind.dc`; `PrintDiagnosticsTest` has a model and its exact diagnostics for each
 code of `PrintCodes`, but `print.not-writable`, which no model reaches today and which it tests at its seam in the
 writers; `PrintSecretsTest` and `PrintLimitsTest` check that no message shows a text, and the sizes and the nesting

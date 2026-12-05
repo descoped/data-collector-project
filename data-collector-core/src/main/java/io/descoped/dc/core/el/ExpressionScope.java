@@ -4,7 +4,10 @@ import io.descoped.dc.api.ConfigurationMap;
 import org.apache.commons.jexl3.JexlContext;
 import org.apache.commons.jexl3.MapContext;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -16,6 +19,11 @@ import java.util.Set;
  * the same name. A scope belongs to one evaluation path on one thread; the compiled texts it is given are shared.
  */
 public final class ExpressionScope {
+
+    private static final String ENV = "ENV";
+    private static final String CAST = "cast";
+    private static final String CONVERT = "convert";
+    private static final String CONTENT_STREAM = "contentStream";
 
     private final ConfigurationMap configuration;
     private final Map<String, Object> variables;
@@ -43,17 +51,35 @@ public final class ExpressionScope {
         return new ExpressionScope(configuration, variables, positions);
     }
 
+    /**
+     * The names an expression reads that are bound objects, not variables: {@code cast}, {@code convert},
+     * {@code contentStream} and the names of the registered {@link io.descoped.dc.api.el.ExpressionFunctions}, and
+     * {@code ENV} in a scope with a configuration.
+     *
+     * @param environment whether the scope has a configuration, so that {@code ENV} is bound
+     * @return the names
+     */
+    public static Set<String> boundNames(boolean environment) {
+        Set<String> names = new LinkedHashSet<>();
+        if (environment) {
+            names.add(ENV);
+        }
+        names.addAll(Sandbox.functions().keySet());
+        names.addAll(List.of(CAST, CONVERT, CONTENT_STREAM));
+        return Collections.unmodifiableSet(names);
+    }
+
     // the JEXL context of one evaluation: the copied variables with the bound objects set over them
     // doc: http://commons.apache.org/proper/commons-jexl/reference/examples.html
     JexlContext jexlContext() {
         JexlContext jexlContext = new MapContext(variables);
         if (configuration != null) {
-            jexlContext.set("ENV", Sandbox.environment(configuration.asMap()));
+            jexlContext.set(ENV, Sandbox.environment(configuration.asMap()));
         }
         Sandbox.functions().forEach(jexlContext::set);
-        jexlContext.set("cast", new ELCast());
-        jexlContext.set("convert", new ELConvert());
-        jexlContext.set("contentStream", new ELContentStream(evaluateLastContentStreamPosition));
+        jexlContext.set(CAST, new ELCast());
+        jexlContext.set(CONVERT, new ELConvert());
+        jexlContext.set(CONTENT_STREAM, new ELContentStream(evaluateLastContentStreamPosition));
         return jexlContext;
     }
 

@@ -148,10 +148,11 @@ flowchart LR
 ### The check of a specification
 
 `SpecificationCheck.of(model)` (`io.descoped.dc.core.executor`) is the check of a specification: the compile of the
-model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not exported). It builds no worker, opens no
-topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as often as
-wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile has three
-steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not exported). `SpecificationCheck.of(model,
+names)` checks it for a worker that is given variables of those names, which the run then has. It builds no worker,
+opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
+often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
+has four steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
 1. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
@@ -175,6 +176,13 @@ find; the warnings of an earlier step come first:
    tables a run reads: `CompiledTexts` (`io.descoped.dc.core.el`) and `CompiledQueries` (`io.descoped.dc.core.query`).
    The functions compiled are those the start function reaches, each once, then the specification's headers and
    variables.
+4. **The variables a run reads** (`ModelVariables`, code `variable.unset` of `VariableCodes`): every expression of a
+   text, every binding, `require` name and cursor, and every `until`, checked against the variables that every call
+   path from the start function to it sets, as the engine sets them; an `until` sees the `next` values of its page
+   alone. What an expression reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so
+   a read JEXL protects (`${x ?? 'a'}`) is not one; the bound names are never findings, and nothing after a `process`
+   step on its path is. See
+   [Specification language](specification-language.md#a-variable-that-is-not-set).
 
 | Code | When |
 |---|---|
@@ -184,6 +192,7 @@ find; the warnings of an earlier step come first:
 | `query.template` | the text of a jq or an XPath query holds a `${`: a query's text is not a template, and a value reaches a query through a binding; the range is the `${...}`, and the text is not compiled |
 | `query.binding-name` | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the run's variables, has bindings; the field is `bindings` |
+| `variable.unset` | a variable is read where a call path from the start function does not set it, or an `until` reads a name that is not a `next` of its page; the address is that of what reads it, with the call path when more than one path reaches its function, and the field that of the text, the binding (`bindings`), the `require` or the cursor (`variable`) |
 
 A `Diagnostic` has a severity (`ERROR`, `WARNING`), a code, an address (`StepAddress`, or none for the whole
 specification), the field, an offset range in the field's text, a message, and an origin (file, line, column) that a
@@ -361,9 +370,9 @@ The engine does these on purpose for now, each held by a test, where a later dec
   written (`JwtGrantPinTest`, `SigningPinsTest`).
 - The entry limit counts one for each `items` step after the first, so a limit writes fewer entries than it says
   (`StopPinsTest`, `DurableStreamTest`, `IterationLimitPinsTest`).
-- The `until` after a page sees only that page's `next` values, as text, without `ENV`. A failure of its expression
-  fails the run as it is; a value that is not a boolean fails it inside a `CompletionException` (`PaginationPinsTest`,
-  the `until` pins).
+- The `until` after a page compares that page's `next` values as text. A failure of its expression fails the run as
+  it is; a value that is not a boolean fails it inside a `CompletionException` (`PaginationPinsTest`, the `until`
+  pins).
 - A `store` under a call, or in an `each`, stores its function's response without state (`StorePinsTest`).
 - Every request under a `get` with `retry while` follows its rule, whatever its method (`EngineShapePinsTest`).
 - The wait between attempts also follows the last failed attempt
@@ -371,8 +380,6 @@ The engine does these on purpose for now, each held by a test, where a later dec
 - jq needs an object at the top of a document; an XPath value that finds nothing fails (`ErrorPinsTest`).
 - A filled URL that is not a URI fails at once, without attempts
   (`ErrorPinsTest.thatAnInvalidUrlFailsAtOnceWithoutARequest`).
-- The cursor is the text `${name}` when its variable is not set
-  (`PaginationPinsTest.thatACursorOfAnUnsetVariableIsItsReferenceAsText`).
 - `json-items` and `xml-items` in a request that is not a `get` fail with `NoSuchElementException` (no test).
 - The manifest's correlation id is an empty list (the golden runs).
 - A multipart body sends its parts as written: a value and a file name are not filled in, the charset a part names is

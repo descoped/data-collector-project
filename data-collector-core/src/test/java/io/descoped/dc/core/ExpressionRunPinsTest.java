@@ -93,19 +93,18 @@ class ExpressionRunPinsTest {
         }
     }
 
-    // an expression that reads a variable nobody set fails the item, and the run, with JEXL's message (not as a
-    // null); the request it was for is not sent
+    // N5a: an expression that reads a variable nobody sets refuses the worker, at the place that reads it; before, it
+    // failed the item, and the run, with JEXL's message. Nothing is asked
     @Test
     @Timeout(60)
-    void thatAnExpressionThatReadsAVariableNobodySetFailsTheRun() throws Exception {
+    void thatAnExpressionThatReadsAVariableNobodySetsRefusesTheWorker() {
         try (EngineCase engineCase = engineCase()) {
-            Ending ending = engineCase.run(SPECIFICATION.formatted("${nobody}"));
+            String text = SPECIFICATION.formatted("${nobody}");
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
 
-            assertEquals(Status.FAILED, ending.status());
-            List<String> causes = ending.causes();
-            assertEquals(1, causes.size(), causes::toString);
-            assertTrue(causes.getFirst().startsWith("Variable: ") && causes.getFirst().endsWith(" variable 'nobody' is undefined"), causes::toString);
-            assertEquals(List.of(PAGE), engineCase.source().lines());
+            assertTrue(refused.getMessage().contains("variable.unset list#0.0:arguments[v] (expression): The variable"
+                    + " nobody is read by the argument v of the call of send"), refused::getMessage);
+            assertEquals(List.of(), engineCase.source().lines());
         }
     }
 

@@ -40,6 +40,7 @@ class GetTest {
     static final String XML = "application/xml";
     static final String ACCEPT = "Accept";
     static final String FROM_POSITION = "fromPosition";
+    static final String NEXT_POSITION = "nextPosition";
     static final String EVENTS = "/events";
     static final String EVENT_DOC = "event-doc";
     static final String ENTRY = "entry";
@@ -241,6 +242,7 @@ class GetTest {
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }
+                next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
               }
             }
             """;
@@ -250,7 +252,7 @@ class GetTest {
     void thatAnEmptyFeedEndsThePaginateAfterItsFirstPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(FROM_POSITION, 1);
+            engineCase.settings().header(ACCEPT, XML).variable(NEXT_POSITION, 1);
 
             assertEquals(Status.COMPLETED, engineCase.run(EMPTY_FEED).status());
             assertEquals(List.of("GET /events?position=1&pageSize=0"), engineCase.source().lines());
@@ -266,7 +268,7 @@ class GetTest {
     void thatARequestTimeoutOfZeroFailsTheRun() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(FROM_POSITION, 1)
+            engineCase.settings().header(ACCEPT, XML).variable(NEXT_POSITION, 1)
                     .configure("data.collector.http.request.timeout.seconds", "0");
 
             Ending ending = engineCase.run(EMPTY_FEED);

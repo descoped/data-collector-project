@@ -48,6 +48,8 @@ class ConcurrencyPinsTest {
     static final String TOPIC = "concurrency";
     static final String JQ_ITEMS = "jq '.items[]'";
     static final String NEXT = "next next = jq '.next'";
+    // the next of a page whose body json-items reads alone: null, so the paging ends after the first page
+    static final String NO_NEXT = "next next = ${null}";
     static final String PAGE_REQUEST = "GET /items?page=";
     static final String JSON_ITEMS = "json-items";
     static final String DOC = "GET /doc/";
@@ -294,7 +296,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "2");
             engineCase.source().script(request -> items(request, ids(0, 20), true));
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(PAGES.formatted(1, JSON_ITEMS, ""));
+            EngineCase.Run run = engineCase.start(PAGES.formatted(1, JSON_ITEMS, NO_NEXT));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 1, "a document is in flight");
                 window();
@@ -315,7 +317,7 @@ class ConcurrencyPinsTest {
         try (EngineCase engineCase = quietCase()) {
             engineCase.settings().configure(THREADS, "1");
             engineCase.source().script(request -> items(request, ids(0, 2), true));
-            Ending ending = engineCase.start(PAGES.formatted(1, JSON_ITEMS, "")).awaitEnd();
+            Ending ending = engineCase.start(PAGES.formatted(1, JSON_ITEMS, NO_NEXT)).awaitEnd();
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST + 0, DOC + 0, DOC + 1), engineCase.source().lines());

@@ -409,6 +409,35 @@ class SpecificationAnswerTest {
         assertNoTask("wrong-expression", "wrong-query", "call-of-nothing", "two-errors", "broken");
     }
 
+    // a variable no call path sets: validate gives its diagnostic at the text that reads it, with its line and column,
+    // and PUT /tasks refuses it with the same; the message names the variable and shows no text
+    @Test
+    void thatAVariableNoPathSetsIsAnsweredAtTheTextThatReadsIt() {
+        String specification = specification("unset-variable", """
+                get list "http://localhost/list?from=%s" {
+                  call item()
+                }
+
+                get item "http://localhost/item/${id}" {
+                }
+                """.formatted("${missing}"));
+        JsonNode validation = validated(specification);
+
+        assertFalse(validation.get("valid").booleanValue(), validation::toString);
+        assertEquals(List.of("variable.unset", "variable.unset"), codes(validation), validation::toString);
+        JsonNode url = validation.get(DIAGNOSTICS).get(0);
+        assertEquals("list", url.get(ADDRESS).textValue());
+        assertEquals("url", url.get(FIELD).textValue());
+        assertEquals(List.of(4, 12), place(url), "the URL of list");
+        assertTrue(url.get("message").textValue().contains("missing"), url::toString);
+        assertFalse(url.get("message").textValue().contains("localhost"), url::toString);
+        JsonNode item = validation.get(DIAGNOSTICS).get(1);
+        assertEquals("item", item.get(ADDRESS).textValue());
+        assertEquals(List.of(8, 12), place(item), "the URL of item, the function that reads id");
+        assertEquals(validation.get(DIAGNOSTICS), refused(specification).get(DIAGNOSTICS));
+        assertNoTask("unset-variable");
+    }
+
     @Test
     void thatValidateIsAuthenticated() throws IOException, InterruptedException {
         try (HttpClient http = HttpClient.newHttpClient()) {

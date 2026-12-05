@@ -103,6 +103,20 @@ may change. Every such change is listed here.
   body. In Java it is `DryRun.run` (`io.descoped.dc.core.executor`). See
   [Specification language](docs/specification-language.md#a-dry-run-of-one-page) and
   [REST API](docs/rest-api.md#post-specificationsdry-run).
+- **A specification that reads a variable no path to it sets is refused before it runs.** The check of a
+  specification follows every call path from the start function, as the engine runs it, and refuses a read of a
+  variable that a path does not set: an expression of a template or of a query, a binding, a `require` name, the
+  variable of a `cursor`, and an `until` that reads a name that is not a `next` of its page function. Each is a
+  diagnostic `variable.unset` at the place of what reads it (`PUT /tasks` answers 400 with it, and
+  `POST /specifications/validate` gives it with its line and column), with the call path when more than one path
+  reaches the function, and a message that names the variable, never a value. Before, such a specification failed in
+  the middle of its run, and a cursor whose variable was not set was the text `${name}`. A read JEXL does not fail on
+  (`${x ?? 'a'}`, `${x ? a : b}`) is not refused, nor is anything after a `process` step, whose variables cannot be
+  known. `SpecificationCheck.of(model, names)` checks a model for a worker given variables of those names
+  (`WorkerBuilder.variable`), and `WorkerBuilder.build()` uses it. The Altinn example's paginate never paged (its
+  `until` read a name its page did not set, so it ended after the first page): the token exchange now calls the page
+  function directly, and collects what it collected. See
+  [Specification language](docs/specification-language.md#a-variable-that-is-not-set).
 
 ### Changed
 
