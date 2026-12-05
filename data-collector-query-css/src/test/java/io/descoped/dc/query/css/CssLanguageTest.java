@@ -140,6 +140,24 @@ class CssLanguageTest {
 
         QuerySyntaxException elsewhere = assertThrows(QuerySyntaxException.class, () -> css.compile("a::attr(href) b"));
         assertTrue(elsewhere.problem().contains("unknown node type '::attr'"), elsewhere.problem());
+
+        // jsoup's validation of an argument and a regular expression of :matches( ) that does not compile; jsoup 1.24.1
+        // gives both as its SelectorParseException, an earlier one gave an IllegalArgumentException, and either is a
+        // syntax error
+        QuerySyntaxException contains = assertThrows(QuerySyntaxException.class, () -> css.compile("p:contains()"));
+        assertEquals(":contains(text) query must not be empty", contains.problem());
+        assertNull(contains.range());
+
+        QuerySyntaxException matches = assertThrows(QuerySyntaxException.class, () -> css.compile("p:matches([)"));
+        assertTrue(matches.problem().startsWith("Pattern syntax error: "), matches.problem());
+        assertNull(matches.range());
+    }
+
+    // a query that gives an attribute gives one value, which the check refuses as a split
+    @Test
+    void thatOnlyAQueryWithoutAnAttributeSplits() {
+        assertTrue(css.compile("li.book").splits());
+        assertFalse(css.compile("li.book::attr(data-id)").splits());
     }
 
     // one compiled query serves the items of a page at once

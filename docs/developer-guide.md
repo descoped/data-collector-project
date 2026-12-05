@@ -833,7 +833,10 @@ public final class LinesLanguage implements QueryLanguage {
 ```
 
 `CompiledQuery.split(document, bindings)` gives the items of a document in order, each one the language reads as it
-is (`isItem`) and writes (`serialize`); `CompiledQuery.value(document, bindings)` gives one value with its type
+is (`isItem`) and writes (`serialize`), and `CompiledQuery.splits()` says whether the query splits at all (`true` by
+default; a query that splits nothing answers `false`, and the check refuses it as a split with `query.not-a-split`).
+A compile that fails with anything but a `QuerySyntaxException` is reported as `query.syntax` with the exception's
+class alone. `CompiledQuery.value(document, bindings)` gives one value with its type
 (`String`, `Long`, `BigDecimal`, `Boolean` or `null`). One provider serves every run, so it and the queries it
 compiles are safe for threads; a document is input from outside, so a provider runs and fetches nothing it names, and
 its failure messages never show it. A name two providers give, a name the text cannot write as a name, or `body`,

@@ -12,7 +12,6 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Evaluator;
 import org.jsoup.select.QueryParser;
-import org.jsoup.select.Selector;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -92,8 +91,11 @@ public final class CssLanguage implements QueryLanguage {
         }
         try {
             return new Query(QueryParser.parse(selector), attribute);
-        } catch (Selector.SelectorParseException e) {
-            // jsoup says what is wrong, but not where
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            // jsoup's parser fails with a SelectorParseException (an IllegalStateException; also for the regular
+            // expression of :matches( )) and its validation (p:contains() without text) with an
+            // IllegalArgumentException; their messages name the selector alone, the specification's own text, and
+            // say what is wrong, but not where
             throw new QuerySyntaxException(String.valueOf(e.getMessage()), null, e);
         }
     }
@@ -142,6 +144,12 @@ public final class CssLanguage implements QueryLanguage {
                         + " selector alone");
             }
             return ((Element) document).select(selector).stream().map(Element::clone).toList();
+        }
+
+        // a query that gives an attribute gives one value
+        @Override
+        public boolean splits() {
+            return attribute == null;
         }
 
         @Override

@@ -22,6 +22,11 @@ public final class QueryCodes {
      */
     public static final String SYNTAX = "query.syntax";
     /**
+     * The code of the split of an {@code items} or an {@code each} step that splits nothing: a query that gives one
+     * value (a regular expression, a CSS query that gives an attribute), the response body or an expression.
+     */
+    public static final String NOT_A_SPLIT = "query.not-a-split";
+    /**
      * The code of a query text that holds a <code>${</code>, as a template would.
      */
     public static final String TEMPLATE = "query.template";

@@ -1,7 +1,12 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -37,6 +42,7 @@ import java.util.function.Function;
 final class TextTable {
 
     private static final String BINDINGS = "bindings";
+    private static final String SPLIT = "split";
     // the field of a language query that holds its text
     private static final String QUERY_TEXT = "text";
 
@@ -148,6 +154,37 @@ final class TextTable {
         } catch (QuerySyntaxException e) {
             report(at, QUERY_TEXT, QueryCodes.SYNTAX, e.range(), "The " + language.title() + " \"" + text
                     + "\" does not compile: " + e.problem());
+        } catch (RuntimeException e) {
+            // a provider that fails otherwise: its message is not shown, since it may hold anything, so the class of
+            // the failure alone says what went wrong
+            report(at, QUERY_TEXT, QueryCodes.SYNTAX, null, "The " + language.title() + " \"" + text
+                    + "\" does not compile: the language failed with " + e.getClass().getName());
+        }
+    }
+
+    /**
+     * Checks that the split of an {@code items} or an {@code each} step splits: a query of a language whose compiled
+     * query {@linkplain CompiledQuery#splits() splits}, or an item stream. A query that gives one value, the response
+     * body and an expression are an error at the step's field {@code split}; a query that did not compile is already
+     * one.
+     *
+     * @param at    the address of the step
+     * @param split its split
+     */
+    void split(StepAddress at, Query split) {
+        String what = switch (split) {
+            case LanguageQuery query -> {
+                CompiledQuery compiled = queries.getOrDefault(query.language(), Map.of()).get(query.text());
+                yield compiled == null || compiled.splits() ? null
+                        : "The " + language(query.language()).title() + " \"" + query.text() + "\" gives one value";
+            }
+            case StreamItems ignored -> null;
+            case ResponseBody ignored -> "The response body is one value";
+            case Eval ignored -> "An expression gives one value";
+        };
+        if (what != null) {
+            report(at, SPLIT, QueryCodes.NOT_A_SPLIT, null, what + " and splits nothing: the split of items or"
+                    + " each is a query that gives a list, such as jq '.items[]', xpath '/feed/entry' or css 'li'");
         }
     }
 

@@ -47,6 +47,10 @@ public final class QueryLanguages {
                 failure = e;
             } catch (ServiceConfigurationError e) {
                 failure = new IllegalStateException("A query language cannot be loaded: " + e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // anything else a provider throws is kept too, never an ExceptionInInitializerError
+                failure = new IllegalStateException("A query language cannot be loaded: it failed with "
+                        + e.getClass().getName(), e);
             }
             LANGUAGES = languages;
             FAILURE = failure;
@@ -60,7 +64,8 @@ public final class QueryLanguages {
      * The languages of the providers found with the {@link ServiceLoader}.
      *
      * @return the languages
-     * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one
+     * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or
+     *                               fails to give one
      */
     public static QueryLanguages installed() {
         if (Installed.FAILURE != null) {
@@ -74,12 +79,20 @@ public final class QueryLanguages {
      *
      * @param providers the providers
      * @return the languages
-     * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one
+     * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or
+     *                               fails to give one
      */
     public static QueryLanguages of(List<QueryLanguage> providers) {
         Map<String, QueryLanguage> byName = new TreeMap<>();
         for (QueryLanguage provider : providers) {
-            String name = provider.name();
+            String name;
+            try {
+                name = provider.name();
+            } catch (RuntimeException e) {
+                // the provider's message is not shown: the class of the failure says what went wrong
+                throw new IllegalStateException("A query language's name cannot be read: "
+                        + provider.getClass().getName() + " failed with " + e.getClass().getName(), e);
+            }
             if (name == null || !NAME.matcher(name).matches() || TERMS.contains(name)) {
                 throw new IllegalStateException("A query language's name is not a name of the text, or is a term of a"
                         + " query: " + name + " (" + provider.getClass().getName() + ")");

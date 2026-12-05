@@ -198,6 +198,7 @@ find; the warnings of an earlier step come first:
 | `expression.unterminated` | a `${` that nothing closes; the range runs from the `${` to the end of the text |
 | `query.unknown-language` | a query names a language no provider has (found with the limits of dc, step 2); the field is `language`, and the message names the languages dc has |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
+| `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; an expression); the address is the step's, the field `split` |
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
 | `query.binding-name` | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the run's variables, has bindings; the field is `bindings` |
@@ -376,7 +377,7 @@ A language has the roles the engine needs, and no more:
 | what it reads | `readsInput()` | the document | the document | the text of the query before it | the document |
 | whether it takes bindings | `takesBindings()` | yes | yes | no | no |
 | compile a text, or say what is wrong and where | `compile(text)`, `QuerySyntaxException` | a `JsonQuery` | checked; compiled at each evaluation | a `Pattern` | jsoup's `Evaluator` and the attribute of `::attr(name)` |
-| split a document into items, in order | `CompiledQuery.split` | each result, a JSON node | each node, a document of its own | splits nothing | each element, a copy of its own |
+| split a document into items, in order, and say whether it does | `CompiledQuery.split`, `CompiledQuery.splits()` | each result, a JSON node | each node, a document of its own | splits nothing | each element, a copy of its own; a query that gives an attribute splits nothing |
 | give one value, with its type | `CompiledQuery.value` | `Long`, `BigDecimal`, `String`, `Boolean` or `null` | text | text or `null` | text or `null` |
 | its own items, which it reads as they are | `isItem(document)` | a JSON node | an XML document | a text | an element |
 | read a document from bytes | `parse(bytes)` | a JSON object | XML without namespaces or DOCTYPE | the text, UTF-8 | HTML, as a browser parses it |
@@ -390,7 +391,10 @@ they are what `store` stores for it; the manifest's content type stays the respo
 failure never shows the document: a message names the query, its text or the size of the document only. The check
 asks the language whether a query may have an input or bindings (`lower.input-not-taken`, `lower.input-missing`,
 `lower.bindings-not-taken`), refuses a `${` in the text of a language that reads the document (`query.template`),
-checks the names of bindings, and compiles the text, which reports a wrong one as `query.syntax`. Adding a language
+checks the names of bindings, and compiles the text, which reports a wrong one as `query.syntax`; a provider whose
+compile fails with any other exception is a `query.syntax` error too, whose message names the exception's class and
+not its message, which could hold anything. It refuses the split of `items` or `each` that gives one value
+(`query.not-a-split`), so no split fails in a run for that. Adding a language
 is one class and one service line: see [Developer guide](developer-guide.md#adding-a-query-language).
 
 **Events.** The engine tells what happens through its own small interface, `EngineEvents`, in plain values only: a

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -23,8 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class QueryLanguagesTest {
 
-    // a language that is only a name
+    // a language that is only a name; without one, it fails to give it, as a provider with a defect would
     record Named(String name) implements QueryLanguage {
+
+        @Override
+        public String name() {
+            if (name == null) {
+                throw new UnsupportedOperationException("secret");
+            }
+            return name;
+        }
 
         @Override
         public String title() {
@@ -91,6 +100,69 @@ class QueryLanguagesTest {
             assertTrue(failure.getMessage().contains(": " + name + " ("), failure.getMessage());
         }
         assertEquals(Set.of("html-5", "_x"), QueryLanguages.of(List.of(new Named("html-5"), new Named("_x"))).names());
+    }
+
+    // a provider that fails to give its name is reported as one that gives a wrong name, not with its message
+    @Test
+    void thatANameThatFailsIsRefused() {
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> QueryLanguages.of(List.of(new Named(null))));
+        assertTrue(failure.getMessage().startsWith("A query language's name cannot be read: "), failure.getMessage());
+        assertTrue(failure.getMessage().endsWith(" failed with java.lang.UnsupportedOperationException"),
+                failure.getMessage());
+        assertFalse(failure.getMessage().contains("secret"));
+    }
+
+    // a split must give a list: a query that gives one value, the body and an expression are refused before a run,
+    // at the step's field split, and a split that does not compile is reported once, as a syntax error
+    @Test
+    void thatASplitThatSplitsNothingIsAnErrorAtTheStep() {
+        List<Diagnostic> diagnostics = CompiledModel.compile(TextModels.read("""
+                specification QUERIES "queries" {
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    items css 'li::attr(id)' key css 'li::attr(id)' {
+                      store entry
+                    }
+                    each jq '.a' | regex '[0-9]+' {
+                      console
+                    }
+                    each body {
+                      console
+                    }
+                    each ${'a'} {
+                      console
+                    }
+                    each css 'li[' {
+                      console
+                    }
+                    each css 'p:contains()' {
+                      console
+                    }
+                    each css 'p:matches([)' {
+                      console
+                    }
+                  }
+                }
+                """)).diagnostics();
+
+        assertEquals(List.of(
+                        "query.not-a-split start#0 split",
+                        "query.not-a-split start#1 split",
+                        "query.not-a-split start#2 split",
+                        "query.not-a-split start#3 split",
+                        "query.syntax start#4:split text",
+                        "query.syntax start#5:split text",
+                        "query.syntax start#6:split text"),
+                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " "
+                        + diagnostic.field()).toList(), diagnostics::toString);
+        String why = " and splits nothing: the split of items or each is a query that gives a list, such as"
+                + " jq '.items[]', xpath '/feed/entry' or css 'li'";
+        assertEquals("The CSS query \"li::attr(id)\" gives one value" + why, diagnostics.get(0).message());
+        assertEquals("The regular expression \"[0-9]+\" gives one value" + why, diagnostics.get(1).message());
+        assertEquals("The response body is one value" + why, diagnostics.get(2).message());
+        assertEquals("An expression gives one value" + why, diagnostics.get(3).message());
     }
 
     // the language is named in the message, which says which languages dc has; the query's text is not

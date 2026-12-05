@@ -132,7 +132,9 @@ may change. Every such change is listed here.
   no provider has is refused at its place with `query.unknown-language` (before, `lower.unknown-language`), whose
   message names the languages dc has; two providers of one name refuse every specification. A language that takes no
   bindings refuses them (`lower.bindings-not-taken`, as regex did), and a `${` in the text of any language that reads
-  the document is `query.template`. See [Architecture](docs/architecture.md#query-languages) and
+  the document is `query.template`. The split of `items` or `each` that gives one value (a regular expression, a CSS
+  query that gives an attribute, `body`, an expression) is refused before the run at the step's field `split`, with
+  `query.not-a-split`; before, it failed in the middle of the run. See [Architecture](docs/architecture.md#query-languages) and
   [Developer guide](docs/developer-guide.md#adding-a-query-language).
 
 ### Changed

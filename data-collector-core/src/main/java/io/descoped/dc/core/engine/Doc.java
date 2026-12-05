@@ -57,6 +57,7 @@ final class Doc {
     byte[] bytes() {
         byte[] written = bytes;
         if (written == null && node != null) {
+            // two threads may both write the item; the race is benign, since a writer gives the same bytes each time
             written = writer.apply(node);
             bytes = written;
         }

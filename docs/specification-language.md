@@ -755,7 +755,8 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
   element found, its white space joined as a browser shows it, and a selector that ends in `::attr(name)` gives that
   element's attribute: `css 'a[rel=next]::attr(href)'` is the link of the next page. An element or an attribute that
   is not there gives `null`, so a paginate whose last page has no next link ends with `until nextPage is null`. A
-  query that gives an attribute splits nothing. CSS takes no binding.
+  query that gives an attribute splits nothing, and as the split of `items` or `each` refuses the specification
+  (`query.not-a-split`). CSS takes no binding.
 - **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
   before it as `n`, with its type, and gives its value with its type: the next page's number. A lone `${...}` is
   evaluated without input.
@@ -952,6 +953,9 @@ the query's address and the field `text` (or `bindings`, or `language`):
   specification's, and the language's problem. The offsets are those of the character the language names (the end of
   the text when the text ended too soon); XPath and CSS do not say where, and their diagnostics have none, except for
   the name in `::attr( )` of a CSS query.
+- `query.not-a-split`: the split of an `items` or an `each` step that gives one value, not a list: a regular
+  expression, a CSS query that ends in `::attr(name)`, `body` or an expression, at the step and the field `split`.
+  A split that does not compile is a `query.syntax` error only.
 - `query.template`: a `${` in the text of a jq, an XPath or a CSS query, with the offsets of the `${...}`. The text is
   not compiled; a value is given to a jq or XPath query with a binding. The rule has no exception: a `${` inside a
   string of the query is refused too.

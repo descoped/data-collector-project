@@ -82,6 +82,12 @@ public final class RegexLanguage implements QueryLanguage {
     // a compiled regular expression, immutable and safe for threads
     private record Query(Pattern pattern) implements CompiledQuery {
 
+        // a regular expression gives one value
+        @Override
+        public boolean splits() {
+            return false;
+        }
+
         // group 0 of the first match in the text, or null
         @Override
         public Object value(Object document, List<QueryBinding> bindings) {

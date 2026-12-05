@@ -38,8 +38,9 @@ import java.util.Set;
  *       signed body the issuer and the time to live of the identity as templates; the when query of each accept;</li>
  *   <li>a paginate: the cursor's variable as an expression, and its until: an expression as an expression and a
  *       template, a variable's name as a template;</li>
- *   <li>a step: the queries of items, a next step, a call and an each; a store's key as a template, and each name of
- *       its state as an expression and each value as a template;</li>
+ *   <li>a step: the queries of items, a next step, a call and an each, and the split of items and each one that
+ *       splits (at the step's field {@code split}); a store's key as a template, and each name of its state as an
+ *       expression and each value as a template;</li>
  *   <li>a query: compiled by its language, then its input; the text of a language that reads the document is not
  *       compiled when it holds a <code>${</code>; the expression of an evaluation as an expression that is JEXL; the
  *       bindings of a language that takes them checked, and none allowed on the split of an each or a query under it,
@@ -166,6 +167,7 @@ final class ModelTexts {
                 case Store store -> store(store, at);
                 case Each each -> {
                     query(each.split(), at.part(SPLIT), true);
+                    table.split(at, each.split());
                     steps(each.steps(), at);
                 }
                 default -> {
@@ -177,6 +179,7 @@ final class ModelTexts {
 
     private void items(Items items, StepAddress at) {
         query(items.split(), at.part(SPLIT), false);
+        table.split(at, items.split());
         query(items.key(), at.part("key"), false);
         items.variables().forEach((name, query) -> query(query, at.part("variables").key(name), false));
         steps(items.steps(), at);

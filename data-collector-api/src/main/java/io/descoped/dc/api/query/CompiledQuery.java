@@ -12,15 +12,27 @@ public interface CompiledQuery {
     /**
      * Splits a document into its items, in the document's order: the items of {@code items} and the elements of
      * {@code each}. Each item is one the language {@linkplain QueryLanguage#isItem(Object) reads as it is} and
-     * {@linkplain QueryLanguage#serialize(Object) writes}. A language whose queries split nothing keeps the default.
+     * {@linkplain QueryLanguage#serialize(Object) writes}. A language whose queries split nothing keeps the default,
+     * and says so with {@link #splits()}.
      *
      * @param document the document
      * @param bindings the query's bindings, with their values
      * @return the items; empty when there are none
-     * @throws UnsupportedOperationException if a query of the language splits nothing
+     * @throws UnsupportedOperationException if the query splits nothing
      */
     default List<?> split(Object document, List<QueryBinding> bindings) {
         throw new UnsupportedOperationException("A query of this language splits nothing");
+    }
+
+    /**
+     * Whether the query splits a document, so it can be the split of {@code items} or {@code each}; the check refuses
+     * one that does not before the specification runs. A query that gives one value only (a regular expression, a
+     * CSS query that gives an attribute) answers {@code false}, and its {@link #split} is never called.
+     *
+     * @return {@code true} unless the query splits nothing
+     */
+    default boolean splits() {
+        return true;
     }
 
     /**
