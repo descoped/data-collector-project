@@ -61,7 +61,7 @@ class ExampleExpressionsTest {
     }
 
     // a new example, or a changed one, that adds or drops an expression changes the count
-    static final int DISTINCT_EXPRESSIONS = 65;
+    static final int DISTINCT_EXPRESSIONS = 68;
 
     @Test
     void thatEveryExampleExpressionParses() {

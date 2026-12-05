@@ -1,11 +1,15 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.el.ValueText;
 
@@ -69,8 +73,8 @@ final class Logins {
     }
 
     /**
-     * The names of the headers the logins give and their requests send, which a run masks as it masks a secret
-     * header.
+     * The names of the headers the logins give and those their requests fill from a value, which a run masks as it
+     * masks a secret header.
      *
      * @param logins the logins
      * @return the names
@@ -79,10 +83,24 @@ final class Logins {
         List<String> names = new ArrayList<>();
         logins.forEach(login -> {
             names.addAll(login.headers().keySet());
-            // a login's own requests may send a value an earlier request of it gave, under any name
-            login.requests().forEach(request -> names.addAll(request.headers().keySet()));
+            // a login's own requests may send a value an earlier request of it gave, under any name: every header of
+            // theirs that is filled from a value is masked, a header of plain text (a Content-Type) is not
+            login.requests().forEach(request -> request.headers().forEach((name, values) -> {
+                if (values.stream().anyMatch(Logins::filled)) {
+                    names.add(name);
+                }
+            }));
         });
         return names;
+    }
+
+    // a value that is filled when the request is sent: an expression, or a text with ${...} in it
+    private static boolean filled(Value value) {
+        return switch (value) {
+            case Expression _ -> true;
+            case Template template -> template.text().contains("${");
+            case Literal _ -> false;
+        };
     }
 
     /**

@@ -146,7 +146,7 @@ may change. Every such change is listed here.
   request. A login that fails fails the run. A login sees only the run's variables and the `next` values of its
   requests before; the check of a specification checks its reads in that scope, and a request that names a login the
   specification does not have is `check.unknown-auth`. Its values are secret: every header a login gives or its requests
-  send is masked wherever a secret header is, whatever its name, and its `next` values reach no function, log or answer. A dry run
+  fill from a value is masked wherever a secret header is, whatever its name, and its `next` values reach no function, log or answer. A dry run
   runs no login: it shows the headers of the request's login as `****` and names the login in the request
   (`"auth"`). The text reads and prints logins (`model.duplicate-auth`, `print.duplicate-auth`), the formatter lays
   them out, and the source map places a diagnostic of a login (`auth name:requests[0]:...`). The MoveIt, Altinn,

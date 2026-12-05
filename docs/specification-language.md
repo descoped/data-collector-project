@@ -878,7 +878,7 @@ get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
   login's reads in that scope.
 - **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
   message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
-  requests send, is masked wherever a run masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
+  requests fill from a value (`${...}`), is masked wherever a run masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
   writes nothing to the stream.
 
 ### A dry run of one page
