@@ -1,0 +1,138 @@
+package io.descoped.dc.core.executor;
+
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.dc.api.content.ContentStream;
+import io.descoped.dc.api.content.HealthContentStreamMonitor;
+import io.descoped.dc.api.content.HttpRequestInfo;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The content store of a dry run: it keeps, by position, what the steps buffer, and stores nothing. A publish, a
+ * discard and a page document are taken and dropped; the topic has no last position, as a topic no run has written
+ * to. It has no content stream: nothing reads from it.
+ */
+final class DryRunStore implements ContentStore {
+
+    /**
+     * What an item buffered at its position.
+     *
+     * @param key      the content key
+     * @param entry    whether it is the item itself ({@code entry}), or a document fetched under it
+     * @param content  the content
+     * @param info     the request of the response it is from
+     * @param state    the item's state, empty for a document
+     */
+    record Buffered(String key, boolean entry, byte[] content, HttpRequestInfo info, Map<String, Object> state) {
+    }
+
+    private final Map<String, List<Buffered>> buffered = new LinkedHashMap<>();
+    private final HealthContentStreamMonitor monitor = new HealthContentStreamMonitor(() -> false, () -> 0, () -> 0);
+
+    /**
+     * What the items buffered, by position, each position's in the order it was buffered.
+     *
+     * @return a copy
+     */
+    synchronized Map<String, List<Buffered>> buffered() {
+        Map<String, List<Buffered>> copy = new LinkedHashMap<>();
+        buffered.forEach((position, documents) -> copy.put(position, List.copyOf(documents)));
+        return copy;
+    }
+
+    private synchronized void buffer(String position, Buffered document) {
+        buffered.computeIfAbsent(position, _ -> new ArrayList<>()).add(document);
+    }
+
+    @Override
+    public void lock(String topic) {
+        // one dry run, nothing to share
+    }
+
+    @Override
+    public void unlock(String topic) {
+        // one dry run, nothing to share
+    }
+
+    @Override
+    public ContentStream contentStream() {
+        throw new UnsupportedOperationException("A dry run has no content stream");
+    }
+
+    @Override
+    public String lastPosition(String topic) {
+        return null;
+    }
+
+    @Override
+    public synchronized Set<String> contentKeys(String topic, String position) {
+        Set<String> keys = new LinkedHashSet<>();
+        buffered.getOrDefault(position, List.of()).forEach(document -> keys.add(document.key()));
+        return keys;
+    }
+
+    @Override
+    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content,
+                                      HttpRequestInfo httpRequestInfo) {
+        // a dry run keeps no page: the engine tells where it would
+    }
+
+    @Override
+    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content,
+                                              HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
+        buffer(position, new Buffered(contentKey, true, content, httpRequestInfo,
+                state == null ? Map.of() : new LinkedHashMap<>(state)));
+    }
+
+    @Override
+    public void bufferDocument(String topic, String position, String contentKey, byte[] content,
+                               HttpRequestInfo httpRequestInfo) {
+        buffer(position, new Buffered(contentKey, false, content, httpRequestInfo, Map.of()));
+    }
+
+    @Override
+    public void publish(String topic, String... position) {
+        // nothing is stored
+    }
+
+    @Override
+    public void discard(String topic, String... position) {
+        // nothing is stored
+    }
+
+    @Override
+    public void discard(String topic) {
+        // nothing is stored
+    }
+
+    @Override
+    public ContentStoreLimits limits() {
+        return ContentStoreLimits.DEFAULT;
+    }
+
+    @Override
+    public HealthContentStreamMonitor monitor() {
+        return monitor;
+    }
+
+    @Override
+    public void closeTopic(String topic) {
+        // no topic is open
+    }
+
+    @Override
+    public boolean isClosed() {
+        return false;
+    }
+
+    @Override
+    public void close() {
+        // nothing is open
+    }
+}

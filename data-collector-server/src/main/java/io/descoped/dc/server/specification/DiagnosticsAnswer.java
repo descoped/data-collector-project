@@ -58,7 +58,8 @@ public final class DiagnosticsAnswer {
         return JSON.toPrettyJSON(answer);
     }
 
-    private static ArrayNode array(List<Diagnostic> diagnostics) {
+    // the diagnostics as a JSON array, each an object as the class says
+    static ArrayNode array(List<Diagnostic> diagnostics) {
         ArrayNode array = JSON.createArrayNode();
         diagnostics.forEach(diagnostic -> array.add(object(diagnostic)));
         return array;

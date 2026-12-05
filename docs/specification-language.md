@@ -752,6 +752,53 @@ then every `claim` and every line of the identity is sent under its own name, as
 plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the run's
 variables as they are: no variable is evaluated for the grant.
 
+### A dry run of one page
+
+A dry run tries one request function against a response saved from its source, with nothing sent and nothing stored,
+and tells what a run would do with that response. The server answers it at
+[`POST /specifications/dry-run?function=<id>`](rest-api.md#post-specificationsdry-run); in Java it is
+`DryRun.run(model, function, savedResponse, variables, configuration)` (`io.descoped.dc.core.executor`). Save a page
+from the source once (`curl -i`, or a recording of a golden run), then change the text and try it again until the
+page gives what it should, before a run writes anything.
+
+The engine runs the function's own steps, as a run runs them, so what a dry run says a page gives is what a run gives
+for that page:
+
+1. The text is read and checked as `PUT /tasks` checks it; a text with an error is answered with its diagnostics.
+2. The specification's variables are evaluated, as at the start of a run; a variable given to the dry run wins and is
+   not evaluated. `contentStream` sees a topic no run has written to, so `lastOrInitialPosition` gives its initial
+   value.
+3. When a paginate calls the function as its page, it runs as that paginate's first page: its cursor is the value of
+   the cursor's variable, as the paginate finds it. Give that variable (or the cursor's alias) as a variable of the
+   dry run to try a later page: with `cursor fromPage = nextPage`, the variable `nextPage = 3` tries the page from 3.
+4. The function's request is made, as a run makes it, and answered with the saved response. `accept` checks the
+   answer; an answer it refuses fails the page at once, without a second attempt.
+5. The steps run on the response: the items are split and keyed, each item's steps run, and what a `store` would
+   buffer is told by position. A `call` is told, with its own arguments and the request its function would send
+   first, and is not followed: the called function sends nothing and stores nothing. A `console` logs nothing.
+6. The `next` values are read, the paginate's `until` is evaluated on them, and the dry run tells whether the page
+   would be kept in `<topic>-pages`, and at which position.
+
+A step that fails ends the page, as in a run; the dry run tells the failure, with what the steps did before it.
+
+What a dry run cannot do:
+
+- **A `process` step** in the function is refused: a processor is code dc does not see into, which could send or
+  store. A variable that a `process` step of another function gives is not set: give it as a variable of the dry run;
+  a function that reads it without it fails and names it.
+- **A signed body** (`body ... sign`) is refused, in the function or in a function it calls: a dry run loads no
+  certificate bundle, and the request a call would send is made with its body.
+- **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
+  run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
+- **A `require`** of the page's call needs its names as variables of the dry run, as the page's call would read them
+  from the response before it.
+- **The entry limit** is not applied, neither the specification's `limit` nor one given to a worker, and **the
+  store's limits** are not checked: a dry run stores nothing.
+- **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
+  which its requests follow in a run, does not apply.
+- On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
+  `ENV` is given as a variable of the dry run.
+
 ## Expressions
 
 ### Syntax

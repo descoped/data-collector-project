@@ -303,11 +303,24 @@ The parts of the engine, each in a class of its own:
 | `QueryRunner`, `Expressions`, `Processes` | queries, expressions and `process` steps, on plain values |
 | `RunControl`, `TaskGroup` | the stop, and the scopes of the run |
 | `EngineEvents` | what the engine tells about a run, as plain values |
+| `Rehearsal` | the dry run of one page: what the engine records of it |
 
 The `json-items` and `xml-items` splits read a body from a temporary file (`TempFileBodyHandler`) with the token
 parsers of `io.descoped.dc.core.document` (`JsonTokenParser`, `XmlTokenParser`), so the items are never all in
 memory; the file is read twice, once to count the items and once to start them, and is deleted when the steps of its
 function have ended, however they end, and when its request fails.
+
+**The dry run.** `DryRun` (`io.descoped.dc.core.executor`) tries one request function against a saved response,
+with nothing sent and nothing stored ([Specification language](specification-language.md#a-dry-run-of-one-page)). It
+runs the engine's own steps, through `ModelEngine.rehearse(function)`, which builds the parts of a run as `run()`
+does and runs the one function under a `Page` that no paginate reads, as its paginate's first page when one calls it.
+The client and the store of the setup are the dry run's: a client that answers the function's request with the saved
+response and sends nothing else, and a store that keeps what the items buffer by position and stores nothing. The
+engine has one seam for it, used by the dry run only: `Functions` holds a `Rehearsal`, `null` in a run, and with one,
+a `call` is told to it with the request its function would send first (`RequestSender.request`, the method a run
+sends through) instead of running the function, and a `console` logs nothing. The positions of the page's items
+reach the `Rehearsal` as they reach a paginate, through `Page.Listener.expected`, which is given the positions where it
+was given their count. A run sees none of it.
 
 **Expressions and queries.** Expressions (`${...}`) are parsed and evaluated in `io.descoped.dc.core.el`, which the
 module exports to JEXL only. Apache Commons JEXL runs in a sandbox (closed-world permissions, no `new`). An expression
@@ -606,7 +619,10 @@ server does not have makes `build()` refuse it (`UnresolvedNameException`). Each
 answer ([REST API](rest-api.md#put-tasks)). No message of the reader or the checks shows a string, a raw literal or
 an expression of the text, which may hold a credential; the answer and the log show the messages and codes only.
 `SpecificationController` serves `POST /specifications/validate`: it checks the body the same way and answers with
-the same diagnostic objects; it builds no worker.
+the same diagnostic objects; it builds no worker. It serves `POST /specifications/dry-run` too: the body is one JSON
+object (`DryRunBody`) with the text, the saved response and the variables; the text is checked the same way, and
+`DryRun.run` tries the function, with a configuration that holds the server's secret headers only, so `ENV` holds
+nothing; `DryRunAnswer` writes the result as JSON.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a

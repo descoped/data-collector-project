@@ -24,6 +24,7 @@ server registers, with the parameters, bodies and status codes the code gives th
 | `GET` | `/tasks` | List running tasks | data-collector-server |
 | `DELETE` | `/tasks/{taskId}` | Cancel a running task | data-collector-server |
 | `POST` | `/specifications/validate` | Check a specification without running it | data-collector-server |
+| `POST` | `/specifications/dry-run?function={id}` | Try one page of a specification against a saved response | data-collector-server |
 | `GET` | `/health` | Health report | data-collector-server-base |
 | `GET` | `/health/alive` | Liveness | data-collector-server-base |
 | `GET` | `/health/ready` | Readiness | data-collector-server-base |
@@ -454,9 +455,114 @@ An empty body:
 }
 ```
 
+### POST /specifications/dry-run
+
+Try one request function of a specification against a response saved from its source, with nothing sent and nothing
+stored, and see what a run would do with that response: the request the function sends, its items with their
+positions and what each would store, the calls its steps make, its `next` values, and whether its paginate's `until`
+holds. The engine runs the function's own steps, so what a dry run says a page gives is what a run gives for it. How
+an author uses it, and what it cannot do, is in
+[Specification language](specification-language.md#a-dry-run-of-one-page).
+
+| | |
+|---|---|
+| Path parameters | none |
+| Query parameters | `function`: the id of the request function to try, once |
+| Headers | none are read; `Content-Type: application/json` is customary |
+| Request body | one JSON object, read as UTF-8 whatever the request says: the text of the specification, the saved response and the variables (below) |
+| Response | `Content-Type: application/json`: what the page would do, or its diagnostics, or a message |
+
+The body is one JSON object, so the text of the specification and the response it is tried against arrive in one
+request, received off the I/O thread as for `PUT /tasks`, with the same limits, and kept in memory: no multipart
+parser and no temporary file. Its fields:
+
+| Field | Meaning |
+|---|---|
+| `specification` | the text of the specification, as for `PUT /tasks` |
+| `response.status` | the status code, 100 to 599; 200 when it is left out |
+| `response.headers` | an object of header names, each value a text or a list of texts; the names may have any case. The content type a store writes comes from `Content-Type` |
+| `response.body` | the body, a text sent as UTF-8; or `response.bodyBase64`, the bytes in base64, for a body that is not text, such as a gzip file. Neither: an empty body |
+| `variables` | optional: an object of variables, each a text, a number, a boolean or `null`. A variable given wins over the specification's of the same name, which is then not evaluated, as for `WorkerBuilder.variable` |
+
+The server reads the body in steps, each only when the ones before it found no error: the JSON object; the text of
+the specification, read and checked as `PUT /tasks` reads and checks it (steps 1 to 3 of
+[PUT /tasks](#put-tasks)); then the dry run. A dry run sees none of the server's configuration as `ENV`, so that no
+configuration value reaches its answer: an expression that reads `ENV` gets `null`, and a variable that reads it is
+given as a variable of the dry run. The server's `data.collector.secret-headers` are masked as in a run. Nothing is
+logged of the body, the text or a variable's value.
+
+| Status | When |
+|---|---|
+| `200 OK` | The function ran on the saved response: the answer is what the page would do (below), also when a step of the page failed. |
+| `400 Bad Request` | The text of the specification is refused: `{"diagnostics":[...]}`, the [diagnostics](#the-diagnostic-object) as `PUT /tasks` gives them, each with its line and column in the text of `specification`. |
+| `400 Bad Request` | `{"message":"..."}`: the query parameter `function` is missing or given twice, the body is not the JSON object above, or the dry run cannot try the function (it is not a request function of the specification, it has a `process` step, it signs its body or calls a function that does, or the saved status is the one its `retry while` sends the request again for). The message names fields and ids only, never a part of the body. |
+| `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
+
+The answer of a page:
+
+| Field | Meaning |
+|---|---|
+| `function` | the id of the function tried |
+| `request` | the function's request, which the saved response answered: `method`, `url` (filled in) and `headers` (secret values `****`); `null` when it was not made, as when a variable it reads is not set |
+| `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
+| `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a paginate's first page) |
+| `next` | the `next` values, by name |
+| `endOfStream` | `true` when the page found no items, which ends the stream |
+| `until` | whether the `until` of the paginate that calls the function holds for the page; `null` when no paginate calls it, or the page ended the stream or failed |
+| `keptPage` | the position the page's document would be kept at in `<topic>-pages`, or `null` |
+| `failure` | the failure that ended the steps, its message and those of its causes, one per line, as a run reports them; `null` when none. What the steps did before it is in the other fields |
+| `diagnostics` | the warnings of the check |
+
+A value whose name is secret (a header, an argument of a call, a `next` value, a value of a state; the names of
+[Masking](administration.md#secrets-in-logs-messages-and-health)) is `****`.
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications/dry-run?function=enheter-page' \
+  -H 'content-type: application/json' \
+  --data-binary "$(jq -n --rawfile spec examples/specs/enhetsregisteret-test-spec.dc --rawfile page page-0.json \
+     '{specification: $spec, response: {status: 200, headers: {"Content-Type": "application/json"}, body: $page}}')"
+```
+
+```json
+{
+  "function" : "enheter-page",
+  "request" : {
+    "method" : "GET",
+    "url" : "https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20",
+    "headers" : {
+      "accept" : [ "application/json" ]
+    }
+  },
+  "items" : [ {
+    "position" : "916627939",
+    "stored" : [ {
+      "key" : "enhet",
+      "resourceType" : "entry",
+      "contentType" : "application/json",
+      "size" : 642,
+      "sha256" : "181da7346fb6a5e00393e4bce5121f209e4aa894a7894ae24453ac9065783eeb",
+      "text" : "{\"organisasjonsnummer\":\"916627939\",...}",
+      "state" : { }
+    } ],
+    "calls" : [ ]
+  } ],
+  "calls" : [ ],
+  "next" : {
+    "nextPage" : "1"
+  },
+  "endOfStream" : false,
+  "until" : false,
+  "keptPage" : "0",
+  "failure" : null,
+  "diagnostics" : [ ]
+}
+```
+
+(The answer is shortened: the page has 20 items.)
+
 ### The diagnostic object
 
-`PUT /tasks` and `POST /specifications/validate` give a diagnostic as an object with these properties, all of them
+`PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run` give a diagnostic as an object with these properties, all of them
 always present:
 
 | Property | Value |

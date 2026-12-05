@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,9 +18,9 @@ final class Page implements Slot.Owner {
         /**
          * The page's items are counted.
          *
-         * @param count how many
+         * @param positions their positions, in the page's order
          */
-        void expected(int count);
+        void expected(List<String> positions);
 
         /**
          * Slots of the page were released by the writer.
@@ -95,9 +96,9 @@ final class Page implements Slot.Owner {
         return expected;
     }
 
-    void expected(int count) {
-        this.expected = count;
-        listener.expected(count);
+    void expected(List<String> positions) {
+        this.expected = positions.size();
+        listener.expected(positions);
     }
 
     boolean isEndOfStream() {

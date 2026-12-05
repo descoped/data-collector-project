@@ -101,8 +101,15 @@ final class RequestSender {
         return method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
     }
 
-    // the request: its method and body, its headers, its URL filled in
-    private Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
+    /**
+     * The request of a function, as it is sent: its method and body, its headers, its URL filled in. A run sends it
+     * ({@link #send}); a dry run tells it, unsent.
+     *
+     * @param function  the function
+     * @param variables its variables
+     * @return the request
+     */
+    Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
         Request.Builder builder = Request.newRequestBuilder();
         switch (function.method()) {
             case GET -> builder.GET();

@@ -1,0 +1,237 @@
+package io.descoped.dc.server.specification;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.server.SpecificationTexts;
+import io.descoped.dc.test.client.ResponseHelper;
+import io.descoped.dc.test.client.TestClient;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import javax.inject.Inject;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@code POST /specifications/dry-run}: one page of a specification tried against a saved response, with nothing sent
+ * and nothing stored, answered as JSON; a text the check refuses is answered with its diagnostics, and what the dry run
+ * cannot do with a message.
+ */
+@ExtendWith(TestServerExtension.class)
+class DryRunEndpointTest {
+
+    static final ObjectMapper JSON = new ObjectMapper();
+    static final String DRY_RUN = "/specifications/dry-run";
+    static final String SECRET = "s3cr3t-T0KEN-4711";
+
+    @Inject
+    TestServer server;
+
+    @Inject
+    TestClient client;
+
+    static String body(String specification, int status, String contentType, String responseBody,
+                       Map<String, Object> variables) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("specification", specification);
+        ObjectNode response = body.putObject("response");
+        response.put("status", status);
+        response.putObject("headers").put("Content-Type", contentType);
+        response.put("body", responseBody);
+        body.set("variables", JSON.valueToTree(variables));
+        return body.toString();
+    }
+
+    static JsonNode json(String text) {
+        try {
+            return JSON.readTree(text);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    JsonNode tried(String function, String body) {
+        ResponseHelper<String> response = client.post(DRY_RUN + "?function=" + function, body).expect200Ok();
+        assertEquals("application/json", response.response().headers().firstValue("Content-Type").orElse(null));
+        return json(response.body());
+    }
+
+    static List<String> positions(JsonNode answer) {
+        List<String> positions = new ArrayList<>();
+        answer.get("items").forEach(item -> positions.add(item.get("position").textValue()));
+        return positions;
+    }
+
+    // page-test.dc, the server's example task, against a page of the test server's event feed, saved: ten entries,
+    // each stored, each with the call of its event document told and not followed. Its baseURL is a placeholder that
+    // is not a URL (http://0.0.0.0:PORT), so the dry run is given one, as a variable
+    @Test
+    @Timeout(60)
+    void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException {
+        ResponseHelper<String> feed = client.get("/api/events?position=1&pageSize=10", "Accept", "application/xml")
+                .expect200Ok();
+        String pageTest = Files.readString(SpecificationTexts.REPOSITORY
+                .resolve("data-collector-server/src/main/resources/worker.config/page-test.dc"));
+
+        JsonNode answer = tried("page", body(pageTest, 200,
+                feed.response().headers().firstValue("Content-Type").orElseThrow(), feed.body(),
+                Map.of("baseURL", "http://page-test.example")));
+
+        assertEquals("page", answer.get("function").textValue());
+        assertEquals("GET", answer.get("request").get("method").textValue());
+        assertEquals("http://page-test.example/api/events?position=1&pageSize=10",
+                answer.get("request").get("url").textValue(), "the cursor of the first page");
+        assertTrue(answer.get("failure").isNull(), answer.get("failure")::toString);
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), positions(answer));
+        JsonNode first = answer.get("items").get(0);
+        assertEquals("entry", first.get("stored").get(0).get("key").textValue());
+        assertEquals("entry", first.get("stored").get(0).get("resourceType").textValue());
+        assertTrue(first.get("stored").get(0).get("text").textValue().contains("<id>1</id>"),
+                first.get("stored").get(0).toString());
+        JsonNode call = first.get("calls").get(0);
+        assertEquals("event-doc", call.get("function").textValue());
+        assertEquals("1001", call.get("arguments").get("eventId").textValue());
+        assertEquals("http://page-test.example/api/events/1001?type=event", call.get("request").get("url").textValue());
+        assertEquals("11", answer.get("next").get("nextPosition").textValue());
+        assertFalse(answer.get("until").booleanValue());
+        assertEquals("1", answer.get("keptPage").textValue());
+        assertTrue(answer.get("failure").isNull());
+        assertEquals(0, answer.get("diagnostics").size());
+    }
+
+    // a jq example, enhetsregisteret-test, against a saved JSON page: its items, its next value, and the until that
+    // holds when the source has no next page
+    @Test
+    @Timeout(60)
+    void thatAJqPageIsTriedAgainstSavedJson() throws IOException {
+        String specification = Files.readString(SpecificationTexts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc"));
+        String page = """
+                {"_embedded": {"enheter": [{"organisasjonsnummer": "910000001", "navn": "A"},
+                                           {"organisasjonsnummer": "910000002", "navn": "B"}]},
+                 "page": {"number": 4}}""";
+
+        JsonNode answer = tried("enheter-page", body(specification, 200, "application/json", page,
+                Map.of("nextPage", 4)));
+
+        assertEquals("https://data.brreg.no/enhetsregisteret/api/enheter/?page=4&size=20",
+                answer.get("request").get("url").textValue());
+        assertEquals(List.of("910000001", "910000002"), positions(answer));
+        assertEquals("{\"organisasjonsnummer\":\"910000001\",\"navn\":\"A\"}",
+                answer.get("items").get(0).get("stored").get(0).get("text").textValue());
+        assertEquals("application/json", answer.get("items").get(0).get("stored").get(0).get("contentType").textValue());
+        assertEquals("5", answer.get("next").get("nextPage").textValue());
+        assertFalse(answer.get("until").booleanValue());
+        assertEquals("4", answer.get("keptPage").textValue());
+    }
+
+    // a text the check refuses: 400 and its diagnostics, as PUT /tasks gives them, at their place in the text
+    @Test
+    @Timeout(60)
+    void thatASpecificationWithAnErrorIsAnsweredWithItsDiagnostics() {
+        String body = body(SpecificationAnswerTest.wrongExpression(), 200, "application/json", "{}", Map.of());
+
+        ResponseHelper<String> response = client.post(DRY_RUN + "?function=list", body).expect400BadRequest();
+
+        JsonNode answer = json(response.body());
+        assertEquals(List.of("diagnostics"), SpecificationAnswerTest.names(answer));
+        JsonNode diagnostic = answer.get("diagnostics").get(0);
+        assertEquals("expression.syntax", diagnostic.get("code").textValue());
+        assertEquals(4, diagnostic.get("line").intValue());
+        assertEquals(12, diagnostic.get("column").intValue());
+    }
+
+    // what the request lacks, and what the dry run cannot do, is answered with a message that shows no part of the body
+    @Test
+    @Timeout(60)
+    void thatWhatCannotBeTriedIsAnsweredWithAMessage() {
+        String specification = SpecificationAnswerTest.specification("paging", """
+                paginate loop {
+                  cursor from = more
+                  until more is null
+                  call page()
+                }
+
+                get page "http://localhost/list?from=${from}" {
+                  items jq '.items[]' key jq '.id' {
+                    store item
+                  }
+                  next more = jq '.next'
+                }
+                """);
+        String body = body(specification, 200, "application/json", "{}", Map.of());
+
+        assertEquals("Give the id of the function to try, once, as the query parameter 'function'",
+                message(client.post(DRY_RUN, body)));
+        assertEquals("'loop' is a paginate, and a dry run tries one page: give the id of the function it calls, 'page'",
+                message(client.post(DRY_RUN + "?function=loop", body)));
+        assertEquals("The body is not JSON", message(client.post(DRY_RUN + "?function=page", "{\"" + SECRET)));
+        assertEquals("'response' is missing, or is not an object",
+                message(client.post(DRY_RUN + "?function=page", "{\"specification\": \"" + SECRET + "\"}")));
+    }
+
+    static String message(ResponseHelper<String> response) {
+        assertEquals(400, response.response().statusCode(), response.body());
+        JsonNode answer = json(response.body());
+        assertEquals(List.of("message"), SpecificationAnswerTest.names(answer));
+        return answer.get("message").textValue();
+    }
+
+    // a header whose name is secret is masked in the answer; the log shows neither the body, nor the text, nor a
+    // variable's value
+    @Test
+    @Timeout(60)
+    void thatSecretsReachNeitherTheAnswerNorTheLog() {
+        String specification = SpecificationAnswerTest.specification("secrets", """
+                get list "http://localhost/list" {
+                  header Authorization = "Bearer ${token}"
+                  items jq '.items[]' key jq '.id' {
+                    store item
+                  }
+                }
+                """);
+        String body = body(specification, 200, "application/json",
+                "{\"items\": [{\"id\": \"1\", \"secret\": \"" + SECRET + "-body\"}]}", Map.of("token", SECRET));
+
+        StringBuilder log = new StringBuilder();
+        JsonNode answer = SpecificationAnswerTest.capturingTheLog(log, () -> tried("list", body));
+
+        assertEquals("****", answer.get("request").get("headers").get("Authorization").get(0).textValue());
+        assertFalse(answer.toString().contains(SECRET + "\""), "the variable's value is masked: " + answer);
+        assertFalse(log.toString().contains(SECRET), log::toString);
+        assertFalse(log.toString().contains("Bearer"), log::toString);
+    }
+
+    @Test
+    void thatTheDryRunIsAuthenticated() throws IOException, InterruptedException {
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(server.testURL(DRY_RUN + "?function=list")))
+                    .POST(HttpRequest.BodyPublishers.ofString(body(SpecificationAnswerTest.wrongExpression(), 200,
+                            "application/json", "{}", Map.of())));
+
+            HttpResponse<String> without = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> wrong = http.send(request.header("Authorization", "Bearer wrong-token").build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(401, without.statusCode());
+            assertEquals("", without.body());
+            assertEquals(401, wrong.statusCode());
+            assertEquals("", wrong.body());
+        }
+    }
+}

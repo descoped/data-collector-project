@@ -119,7 +119,7 @@ class TaskControllerTest {
                 recordingContentStore(testServer.getConfiguration(), storeCalls));
         NavigableMap<String, Controller> controllers = new TreeMap<>(Map.of(
                 "/tasks", new TaskController(workerService),
-                "/specifications", new SpecificationController()));
+                "/specifications", new SpecificationController(testServer.getConfiguration())));
         Undertow server = Undertow.builder()
                 .addHttpListener(0, "localhost")
                 .setHandler(new AuthenticationHandler(passing(new CountDownLatch(1)), new DispatchController(controllers)))

@@ -1,0 +1,101 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.model.Call;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
+ * items, in the page's order, and each call a step makes, which is told here in place of running the called function.
+ * The function's own request, and what its items store, are what the setup's client and content store get. A run has
+ * none.
+ */
+public final class Rehearsal implements Page.Listener {
+
+    /**
+     * A call a step made, which the dry run did not follow.
+     *
+     * @param position  the position of the item the call is under, or {@code null} for a call outside the items
+     * @param function  the id of the called function
+     * @param arguments the call's own arguments, in its order, as they were read
+     * @param request   the request the called function would send first: its own, or that of a paginate's first page
+     */
+    public record Called(String position, String function, Map<String, Object> arguments, Request request) {
+    }
+
+    /**
+     * What the steps of the page did.
+     *
+     * @param positions   the positions of the page's items, in the page's order; empty when it has none
+     * @param calls       the calls, those of one item in its order; items run at once, so the calls of two items come
+     *                    in no fixed order
+     * @param next        the page's {@code next} values, in the order they were read; empty before they are read
+     * @param endOfStream whether the page found no items, which ends the stream
+     * @param until       whether the {@code until} of the page's paginate holds, or {@code null} when the function is
+     *                    no paginate's page, or the page ended the stream or failed
+     * @param keptPage    the position the page document would be kept at, or {@code null} when it is not kept
+     * @param failure     the failure that ended the steps, or {@code null}
+     */
+    public record Outcome(List<String> positions, List<Called> calls, Map<String, Object> next, boolean endOfStream,
+                          Boolean until, String keptPage, RuntimeException failure) {
+    }
+
+    private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
+    private final List<Called> calls = Collections.synchronizedList(new ArrayList<>());
+
+    Rehearsal() {
+        // filled as the steps run
+    }
+
+    // a call a step made, told in place of running it
+    void called(Call call, Map<String, Object> variables, Request request, Slot slot) {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        call.arguments().keySet().forEach(name -> arguments.put(name, variables.get(name)));
+        calls.add(new Called(slot == null ? null : slot.position(), call.target(), arguments, request));
+    }
+
+    // what the steps did, once they have ended
+    Outcome outcome(Page page, Boolean until, String keptPage, RuntimeException failure) {
+        Map<String, Object> next = Collections.unmodifiableMap(new LinkedHashMap<>(page == null ? Map.of() : page.next()));
+        boolean endOfStream = page != null && page.isEndOfStream();
+        synchronized (positions) {
+            synchronized (calls) {
+                return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
+                        failure == null ? until : null, failure == null ? keptPage : null, failure);
+            }
+        }
+    }
+
+    /**
+     * The page's items are counted: their positions are kept.
+     *
+     * @param items the positions, in the page's order
+     */
+    @Override
+    public void expected(List<String> items) {
+        positions.addAll(items);
+    }
+
+    /**
+     * Positions of the page were released: nothing to do, no paginate reads ahead.
+     *
+     * @param count how many
+     */
+    @Override
+    public void released(int count) {
+        // no paginate reads ahead
+    }
+
+    /**
+     * Something about the page changed: nothing to do, no paginate waits for it.
+     */
+    @Override
+    public void changed() {
+        // no paginate waits for the page
+    }
+}

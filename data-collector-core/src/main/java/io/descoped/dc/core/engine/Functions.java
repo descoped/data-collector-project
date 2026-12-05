@@ -41,6 +41,9 @@ import java.util.stream.Collectors;
  * {@code process} step sets variables of the later steps of its function ({@link Processes}).
  * <p>
  * The temporary file of an item stream is deleted when the steps of its function have ended, however they end.
+ * <p>
+ * In a dry run ({@link Rehearsal}) a call is told, with the request its function would send first, and not followed,
+ * and a {@code console} logs nothing; every other step runs as in a run.
  */
 final class Functions {
 
@@ -57,10 +60,12 @@ final class Functions {
     private final Masking masking;
     private final EngineEvents events;
     private final RunControl control;
+    // the dry run the steps run in, or null in a run
+    private final Rehearsal rehearsal;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Expressions expressions,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
-              Masking masking, EngineEvents events, RunControl control) {
+              Masking masking, EngineEvents events, RunControl control, Rehearsal rehearsal) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -72,6 +77,7 @@ final class Functions {
         this.masking = masking;
         this.events = events;
         this.control = control;
+        this.rehearsal = rehearsal;
     }
 
     /**
@@ -82,6 +88,17 @@ final class Functions {
      */
     void start(String id, Frame start) {
         run(functions.get(id), start.variables(), start);
+    }
+
+    /**
+     * Runs a request function on its own, under a page that no paginate reads: the one page of a dry run.
+     *
+     * @param id        the function's id
+     * @param variables its variables
+     * @param page      the page
+     */
+    void alone(String id, Map<String, Object> variables, Page page) {
+        request((Request) functions.get(id), variables, Frame.start(variables), page);
     }
 
     /**
@@ -232,14 +249,38 @@ final class Functions {
     private void step(Step step, Frame frame) {
         control.check();
         switch (step) {
-            case Call call -> run(functions.get(call.target()),
-                    arguments(call, frame.variables(), frame.document(), frame.body()), frame);
+            case Call call -> call(call, frame);
             case Store store -> store(store, frame);
             case Each each -> each(each, frame);
             case Console _ -> console(frame);
             case ProcessStep process -> processes.run(process, frame);
             case Items _, Next _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
         }
+    }
+
+    // a call runs its function; in a dry run it is told, with the request its function would send first, and not
+    // followed
+    private void call(Call call, Frame frame) {
+        Map<String, Object> arguments = arguments(call, frame.variables(), frame.document(), frame.body());
+        if (rehearsal == null) {
+            run(functions.get(call.target()), arguments, frame);
+        } else {
+            rehearsal.called(call, arguments, firstRequest(call, arguments, frame), frame.slot());
+        }
+    }
+
+    // the request a called function sends first: a request function's own, or that of a paginate's first page, whose
+    // call reads its arguments from the document of the frame the paginate is called in
+    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments, Frame frame) {
+        return switch (functions.get(call.target())) {
+            case Request request -> sender.request(request, arguments);
+            case Paginate paginate -> {
+                Map<String, Object> page = new LinkedHashMap<>(arguments);
+                page.put(paginate.cursor().alias(), PageLoop.cursor(paginate, arguments));
+                yield firstRequest(paginate.page(), arguments(paginate.page(), page, frame.document(), frame.body()),
+                        frame);
+            }
+        };
     }
 
     // stores at the position of the item the frame is under: the item itself with its state, or the function's response
@@ -268,9 +309,10 @@ final class Functions {
         }
     }
 
-    // the state at a step, at DEBUG: the URL masked, the variables masked, the document
+    // the state at a step, at DEBUG: the URL masked, the variables masked, the document; nothing in a dry run, whose
+    // response and variables its caller sent
     private void console(Frame frame) {
-        if (!LOG.isDebugEnabled()) {
+        if (rehearsal != null || !LOG.isDebugEnabled()) {
             return;
         }
         String variables = masking.variables(frame.variables()).entrySet().stream()
