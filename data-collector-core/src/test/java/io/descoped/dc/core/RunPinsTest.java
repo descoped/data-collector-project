@@ -2,6 +2,8 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
@@ -9,6 +11,7 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -20,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -197,12 +201,15 @@ class RunPinsTest {
         }
     }
 
-    // the whole download of enhetsregisteret, from the real service, read with json-items: a live test, run by -P live
+    // the whole download of enhetsregisteret, from the real service, read with json-items: a live test, run by -P live.
+    // More than a million entries: the run writes to the store that drops what it is given, since the case's own
+    // store keeps every entry in memory, which the test JVM does not have
     @Tag("live")
     @Test
     @Timeout(3600)
     void thatTheBrregDownloadIsReadWithJsonItems() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of(testServer);
+             ContentStore dropping = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of())) {
             engineCase.settings()
                     .configure("data.collector.http.client.timeout.seconds", "3600")
                     .configure("data.collector.http.request.timeout.seconds", "3600");
@@ -216,10 +223,11 @@ class RunPinsTest {
                         }
                       }
                     }
-                    """);
+                    """, dropping);
             run.thread().join(Duration.ofSeconds(3500).toMillis());
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
-            assertTrue(engineCase.store().lastPosition(TOPIC) != null, "the download holds entries");
+            Ending ending = run.awaitEnd();
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertTrue(dropping.lastPosition(TOPIC) != null, "the download holds entries");
         }
     }
 
