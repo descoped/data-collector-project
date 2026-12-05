@@ -60,12 +60,12 @@
 
         <!-- The Descoped libraries: rawdata-client 3 needs service-provider-api 3 under the module name 2 used, so these
              move between majors together. -->
-        <service-provider-api.version>3.0.1</service-provider-api.version>
-        <dynamic-configuration.version>3.1.0</dynamic-configuration.version>
+        <service-provider-api.version>3.1.1</service-provider-api.version>
+        <dynamic-configuration.version>3.2.0</dynamic-configuration.version>
         <secrets-client-api.version>3.0.0</secrets-client-api.version>
         <secrets-provider.version>3.0.0</secrets-provider.version>
         <encryption-util.version>3.0.1</encryption-util.version>
-        <rawdata-client.version>3.2.0-SNAPSHOT</rawdata-client.version>
+        <rawdata-client.version>3.2.1</rawdata-client.version>
 
         <slf4j.version>2.0.20</slf4j.version>
         <log4j2.version>2.26.1</log4j2.version>
