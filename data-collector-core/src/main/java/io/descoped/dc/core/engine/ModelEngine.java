@@ -154,12 +154,26 @@ public final class ModelEngine {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
         } catch (RuntimeException e) {
-            // a stopped run ends with the stop's failure, whichever of its threads was first to end on the stop
+            // a stopped run ends with the stop's failure, whichever of its threads was first to end on the stop; a
+            // failure of its own that the run had when the stop came is kept beside it
             if (control.isStopped()) {
-                throw control.stopped();
+                RuntimeException stopped = control.stopped();
+                if (!isTermination(e)) {
+                    stopped.addSuppressed(e);
+                }
+                throw stopped;
             }
             throw e;
         }
+    }
+
+    private static boolean isTermination(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TerminationException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the run's work: its variables, then its start function
