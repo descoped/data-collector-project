@@ -42,6 +42,11 @@ public final class SpecificationDump {
     private static final String VARIABLE = "variable";
     private static final String EXPRESSION = "expression";
     private static final String SIGN = "sign";
+    private static final String METHOD = "method";
+    private static final String URL = "url";
+    private static final String BODY = "body";
+    private static final String RETRY = "retry";
+    private static final String ACCEPT = "accept";
 
     private final StringBuilder text = new StringBuilder();
 
@@ -72,6 +77,7 @@ public final class SpecificationDump {
         map(1, VARIABLES, specification.variables(), this::value);
         property(1, "certificate", specification.certificate());
         list(1, "identities", specification.identities(), this::identity);
+        list(1, "logins", specification.logins(), this::login);
         list(1, "functions", specification.functions().values(), this::function);
         property(1, "start", specification.start());
     }
@@ -88,6 +94,27 @@ public final class SpecificationDump {
         map(field, "claims", identity.claims(), this::value);
     }
 
+    private void login(Login login, int depth) {
+        line(depth, "Login");
+        int field = depth + 1;
+        property(field, ID, login.id());
+        list(field, "requests", login.requests(), this::loginRequest);
+        valueLists(field, HEADERS, login.headers());
+    }
+
+    private void loginRequest(LoginRequest request, int depth) {
+        line(depth, "LoginRequest");
+        int field = depth + 1;
+        property(field, METHOD, request.method());
+        node(field, URL, request.url(), this::value);
+        valueLists(field, HEADERS, request.headers());
+        node(field, BODY, request.body(), this::body);
+        node(field, RETRY, request.retry(), this::retry);
+        list(field, ACCEPT, request.accept(), this::accept);
+        list(field, "next", request.next(), this::step);
+        node(field, "expires", request.expires(), this::query);
+    }
+
     private void function(Function function, int depth) {
         switch (function) {
             case Request request -> request(request, depth);
@@ -99,12 +126,13 @@ public final class SpecificationDump {
         line(depth, "Request");
         int field = depth + 1;
         property(field, ID, request.id());
-        property(field, "method", request.method());
-        node(field, "url", request.url(), this::value);
+        property(field, METHOD, request.method());
+        node(field, URL, request.url(), this::value);
+        property(field, "login", request.login());
         valueLists(field, HEADERS, request.headers());
-        node(field, "body", request.body(), this::body);
-        node(field, "retry", request.retry(), this::retry);
-        list(field, "accept", request.accept(), this::accept);
+        node(field, BODY, request.body(), this::body);
+        node(field, RETRY, request.retry(), this::retry);
+        list(field, ACCEPT, request.accept(), this::accept);
         list(field, STEPS, request.steps(), this::step);
     }
 

@@ -505,7 +505,7 @@ The answer of a page:
 | Field | Meaning |
 |---|---|
 | `function` | the id of the function tried |
-| `request` | the function's request, which the saved response answered: `method`, `url` (filled in) and `headers` (secret values `****`); `null` when it was not made, as when a variable it reads is not set |
+| `request` | the function's request, which the saved response answered: `method`, `url` (filled in), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a variable it reads is not set. A dry run runs no login: each header of the request's login is `****` |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a paginate's first page) |
 | `next` | the `next` values, by name, each with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text. The `arguments` of a call are written the same way |

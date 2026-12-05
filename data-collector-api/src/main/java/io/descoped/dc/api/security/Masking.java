@@ -4,6 +4,8 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.http.Headers;
 
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -78,6 +80,21 @@ public final class Masking {
                 .filter(name -> !name.isEmpty())
                 .map(name -> name.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toUnmodifiableSet()));
+    }
+
+    /**
+     * These secret headers and the given ones: a login's headers are secret whatever their names.
+     *
+     * @param headers further secret header names
+     * @return the masking
+     */
+    public Masking withSecretHeaders(Collection<String> headers) {
+        if (headers.isEmpty()) {
+            return this;
+        }
+        Set<String> names = new HashSet<>(additionalHeaders);
+        headers.forEach(name -> names.add(name.toLowerCase(Locale.ROOT)));
+        return new Masking(Set.copyOf(names));
     }
 
     /**

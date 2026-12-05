@@ -37,12 +37,77 @@ Specification
           Template "https://api.example/"
         "tenant"
           Expression "tenantId"
+  logins
+    Login
+      id "api"
+      requests
+        LoginRequest
+          method POST
+          url
+            Template "${baseURL}/oauth/token"
+          headers
+            "Accept"
+              Template "application/json"
+          body
+            Form
+              value
+                Template "grant_type=client_credentials&assertion=${GRANT}"
+              sign
+                Sign
+                  identity "signer"
+                  bind "GRANT"
+          retry null
+          accept
+            Accept
+              codes
+                StatusRange
+                  from 200
+                  to 200
+              when null
+          next
+            Next
+              name "grant"
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".access_token"
+                  input null
+                  bindings {}
+          expires
+            LanguageQuery
+              language "jq"
+              text ".expires_in"
+              input null
+              bindings {}
+        LoginRequest
+          method GET
+          url
+            Template "${baseURL}/exchange"
+          headers
+            "Authorization"
+              Template "Bearer ${grant}"
+          body null
+          retry
+            Retry
+              status 503
+              every PT1S
+          accept []
+          next
+            Next
+              name "token"
+              query
+                ResponseBody
+          expires null
+      headers
+        "Authorization"
+          Template "Bearer ${token}"
   functions
     Request
       id "sign-in"
       method POST
       url
         Template "${baseURL}/token"
+      login null
       headers
         "Content-Type"
           Template "text/plain"
@@ -97,6 +162,7 @@ Specification
       method PUT
       url
         Template "${baseURL}/upload"
+      login "api"
       headers {}
       body
         Multipart
@@ -129,6 +195,7 @@ Specification
       method POST
       url
         Template "${baseURL}/form"
+      login null
       headers {}
       body
         Form
@@ -164,6 +231,7 @@ Specification
       method GET
       url
         Template "${baseURL}/page?from=${from}"
+      login null
       headers {}
       body null
       retry null
@@ -279,6 +347,7 @@ Specification
       method DELETE
       url
         Template "${baseURL}/stream"
+      login null
       headers {}
       body null
       retry null

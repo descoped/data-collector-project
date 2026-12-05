@@ -11,7 +11,6 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.BusinessSSLResource;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.services.ObjectCreator;
 import io.descoped.dc.api.services.Services;
 import io.descoped.dc.api.ids.TimeOrderedIds;
@@ -634,7 +633,8 @@ public class Worker {
             // run without a worker; one that does not pass every step does not run
             SpecificationCheck check = SpecificationCheck.of(model, variables.keySet());
             if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
-                LOG.info("Execute specification:\n{}", MaskedModel.dump(model, Masking.of(configurationMap)));
+                LOG.info("Execute specification:\n{}", MaskedModel.dump(model,
+                        ModelEngine.masking(configurationMap, model)));
             }
             if (check.hasErrors()) {
                 throw new PlanException(check.diagnostics());

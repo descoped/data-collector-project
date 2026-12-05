@@ -5,6 +5,8 @@ import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
@@ -99,7 +101,7 @@ class PrintDiagnosticsTest {
                         "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
                                 + " writes a multipart body as its part lines"),
                 new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", "t", null, Map.of(), Map.of(), null,
-                        List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
+                        List.of(), List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
                         + " function; the text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
                         "print.unknown-start - (start): the start 'g' is not a function of the specification; the"
@@ -110,6 +112,9 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.DUPLICATE_NEXT, duplicateNext(), "print.duplicate-next f#1.0 (name): the next"
                         + " value 'n' is given twice in the function 'f'; the text reads the next values of a function"
                         + " by name"),
+                new Case(PrintCodes.DUPLICATE_AUTH, withLogins(List.of(login(NEXT), login("m"))),
+                        "print.duplicate-auth - (logins): the login 'api' is there twice; the text names each login"
+                        + " once, by its id"),
                 new Case(PrintCodes.TOO_DEEP, Models.specification(Models.get(F, nested(65))), "print.too-deep f#0"
                         + ".0".repeat(64) + " (null): items and each blocks nest deeper than 64 here; the text holds"
                         + " at most 64 in one another"));
@@ -183,6 +188,18 @@ class PrintDiagnosticsTest {
     }
 
     @Test
+    void aNextValueGivenTwiceInALoginIsADuplicateNext() {
+        Login login = login(NEXT);
+        Login twice = new Login(login.id(), List.of(login.requests().getFirst(), login.requests().getFirst()),
+                login.headers());
+        PrintResult result = SpecificationPrinter.print(withLogins(List.of(twice)));
+        assertNull(result.text());
+        assertEquals("print.duplicate-next auth api:requests[1]:next[0] (name): the next value 'n' is given twice in"
+                + " the login 'api'; the text reads the next values of a login by name",
+                Printed.diagnostics(result.diagnostics()));
+    }
+
+    @Test
     void aStartThatIsNotTheFirstFunctionIsPrintedFirst() {
         Specification model = withStart(Models.specification(Models.get(FIRST), Models.get(SECOND)), SECOND);
         String text = Printed.text(model, "start");
@@ -198,7 +215,7 @@ class PrintDiagnosticsTest {
         List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
                 new Next(NEXT, new LanguageQuery("body", ".", null, Map.of())),
                 new io.descoped.dc.api.model.Call("f\ng", Map.of(), List.of()));
-        return Models.specification(new Request("a b", Method.POST, Models.URL,
+        return Models.specification(new Request("a b", Method.POST, Models.URL, null,
                 Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
                 null))), null, List.of(), steps));
     }
@@ -206,13 +223,13 @@ class PrintDiagnosticsTest {
     // a line break in an expression, in an expression of a template and in the text of a query; one in the text of a
     // template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, Method.GET, new Expression("a\nb"), Map.of("h",
+        return Models.specification(new Request(F, Method.GET, new Expression("a\nb"), null, Map.of("h",
                 List.of(new Template("a\n${x\ny}"))), null, null, List.of(),
                 List.of(new Next(NEXT, Models.jq(".\n")))));
     }
 
     private static Specification unbalanced() {
-        return Models.specification(new Request(F, Method.GET, new Expression("a}b"), Map.of("h",
+        return Models.specification(new Request(F, Method.GET, new Expression("a}b"), null, Map.of("h",
                 List.of(new Template("x ${a"))), null, null, List.of(), List.of()));
     }
 
@@ -223,11 +240,23 @@ class PrintDiagnosticsTest {
     }
 
     private static Request retry(Duration every) {
-        return new Request(F, Method.GET, Models.URL, Map.of(), null, new Retry(503, every), List.of(), List.of());
+        return new Request(F, Method.GET, Models.URL, null, Map.of(), null, new Retry(503, every), List.of(), List.of());
     }
 
     private static Request body(RequestBody body) {
-        return new Request(F, Method.POST, Models.URL, Map.of(), body, null, List.of(), List.of());
+        return new Request(F, Method.POST, Models.URL, null, Map.of(), body, null, List.of(), List.of());
+    }
+
+    // the login 'api' of one request, which gives the next value of the name
+    private static Login login(String next) {
+        return new Login("api", List.of(new LoginRequest(Method.POST, Models.URL, Map.of(), null, null, List.of(),
+                List.of(new Next(next, DOT)), null)), Map.of("Authorization", List.of(VALUE)));
+    }
+
+    private static Specification withLogins(List<Login> logins) {
+        Specification model = Models.specification(Models.get(F));
+        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
+                model.variables(), model.certificate(), model.identities(), logins, model.functions(), model.start());
     }
 
     private static JwtIdentity identity() {
@@ -245,6 +274,6 @@ class PrintDiagnosticsTest {
 
     private static Specification withStart(Specification model, String start) {
         return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
-                model.variables(), model.certificate(), model.identities(), model.functions(), start);
+                model.variables(), model.certificate(), model.identities(), model.logins(), model.functions(), start);
     }
 }

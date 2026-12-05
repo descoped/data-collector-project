@@ -217,8 +217,11 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 
 - **Secret headers** keep their names; their values become `****`. A header is secret when it is `Authorization`,
   `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `signature` or
-  `password` (any case), or when `data.collector.secret-headers` names it. This applies to the request and response
-  headers in `manifest.json`, in the message of a failed HTTP status, and to the specification's headers on `/health`.
+  `password` (any case), when `data.collector.secret-headers` names it, or when a login (`auth`) of the
+  specification gives it. This applies to the request and response headers in `manifest.json`, in the message of a
+  failed HTTP status, and to the specification's headers on `/health`.
+- **A login** (`auth`) keeps its `next` values to itself: no function, log or message gets them, and the headers it
+  gives are secret headers.
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
   information become `****`, and the fragment is left out.
 - **Bodies and documents** are given by their length and content type, never their content: a failed HTTP status, a
@@ -231,7 +234,7 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   whose names are secret, as for headers.
 - **Configuration values** are masked on `/health`.
 - **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
-  values and state whose names are secret, as `****`. It reads none of the server's configuration as `ENV`, so no
+  values and state whose names are secret, as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the server's configuration as `ENV`, so no
   configuration value reaches its answer, and it logs nothing of its body, the text or a variable's value.
 
 ### Client certificate settings

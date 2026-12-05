@@ -19,6 +19,7 @@ Specification
       Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
   certificate "ske-test-certs"
   identities []
+  logins []
   functions
     Paginate
       id "loop"
@@ -41,6 +42,7 @@ Specification
       method GET
       url
         Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}"
+      login null
       headers {}
       body null
       retry null
@@ -105,6 +107,7 @@ Specification
       method GET
       url
         Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
+      login null
       headers {}
       body null
       retry null

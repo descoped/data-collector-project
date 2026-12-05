@@ -4,6 +4,8 @@ import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
@@ -22,8 +24,9 @@ import java.util.stream.Collectors;
 
 /**
  * The text of a model of a specification for a log: its canonical text ({@link SpecificationDump}), with the value
- * masked of every header, variable, claim and state entry whose name is secret, and of every query parameter of a URL
- * whose name is secret. A secret written into another text (a URL's path, a body) is printed as written.
+ * masked of every header, variable, claim and state entry whose name is secret, of every query parameter of a URL
+ * whose name is secret, and of every header a login gives, whatever its name. A secret written into another text (a
+ * URL's path, a body) is printed as written.
  */
 final class MaskedModel {
 
@@ -51,16 +54,29 @@ final class MaskedModel {
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
         return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), headers(model.headers()),
                 values(model.variables()), model.certificate(),
-                model.identities().stream().map(this::identity).toList(), functions, model.start());
+                model.identities().stream().map(this::identity).toList(),
+                model.logins().stream().map(this::login).toList(), functions, model.start());
     }
 
     private Function function(Function function) {
         return switch (function) {
-            case Request request -> new Request(request.id(), request.method(), url(request.url()),
+            case Request request -> new Request(request.id(), request.method(), url(request.url()), request.login(),
                     headers(request.headers()), request.body(), request.retry(), request.accept(),
                     steps(request.steps()));
             case Paginate paginate -> paginate;
         };
+    }
+
+    // a login's headers are its secrets: every value masked
+    private Login login(Login login) {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        login.headers().forEach((name, values) -> headers.put(name, values.stream().<Value>map(_ -> MASK).toList()));
+        return new Login(login.id(), login.requests().stream().map(this::loginRequest).toList(), headers);
+    }
+
+    private LoginRequest loginRequest(LoginRequest request) {
+        return new LoginRequest(request.method(), url(request.url()), headers(request.headers()), request.body(),
+                request.retry(), request.accept(), request.next(), request.expires());
     }
 
     private JwtIdentity identity(JwtIdentity identity) {

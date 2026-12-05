@@ -32,7 +32,12 @@ import java.util.Optional;
  *   <li>the parts of a query are found under the query's own address: {@code .part("input")} for its input (the text
  *       from its first term to the input's last term), {@code .part("text")} for the raw literal of a language query,
  *       {@code .part("bindings").key(name)}, {@code .part("expression")} and {@code .part("bind")} for the name after
- *       {@code as} that an expression reads.</li>
+ *       {@code as} that an expression reads;</li>
+ *   <li>a login is {@code StepAddress.login(id)}, its whole text; its requests {@code .part("requests").index(i)},
+ *       each the text of the request, with its fields as a request's are, its <code>next</code> lines
+ *       {@code .part("next").index(j)} (their {@code name} and {@code query} under them) and the query of its
+ *       <code>expires</code> {@code .part("expires")}; its headers {@code .part("headers").key(name).index(i)}. The
+ *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login.</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a paginate without
  * <code>read-ahead</code>) has no place.
@@ -153,6 +158,16 @@ public final class SourceMap {
     }
 
     /**
+     * A login, from its first word to its closing brace.
+     *
+     * @param id the login's id
+     * @return the place, or empty when there is no such login
+     */
+    public Optional<SourcePlace> login(String id) {
+        return get(StepAddress.login(id));
+    }
+
+    /**
      * A function, from its first word to its closing brace.
      *
      * @param id the function's id
@@ -194,8 +209,9 @@ public final class SourceMap {
     }
 
     /**
-     * What an address names: a function, a step or a field of one, as the type's description says. The address may
-     * be a call path from the start function: its last function, and what follows it, is found.
+     * What an address names: a function, a step or a field of one, or a login or a part of one, as the type's
+     * description says. The address may be a call path from the start function: its last function, and what follows
+     * it, is found.
      *
      * @param address the address
      * @return the place, or empty when the model has no such part, or the text left it out

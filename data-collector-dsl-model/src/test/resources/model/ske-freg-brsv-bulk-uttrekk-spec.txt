@@ -29,42 +29,51 @@ Specification
       timeToLive
         Expression "jwtGrantTimeToLiveInSeconds"
       claims {}
+  logins
+    Login
+      id "maskinporten"
+      requests
+        LoginRequest
+          method POST
+          url
+            Template "https://maskinporten.no/token/v1/token"
+          headers {}
+          body
+            Form
+              value
+                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+              sign
+                Sign
+                  identity "maskinporten"
+                  bind "JWT_GRANT"
+          retry null
+          accept []
+          next
+            Next
+              name "accessToken"
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".access_token"
+                  input null
+                  bindings {}
+          expires
+            LanguageQuery
+              language "jq"
+              text ".expires_in"
+              input null
+              bindings {}
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
   functions
-    Request
-      id "maskinporten-jwt-grant"
-      method POST
-      url
-        Template "https://maskinporten.no/token/v1/token"
-      headers {}
-      body
-        Form
-          value
-            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-          sign
-            Sign
-              identity "maskinporten"
-              bind "JWT_GRANT"
-      retry null
-      accept []
-      steps
-        Call
-          target "create-job"
-          arguments
-            "accessToken"
-              LanguageQuery
-                language "jq"
-                text ".access_token"
-                input null
-                bindings {}
-          require []
     Request
       id "create-job"
       method GET
       url
         Template "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
+      login "maskinporten"
+      headers {}
       body null
       retry null
       accept []
@@ -79,7 +88,7 @@ Specification
                 text ".jobbId"
                 input null
                 bindings {}
-          require ["accessToken", "jobId"]
+          require ["jobId"]
     Paginate
       id "loop"
       cursor
@@ -95,15 +104,14 @@ Specification
         Call
           target "batch-list"
           arguments {}
-          require ["accessToken", "jobId", "fromBatch"]
+          require ["jobId", "fromBatch"]
     Request
       id "batch-list"
       method GET
       url
         Template "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}"
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
+      login "maskinporten"
+      headers {}
       body null
       retry
         Retry
@@ -139,7 +147,7 @@ Specification
                     text "."
                     input null
                     bindings {}
-              require ["accessToken"]
+              require []
         Next
           name "nextBatch"
           query
@@ -153,9 +161,8 @@ Specification
       method GET
       url
         Template "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk"
+      login "maskinporten"
       headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
         "Accept"
           Template "application/xml"
       body null
@@ -166,4 +173,4 @@ Specification
           key
             Template "person"
           state {}
-  start "maskinporten-jwt-grant"
+  start "create-job"

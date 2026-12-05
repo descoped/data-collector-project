@@ -24,6 +24,11 @@ public final class ModelCodes {
     public static final String DUPLICATE_IDENTITY = "model.duplicate-identity";
 
     /**
+     * Two logins (<code>auth</code>) with the same name.
+     */
+    public static final String DUPLICATE_AUTH = "model.duplicate-auth";
+
+    /**
      * Two <code>claim</code> lines of an identity with the same name.
      */
     public static final String DUPLICATE_CLAIM = "model.duplicate-claim";
@@ -49,15 +54,16 @@ public final class ModelCodes {
     public static final String DUPLICATE_BINDING = "model.duplicate-binding";
 
     /**
-     * Two <code>next</code> steps of one function with the same name.
+     * Two <code>next</code> steps of one function, or two <code>next</code> lines of one login, with the same name.
      */
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
      * A second line of a kind a block has at most one of: <code>topic</code>, <code>limit</code> and
-     * <code>certificate</code> in the specification, <code>body</code> and <code>retry</code> in a request,
-     * <code>cursor</code>, <code>until</code>, <code>read-ahead</code> and <code>keep-pages</code> in a paginate, and
-     * each line but <code>claim</code> in an identity.
+     * <code>certificate</code> in the specification, <code>auth</code>, <code>body</code> and <code>retry</code> in a
+     * request, <code>expires</code> in a request of a login, <code>cursor</code>, <code>until</code>,
+     * <code>read-ahead</code> and <code>keep-pages</code> in a paginate, and each line but <code>claim</code> in an
+     * identity.
      */
     public static final String REPEATED_LINE = "model.repeated-line";
 
@@ -72,8 +78,9 @@ public final class ModelCodes {
     public static final String MISSING_TOPIC = "model.missing-topic";
 
     /**
-     * A paginate without <code>cursor</code> or <code>until</code>, or an identity without one of
-     * <code>bundle</code>, <code>issuer</code>, <code>audience</code>, <code>scope</code> and <code>ttl</code>.
+     * A paginate without <code>cursor</code> or <code>until</code>, an identity without one of
+     * <code>bundle</code>, <code>issuer</code>, <code>audience</code>, <code>scope</code> and <code>ttl</code>, or a
+     * login without a <code>header</code> line.
      */
     public static final String MISSING_LINE = "model.missing-line";
 
@@ -128,7 +135,7 @@ public final class ModelCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_VARIABLE, DUPLICATE_IDENTITY,
-            DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE, DUPLICATE_BINDING,
+            DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE, DUPLICATE_BINDING,
             DUPLICATE_NEXT, REPEATED_LINE, BODY_WITH_PARTS, MISSING_TOPIC, MISSING_LINE, OUT_OF_RANGE, REVERSED_RANGE,
             AS_WITHOUT_EXPRESSION, EXPRESSION_WITHOUT_AS, MISPLACED_TERM, ESCAPED_EXPRESSION, NOT_PLAIN_TEXT,
             BLANK_TEXT);

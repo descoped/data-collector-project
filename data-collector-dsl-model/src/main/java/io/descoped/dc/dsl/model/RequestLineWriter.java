@@ -5,7 +5,6 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Part;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
@@ -19,6 +18,7 @@ import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 
@@ -31,7 +31,7 @@ import java.util.Map;
  * The lines of one request, the mirror of {@link RequestLineReader}: the values of a header are one line each, in
  * order; a multipart body is its <code>part</code> lines; one {@link Accept} is one <code>accept</code> line, and a
  * range of one code is the code alone; a retry waits for a duration in the largest unit that gives it exactly. The
- * lines are in the order headers, body or parts, retry, accept.
+ * lines are in the order auth, headers, body or parts, retry, accept.
  */
 final class RequestLineWriter {
 
@@ -42,31 +42,40 @@ final class RequestLineWriter {
     private static final String BODY = "body";
     private static final String VALUE = "value";
     private static final String EVERY = "every";
-    private static final String FUNCTION = "function";
     private static final String SECONDS = "s";
 
     private final Printing printing;
     private final StepAddress at;
-    private final String function;
+    private final String owner;
     private final List<RequestLine> lines = new ArrayList<>();
 
-    // at: the address of the request
-    RequestLineWriter(Printing printing, StepAddress at, String function) {
+    // at: the address of the request; owner: the request, for a message ("the function 'page'")
+    RequestLineWriter(Printing printing, StepAddress at, String owner) {
         this.printing = printing;
         this.at = at;
-        this.function = function;
+        this.owner = owner;
     }
 
-    List<RequestLine> lines(Request request) {
-        headers(printing, request.headers(), at, "headers", lines);
-        if (request.body() != null) {
-            body(request.body());
+    /**
+     * The lines of a request.
+     *
+     * @param login the id of the login the request uses, or {@code null}
+     */
+    List<RequestLine> lines(String login, Map<String, List<Value>> headers, RequestBody body, Retry retry,
+                            List<Accept> accept) {
+        if (login != null) {
+            lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    printing.name(login, at, "login", "the login")));
         }
-        if (request.retry() != null) {
-            retry(request.retry());
+        headers(printing, headers, at, "headers", lines);
+        if (body != null) {
+            body(body);
         }
-        for (int i = 0; i < request.accept().size(); i++) {
-            accept(request.accept().get(i), at.part("accept").index(i));
+        if (retry != null) {
+            retry(retry);
+        }
+        for (int i = 0; i < accept.size(); i++) {
+            accept(accept.get(i), at.part("accept").index(i));
         }
         return lines;
     }
@@ -95,7 +104,7 @@ final class RequestLineWriter {
             case Multipart multipart -> {
                 if (multipart.parts().isEmpty()) {
                     printing.report(PrintCodes.EMPTY_MULTIPART, at, BODY, "the multipart body of "
-                            + Printing.named(FUNCTION, function) + " has no part; the text writes a multipart body"
+                            + owner + " has no part; the text writes a multipart body"
                             + " as its part lines");
                 }
                 for (int i = 0; i < multipart.parts().size(); i++) {
@@ -114,8 +123,7 @@ final class RequestLineWriter {
                     printing.name(sign.bind(), signField, "bind", "the variable of the signed grant"));
         }
         return new Body(Printing.NO_SPAN, Printing.NO_TRIVIA, encoding, written,
-                ValueWriter.value(printing, value, field, VALUE, "the body of " + Printing.named("function",
-                        function)));
+                ValueWriter.value(printing, value, field, VALUE, "the body of " + owner));
     }
 
     private io.descoped.dc.dsl.syntax.Part part(Part part, StepAddress field) {
@@ -147,14 +155,14 @@ final class RequestLineWriter {
         }
         if (nanos % NANOS_PER_MILLI != 0) {
             printing.report(PrintCodes.INEXACT_DURATION, field, EVERY, "the wait of the retry of "
-                    + Printing.named(FUNCTION, function) + " is " + every + ", which no unit of the language"
+                    + owner + " is " + every + ", which no unit of the language"
                     + " (ms, s, m, h) gives in a whole number");
             return duration(1, SECONDS);
         }
         long millis = nanos / NANOS_PER_MILLI;
         if (seconds > (Long.MAX_VALUE - millis) / MILLIS_PER_SECOND) {
             printing.report(PrintCodes.OUT_OF_RANGE, field, EVERY, "the wait of the retry of "
-                    + Printing.named(FUNCTION, function) + " is " + every + ", more milliseconds, its only exact"
+                    + owner + " is " + every + ", more milliseconds, its only exact"
                     + " unit, than the language writes");
             return duration(1, SECONDS);
         }

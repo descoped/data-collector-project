@@ -27,34 +27,44 @@ Specification
       timeToLive
         Literal 30
       claims {}
+  logins
+    Login
+      id "maskinporten"
+      requests
+        LoginRequest
+          method POST
+          url
+            Template "https://ver2.maskinporten.no/token/v1/token"
+          headers {}
+          body
+            Form
+              value
+                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+              sign
+                Sign
+                  identity "maskinporten"
+                  bind "JWT_GRANT"
+          retry null
+          accept []
+          next
+            Next
+              name "accessToken"
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".access_token"
+                  input null
+                  bindings {}
+          expires
+            LanguageQuery
+              language "jq"
+              text ".expires_in"
+              input null
+              bindings {}
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
   functions
-    Request
-      id "maskinporten-jwt-grant"
-      method POST
-      url
-        Template "https://ver2.maskinporten.no/token/v1/token"
-      headers {}
-      body
-        Form
-          value
-            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-          sign
-            Sign
-              identity "maskinporten"
-              bind "JWT_GRANT"
-      retry null
-      accept []
-      steps
-        Call
-          target "loop"
-          arguments
-            "accessToken"
-              LanguageQuery
-                language "jq"
-                text ".access_token"
-                input null
-                bindings {}
-          require []
     Paginate
       id "loop"
       cursor
@@ -70,17 +80,16 @@ Specification
         Call
           target "event-list"
           arguments {}
-          require ["accessToken"]
+          require []
     Request
       id "event-list"
       method GET
       url
         Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=10&direction=forward"
+      login "maskinporten"
       headers
         "Content-Type"
           Template "application/xml"
-        "Authorization"
-          Template "Bearer ${accessToken}"
       body null
       retry null
       accept []
@@ -117,4 +126,4 @@ Specification
                   input null
                   bindings {}
               bindings {}
-  start "maskinporten-jwt-grant"
+  start "loop"

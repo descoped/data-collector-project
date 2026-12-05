@@ -2,6 +2,8 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
@@ -17,6 +19,7 @@ import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
@@ -35,6 +38,7 @@ import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -91,7 +95,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>code</td><td>{@link #code()}</td><td>term</td><td>{@link #term()}</td></tr>
  *     <tr><td>paginate</td><td>{@link #paginate()}</td><td>binding</td><td>{@link #binding()}</td></tr>
  *     <tr><td>paginate-line</td><td>{@link #paginateLine()}</td><td>value</td><td>{@link #value()}</td></tr>
- *     <tr><td></td><td></td><td>data-name</td><td>{@link #dataName()}</td></tr>
+ *     <tr><td>auth</td><td>{@link #auth()}</td><td>data-name</td><td>{@link #dataName()}</td></tr>
+ *     <tr><td>auth-request</td><td>{@link #authRequest()}</td><td>auth-step</td><td>{@link #authStep()}</td></tr>
  * </table>
  */
 class GrammarTest {
@@ -129,7 +134,10 @@ class GrammarTest {
                 header accept = "application/json"
                 var a = "1"
                 var b
-                identity id jwt {}"""));
+                identity id jwt {}
+                auth login {
+                 post "u" {}
+                }"""));
         var headers = specification.headers();
         assertEquals("\"t\"", assertInstanceOf(Topic.class, headers.get(0)).topic().written());
         assertEquals(5, assertInstanceOf(Limit.class, headers.get(1)).entries().value());
@@ -142,6 +150,67 @@ class GrammarTest {
         assertEquals("\"1\"", written(withValue.value()));
         assertNull(assertInstanceOf(Var.class, headers.get(5)).value());
         assertInstanceOf(Identity.class, headers.get(6));
+        assertInstanceOf(Auth.class, headers.get(7));
+    }
+
+    @Test
+    void auth() {
+        Auth smallest = (Auth) specification(wrap("auth login {\n post \"u\" {}\n}")).headers().getFirst();
+        assertEquals("login", smallest.name().text());
+        assertEquals(1, smallest.requests().size());
+        assertEquals(List.of(), smallest.headers());
+
+        Auth full = (Auth) specification(wrap("""
+                auth login {
+                 post "u" {}
+                 put ${v} {}
+                 header Authorization = "Bearer ${token}"
+                 header "X-Api.Key" = ${key}
+                }""")).headers().getFirst();
+        assertEquals(List.of(Method.POST, Method.PUT), full.requests().stream().map(AuthRequest::method).toList());
+        assertEquals(List.of("Authorization", "X-Api.Key"), full.headers().stream()
+                .map(header -> header.name().text()).toList());
+    }
+
+    @Test
+    void authRequest() {
+        Auth auth = (Auth) specification(wrap("""
+                auth login {
+                 delete "d" {}
+                 post "${url}/token" {
+                  header accept = "a"
+                  body form sign id as JWT "x"
+                  retry while 404 every 1s
+                  accept 200
+                  next token = jq '.access_token'
+                  expires after jq '.expires_in' seconds
+                  next other = body
+                 }
+                }
+                get f "u" {}""")).headers().getFirst();
+        AuthRequest smallest = auth.requests().getFirst();
+        assertEquals(Method.DELETE, smallest.method());
+        assertEquals("\"d\"", written(smallest.url()));
+        assertEquals(List.of(), smallest.lines());
+        assertEquals(List.of(), smallest.steps());
+        AuthRequest full = auth.requests().get(1);
+        assertEquals(4, full.lines().size());
+        assertInstanceOf(Body.class, full.lines().get(1));
+        assertEquals(3, full.steps().size());
+    }
+
+    @Test
+    void authStep() {
+        AuthRequest request = ((Auth) specification(wrap("""
+                auth login {
+                 post "u" {
+                  next token = jq '.t'
+                  expires after jq '.e' as e | ${e - 10} seconds
+                 }
+                }""")).headers().getFirst()).requests().getFirst();
+        assertEquals("token", assertInstanceOf(Next.class, request.steps().get(0)).name().text());
+        Expires expires = assertInstanceOf(Expires.class, request.steps().get(1));
+        assertEquals(2, expires.seconds().terms().size());
     }
 
     @Test
@@ -220,8 +289,10 @@ class GrammarTest {
                 part p = "v"
                 part q file "f.txt" = ${v} charset "UTF-8"
                 retry while 404 every 15s
-                accept 200""").lines();
+                accept 200
+                auth login""").lines();
         assertEquals("a", assertInstanceOf(HeaderLine.class, lines.get(0)).name().text());
+        assertEquals("login", assertInstanceOf(RequestAuth.class, lines.get(8)).name().text());
         Body form = assertInstanceOf(Body.class, lines.get(1));
         assertEquals(BodyEncoding.FORM, form.encoding());
         assertNull(form.sign());
@@ -570,7 +641,7 @@ class GrammarTest {
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
         Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
-        assertEquals(25, productions.size(), productions::toString);
+        assertEquals(28, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

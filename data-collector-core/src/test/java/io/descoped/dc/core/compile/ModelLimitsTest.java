@@ -5,8 +5,11 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
@@ -67,7 +70,7 @@ class ModelLimitsTest {
 
     static Request request(String id, Method method, RequestBody body, Retry retry, List<Accept> accept,
                            Step... steps) {
-        return new Request(id, method, new Template("https://example.test/" + SECRET), Map.of(), body, retry, accept,
+        return new Request(id, method, new Template("https://example.test/" + SECRET), null, Map.of(), body, retry, accept,
                 List.of(steps));
     }
 
@@ -80,7 +83,7 @@ class ModelLimitsTest {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", null, Map.of(), Map.of(), null, identities, byId, start);
+        return new Specification("test", "test", "topic", null, Map.of(), Map.of(), null, identities, List.of(), byId, start);
     }
 
     static Specification specification(Function... functions) {
@@ -178,5 +181,27 @@ class ModelLimitsTest {
                 Map.of("issuer", new Template(SECRET)));
         assertDiagnostic(LimitCodes.RESERVED_NAME, null, "identities[maskinporten]:claims[issuer]",
                 only(specification(List.of(identity), PAGE, get())));
+    }
+
+    // a request of a login has the limits of a request function: here a get with a body, and a jq query with input
+    @Test
+    void aRequestOfALoginHasTheLimitsOfARequestFunction() {
+        Template url = new Template("https://source.test/token");
+        LanguageQuery withInput = new LanguageQuery("jq", ".token", jq(".data"), Map.of());
+        Login login = new Login("api", List.of(new LoginRequest(Method.GET, url, Map.of(),
+                new Text(new Template(SECRET), null), null, List.of(), List.of(new Next("token", withInput)), null)),
+                Map.of("Authorization", List.of(new Template("Bearer ${token}"))));
+        Request page = new Request(PAGE, Method.GET, url, "api", Map.of(), null, null, List.of(), List.of());
+        Specification model = specification(page);
+        Specification withLogin = new Specification(model.id(), model.name(), model.topic(), null, Map.of(), Map.of(),
+                null, List.of(), List.of(login), model.functions(), PAGE);
+
+        List<Diagnostic> diagnostics = SpecificationCheck.of(withLogin).diagnostics();
+
+        StepAddress request = StepAddress.login("api").part("requests").index(0);
+        assertEquals(2, diagnostics.size(), diagnostics::toString);
+        assertDiagnostic(LimitCodes.INPUT_NOT_TAKEN, request.part("next").index(0).part("query"), INPUT,
+                diagnostics.get(0));
+        assertDiagnostic(LimitCodes.BODY_NOT_SENT, request, BODY, diagnostics.get(1));
     }
 }

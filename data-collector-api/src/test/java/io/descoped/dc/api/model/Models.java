@@ -19,9 +19,8 @@ final class Models {
     static final String JQ = "jq";
     static final String XPATH = "xpath";
     private static final String NEXT_PAGE = "nextPage";
-    private static final String ACCESS_TOKEN = "accessToken";
     private static final String AUTHORIZATION = "Authorization";
-    private static final String BEARER = "Bearer ${accessToken}";
+    private static final String ALTINN = "altinn";
     private static final String POSITION = "position";
     private static final String TOKEN = "token";
     private static final String BASE_URL = "baseURL";
@@ -48,7 +47,7 @@ final class Models {
                                 new Expression("currentPageNumber + 1")))));
 
         return new Specification("Enhetsregisteret", "Collect enhetsregiseret", "enhetsregister", 499L,
-                ordered(entry("accept", List.of(new Template("application/json")))), variables, null, List.of(),
+                ordered(entry("accept", List.of(new Template("application/json")))), variables, null, List.of(), List.of(),
                 functions(loop, page), "loop-pages-until-done");
     }
 
@@ -65,23 +64,22 @@ final class Models {
                 new Expression("jwtGrantTimeToLiveInSeconds"),
                 ordered(entry("resource", new Template("https://tt02.altinn.no/maskinporten-api/"))));
 
-        Request grant = new Request("maskinporten-jwt-grant", Method.POST,
-                new Template("https://ver2.maskinporten.no/token/api/v1/token"), Map.of(),
-                new Form(new Template("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"),
-                        new Sign("maskinporten", "JWT_GRANT")),
-                null, List.of(),
-                List.of(new Call("altinn-jwt-replacement-token", ordered(entry(ACCESS_TOKEN, jq(".access_token"))),
-                        List.of())));
+        Login altinn = new Login(ALTINN, List.of(
+                new LoginRequest(Method.POST, new Template("https://ver2.maskinporten.no/token/api/v1/token"), Map.of(),
+                        new Form(new Template("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer"
+                                + "&assertion=${JWT_GRANT}"), new Sign("maskinporten", "JWT_GRANT")),
+                        null, List.of(), List.of(new Next("maskinportenToken", jq(".access_token"))),
+                        jq(".expires_in")),
+                new LoginRequest(Method.GET,
+                        new Template("https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten"),
+                        ordered(entry("Content-Type", List.of(new Template("plain/text"))),
+                                entry(AUTHORIZATION, List.of(new Template("Bearer ${maskinportenToken}")))),
+                        null, null, List.of(), List.of(new Next("altinnToken", new ResponseBody())), null)),
+                ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${altinnToken}")))));
 
-        Request replacement = get("altinn-jwt-replacement-token",
-                "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten",
-                ordered(entry("Content-Type", List.of(new Template("plain/text"))),
-                        entry(AUTHORIZATION, List.of(new Template(BEARER)))),
-                List.of(),
-                List.of(new Call("page", ordered(entry(ACCESS_TOKEN, new ResponseBody())), List.of())));
-
-        Request page = get("page", "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}",
-                ordered(entry(AUTHORIZATION, List.of(new Template(BEARER)))), List.of(),
+        Request page = new Request("page", Method.GET,
+                new Template("https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}"),
+                ALTINN, Map.of(), null, null, List.of(),
                 List.of(new Items(jq(".instances[]"),
                         new LanguageQuery("regex", "([^\\/]+$)", jq(".id"), Map.of()),
                         ordered(entry("ownerPartyId", jq(".instanceOwner.partyId"))),
@@ -94,18 +92,16 @@ final class Models {
                                 new Each(jq(".data[]"), List.of(new Call("download-file", ordered(
                                         entry("dataId", jq(".id")),
                                         entry("instanceGuid", jq(".instanceGuid"))),
-                                        List.of(ACCESS_TOKEN))))))));
+                                        List.of())))))));
 
-        Request downloadFile = get("download-file", "https://platform.tt02.altinn.no/storage/api/v1/instances/"
-                        + "${ownerPartyId}/${instanceGuid}/data/${dataId}",
-                ordered(entry(AUTHORIZATION, List.of(new Template(BEARER))),
-                        entry("Accept", List.of(new Template("application/xml")))),
+        Request downloadFile = new Request("download-file", Method.GET, new Template(
+                "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"),
+                ALTINN, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
         return new Specification("ALTINN-TEST", "Altinn 3", "altinn-test", null, Map.of(), variables, null,
-                List.of(maskinporten), functions(grant, replacement, page, downloadFile),
-                "maskinporten-jwt-grant");
+                List.of(maskinporten), List.of(altinn), functions(page, downloadFile), "page");
     }
 
     // every kind and every optional part, at least once
@@ -122,7 +118,7 @@ final class Models {
                 ordered(entry("resource", new Template("https://api.example/")),
                         entry("tenant", new Expression("tenantId"))));
 
-        Request signIn = new Request("sign-in", Method.POST, new Template("${baseURL}/token"),
+        Request signIn = new Request("sign-in", Method.POST, new Template("${baseURL}/token"), null,
                 ordered(entry("Content-Type", List.of(new Template("text/plain")))),
                 new Text(new Template("assertion=${GRANT}"), new Sign("signer", "GRANT")),
                 null,
@@ -132,14 +128,27 @@ final class Models {
                 List.of(new Call("upload", ordered(entry(TOKEN, jq(".access_token")), entry("raw", new ResponseBody())),
                         List.of())));
 
-        Request upload = new Request("upload", Method.PUT, new Template("${baseURL}/upload"), Map.of(),
+        Login login = new Login("api", List.of(
+                new LoginRequest(Method.POST, new Template("${baseURL}/oauth/token"),
+                        ordered(entry("Accept", List.of(new Template("application/json")))),
+                        new Form(new Template("grant_type=client_credentials&assertion=${GRANT}"),
+                                new Sign("signer", "GRANT")),
+                        null, List.of(new Accept(List.of(code(200)), null)),
+                        List.of(new Next("grant", jq(".access_token"))), jq(".expires_in")),
+                new LoginRequest(Method.GET, new Template("${baseURL}/exchange"),
+                        ordered(entry("Authorization", List.of(new Template("Bearer ${grant}")))), null,
+                        new Retry(503, Duration.ofSeconds(1)), List.of(),
+                        List.of(new Next("token", new ResponseBody())), null)),
+                ordered(entry("Authorization", List.of(new Template("Bearer ${token}")))));
+
+        Request upload = new Request("upload", Method.PUT, new Template("${baseURL}/upload"), "api", Map.of(),
                 new Multipart(List.of(
                         new Part("meta", null, new Template("{}"), null),
                         new Part("file", new Template("${name}.csv"), new Expression("content"), "ISO-8859-1"))),
                 new Retry(503, Duration.ofSeconds(2)), List.of(),
                 List.of(new Call("form-post", Map.of(), List.of(TOKEN))));
 
-        Request formPost = new Request("form-post", Method.POST, new Template("${baseURL}/form"), Map.of(),
+        Request formPost = new Request("form-post", Method.POST, new Template("${baseURL}/form"), null, Map.of(),
                 new Form(new Template("a=b&token=${token}"), null), null, List.of(),
                 List.of(call("loop")));
 
@@ -165,7 +174,7 @@ final class Models {
         Paginate streamLoop = new Paginate("stream-loop", new Cursor("marker", "nextMarker"), new IsNull("nextMarker"),
                 0, false, call("stream"));
 
-        Request stream = new Request("stream", Method.DELETE, new Template("${baseURL}/stream"), Map.of(), null, null,
+        Request stream = new Request("stream", Method.DELETE, new Template("${baseURL}/stream"), null, Map.of(), null, null,
                 List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(store(ENTRY))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery(XPATH, "/entry/id", null, Map.of()),
@@ -174,7 +183,7 @@ final class Models {
         return new Specification("EVERY-KIND", "Every kind", "every-kind", 1000L,
                 ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new Expression("traceId")))),
-                variables, "client-certs", List.of(signer),
+                variables, "client-certs", List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, page, streamLoop, stream), "sign-in");
     }
 
@@ -195,7 +204,7 @@ final class Models {
     }
 
     static Request get(String id, String url, Map<String, List<Value>> headers, List<Accept> accept, List<Step> steps) {
-        return new Request(id, Method.GET, new Template(url), headers, null, null, accept, steps);
+        return new Request(id, Method.GET, new Template(url), null, headers, null, null, accept, steps);
     }
 
     static Map<String, Function> functions(Function... functions) {

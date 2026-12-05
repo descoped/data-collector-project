@@ -8,6 +8,7 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.el.CompiledExpression;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.EvaluationException;
@@ -178,10 +179,24 @@ public final class ModelEngine {
         return false;
     }
 
-    // the run's work: its variables, then its start function
+    /**
+     * What a run of a specification masks in a manifest, a log and a message: the secret headers of the configuration
+     * ({@link Masking#of(ConfigurationMap)}), and every header a login of the specification gives.
+     *
+     * @param configuration the configuration
+     * @param model         the model of the specification
+     * @return the masking
+     */
+    public static Masking masking(ConfigurationMap configuration, Specification model) {
+        return Masking.of(configuration).withSecretHeaders(Logins.headerNames(model.logins()));
+    }
+
+    // the run's work: its variables, which the logins see too, then its start function
     private void work() {
         Parts parts = parts(null);
-        parts.functions().start(setup.model().start(), Frame.start(variables(parts.expressions())));
+        Map<String, Object> variables = variables(parts.expressions());
+        parts.logins().runVariables(variables);
+        parts.functions().start(setup.model().start(), Frame.start(variables));
     }
 
     /**
@@ -240,27 +255,28 @@ public final class ModelEngine {
     }
 
     // what runs the functions of the run, or of a dry run
-    private record Parts(Expressions expressions, Functions functions) {
+    private record Parts(Expressions expressions, Logins logins, Functions functions) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
         EngineEvents events = setup.events();
         Expressions expressions = new Expressions(setup.texts(), setup.configuration(), setup.topic(),
                 setup.contentStore(), events);
-        Settings settings = Settings.of(setup.configuration());
+        Settings settings = Settings.of(setup.configuration(), Logins.headerNames(setup.model().logins()));
         QueryRunner queries = new QueryRunner(setup.queries(), expressions);
+        Logins logins = new Logins(setup.model().logins(), queries, expressions, rehearsal != null);
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
         GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
         RequestSender sender = new RequestSender(setup.client(), settings, setup.model().headers(),
                 setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
-                queries, events);
+                queries, logins, events);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
                 setup.committed(), new Processes(setup.processors()), settings.masking(), events, control, rehearsal);
-        return new Parts(expressions, functions);
+        return new Parts(expressions, logins, functions);
     }
 
     // the specification's variables, each evaluated once, in the written order, a later one reading an earlier one;

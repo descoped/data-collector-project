@@ -72,7 +72,7 @@ class PrintSecretsTest {
         functions.put(F, request());
         functions.put("loop", new Paginate("loop", new Cursor("c", "v"), new IsTrue(new Expression(BROKEN)), 0, false,
                 new Call(F, Map.of("a", jq(BROKEN)), List.of())));
-        functions.put("upload", new Request("upload", Method.POST, new Template(UNCLOSED), Map.of(),
+        functions.put("upload", new Request("upload", Method.POST, new Template(UNCLOSED), null, Map.of(),
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Expression(UNBALANCED),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
@@ -80,7 +80,7 @@ class PrintSecretsTest {
                 new Expression(UNBALANCED))), Map.of("v", new Template(BROKEN_TEMPLATE)), PLAIN,
                 List.of(new JwtIdentity("grant", PLAIN, new Expression(UNBALANCED), new Template(UNCLOSED),
                         new Template(BROKEN_TEMPLATE), new Expression(BROKEN), Map.<String, Value>of("c",
-                        new Template(UNCLOSED)))), functions, F);
+                        new Template(UNCLOSED)))), List.of(), functions, F);
     }
 
     private static Request request() {
@@ -89,7 +89,7 @@ class PrintSecretsTest {
                 new Store(new Template(UNCLOSED), Map.of("e", new Template(BROKEN_TEMPLATE))),
                 new Call("g", Map.of("a", new Eval(jq(BROKEN), "b", new Expression(BROKEN))), List.of()),
                 new ProcessStep(PLAIN, List.of())));
-        return new Request(F, Method.POST, new Template(BROKEN_TEMPLATE), Map.of(),
+        return new Request(F, Method.POST, new Template(BROKEN_TEMPLATE), null, Map.of(),
                 new Form(new Expression(UNBALANCED), null), null, List.of(), List.of(items));
     }
 

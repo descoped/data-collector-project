@@ -33,34 +33,44 @@ Specification
       timeToLive
         Expression "jwtGrantTimeToLiveInSeconds"
       claims {}
+  logins
+    Login
+      id "maskinporten"
+      requests
+        LoginRequest
+          method POST
+          url
+            Template "https://ver2.maskinporten.no/token/v1/token"
+          headers {}
+          body
+            Form
+              value
+                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+              sign
+                Sign
+                  identity "maskinporten"
+                  bind "JWT_GRANT"
+          retry null
+          accept []
+          next
+            Next
+              name "accessToken"
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".access_token"
+                  input null
+                  bindings {}
+          expires
+            LanguageQuery
+              language "jq"
+              text ".expires_in"
+              input null
+              bindings {}
+      headers
+        "Authorization"
+          Template "Bearer ${accessToken}"
   functions
-    Request
-      id "maskinporten-jwt-grant"
-      method POST
-      url
-        Template "https://ver2.maskinporten.no/token/v1/token"
-      headers {}
-      body
-        Form
-          value
-            Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-          sign
-            Sign
-              identity "maskinporten"
-              bind "JWT_GRANT"
-      retry null
-      accept []
-      steps
-        Call
-          target "loop"
-          arguments
-            "accessToken"
-              LanguageQuery
-                language "jq"
-                text ".access_token"
-                input null
-                bindings {}
-          require []
     Paginate
       id "loop"
       cursor
@@ -76,15 +86,14 @@ Specification
         Call
           target "event-list"
           arguments {}
-          require ["accessToken"]
+          require []
     Request
       id "event-list"
       method GET
       url
         Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}"
+      login "maskinporten"
       headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
         "accept"
           Template "application/xml"
       body null
@@ -119,7 +128,7 @@ Specification
                     text "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                     input null
                     bindings {}
-              require ["accessToken"]
+              require []
         Next
           name "nextSequence"
           query
@@ -138,9 +147,8 @@ Specification
       method GET
       url
         Template "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk"
+      login "maskinporten"
       headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
         "accept"
           Template "application/xml"
       body null
@@ -152,4 +160,4 @@ Specification
             Template "person"
           state {}
         Console
-  start "maskinporten-jwt-grant"
+  start "loop"

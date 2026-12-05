@@ -86,6 +86,7 @@ final class DryRunAnswer {
             ArrayNode array = headers.putArray(header);
             values.forEach(array::add);
         });
+        node.put("auth", request.auth());
     }
 
     private static void stored(ObjectNode node, DryRun.Stored stored) {

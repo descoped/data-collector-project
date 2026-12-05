@@ -95,16 +95,22 @@ header     = "topic" string
            | "certificate" string
            | "header" data-name "=" value
            | "var" name [ "=" value ]
-           | identity ;
+           | identity
+           | auth ;
 identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
 jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
            | "claim" data-name "=" value ;
+auth       = "auth" name "{" auth-request { auth-request } { "header" data-name "=" value } "}" ;
+auth-request
+           = method value "{" { request-line } { auth-step } "}" ;
+auth-step  = next | "expires" "after" query "seconds" ;
 
 function   = request | paginate ;
 request    = method name value "{" { request-line } { step } "}" ;
 method     = "get" | "post" | "put" | "delete" ;
 request-line
            = "header" data-name "=" value
+           | "auth" name
            | "body" ( "form" | "text" ) [ "sign" name "as" name ] value
            | "part" data-name [ "file" value ] "=" value [ "charset" string ]
            | "retry" "while" integer "every" duration
@@ -139,7 +145,10 @@ data-name  = name | string ;
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
 The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines
-of an items block before its steps, the call last in a paginate. A line out of order is reported and read all the same. A file holds one specification.
+of an items block before its steps, the call last in a paginate, the requests of a login before its headers, and a
+login request's lines before its `next` and `expires` lines. A line out of order is reported and read all the same. A
+file holds one specification. A request of a login has no `auth` line: the parser takes the other request lines
+there.
 The grammar does not make a block unique: two `items` in one request parse. In a `store`, `true` and `false` are
 values, not names: `store true` has the boolean `true` as its key, which is the key `true`.
 
@@ -151,13 +160,15 @@ a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/
 escape. Every other name (of a function, a variable, an identity, a cursor, a binding, an argument, a query language)
 is a name as the lexical rules say, and a string there is a mistake.
 
-**The function words in a `with` block.** An entry of a `with` block starts its line with its name, and that name can
-be `get`, `post`, `put`, `delete` or `paginate`. A function word first on its line starts a function, and closes the
-blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is an entry. No
-other block has a line that starts with a name.
+**The function words in a `with` block and in a login.** An entry of a `with` block starts its line with its name, and
+that name can be `get`, `post`, `put`, `delete` or `paginate`. A function word first on its line starts a function,
+and closes the blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is
+an entry. In an `auth` block, a method word that a value follows starts a request of the login, which has no name:
+`post "${baseURL}/token" {`; it also closes a request of the login before it that misses its `}`. No other block has
+a line that starts with a name.
 
-The words `fetch`, `auth`, `delay`, `backoff`, `if`, `else`, `poll`, `param`, `fragment`, `use` and `crawl` are kept
-for later versions of the language. Where a statement is expected, each is refused with "not yet supported".
+The words `fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `param`, `fragment`, `use` and `crawl` are kept for later
+versions of the language. Where a statement is expected, each is refused with "not yet supported".
 Elsewhere they are names like any other word.
 
 ## Reading a text
@@ -180,10 +191,11 @@ and column of its start, from 1).
 | Production | Kinds |
 |---|---|
 | file | `SpecificationFile` (the specification and the comments after it), `Specification` |
-| header | `Header`: `Topic`, `Limit`, `Certificate`, `HeaderLine`, `Var`, `Identity` |
+| header | `Header`: `Topic`, `Limit`, `Certificate`, `HeaderLine`, `Var`, `Identity`, `Auth` |
 | jwt-line | `JwtLine`: `Bundle`, `Issuer`, `Audience`, `Scope`, `TimeToLive`, `Claim` |
+| auth-request, auth-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
 | function | `Function`: `Request` (with its `Method`), `Paginate` |
-| request-line | `RequestLine`: `HeaderLine`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
+| request-line | `RequestLine`: `HeaderLine`, `RequestAuth`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
 | codes, code | `Code` |
 | paginate-line | `PaginateLine`: `Cursor`, `UntilNull`, `UntilExpression`, `ReadAhead`, `KeepPages` |
 | step | `Step`: `Call`, `Items`, `Each`, `Store`, `Next`, `Console`, `Process` |
@@ -209,15 +221,15 @@ Nothing the author wrote is lost but the layout inside a statement (white space,
 lines).
 
 - A **statement** is a node an author writes on a line of its own: the specification, a header, a line of an
-  identity, a function, a request line, a paginate line, a step, a `var` of an items block and an entry of a store's
-  `with` block. Each has `Trivia`:
+  identity, a request of a login and its `next` and `expires` lines, a function, a request line, a paginate line, a
+  step, a `var` of an items block and an entry of a store's `with` block. Each has `Trivia`:
   - `leading`: the comments on lines of their own before it, each with the blank lines before it, and the blank lines
     after the last comment;
   - `inner`: the comments between its own tokens, each anchored to the token it follows (its index, from 0, among
     the statement's tokens; the tokens of the statements nested in it are not counted);
   - `lineEnd`: the comment after its last token on the same line.
-- A **block** (the specification, an identity, a request, a paginate, an items or each block, a store's `with`
-  block) has `close`: the comments and blank lines before its closing `}`.
+- A **block** (the specification, an identity, a login and each of its requests, a request, a paginate, an items or
+  each block, a store's `with` block) has `close`: the comments and blank lines before its closing `}`.
 - `SpecificationFile.end` holds the comments and blank lines after the specification.
 
 ## Mistakes
@@ -321,7 +333,7 @@ The rules:
    a line of another kind ends a run. A `var` without a value has no padding, but its name counts.
 7. **Aligned identities.** In an identity, the words `bundle`, `issuer`, `audience`, `scope` and `ttl` are padded to
    the width of `audience`, so that their values line up. Nothing else is aligned: not a `header`, a `claim`, the
-   `var` lines of an items block, the entries of a `with` block, nor the arguments of a call.
+   `var` lines of an items block, the entries of a `with` block, the lines of a login, nor the arguments of a call.
 8. **Blank lines.** Where the author wrote one or more blank lines between two statements, or before or after a
    comment on a line of its own, there is one. There is none at the start of the file, directly after a `{`,
    directly before a `}` or after the last line.
@@ -418,6 +430,10 @@ Most lines map to one record each, as their names say. Where the text alone does
   the specification and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
   `Accept`: its codes, and its `when` when it has one; a single code is a range of one code. Without an `accept`
   line, only 200 is accepted.
+- **A login.** `auth name { ... }` is a `Login` of the specification's `logins`, in the written order: its requests
+  are `LoginRequest`s, each with its method, URL, the lines a request has (`header`, `body` or `part`, `retry`,
+  `accept`), its `next` lines and its `expires` query; its `header` lines collect by name as a request's do. A
+  request's `auth name` line is its `login`, the login's id. The names of the `next` lines of one login are its own.
 - **Numbers.** A `paginate` without `read-ahead` has `readAhead` 0, and without `keep-pages` keeps no pages. A
   duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
 - **Plain text.** The name of the specification, the topic, the certificate, the bundle of an identity, the charset
@@ -436,16 +452,17 @@ twice, the second one.
 | `model.duplicate-function` | Two functions with the same id. |
 | `model.duplicate-variable` | Two `var` lines of the specification with the same name. |
 | `model.duplicate-identity` | Two identities with the same id. |
+| `model.duplicate-auth` | Two logins (`auth`) with the same name. |
 | `model.duplicate-claim` | Two `claim` lines of an identity with the same name. |
 | `model.duplicate-argument` | Two arguments of a `call` with the same name. |
 | `model.duplicate-state` | Two entries of the `with` block of a `store` with the same name. |
 | `model.duplicate-item-variable` | Two `var` lines of an `items` block with the same name. |
 | `model.duplicate-binding` | Two bindings in the `with` of a query with the same name. |
-| `model.duplicate-next` | Two `next` steps of one function with the same name. |
-| `model.repeated-line` | A second `topic`, `limit` or `certificate` in the specification; a second `body` or `retry` in a request; a second `cursor`, `until`, `read-ahead` or `keep-pages` in a paginate; a second line of a kind but `claim` in an identity. |
+| `model.duplicate-next` | Two `next` steps of one function, or two `next` lines of one login, with the same name. |
+| `model.repeated-line` | A second `topic`, `limit` or `certificate` in the specification; a second `auth`, `body` or `retry` in a request; a second `expires` in a request of a login; a second `cursor`, `until`, `read-ahead` or `keep-pages` in a paginate; a second line of a kind but `claim` in an identity. |
 | `model.body-with-parts` | A request with both a `body` and `part` lines. |
 | `model.missing-topic` | A specification without a `topic`. |
-| `model.missing-line` | A paginate without `cursor` or `until`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`. |
+| `model.missing-line` | A paginate without `cursor` or `until`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
 | `model.out-of-range` | A status code that is not from 100 to 599, a `limit` below 1, a `read-ahead` below 0 or above 2147483647, or a duration of zero, below zero or too long to hold. |
 | `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
 | `model.as-without-expression` | `as` on a term that no expression term follows after `\|`. |
@@ -478,6 +495,11 @@ itself as a diagnostic's `origin()` and `range()`.
   expression of an `Eval` and its name under `expression` and `bind`.
 - An address with a call path, which a check on the model gives (`list#1/document#0`), is found in the last function
   on the path: `find` gives the place of the step in that function.
+- A login is found by its id (`login(id)`, its whole block) or by an address from `StepAddress.login(id)`, written
+  `auth id`: its requests are `.part("requests").index(i)`, each with its fields as a request's are, its `next` lines
+  `.part("next").index(j)` (their `name` and `query` under them) and the query of its `expires` `.part("expires")`;
+  its headers are `.part("headers").key(name).index(i)`. The `auth` line of a request is the request's
+  `.part("login")`.
 
 ## Printing a model
 
@@ -504,8 +526,9 @@ not compare the order of a map, so the two are equal as records all the same.
 
 Each writing is the mirror of a reading in [What the text means in the model](#what-the-text-means-in-the-model):
 
-- The lines of the specification are in the order `topic`, `limit`, `header`, `certificate`, `var`, `identity`, and
-  those of a request in the order `header`, `body` or `part`, `retry`, `accept`. A specification without an entry
+- The lines of the specification are in the order `topic`, `limit`, `header`, `certificate`, `var`, `identity`,
+  `auth`, and those of a request in the order `auth`, `header`, `body` or `part`, `retry`, `accept`. A login has its
+  requests in order, each with its request lines, then its `next` lines, then its `expires`; then its headers. A specification without an entry
   limit has no `limit` line, a variable without a value is `var name`, and a header is one line for each of its
   values.
 - A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, a line feed, a
@@ -544,7 +567,8 @@ never shows the text of a template, an expression or a query: it names the field
 | `print.no-function` | A specification without a function. |
 | `print.unknown-start` | A start that is not a function of the specification. |
 | `print.duplicate-identity` | Two identities with the same id. |
-| `print.duplicate-next` | Two `Next` steps of one function with the same name. |
+| `print.duplicate-auth` | Two logins with the same id. |
+| `print.duplicate-next` | Two `Next` steps of one function, or two `next` values of one login, with the same name. |
 | `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
 
 The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
@@ -567,6 +591,7 @@ probably a mistake.
 | `check.unknown-function` | error | A call, a step or the page of a paginate, names a function the specification does not have. The field is `target`. |
 | `check.cycle` | error | Functions that the start function reaches call each other in a cycle. Reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`); the cycle is not followed. |
 | `check.unknown-identity` | error | A `body ... sign` names an identity the specification does not have. The address is the request's `body`, the field `sign`. |
+| `check.unknown-auth` | error | A request's `auth` line names a login the specification does not have. The address is the request, the field `login`. |
 | `check.more-than-one-items` | error | A request has more than one `items` step directly in it; each one after the first is reported. |
 | `check.nested-items` | error | An `items` step is inside another `items` or an `each`, in its function or through the calls that reach it. |
 | `check.nested-next` | error | A `next` step is inside `items` or `each`, and not directly in its function. |
@@ -584,7 +609,10 @@ is its `page`, index 0. A finding that depends on the call path (a cycle, a `sto
 (`list#1/document#0`), and is reported once, at the first path that reaches it so. Every other finding has its
 address in its function alone and is found in every function, reached or not. The field is the model record's
 component at fault, or none for the whole step. A message names ids and names only, never the text of a template,
-an expression or a query.
+an expression or a query. A login is checked as a request function is, at its own address (`auth moveit`, then
+`:requests[0]` and its fields): the names of its headers and of its requests' headers, the identity of a signed body,
+the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an `expires`
+(`check.misplaced-stream-items`).
 
 The checks never throw for a model the records allow, and they are bounded: a cycle is not followed, the checks walk
 the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
@@ -623,8 +651,9 @@ runs the start function, the first function of the text. How the engine is built
   never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
   evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
   names the variable and shows no value.
-- **`header`** lines of the specification are sent with every request, each value a template filled at each request,
-  before the request's own headers; a header that both have is sent with both values, the specification's first.
+- **`header`** lines of the specification are sent with every request, the requests of a login too, each value a
+  template filled at each request, before the headers of the request's login and the request's own; a header that
+  both have is sent with both values, the specification's first.
   When the specification has no header, the headers given to the worker (`WorkerBuilder.header`) are sent instead, as
   written.
 - **`limit n entries`** ends the stream early: the count adds one for each `items` step that runs and one for each
@@ -760,8 +789,8 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
 - **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
   before it as `n`, with its type, and gives its value with its type: the next page's number. A lone `${...}` is
   evaluated without input.
-- **`body`** gives the body of the function's response as text, for example to pass a token on: `call
-  next(accessToken = body)`.
+- **`body`** gives the body of the function's response as text, for example a token that a request of a login is
+  answered with: `next altinnToken = body`.
 - **`json-items`** and **`xml-items`** split a large body without holding it in memory, only as the split of `items`
   directly in a `get`. `json-items` gives each object of a JSON array at the top; query the items with jq.
   `xml-items` gives each child element of the root as a document of its own, read without namespaces as XPath reads
@@ -799,6 +828,58 @@ bundle's certificates, each checked for validity. `iss` is the `issuer` filled i
 then every `claim` and every line of the identity is sent under its own name, as written; then `iat` (now), `exp` (now
 plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the run's
 variables as they are: no variable is evaluated for the grant.
+
+### Logins
+
+A login says how a source lets a run in, apart from the requests that collect: the requests that get a token, and
+the headers the token gives. A request that needs it names it with one line, `auth name`, and carries no token
+header or `require` of its own.
+
+```
+auth moveit {
+  post "${baseURL}/api/v1/token" {
+    body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+    next token = jq '.access_token'
+    expires after jq '.expires_in' seconds
+  }
+  header Authorization = "Bearer ${token}"
+}
+
+get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
+  auth moveit
+  ...
+}
+```
+
+- **What it is.** `auth name { ... }` is a header line of the specification. It has one or more requests, each a
+  method and a URL without a name, with the lines a request function has (`header`, `body` or `part`, `retry`,
+  `accept`), then its `next` lines and at most one `expires`; then one or more `header` lines, which are what the
+  login gives. A request names the login it uses with `auth name`, at most once; a function it calls uses a login
+  only when it names one itself.
+- **When it runs.** Before the first request that uses it, once for the run; every request that uses it is sent with
+  the headers it gave. Several requests that need it at once wait for one login: a login runs one at a time, never
+  twice at once. Its requests run in order, each sent as a request function's is, with the specification's headers,
+  its attempts and its `accept`. A run that resumes runs its logins again.
+- **Renewal on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
+  `retry while` takes, runs the login again and is sent again once with the new headers; that is not one of its
+  attempts. The requests that got the `401` with the same headers wait for one new login. A second `401` is the
+  request's failure, at once, with no more attempts.
+- **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
+  headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
+  After that time the login runs again before the next request that uses it. Without `expires`, or with a time too
+  long to count in milliseconds, the headers hold for the run, or until a `401`.
+- **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
+  failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
+  it is not sent.
+- **What it sees.** The run's variables only: the specification's `var` lines, the variables given to the worker and
+  `ENV`, never a variable of the request that uses it. A request of a login sees the `next` values of the requests
+  before it, a `next` and an `expires` those of its own request before it too, and the headers all of them. A `next`
+  of a login is set only inside it: no function sees it. The [variable check](#a-variable-that-is-not-set) checks a
+  login's reads in that scope.
+- **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
+  message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
+  requests fill from a value (`${...}`), is masked wherever a run masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
+  writes nothing to the stream.
 
 ### A dry run of one page
 
@@ -846,6 +927,9 @@ What a dry run cannot do:
   which its requests follow in a run, does not apply.
 - On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
   `ENV` is given as a variable of the dry run.
+- **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
+  its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
+  any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
 
 ## Expressions
 
@@ -988,7 +1072,8 @@ What it looks at:
   to live of an identity, a header of the specification at each request), the expression of a query (`as n | ${...}`)
   and of a `var` of the specification;
 - every binding of a query, every `require` name, the variable of a `cursor`;
-- an `until`, which sees only the `next` values of its page function, without `ENV`.
+- an `until`, which sees only the `next` values of its page function, without `ENV`;
+- each login a request reached from the start function uses, once, in its own scope (below).
 
 Who sets a variable, as the engine does it:
 
@@ -1003,7 +1088,10 @@ Who sets a variable, as the engine does it:
 - a request function: its `next` values, for the steps after its `items` or its first `next`; an item: its `position`
   and its `var` lines, each seeing those before it;
 - a `process` step: anything. No read after a `process` step on its path is a finding, neither an error nor a
-  warning: what a processor gives back cannot be known before the run.
+  warning: what a processor gives back cannot be known before the run;
+- a login: it sees the run's variables only, and its requests the `next` values of the requests before them (see
+  [Logins](#logins)). A finding in a login has the login's address (`auth api:requests[0]`), and its message says that
+  a login sees only the run's variables.
 
 What an expression reads is what JEXL in strict mode fails on when the name is not set. The bound names (`ENV`,
 `cast`, `convert`, `contentStream` and the names of the `ExpressionFunctions` providers) are never findings. A read
@@ -1160,12 +1248,12 @@ tests of data-collector-core.
 | [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A JSON API paged with jq, an expression for the next page |
 | [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `get` start function that computes inputs with expressions and calls a paginate; `console` |
 | [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
-| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | A Maskinporten JWT grant (`identity`, `body form sign`), `body`, `each`, the state of a `store`, an `Authorization` header |
-| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A `post` with a text body built from `ENV` values, an `until` expression, a binding |
+| [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | A login of two requests: a Maskinporten JWT grant (`identity`, `body form sign`) exchanged for an Altinn token (`body`); `each`, the state of a `store` |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from `ENV` values, an `until` expression, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `accept ... when` |
-| [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten JWT grant and an XML feed |
+| [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
 | [`html-list-spec.dc`](../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; a made-up source |
 
 [`page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the

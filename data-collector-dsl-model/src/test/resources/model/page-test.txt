@@ -13,6 +13,7 @@ Specification
       Expression "contentStream.lastOrInitialPosition(1)"
   certificate null
   identities []
+  logins []
   functions
     Paginate
       id "page-loop"
@@ -35,6 +36,7 @@ Specification
       method GET
       url
         Template "${baseURL}/api/events?position=${fromPosition}&pageSize=10"
+      login null
       headers {}
       body null
       retry null
@@ -93,6 +95,7 @@ Specification
       method GET
       url
         Template "${baseURL}/api/events/${eventId}?type=event"
+      login null
       headers {}
       body null
       retry null

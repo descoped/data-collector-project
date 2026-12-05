@@ -41,15 +41,15 @@ class ModelRecordsTest {
     @Test
     void theRootRefusesAMissingPart() {
         Map<String, Function> functions = Map.of();
-        assertThrows(NullPointerException.class, () -> new Specification(null, NAME, "t", null, Map.of(), Map.of(), null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, null, "t", null, Map.of(), Map.of(), null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, null, null, Map.of(), Map.of(), null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, null, Map.of(), null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), null, null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, null, functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), null, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), functions, null));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, ordered(entry("h", listOfNull())), Map.of(), null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(null, NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, null, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, null, null, Map.of(), Map.of(), null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, null, Map.of(), null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), null, null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), null, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), functions, null));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, "t", null, ordered(entry("h", listOfNull())), Map.of(), null, List.of(), List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(null, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, null, TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", null, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
@@ -62,13 +62,13 @@ class ModelRecordsTest {
 
     @Test
     void theFunctionsRefuseAMissingPart() {
-        assertThrows(NullPointerException.class, () -> new Request(null, Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, null, TEMPLATE, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, Map.of(), null, null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, Map.of(), null, null, List.of(), null));
-        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, Map.of(), null, null, List.of(), listOfNull()));
+        assertThrows(NullPointerException.class, () -> new Request(null, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, null, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, null, null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, null, null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, Map.of(), null, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), null));
+        assertThrows(NullPointerException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), listOfNull()));
         assertThrows(NullPointerException.class, () -> new Paginate(null, CURSOR, UNTIL, 0, false, CALL));
         assertThrows(NullPointerException.class, () -> new Paginate(ID, null, UNTIL, 0, false, CALL));
         assertThrows(NullPointerException.class, () -> new Paginate(ID, CURSOR, null, 0, false, CALL));
@@ -133,12 +133,12 @@ class ModelRecordsTest {
 
     @Test
     void aNameOrAnIdIsNotBlank() {
-        assertThrows(IllegalArgumentException.class, () -> new Specification(" ", NAME, "t", null, Map.of(), Map.of(), null, List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "", null, Map.of(), Map.of(), null, List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), " ", List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), ordered(entry(" ", TEMPLATE)), null, List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Request("", Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, Method.GET, TEMPLATE, ordered(entry("", List.of(TEMPLATE))), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(" ", NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "", null, Map.of(), Map.of(), null, List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), " ", List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), ordered(entry(" ", TEMPLATE)), null, List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Request("", Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, ordered(entry("", List.of(TEMPLATE))), null, null, List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Paginate(" ", CURSOR, UNTIL, 0, false, CALL));
         assertThrows(IllegalArgumentException.class, () -> new Cursor("", "v"));
         assertThrows(IllegalArgumentException.class, () -> new Call(" ", Map.of(), List.of()));
@@ -155,7 +155,7 @@ class ModelRecordsTest {
 
     @Test
     void aNumberIsInItsRange() {
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", 0L, Map.of(), Map.of(), null, List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", 0L, Map.of(), Map.of(), null, List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Paginate(ID, CURSOR, UNTIL, -1, false, CALL));
         assertThrows(IllegalArgumentException.class, () -> new StatusRange(99, 200));
         assertThrows(IllegalArgumentException.class, () -> new StatusRange(200, 600));
@@ -166,7 +166,7 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new Accept(List.of(), null));
         assertThrows(IllegalArgumentException.class, () -> new AcceptWhen(QUERY, List.of()));
         assertEquals(new StatusRange(100, 599), new StatusRange(100, 599));
-        assertEquals(1L, new Specification(ID, NAME, "t", 1L, Map.of(), Map.of(), null, List.of(), Map.of(), ID).entryLimit());
+        assertEquals(1L, new Specification(ID, NAME, "t", 1L, Map.of(), Map.of(), null, List.of(), List.of(), Map.of(), ID).entryLimit());
     }
 
     // a literal is a whole number or a boolean, and its text is the value as written
@@ -190,14 +190,14 @@ class ModelRecordsTest {
     @Test
     void aHeaderHasAValue() {
         Map<String, List<Value>> empty = ordered(entry("accept", List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, Method.GET, TEMPLATE, empty, null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, empty, Map.of(), null, List.of(), Map.of(), "f"));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, Method.GET, TEMPLATE, null, empty, null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, empty, Map.of(), null, List.of(), List.of(), Map.of(), "f"));
     }
 
     @Test
     void aFunctionIsUnderItsOwnId() {
         Map<String, Function> functions = ordered(entry(OTHER, paginate(ID)));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), functions, ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), functions, ID));
     }
 
     @Test
@@ -207,7 +207,7 @@ class ModelRecordsTest {
         variables.put("unset", null);
         List<JwtIdentity> identities = new ArrayList<>(List.of(identity("b"), identity("a")));
         Map<String, Function> functions = Models.functions(paginate("zeta"), paginate("alpha"));
-        Specification specification = new Specification(ID, NAME, "t", null, headers, variables, null, identities, functions, "zeta");
+        Specification specification = new Specification(ID, NAME, "t", null, headers, variables, null, identities, List.of(), functions, "zeta");
 
         assertEquals(List.of("zeta", "alpha"), List.copyOf(specification.headers().keySet()));
         assertMapCopied(headers, specification::headers, List.of());
@@ -229,7 +229,7 @@ class ModelRecordsTest {
         Map<String, List<Value>> headers = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(EXPRESSION)));
         List<Accept> accept = new ArrayList<>(List.of(new Accept(List.of(code(404)), null), new Accept(List.of(code(200)), null)));
         List<Step> steps = new ArrayList<>(List.of(new Console(), store("a")));
-        Request request = new Request(ID, Method.GET, TEMPLATE, headers, null, null, accept, steps);
+        Request request = new Request(ID, Method.GET, TEMPLATE, null, headers, null, null, accept, steps);
         assertEquals(List.of("zeta", "alpha"), List.copyOf(request.headers().keySet()));
         assertMapCopied(headers, request::headers, List.of(TEMPLATE));
         assertListCopied(accept, request::accept, new Accept(List.of(code(500)), null));
@@ -282,10 +282,10 @@ class ModelRecordsTest {
 
     @Test
     void anOptionalPartMayBeNull() {
-        Specification specification = new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), Map.of(), ID);
+        Specification specification = new Specification(ID, NAME, "t", null, Map.of(), Map.of(), null, List.of(), List.of(), Map.of(), ID);
         assertNull(specification.entryLimit());
         assertNull(specification.certificate());
-        Request request = new Request(ID, Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of());
+        Request request = new Request(ID, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
         assertNull(request.body());
         assertNull(request.retry());
         assertNull(new Accept(List.of(code(200)), null).when());
@@ -302,7 +302,7 @@ class ModelRecordsTest {
 
     @Test
     void everyFunctionAndStepHasItsKind() {
-        assertEquals("Request", new Request(ID, Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of()).kind());
+        assertEquals("Request", new Request(ID, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()).kind());
         assertEquals("Paginate", paginate(ID).kind());
         assertEquals("Call", CALL.kind());
         assertEquals("Items", new Items(QUERY, QUERY, Map.of(), List.of()).kind());

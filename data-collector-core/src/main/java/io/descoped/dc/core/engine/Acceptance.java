@@ -76,6 +76,16 @@ final class Acceptance {
         throw refused(request, response, status);
     }
 
+    /**
+     * Whether an {@code accept} takes a status code, whatever the body or when its query holds.
+     *
+     * @param status the status code
+     * @return {@code true} when one does
+     */
+    boolean takes(int status) {
+        return accepted.containsKey(status);
+    }
+
     private boolean anyHolds(List<AcceptWhen> conditions, Response response, Map<String, Object> variables) {
         for (AcceptWhen when : conditions) {
             String result = queries.text(when.query(), Doc.of(response.body()), response.body(), variables);

@@ -422,4 +422,81 @@ class ModelVariablesTest {
                 """);
         assertAt(START.part("body").part("sign"), "timeToLive", only(text, "ttl"));
     }
+
+    // a login sees the run's variables and the next values of its requests before it; never a variable of the
+    // request that uses it, nor a next value of a later request of its own
+    static final StepAddress LOGIN = StepAddress.login("api");
+
+    static String login(String login) {
+        return specification("var clientId = \"client\"\n" + login, """
+                get start "https://source.test/list" {
+                  items jq '.items[]' key jq '.id' {
+                    call detail(id = jq '.id')
+                  }
+                }
+
+                get detail "https://source.test/detail/${id}" {
+                  auth api
+                }
+                """);
+    }
+
+    @Test
+    void aLoginSeesTheRunsVariablesAndItsNextValues() {
+        assertEquals(List.of(), check(login("""
+                auth api {
+                  post "https://source.test/token/${clientId}" {
+                    next grant = jq '.grant'
+                    expires after jq '.ttl' seconds
+                  }
+                  get "https://source.test/exchange/${grant}" {
+                    header X-Client = "${clientId}"
+                    next token = body
+                  }
+                  header Authorization = "Bearer ${token} ${grant}"
+                }
+                """)));
+    }
+
+    @Test
+    void aLoginDoesNotSeeAVariableOfTheRequestThatUsesIt() {
+        Diagnostic finding = only(login("""
+                auth api {
+                  post "https://source.test/token/%s/${id}" {
+                    next token = jq '.token'
+                  }
+                  header Authorization = "Bearer ${token}"
+                }
+                """.formatted(SECRET)), "id");
+        assertAt(LOGIN.part("requests").index(0), URL, finding);
+        assertTrue(finding.message().contains("a login sees only the run's variables"), finding.message());
+    }
+
+    @Test
+    void aRequestOfALoginDoesNotSeeTheNextValuesOfALaterOne() {
+        assertAt(LOGIN.part("requests").index(0).part("headers").key("X-Later").index(0), null, only(login("""
+                auth api {
+                  post "https://source.test/token" {
+                    header X-Later = "%s ${token}"
+                    next grant = jq '.grant'
+                  }
+                  get "https://source.test/exchange/${grant}" {
+                    next token = body
+                  }
+                  header Authorization = "Bearer ${token}"
+                }
+                """.formatted(SECRET)), "token"));
+    }
+
+    @Test
+    void theHeadersOfALoginReadOnlyItsValuesAndTheRunsVariables() {
+        assertAt(LOGIN.part("headers").key("Authorization").index(0), null, only(login("""
+                auth api {
+                  post "https://source.test/token" {
+                    next token = jq '.token'
+                  }
+                  header Authorization = "%s ${token} ${id}"
+                }
+                """.formatted(SECRET)), "id"));
+    }
 }

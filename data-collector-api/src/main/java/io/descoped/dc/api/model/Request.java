@@ -10,6 +10,7 @@ import java.util.Objects;
  * @param id      the function's id
  * @param method  the request's method
  * @param url     the request's URL
+ * @param login   the id of the {@link Login} whose headers the request sends, or {@code null} for none
  * @param headers the request's own headers, the values by header name, in the order written: a name written twice
  *                has two values
  * @param body    the request's body, or {@code null} for none
@@ -17,8 +18,8 @@ import java.util.Objects;
  * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
  * @param steps   the steps run on the response, in order
  */
-public record Request(String id, Method method, Value url, Map<String, List<Value>> headers, RequestBody body,
-                      Retry retry, List<Accept> accept, List<Step> steps) implements Function {
+public record Request(String id, Method method, Value url, String login, Map<String, List<Value>> headers,
+                      RequestBody body, Retry retry, List<Accept> accept, List<Step> steps) implements Function {
 
     /**
      * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
@@ -26,18 +27,20 @@ public record Request(String id, Method method, Value url, Map<String, List<Valu
      * @param id      the function's id
      * @param method  the method
      * @param url     the URL
+     * @param login   the id of the login, or {@code null}
      * @param headers the request's own headers
      * @param body    the body, or {@code null}
      * @param retry   when the request is sent again, or {@code null}
      * @param accept  the answers the request accepts
      * @param steps   the steps
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
-     * @throws IllegalArgumentException if the id or a header's name is blank, or if a header has no value
+     * @throws IllegalArgumentException if the id, the login or a header's name is blank, or if a header has no value
      */
     public Request {
         ModelCollections.name(id, "id");
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(url, "url");
+        ModelCollections.optionalName(login, "login");
         headers = ModelCollections.mapOfLists(headers, "headers");
         accept = ModelCollections.list(accept, "accept");
         steps = ModelCollections.list(steps, "steps");
@@ -54,13 +57,14 @@ public record Request(String id, Method method, Value url, Map<String, List<Valu
     }
 
     /**
-     * The id, the method and the names of the headers, without the URL, a header's value or the body: each may hold
-     * a secret.
+     * The id, the method, the login and the names of the headers, without the URL, a header's value or the body: each
+     * may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + ", method=" + method + ", headers=" + headers.keySet() + "]";
+        return kind() + "[id=" + id + ", method=" + method + (login == null ? "" : ", login=" + login) + ", headers="
+                + headers.keySet() + "]";
     }
 }

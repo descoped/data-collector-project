@@ -36,18 +36,18 @@ final class Models {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("S", "s", "t", null, Map.of(), Map.of(), null, identities, byId,
+        return new Specification("S", "s", "t", null, Map.of(), Map.of(), null, identities, List.of(), byId,
                 functions[0].id());
     }
 
     /** A get request of the URL https://example.org with its steps. */
     static Request get(String id, Step... steps) {
-        return new Request(id, Method.GET, URL, Map.of(), null, null, List.of(), List.of(steps));
+        return new Request(id, Method.GET, URL, null, Map.of(), null, null, List.of(), List.of(steps));
     }
 
     /** A get request with one header. */
     static Request get(String id, String header, Value value) {
-        return new Request(id, Method.GET, URL, Map.of(header, List.of(value)), null, null, List.of(), List.of());
+        return new Request(id, Method.GET, URL, null, Map.of(header, List.of(value)), null, null, List.of(), List.of());
     }
 
     static LanguageQuery jq(String text) {

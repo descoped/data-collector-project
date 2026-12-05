@@ -68,7 +68,7 @@ final class CheckModels {
     }
 
     static Request request(String id, Map<String, List<Value>> headers, RequestBody body, Step... steps) {
-        return new Request(id, Method.GET, new Template("https://example.test/" + id), headers, body, null, List.of(),
+        return new Request(id, Method.GET, new Template("https://example.test/" + id), null, headers, body, null, List.of(),
                 List.of(steps));
     }
 
@@ -90,7 +90,7 @@ final class CheckModels {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", null, headers, Map.of(), null, identities, byId, start);
+        return new Specification("test", "test", "topic", null, headers, Map.of(), null, identities, List.of(), byId, start);
     }
 
     // the address of a step in a function by its index path

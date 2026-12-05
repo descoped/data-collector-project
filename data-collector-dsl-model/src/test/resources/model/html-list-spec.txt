@@ -13,6 +13,7 @@ Specification
       Expression "contentStream.lastOrInitialPagePosition(\"/books?page=1\")"
   certificate null
   identities []
+  logins []
   functions
     Paginate
       id "pages"
@@ -35,6 +36,7 @@ Specification
       method GET
       url
         Template "${baseURL}${fromPage}"
+      login null
       headers {}
       body null
       retry null

@@ -13,12 +13,14 @@ Specification
       Literal 0
   certificate "ske-p12-certs"
   identities []
+  logins []
   functions
     Request
       id "create-job"
       method GET
       url
         Template "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+      login null
       headers {}
       body null
       retry null
@@ -55,6 +57,7 @@ Specification
       method GET
       url
         Template "${ProduksjonURL}/api/v1/uttrekk/${jobId}/batch/${fromBatch}"
+      login null
       headers {}
       body null
       retry
@@ -105,6 +108,7 @@ Specification
       method GET
       url
         Template "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
+      login null
       headers
         "Accept"
           Template "application/xml"

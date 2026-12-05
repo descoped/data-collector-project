@@ -81,7 +81,8 @@ public final class SpecificationReader {
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
         return new Specification(syntax.id().text(), name, topic == null ? "-" : topic, headers.entryLimit(),
-                headers.headers(), headers.variables(), headers.certificate(), headers.identities(), byId, start);
+                headers.headers(), headers.variables(), headers.certificate(), headers.identities(),
+                headers.logins(), byId, start);
     }
 
     private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {

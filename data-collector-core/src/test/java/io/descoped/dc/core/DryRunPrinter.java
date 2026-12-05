@@ -81,6 +81,9 @@ public final class DryRunPrinter {
             return;
         }
         text.append(indent).append("request ").append(request.method()).append(' ').append(request.url()).append('\n');
+        if (request.auth() != null) {
+            text.append(indent).append("  auth ").append(request.auth()).append(" (not run)\n");
+        }
         request.headers().forEach((name, values) -> values.forEach(value ->
                 text.append(indent).append("  ").append(name).append(": ").append(value).append('\n')));
     }

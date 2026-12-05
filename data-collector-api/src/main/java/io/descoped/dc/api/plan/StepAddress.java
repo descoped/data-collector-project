@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * The address of one step of the model of a specification ({@code io.descoped.dc.api.model}): where the step is,
- * from a function, along the call path when the finding depends on it.
+ * from a function, along the call path when the finding depends on it; or where a part of a login is, from the login.
  * <p>
  * The address is its segments. Its text form, for people, is the function ids on the call path joined by {@code /};
  * then {@code #} and the index path of a step inside the last function ({@code #0}, and {@code #0.1} for a step in
@@ -19,11 +19,12 @@ import java.util.Objects;
  * list#1.0:split:input                  the input of the split of a step in the block of the second step
  * list#1/document#0                     the first step of the function the second step of list calls
  * page:accept[0]                        the first accept of a request
+ * auth moveit:requests[0]:next[1]       the second next of the first request of the login moveit
  * </pre>
  * Nothing parses the text form: a function id may hold any character. The text holds function ids, field names,
  * indexes and the keys of map fields (variable names and status codes), never a text of the specification.
  *
- * @param segments the segments, the first a {@link Function}
+ * @param segments the segments, the first a {@link Function} or a {@link Login}, and no other a {@link Login}
  */
 public record StepAddress(List<Segment> segments) {
 
@@ -31,12 +32,16 @@ public record StepAddress(List<Segment> segments) {
      * Creates an address, with an unmodifiable copy of its segments.
      *
      * @param segments the segments
-     * @throws IllegalArgumentException if there are no segments, or the first is not a {@link Function}
+     * @throws IllegalArgumentException if there are no segments, the first is neither a {@link Function} nor a
+     *                                  {@link Login}, or a later one is a {@link Login}
      */
     public StepAddress {
         segments = List.copyOf(segments);
-        if (segments.isEmpty() || !(segments.getFirst() instanceof Function)) {
-            throw new IllegalArgumentException("An address starts with a function");
+        if (segments.isEmpty() || !(segments.getFirst() instanceof Function || segments.getFirst() instanceof Login)) {
+            throw new IllegalArgumentException("An address starts with a function or a login");
+        }
+        if (segments.stream().skip(1).anyMatch(Login.class::isInstance)) {
+            throw new IllegalArgumentException("Only the first segment of an address is a login");
         }
     }
 
@@ -48,6 +53,16 @@ public record StepAddress(List<Segment> segments) {
      */
     public static StepAddress of(String functionId) {
         return new StepAddress(List.of(new Function(functionId)));
+    }
+
+    /**
+     * The address of a login, whose parts are addressed from it as those of a function are.
+     *
+     * @param loginId the login's id
+     * @return the address
+     */
+    public static StepAddress login(String loginId) {
+        return new StepAddress(List.of(new Login(loginId)));
     }
 
     /**
@@ -102,10 +117,10 @@ public record StepAddress(List<Segment> segments) {
     }
 
     /**
-     * The segments after the address's last function: where the step is inside the function it is in. The steps of
-     * a function reached from two places have two addresses and the same place in the function.
+     * The segments after the address's last function, or after its login: where the step is inside the function it
+     * is in. The steps of a function reached from two places have two addresses and the same place in the function.
      *
-     * @return the segments, empty for the address of a function
+     * @return the segments, empty for the address of a function or a login
      */
     public List<Segment> inFunction() {
         int last = 0;
@@ -136,6 +151,7 @@ public record StepAddress(List<Segment> segments) {
         for (Segment segment : segments) {
             switch (segment) {
                 case Function(String id) -> text.append(previous == null ? "" : "/").append(id);
+                case Login(String id) -> text.append("auth ").append(id);
                 case Step(_, int index) -> text.append(previous instanceof Step ? "." : "#").append(index);
                 case Part(String field) -> text.append(':').append(field);
                 case Index(int index) -> text.append('[').append(index).append(']');
@@ -149,7 +165,7 @@ public record StepAddress(List<Segment> segments) {
     /**
      * A segment of an address.
      */
-    public sealed interface Segment permits Function, Step, Part, Index, Key {
+    public sealed interface Segment permits Function, Login, Step, Part, Index, Key {
     }
 
     /**
@@ -158,6 +174,14 @@ public record StepAddress(List<Segment> segments) {
      * @param id the function's id
      */
     public record Function(String id) implements Segment {
+    }
+
+    /**
+     * A login, the first segment of the address of one of its parts.
+     *
+     * @param id the login's id
+     */
+    public record Login(String id) implements Segment {
     }
 
     /**

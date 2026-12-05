@@ -55,6 +55,35 @@ class MaskedModelTest {
         assertTrue(dump.contains("event"), "a state entry that is not secret is shown: " + dump);
     }
 
+    // every header a login gives is masked, whatever its name; a header of its request by its name
+    @Test
+    void theHeadersOfALoginAreMaskedWhateverTheirName() {
+        ReadResult read = SpecificationReader.read("login.dc", """
+                specification login "a login" {
+                  topic "login"
+
+                  auth api {
+                    post "http://localhost/token?token=%1$s" {
+                      header X-Api-Key = "%1$s"
+                      next token = jq '.access_token'
+                    }
+                    header X-Session = "%1$s ${token}"
+                  }
+
+                  get list "http://localhost/list" {
+                    auth api
+                  }
+                }
+                """.formatted(SECRET));
+        assertEquals(List.of(), read.diagnostics());
+
+        String dump = MaskedModel.dump(read.specification(), Masking.defaults());
+
+        assertFalse(dump.contains(SECRET), dump);
+        assertTrue(dump.contains("X-Session"), dump);
+        assertTrue(dump.contains("login \"api\""), dump);
+    }
+
     @Test
     void withoutASecretTheTextIsTheCanonicalText() {
         io.descoped.dc.api.model.Specification model = SpecificationReader.read("plain.dc", """

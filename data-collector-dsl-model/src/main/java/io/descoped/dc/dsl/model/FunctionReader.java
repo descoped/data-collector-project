@@ -50,8 +50,8 @@ final class FunctionReader {
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, request.url());
         RequestLineReader lines = new RequestLineReader(reading, at, Reading.block("request", request.name()));
         lines.read(request.lines());
-        return new io.descoped.dc.api.model.Request(id, method(request.method()), url, lines.headers(), lines.body(),
-                lines.retry(), lines.accept(), steps.steps(request.steps(), at));
+        return new io.descoped.dc.api.model.Request(id, method(request.method()), url, lines.login(), lines.headers(),
+                lines.body(), lines.retry(), lines.accept(), steps.steps(request.steps(), at));
     }
 
     private io.descoped.dc.api.model.Paginate paginate(io.descoped.dc.dsl.syntax.Paginate paginate) {
@@ -142,7 +142,7 @@ final class FunctionReader {
         return at;
     }
 
-    private static io.descoped.dc.api.model.Method method(io.descoped.dc.dsl.syntax.Method method) {
+    static io.descoped.dc.api.model.Method method(io.descoped.dc.dsl.syntax.Method method) {
         return switch (method) {
             case GET -> io.descoped.dc.api.model.Method.GET;
             case POST -> io.descoped.dc.api.model.Method.POST;

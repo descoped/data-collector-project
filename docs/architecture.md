@@ -133,7 +133,7 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 A specification is a text of the [specification language](specification-language.md). `SpecificationReader`
 (`data-collector-dsl-model`) reads it into the model of `io.descoped.dc.api.model`: the specification with its topic,
-headers, variables, identities and limit, its functions (`Request`, and `Paginate` with one cursor) and the steps of
+headers, variables, identities, logins (`Login`, its `LoginRequest`s and its headers) and limit, its functions (`Request`, and `Paginate` with one cursor) and the steps of
 a page (`Items` with one split and one key, `Store`, `Next`, `Call`, `Each`, `ProcessStep`, `Console`), as records in
 sealed families that depend on nothing but the JDK. The start function is the first function of the text. A model is
 immutable data: no run writes to it, so one model can be run any number of times, also by several workers at once.
@@ -165,7 +165,7 @@ find; the warnings of an earlier step come first:
 1. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
    `ModelCheckCodes`): whether the records of the model fit together, as far as its structure decides it (the start
    function and the target of each call are functions of the specification, no cycle of calls, a signed body names an
-   identity of the specification, at most one `items` in a function and none inside `items` or `each`, a `next`
+   identity of the specification, a request's `auth` names a login of it, at most one `items` in a function and none inside `items` or `each`, a `next`
    directly in its function, a `store` inside `items` on every call path, `json-items` and `xml-items` only as the
    split of `items` directly in a request). A function nothing reaches and header names that differ only in case are
    warnings. See [Specification language](specification-language.md#checks-on-the-model).
@@ -178,18 +178,21 @@ find; the warnings of an earlier step come first:
    that holds no status code dc knows (`lower.unknown-status`); a part of a multipart body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
    an `int` holds, of one time unit (`lower.out-of-range`); a variable of items named `position`, which is the key, or
-   a claim of an identity named as one of the identity's fields (`lower.reserved-name`). Every function is looked at,
-   reached from the start function or not.
+   a claim of an identity named as one of the identity's fields (`lower.reserved-name`). Every function and every
+   login is looked at, reached from the start function or not; a request of a login has the limits of a request
+   function.
 3. **The texts and queries a run evaluates** (`ModelTexts`, codes `expression.*` and `query.*`), compiled into the
    tables a run reads: `CompiledTexts` (`io.descoped.dc.core.el`) and `CompiledQueries` (`io.descoped.dc.core.query`).
-   The functions compiled are those the start function reaches, each once, then the specification's headers and
-   variables. Each query is compiled by its language ([Query languages](#query-languages)).
+   The functions compiled are those the start function reaches, each once, then the logins they use, then the
+   specification's headers and variables. Each query is compiled by its language ([Query languages](#query-languages)).
+
 4. **The variables a run reads** (`ModelVariables`, code `variable.unset` of `VariableCodes`): every expression of a
    text, every binding, `require` name and cursor, and every `until`, checked against the variables that every call
    path from the start function to it sets, as the engine sets them; an `until` sees the `next` values of its page
    alone. What an expression reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so
    a read JEXL protects (`${x ?? 'a'}`) is not one; the bound names are never findings, and nothing after a `process`
-   step on its path is. See
+   step on its path is. Each login a reached request uses is checked once, in its own scope: the run's variables and
+   the `next` values of its requests before. See
    [Specification language](specification-language.md#a-variable-that-is-not-set).
 
 | Code | When |
@@ -315,7 +318,8 @@ The parts of the engine, each in a class of its own:
 |---|---|
 | `ModelEngine` | the run: the specification's variables, then the start function, in the run's group |
 | `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each`, `console` and `process` ([Specification language](specification-language.md#steps)) |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers, URL and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)) |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers, URL and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)); a `401` to a request with a login renews the login and sends it again once |
+| `Logins` | the logins of a run ([Logins](specification-language.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
 | `PageLoop`, `Page` | one run of a paginate: its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the paginate ([Paginate](specification-language.md#paginate)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
 | `StreamWriter`, `Slot` | the one writer of the stream ([The content stream](#the-content-stream)) |
@@ -337,7 +341,9 @@ The client and the store of the setup are the dry run's: a client that answers t
 response and sends nothing else, and a store that keeps what the items buffer by position and stores nothing. The
 engine has one seam for it, used by the dry run only: `Functions` holds a `Rehearsal`, `null` in a run, and with one,
 a `call` is told to it with the request its function would send first (`RequestSender.request`, the method a run
-sends through) instead of running the function, and a `console` logs nothing. The positions of the page's items
+sends through) instead of running the function, and a `console` logs nothing. With a `Rehearsal`, `Logins` runs no
+login: a request that uses one is made with each of its headers as `****`, and the dry run names the login in the
+request it tells (`SentRequest.auth`). The positions of the page's items
 reach the `Rehearsal` as they reach a paginate, through `Page.Listener.expected`, which is given the positions where it
 was given their count. A run sees none of it.
 

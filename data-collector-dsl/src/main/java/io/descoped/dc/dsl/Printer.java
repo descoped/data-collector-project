@@ -3,6 +3,8 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
 import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
@@ -18,6 +20,7 @@ import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -42,6 +45,7 @@ import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -331,6 +335,9 @@ final class Printer {
         switch (statement) {
             case Header header -> header(header, width);
             case JwtLine line -> jwtLine(line);
+            case AuthRequest request -> authRequest(request);
+            case Expires expires -> line(expires.trivia(), new Line().word("expires").word("after")
+                    .query(expires.seconds()).word("seconds"));
             case Function function -> function(function);
             case RequestLine line -> requestLine(line);
             case PaginateLine line -> paginateLine(line);
@@ -373,7 +380,22 @@ final class Printer {
                 open(identity.trivia(), new Line().word("identity").name(identity.name()).word("jwt").word(OPEN));
                 block(identity.trivia(), identity.lines(), identity.close());
             }
+            case Auth auth -> {
+                open(auth.trivia(), new Line().word("auth").name(auth.name()).word(OPEN));
+                List<Statement> statements = new ArrayList<>(auth.requests());
+                statements.addAll(auth.headers());
+                block(auth.trivia(), statements, auth.close());
+            }
         }
+    }
+
+    private void authRequest(AuthRequest request) {
+        Value url = required(request.url(), "the URL of a request");
+        open(request.trivia(), new Line().word(request.method().name().toLowerCase(Locale.ROOT)).value(url)
+                .word(OPEN));
+        List<Statement> statements = new ArrayList<>(request.lines());
+        statements.addAll(request.steps());
+        block(request.trivia(), statements, request.close());
     }
 
     private void headerLine(HeaderLine line) {
@@ -420,6 +442,7 @@ final class Printer {
     private void requestLine(RequestLine line) {
         switch (line) {
             case HeaderLine header -> headerLine(header);
+            case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
             case Body body -> {
                 Line text = new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {

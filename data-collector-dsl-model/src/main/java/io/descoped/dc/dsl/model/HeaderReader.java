@@ -1,7 +1,9 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -19,8 +21,8 @@ import java.util.Map;
 
 /**
  * The headers of the specification: <code>topic</code>, <code>limit</code> and <code>certificate</code> once each,
- * the <code>header</code> lines of the same name collected into that name's list, in order, the variables and the
- * identities, each by a name of its own.
+ * the <code>header</code> lines of the same name collected into that name's list, in order, the variables, the
+ * identities and the logins, each by a name of its own.
  */
 final class HeaderReader {
 
@@ -30,9 +32,11 @@ final class HeaderReader {
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, Span> variableNames = new HashMap<>();
     private final Map<String, Span> identityIds = new HashMap<>();
+    private final Map<String, Span> loginIds = new HashMap<>();
     private final Map<String, List<Value>> headers = new LinkedHashMap<>();
     private final Map<String, Value> variables = new LinkedHashMap<>();
     private final List<JwtIdentity> identities = new ArrayList<>();
+    private final List<Login> logins = new ArrayList<>();
     private String topic;
     private Long entryLimit;
     private String certificate;
@@ -50,6 +54,7 @@ final class HeaderReader {
                 case HeaderLine header -> header(header);
                 case Var variable -> variable(variable);
                 case Identity identity -> identity(identity);
+                case Auth auth -> login(auth);
             }
         }
     }
@@ -76,6 +81,10 @@ final class HeaderReader {
 
     List<JwtIdentity> identities() {
         return identities;
+    }
+
+    List<Login> logins() {
+        return logins;
     }
 
     private void topic(Topic line) {
@@ -123,6 +132,13 @@ final class HeaderReader {
         JwtIdentity identity = new IdentityReader(reading, line).read();
         if (reading.unique(identityIds, line.name(), ModelCodes.DUPLICATE_IDENTITY, "the identity")) {
             identities.add(identity);
+        }
+    }
+
+    private void login(Auth auth) {
+        Login login = new LoginReader(reading).read(auth);
+        if (reading.unique(loginIds, auth.name(), ModelCodes.DUPLICATE_AUTH, "the login")) {
+            logins.add(login);
         }
     }
 

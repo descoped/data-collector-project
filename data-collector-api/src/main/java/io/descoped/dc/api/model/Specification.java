@@ -5,7 +5,7 @@ import java.util.Map;
 
 /**
  * A specification: what it collects into which topic, the headers and variables its requests share, the identities
- * that sign, and its functions, one of which it starts at.
+ * that sign, the logins its requests use, and its functions, one of which it starts at.
  *
  * @param id          the specification's id
  * @param name        the specification's name, for people
@@ -18,12 +18,13 @@ import java.util.Map;
  *                    can read an earlier one
  * @param certificate the name of the bundle of the client certificate the requests use, or {@code null} for none
  * @param identities  the identities that sign a body, in the order written
+ * @param logins      the logins whose headers a request sends, in the order written
  * @param functions   the functions by id, in the order written; the key of each is its function's id
  * @param start       the id of the function a run starts at
  */
 public record Specification(String id, String name, String topic, Long entryLimit, Map<String, List<Value>> headers,
                             Map<String, Value> variables, String certificate, List<JwtIdentity> identities,
-                            Map<String, Function> functions, String start) {
+                            List<Login> logins, Map<String, Function> functions, String start) {
 
     /**
      * Creates the specification, with unmodifiable copies of its maps and lists, in the order given.
@@ -36,6 +37,7 @@ public record Specification(String id, String name, String topic, Long entryLimi
      * @param variables   the variables, a value {@code null} for a variable without a value
      * @param certificate the name of the bundle of the client certificate, or {@code null}
      * @param identities  the identities
+     * @param logins      the logins
      * @param functions   the functions by id
      * @param start       the id of the function a run starts at
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list, a header's list of
@@ -55,6 +57,7 @@ public record Specification(String id, String name, String topic, Long entryLimi
         variables = ModelCollections.mapWithNulls(variables, "variables");
         ModelCollections.optionalName(certificate, "certificate");
         identities = ModelCollections.list(identities, "identities");
+        logins = ModelCollections.list(logins, "logins");
         functions = ModelCollections.map(functions, "functions");
         functions.forEach((key, function) -> {
             if (!key.equals(function.id())) {
@@ -65,8 +68,8 @@ public record Specification(String id, String name, String topic, Long entryLimi
     }
 
     /**
-     * The id, the name, the topic, the names of the headers and variables, the ids of the identities and functions,
-     * and the start, without a header's or a variable's value: a value may hold a secret.
+     * The id, the name, the topic, the names of the headers and variables, the ids of the identities, logins and
+     * functions, and the start, without a header's or a variable's value: a value may hold a secret.
      *
      * @return the text for a log or a message
      */
@@ -74,7 +77,8 @@ public record Specification(String id, String name, String topic, Long entryLimi
     public String toString() {
         return "Specification[id=" + id + ", name=" + name + ", topic=" + topic + ", headers=" + headers.keySet()
                 + ", variables=" + variables.keySet() + ", identities="
-                + identities.stream().map(JwtIdentity::id).toList() + ", functions=" + functions.keySet()
+                + identities.stream().map(JwtIdentity::id).toList() + ", logins="
+                + logins.stream().map(Login::id).toList() + ", functions=" + functions.keySet()
                 + ", start=" + start + "]";
     }
 }

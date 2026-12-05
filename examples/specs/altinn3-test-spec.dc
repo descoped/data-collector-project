@@ -14,20 +14,23 @@ specification ALTINN-TEST "Altinn 3" {
     claim resource = "https://tt02.altinn.no/maskinporten-api/"
   }
 
-  post maskinporten-jwt-grant "https://ver2.maskinporten.no/token/api/v1/token" {
-    body form sign maskinporten as JWT_GRANT
-      "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-    call altinn-jwt-replacement-token(accessToken = jq '.access_token')
-  }
-
-  get altinn-jwt-replacement-token "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten" {
-    header Content-Type = "plain/text"
-    header Authorization = "Bearer ${accessToken}"
-    call page(accessToken = body)
+  auth altinn {
+    post "https://ver2.maskinporten.no/token/api/v1/token" {
+      body form sign maskinporten as JWT_GRANT
+        "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
+      next maskinportenToken = jq '.access_token'
+      expires after jq '.expires_in' seconds
+    }
+    get "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten" {
+      header Content-Type = "plain/text"
+      header Authorization = "Bearer ${maskinportenToken}"
+      next altinnToken = body
+    }
+    header Authorization = "Bearer ${altinnToken}"
   }
 
   get page "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}" {
-    header Authorization = "Bearer ${accessToken}"
+    auth altinn
     items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
       var ownerPartyId = jq '.instanceOwner.partyId'
       store entry with {
@@ -39,13 +42,13 @@ specification ALTINN-TEST "Altinn 3" {
         call download-file(
           dataId = jq '.id',
           instanceGuid = jq '.instanceGuid'
-        ) require accessToken
+        )
       }
     }
   }
 
   get download-file "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
-    header Authorization = "Bearer ${accessToken}"
+    auth altinn
     header Accept = "application/xml"
     accept 200, 404, 500
     store "file-${dataId}"

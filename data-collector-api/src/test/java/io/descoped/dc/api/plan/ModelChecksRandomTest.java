@@ -112,7 +112,7 @@ class ModelChecksRandomTest {
             List<JwtIdentity> identities = random.nextBoolean() ? List.of() : List.of(new JwtIdentity("grant",
                     "bundle", new Template("i"), new Template("a"), new Template("s"), new Template("30"), Map.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
-            return new Specification("random", "random", "topic", null, headers(), Map.of(), null, identities,
+            return new Specification("random", "random", "topic", null, headers(), Map.of(), null, identities, List.of(),
                     functions, start);
         }
 
@@ -127,7 +127,7 @@ class ModelChecksRandomTest {
                 case 1 -> new Form(new Expression("f"), sign());
                 default -> null;
             };
-            return new Request(id, Method.POST, new Template("u"), headers(), body, null, List.of(), steps(0));
+            return new Request(id, Method.POST, new Template("u"), null, headers(), body, null, List.of(), steps(0));
         }
 
         private Sign sign() {
