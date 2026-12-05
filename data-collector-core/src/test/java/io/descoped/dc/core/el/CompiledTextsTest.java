@@ -39,7 +39,7 @@ class CompiledTextsTest {
     static final String FIELD = "url";
     static final String PLACEHOLDER = "PLACEHOLDER";
 
-    // the function items is called from two places, and compiled once
+    // the feed loop is called from two places, and compiled once
     static final String SPECIFICATION = """
             specification TEXTS "compiled texts" {
               topic "texts"
@@ -48,21 +48,16 @@ class CompiledTextsTest {
 
               get start "https://api.example.test/start" {
                 call loop(nextPage = jq '.first')
-                call items(fromPage = jq '.first')
+                call loop(nextPage = jq '.second')
               }
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                call items()
-              }
-
-              get items "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}" {
+              feed loop "https://api.example.test/items?page=${fromPage}&pageSize=${pageSize}" {
                 header x-page-size = "${pageSize}"
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   store entry
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
             }
             """;
@@ -99,10 +94,10 @@ class CompiledTextsTest {
     void thatTheTableHoldsEachTextOfASpecificationOnce() {
         CompiledTexts texts = texts(specification());
 
-        assertEquals(Set.of(START_URL, URL, "${pageSize}", "entry", "nextPage"), texts.templateTexts(),
-                "the URLs, the header, the store's key, the until variable; a query's text is not a template");
+        assertEquals(Set.of(START_URL, URL, "${pageSize}", "entry", NEXT_PAGE), texts.templateTexts(),
+                "the URLs, the header, the store's key, the start's value; a query's text is not a template");
         assertEquals(Set.of(NEXT_PAGE, "10", "${cast.toLong(pageSize) + 1}"), texts.expressionTexts(),
-                "the cursor's variable, the specification's variables");
+                "the start's value, the specification's variables");
 
         assertSame(texts.template(URL), texts.template(URL));
         assertSame(texts.expression(NEXT_PAGE), texts.expression(NEXT_PAGE));
@@ -259,36 +254,40 @@ class CompiledTextsTest {
 
     @Test
     void thatAWrongEvalIsOneDiagnosticAtItsQuery() {
-        List<Diagnostic> diagnostics = refused(TextModels.read(start(START_URL, """
-                    next next = ${a +}
-                """)));
-
-        assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("start#0:query", diagnostics.getFirst().address().toString());
-        assertEquals("expression", diagnostics.getFirst().field());
-        assertEquals(new Diagnostic.Range(4, 5), diagnostics.getFirst().range());
-    }
-
-    // the condition's text is compiled as an expression and as a template: one problem
-    @Test
-    void thatAWrongConditionIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
-                specification BROKEN "a broken condition" {
+                specification BROKEN "a broken next" {
                   topic "broken"
 
-                  paginate loop {
-                    cursor fromPage = nextPage
-                    until ${nextPage >}
-                    call page()
-                  }
-
-                  get page "https://api.example.test/start" {
+                  feed loop "https://api.example.test/start?page=${fromPage}" {
+                    start fromPage = 0
+                    next fromPage = ${a +}
                   }
                 }
                 """));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
-        assertEquals("loop:until", diagnostics.getFirst().address().toString());
+        assertEquals("loop:next:query", diagnostics.getFirst().address().toString());
+        assertEquals("expression", diagnostics.getFirst().field());
+        assertEquals(new Diagnostic.Range(4, 5), diagnostics.getFirst().range());
+    }
+
+    // a value the stop compares is compiled once: one problem, at its side of the stop
+    @Test
+    void thatAWrongStopIsOneDiagnostic() {
+        List<Diagnostic> diagnostics = refused(TextModels.read("""
+                specification BROKEN "a broken stop" {
+                  topic "broken"
+
+                  feed loop "https://api.example.test/start?page=${fromPage}" {
+                    start fromPage = 0
+                    next fromPage = jq '.next'
+                    stop when ${1 >} = ${true}
+                  }
+                }
+                """));
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        assertEquals("loop:stop:left", diagnostics.getFirst().address().toString());
         assertEquals("expression", diagnostics.getFirst().field());
     }
 

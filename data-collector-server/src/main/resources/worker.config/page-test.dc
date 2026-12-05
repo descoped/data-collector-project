@@ -2,24 +2,16 @@ specification TEST "paging" {
   topic "topic"
   header accept = "application/xml"
 
-  var baseURL      = "http://0.0.0.0:PORT"
-  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+  var baseURL = "http://0.0.0.0:PORT"
 
-  paginate page-loop {
-    cursor fromPosition = nextPosition
-    until nextPosition is null
-    read-ahead 5
-    keep-pages
-    call page()
-  }
-
-  get page "${baseURL}/api/events?position=${fromPosition}&pageSize=10" {
+  feed events "${baseURL}/api/events?position=${position}&pageSize=10" {
     accept 200..206
+    start position = 1
     items xpath '/feed/entry' key xpath '/entry/id' {
       store entry
       call event-doc(eventId = xpath '/entry/event-id')
     }
-    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+    next position = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
   }
 
   get event-doc "${baseURL}/api/events/${eventId}?type=event" {

@@ -98,6 +98,11 @@ final class Lexer {
                 pos += 2;
                 return Kind.RANGE;
             }
+            case '<', '>', '!' -> {
+                // startsToken lets a '!' through only when a '=' follows it
+                pos += at(pos + 1, '=') ? 2 : 1;
+                return Kind.COMPARISON;
+            }
             default -> {
                 pos++;
                 return sign(c);
@@ -178,8 +183,8 @@ final class Lexer {
 
     private boolean startsToken(int i) {
         char c = text.charAt(i);
-        return isNameStart(c) || isDigit(c) || "\"'{}()=,|".indexOf(c) >= 0
-                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.'))
+        return isNameStart(c) || isDigit(c) || "\"'{}()=,|<>".indexOf(c) >= 0
+                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.')) || (c == '!' && at(i + 1, '='))
                 || (c == '-' && i + 1 < text.length() && isDigit(text.charAt(i + 1)));
     }
 

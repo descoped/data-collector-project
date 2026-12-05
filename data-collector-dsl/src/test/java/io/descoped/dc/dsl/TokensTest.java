@@ -148,7 +148,8 @@ class TokensTest {
                   header %s = %s
                   var v = %s
 
-                  get f "u" {
+                  feed f "u" {
+                    start n = 1
                     next n = jq %s
                   }
                 }

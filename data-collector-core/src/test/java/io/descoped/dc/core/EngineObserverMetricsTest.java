@@ -96,7 +96,7 @@ class EngineObserverMetricsTest {
     // L14: three pages of ten entries; the page topic keeps the two complete pages before the empty one is read
     @Test
     @Timeout(60)
-    void thatAPaginatedRunIsCounted() throws Exception {
+    void thatARunOfAFeedIsCounted() throws Exception {
         String specification = "observer-paginate";
         String topic = "observer-topic";
         List<Sample> samples = List.of(
@@ -125,19 +125,12 @@ class EngineObserverMetricsTest {
                       topic "observer-topic"
                       var nextPosition = "1"
 
-                      paginate page-loop {
-                        cursor fromPosition = nextPosition
-                        until nextPosition is null
-                        read-ahead 5
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
+                      feed page-loop "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
+                        start fromPosition = ${nextPosition}
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
-                        next nextPosition = jq '.next'
+                        next fromPosition = jq '.next'
                       }
                     }
                     """).status()));

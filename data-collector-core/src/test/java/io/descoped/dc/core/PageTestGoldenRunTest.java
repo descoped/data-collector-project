@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -52,7 +53,7 @@ class PageTestGoldenRunTest {
 
     // one run on a given store, which stays open
     void run(ContentStore contentStore) {
-        CompiledRun.run(Worker.newBuilder()
+        CompiledRun.run(ExampleSettings.apply(Worker.newBuilder(), "page-test", null)
                 .specification(SpecificationSource.pageTest())
                 .variable("baseURL", ORIGIN)
                 .configuration(configuration())
@@ -68,7 +69,8 @@ class PageTestGoldenRunTest {
                 .toList();
     }
 
-    // pages from 1, 11 and 21 are stored; the empty page from 31 ends the run and is not. 30 entries, each with its
+    // pages from 1, 11 and 21 are stored, under the marks of the feed (the start is the number 1, a next is the text
+    // the source gives); the empty page from 31 ends the run and is not. 30 entries, each with its
     // event document. An entry's manifest holds its page's content-length, which counts the port's digits in the
     // "next" link: a port the system chooses has five
     @Test
@@ -76,7 +78,8 @@ class PageTestGoldenRunTest {
     void pageTest() throws Exception {
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
             run(contentStore);
-            assertEquals(List.of("1", "11", "21"), positions(contentStore, "topic-pages"));
+            assertEquals(List.of(1L, "11", "21"), positions(contentStore, "topic-pages").stream()
+                    .map(position -> PageMark.parse(position).page()).toList());
             assertEquals(30, positions(contentStore, "topic").size());
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "topic"), Path.of("src/test/resources/golden/page-test/stream.txt"));
         }

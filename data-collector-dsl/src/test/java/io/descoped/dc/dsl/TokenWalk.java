@@ -16,11 +16,11 @@ import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
-import io.descoped.dc.dsl.syntax.Console;
-import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.Feed;
+import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -32,18 +32,13 @@ import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
-import io.descoped.dc.dsl.syntax.KeepPages;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Paginate;
-import io.descoped.dc.dsl.syntax.PaginateLine;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
-import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
@@ -52,15 +47,15 @@ import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 import io.descoped.dc.dsl.syntax.StateEntry;
+import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
-import io.descoped.dc.dsl.syntax.UntilExpression;
-import io.descoped.dc.dsl.syntax.UntilNull;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
@@ -160,8 +155,6 @@ final class TokenWalk {
     private void header(Header header) {
         switch (header) {
             case Topic topic -> new Own(topic.trivia()).token("topic").token(topic.topic().written()).end();
-            case Limit limit -> new Own(limit.trivia()).token("limit").token(limit.entries().written())
-                    .token("entries").end();
             case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
                     .token(certificate.bundle().written()).end();
             case HeaderLine line -> headerLine(line);
@@ -193,7 +186,7 @@ final class TokenWalk {
         request.lines().forEach(this::requestLine);
         for (AuthStep step : request.steps()) {
             switch (step) {
-                case Next next -> step(next);
+                case Next next -> next(next);
                 case Expires expires -> {
                     Own line = new Own(expires.trivia()).token("expires").token("after");
                     query(line, expires.seconds());
@@ -242,11 +235,15 @@ final class TokenWalk {
                 request.steps().forEach(this::step);
                 close(own, request.close());
             }
-            case Paginate paginate -> {
-                Own own = new Own(paginate.trivia()).token("paginate").name(paginate.name()).token("{");
-                paginate.lines().forEach(this::paginateLine);
-                step(paginate.call());
-                close(own, paginate.close());
+            case Feed feed -> {
+                Own own = new Own(feed.trivia()).token("feed").name(feed.name());
+                value(own, feed.url());
+                own.token("{");
+                feed.lines().forEach(this::requestLine);
+                feed.paging().stream().filter(Start.class::isInstance).forEach(this::feedLine);
+                feed.steps().forEach(this::step);
+                feed.paging().stream().filter(line -> !(line instanceof Start)).forEach(this::feedLine);
+                close(own, feed.close());
             }
         }
     }
@@ -306,18 +303,32 @@ final class TokenWalk {
         own.end();
     }
 
-    private void paginateLine(PaginateLine line) {
+    private void feedLine(FeedLine line) {
         switch (line) {
-            case Cursor cursor -> new Own(cursor.trivia()).token("cursor").name(cursor.name()).token("=")
-                    .name(cursor.variable()).end();
-            case UntilNull until -> new Own(until.trivia()).token("until").name(until.variable()).token("is")
-                    .token("null").end();
-            case UntilExpression until -> new Own(until.trivia()).token("until").token(until.condition().written())
-                    .end();
-            case ReadAhead readAhead -> new Own(readAhead.trivia()).token("read-ahead")
-                    .token(readAhead.positions().written()).end();
-            case KeepPages keepPages -> new Own(keepPages.trivia()).token("keep-pages").end();
+            case Start start -> {
+                Own own = new Own(start.trivia()).token("start").name(start.name()).token("=");
+                if (start.value() != null) {
+                    value(own, start.value());
+                } else {
+                    value(own.token("get"), start.url());
+                    query(own, start.query());
+                }
+                own.end();
+            }
+            case Next next -> next(next);
+            case Stop stop -> {
+                Own own = new Own(stop.trivia()).token("stop").token("when");
+                query(own, stop.left());
+                query(own.token(stop.comparison().sign()), stop.right());
+                own.end();
+            }
         }
+    }
+
+    private void next(Next next) {
+        Own own = new Own(next.trivia()).token("next").name(next.name()).token("=");
+        query(own, next.query());
+        own.end();
     }
 
     private void step(Step step) {
@@ -340,12 +351,6 @@ final class TokenWalk {
                 close(own, each.close());
             }
             case Store store -> store(store);
-            case Next next -> {
-                Own own = new Own(next.trivia()).token("next").name(next.name()).token("=");
-                query(own, next.query());
-                own.end();
-            }
-            case Console console -> new Own(console.trivia()).token("console").end();
             case Process process -> {
                 Own own = new Own(process.trivia()).token("process").token(process.processor().written());
                 names(own, "yields", process.yields());

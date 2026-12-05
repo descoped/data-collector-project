@@ -25,7 +25,7 @@ class TextQueryPinsTest {
     TestServer testServer;
 
     // page 1's link has position=42 between other parameters: the next page is asked for at 42. Page 42's link has
-    // no position: the regular expression gives null, so the paginate ends
+    // no position: the regular expression gives null, so the feed ends
     @Test
     @Timeout(120)
     void thatARegexGivesTheFirstMatchOfTheTextItIsGivenOrNull() throws Exception {
@@ -40,18 +40,12 @@ class TextQueryPinsTest {
                       topic "queries"
                       var nextPage = "1"
 
-                      paginate loop {
-                        cursor from = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/events?position=${from}" {
+                      feed loop "https://source.test/events?position=${from}" {
+                        start from = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.link' | regex '(?<=[?&]position=)[^&]*'
+                        next from = jq '.link' | regex '(?<=[?&]position=)[^&]*'
                       }
                     }
                     """).status());

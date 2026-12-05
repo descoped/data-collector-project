@@ -8,6 +8,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.EngineObserver;
+import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.health.HealthWorkerResource;
@@ -298,6 +299,19 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
+     * The paging values of the pages a feed kept in the page topic of a topic ({@code <topic>-pages}), in stream
+     * order, each as its text: the page of each page mark.
+     *
+     * @param topic the topic
+     * @return the paging values
+     * @throws InterruptedException when the test is interrupted
+     */
+    List<String> pages(String topic) throws InterruptedException {
+        return positions(topic + "-pages").stream().map(position -> String.valueOf(PageMark.parse(position).page()))
+                .toList();
+    }
+
+    /**
      * Waits, at most 20 seconds, for a state the test can see, and fails when it does not come.
      *
      * @param condition the state
@@ -327,7 +341,7 @@ final class EngineCase implements AutoCloseable {
 
     /**
      * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
-     * the store. A run that a stop does not end within its wait (a paginate that waits for a page nobody asks for)
+     * the store. A run that a stop does not end within its wait (a feed that waits for a page nobody asks for)
      * has its thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An
      * interrupt of the closing thread ends the wait, and is kept. Last, it asserts that every run found each text and
      * query it evaluated in its worker's tables ({@link CompiledRun}).
@@ -535,6 +549,8 @@ final class EngineCase implements AutoCloseable {
         private boolean closeTopics;
         private boolean health;
         private Integer iterations;
+        private Integer readAhead;
+        private boolean debug;
 
         /**
          * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code ENV.token}.
@@ -653,11 +669,32 @@ final class EngineCase implements AutoCloseable {
         /**
          * Gives the worker a limit of its own on the stream: the worker's {@code stopAtNumberOfIterations}.
          *
-         * @param limit the limit
+         * @param limit the limit, or {@code null} for none
          * @return these settings
          */
-        Settings stopAtNumberOfIterations(int limit) {
+        Settings stopAtNumberOfIterations(Integer limit) {
             iterations = limit;
+            return this;
+        }
+
+        /**
+         * Gives the worker the most pages a feed reads ahead: the task setting {@code read-ahead}.
+         *
+         * @param pages the pages
+         * @return these settings
+         */
+        Settings readAhead(int pages) {
+            readAhead = pages;
+            return this;
+        }
+
+        /**
+         * Makes the worker log each response, as the task setting {@code debug} does.
+         *
+         * @return these settings
+         */
+        Settings debug() {
+            debug = true;
             return this;
         }
 
@@ -690,6 +727,12 @@ final class EngineCase implements AutoCloseable {
             }
             if (iterations != null) {
                 builder.stopAtNumberOfIterations(iterations);
+            }
+            if (readAhead != null) {
+                builder.readAhead(readAhead);
+            }
+            if (debug) {
+                builder.debug(true);
             }
         }
     }

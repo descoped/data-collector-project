@@ -1,9 +1,10 @@
 package io.descoped.dc.api.model;
 
 /**
- * A step of a function, run on the document at hand: the response of a {@link Request}, or one item of it.
+ * A step of a function, run on the document at hand: the response of a {@link Request} or of a page of a {@link Feed},
+ * or one item of it.
  */
-public sealed interface Step permits Call, Items, Store, Next, Each, ProcessStep, Console {
+public sealed interface Step permits Call, Items, Store, Each, ProcessStep {
 
     /**
      * The step's kind, the name metrics and health show for it.

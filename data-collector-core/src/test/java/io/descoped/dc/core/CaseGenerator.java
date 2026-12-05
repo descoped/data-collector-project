@@ -6,7 +6,6 @@ import io.descoped.dc.core.CaseShape.Body;
 import io.descoped.dc.core.CaseShape.Format;
 import io.descoped.dc.core.CaseShape.Item;
 import io.descoped.dc.core.CaseShape.Key;
-import io.descoped.dc.core.CaseShape.Limits;
 import io.descoped.dc.core.CaseShape.Method;
 import io.descoped.dc.core.CaseShape.Paging;
 import io.descoped.dc.core.CaseShape.Requests;
@@ -28,23 +27,21 @@ import java.util.stream.IntStream;
  * <li>A page function without items, or with a {@code call} after them (X11); a step after a {@code call} (X12,
  * H3a): {@link CaseText} puts every call last.</li>
  * <li>An {@code each} split with XPath (X26): an {@code each} is in JSON cases only.</li>
- * <li>An item stream ({@code json-items}, {@code xml-items}) under a paginate: its body is read by its items alone,
- * so no {@code next} can be read from it, and a paginate over it has one page; one {@code get} covers it. It is never
+ * <li>An item stream ({@code json-items}, {@code xml-items}) in a feed: its body is read by its items alone, so no
+ * {@code next} can be read from it, and a feed of it has one page; one {@code get} covers it. It is never
  * in a request that is not a {@code get} (X31).</li>
  * <li>A {@code process} step: it is left to the text tests that have a processor of their own
  * ({@code EngineNodeKindPinsTest}).</li>
- * <li>A {@code process} step that sets the cursor of its paginate: the engine does not let it (the {@code until}
- * sees the variable as undefined).</li>
  * <li>Signed bodies and certificates.</li>
  * </ul>
- * A read of a variable that is not set, a cursor of one among them, and an {@code until} that reads another variable
- * than the next values, the check of the variables refuses (the tests of {@code ModelVariables}). The read-ahead is 0
- * to 5.
+ * A read of a variable that is not set, a start of one among them, and a feed whose URL does not read its paging
+ * value, the check of the variables refuses (the tests of {@code ModelVariables}). The read-ahead, a task setting,
+ * is 0 to 5.
  */
 final class CaseGenerator {
 
     /**
-     * The most pages of a paginate.
+     * The most pages of a feed.
      */
     static final int MOST_PAGES = 8;
 
@@ -141,17 +138,15 @@ final class CaseGenerator {
         }
         Item item = item(format);
         Requests requests = requests(item);
-        Limits limits = new Limits(chance(15), chance(15));
+        boolean limit = chance(15);
         int[] threads = {1, 2, 4, 0};
-        return new CaseShape(format, split, key, paging, paging == null && random.nextBoolean(), pages, bare, item,
-                requests, limits, threads[random.nextInt(threads.length)]);
+        return new CaseShape(format, split, key, paging, pages, bare, item, requests, limit,
+                threads[random.nextInt(threads.length)]);
     }
 
-    // a cursor by page number resumes at the page after the last kept page, so it keeps its pages; a cursor by
-    // position resumes after the last entry, and keeps its pages or not
+    // a feed resumes at the page after its last complete page, by the number of the page or by position
     private Paging paging() {
-        boolean byPosition = random.nextBoolean();
-        return new Paging(random.nextInt(6), !byPosition || random.nextBoolean(), byPosition, random.nextBoolean());
+        return new Paging(random.nextInt(6), random.nextBoolean(), random.nextBoolean());
     }
 
     // the entries of each page: few pages and few entries are more likely than many
@@ -160,7 +155,7 @@ final class CaseGenerator {
         int count = paging == null ? 1 : 1 + random.nextInt(1 + random.nextInt(MOST_PAGES));
         for (int page = 0; page < count; page++) {
             int entries = random.nextInt(1 + random.nextInt(MOST_ENTRIES + 1));
-            // a cursor by position reads no page that holds no entry: only the page after the last is empty
+            // a feed by position reads no page that holds no entry: only the page after the last is empty
             if (paging != null && paging.byPosition() && entries == 0) {
                 entries = 1 + random.nextInt(4);
             }

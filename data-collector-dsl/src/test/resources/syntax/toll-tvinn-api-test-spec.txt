@@ -1,5 +1,5 @@
-SpecificationFile 0-756 1:1
-  specification Specification 0-755 1:1
+SpecificationFile 0-565 1:1
+  specification Specification 0-564 1:1
     id Name 14-24 1:15 text="TOLL-TVINN" written="TOLL-TVINN"
     name StringLiteral 25-40 1:26 written="\"Collect Tvinn\""
       parts
@@ -29,69 +29,58 @@ SpecificationFile 0-756 1:1
         value StringLiteral 210-234 7:23 written="\"https://mp-sit.toll.no\""
           parts
             TextPart 211-233 7:24 written="https://mp-sit.toll.no" text="https://mp-sit.toll.no"
-      Var 237-303 8:3
-        name Name 241-251 8:7 text="nextMarker" written="nextMarker"
-        value Expression 257-303 8:23 written="${contentStream.lastOrInitialPosition(\"last\")}" source="contentStream.lastOrInitialPosition(\"last\")"
     functions
-      Paginate 307-446 10:3
+      Feed 238-562 9:3
         trivia blankLines=1
-        name Name 316-320 10:12 text="loop" written="loop"
-        lines
-          Cursor 327-357 11:5
-            name Name 334-344 11:12 text="fromMarker" written="fromMarker"
-            variable Name 347-357 11:25 text="nextMarker" written="nextMarker"
-          UntilNull 362-386 12:5
-            variable Name 368-378 12:11 text="nextMarker" written="nextMarker"
-          ReadAhead 391-405 13:5
-            positions IntegerLiteral 402-405 13:16 written="150" value=150
-          KeepPages 410-420 14:5
-        call Call 425-442 15:5
-          function Name 430-440 15:10 text="event-list" written="event-list"
-          arguments []
-          require []
-      Request 450-753 18:3 method=GET
-        trivia blankLines=1
-        name Name 454-464 18:7 text="event-list" written="event-list"
-        url StringLiteral 465-573 18:18 written="\"${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=25&direction=forward\""
+        name Name 243-255 9:8 text="declarations" written="declarations"
+        url StringLiteral 256-360 9:21 written="\"${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=25&direction=forward\""
           parts
-            Expression 466-476 18:19 written="${TestURL}" source="TestURL"
-            TextPart 476-532 18:29 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
-            Expression 532-545 18:85 written="${fromMarker}" source="fromMarker"
-            TextPart 545-572 18:98 written="&limit=25&direction=forward" text="&limit=25&direction=forward"
+            Expression 257-267 9:22 written="${TestURL}" source="TestURL"
+            TextPart 267-323 9:32 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
+            Expression 323-332 9:88 written="${marker}" source="marker"
+            TextPart 332-359 9:97 written="&limit=25&direction=forward" text="&limit=25&direction=forward"
         lines []
-        steps
-          Items 580-653 19:5
-            split Query 586-605 19:11
+        paging
+          Start 367-388 10:5
+            name Name 373-379 10:11 text="marker" written="marker"
+            value StringLiteral 382-388 10:20 written="\"last\""
+              parts
+                TextPart 383-387 10:21 written="last" text="last"
+            url null
+            query null
+          Next 471-558 14:5
+            name Name 476-482 14:10 text="marker" written="marker"
+            query Query 485-558 14:19
               terms
-                LanguageTerm 586-605 19:11
-                  language Name 586-591 19:11 text="xpath" written="xpath"
-                  text RawLiteral 592-605 19:17 written="'/feed/entry'" text="/feed/entry"
+                LanguageTerm 485-526 14:19
+                  language Name 485-490 14:19 text="xpath" written="xpath"
+                  text RawLiteral 491-526 14:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
                   bindings []
                   as null
-            key Query 610-627 19:35
+                LanguageTerm 529-558 14:63
+                  language Name 529-534 14:63 text="regex" written="regex"
+                  text RawLiteral 535-558 14:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
+                  bindings []
+                  as null
+        steps
+          Items 393-466 11:5
+            split Query 399-418 11:11
               terms
-                LanguageTerm 610-627 19:35
-                  language Name 610-615 19:35 text="xpath" written="xpath"
-                  text RawLiteral 616-627 19:41 written="'/entry/id'" text="/entry/id"
+                LanguageTerm 399-418 11:11
+                  language Name 399-404 11:11 text="xpath" written="xpath"
+                  text RawLiteral 405-418 11:17 written="'/feed/entry'" text="/feed/entry"
+                  bindings []
+                  as null
+            key Query 423-440 11:35
+              terms
+                LanguageTerm 423-440 11:35
+                  language Name 423-428 11:35 text="xpath" written="xpath"
+                  text RawLiteral 429-440 11:41 written="'/entry/id'" text="/entry/id"
                   bindings []
                   as null
             variables []
             steps
-              Store 636-647 20:7
-                name Name 642-647 20:13 text="entry" written="entry"
+              Store 449-460 12:7
+                name Name 455-460 12:13 text="entry" written="entry"
                 value null
                 state null
-          Next 658-749 22:5
-            name Name 663-673 22:10 text="nextMarker" written="nextMarker"
-            query Query 676-749 22:23
-              terms
-                LanguageTerm 676-717 22:23
-                  language Name 676-681 22:23 text="xpath" written="xpath"
-                  text RawLiteral 682-717 22:29 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
-                  bindings []
-                  as null
-                LanguageTerm 720-749 22:67
-                  language Name 720-725 22:67 text="regex" written="regex"
-                  text RawLiteral 726-749 22:73 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
-                  bindings []
-                  as null

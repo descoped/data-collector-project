@@ -26,7 +26,7 @@ public class PostTest {
     TestServer testServer;
 
     // a password grant posted as a form, its values read from the configuration; the token it answers is an argument
-    // of the paginate, which every page requires and sends as its bearer token. The feed is empty, so one page
+    // of the feed, which every page requires and sends as its bearer token. The feed is empty, so one page
     @Test
     @Timeout(120)
     void authorizeResource() throws Exception {
@@ -46,21 +46,14 @@ public class PostTest {
                         call loop(accessToken = jq '.access_token')
                       }
 
-                      paginate loop {
-                        cursor fromPosition = nextPosition
-                        until nextPosition is null
-                        read-ahead 150
-                        keep-pages
-                        call page() require accessToken
-                      }
-
-                      get page "https://source.test/api/events?position=${fromPosition}&pageSize=0" {
+                      feed loop "https://source.test/api/events?position=${fromPosition}&pageSize=0" {
                         header Accept = "application/xml"
                         header Authorization = "Bearer ${accessToken}"
+                        start fromPosition = ${nextPosition}
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry
                         }
-                        next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                        next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                       }
                     }
                     """);

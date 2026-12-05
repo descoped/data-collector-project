@@ -4,6 +4,7 @@ import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -13,8 +14,6 @@ import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
@@ -93,7 +92,7 @@ final class ModelLimits {
         for (Function function : model.functions().values()) {
             switch (function) {
                 case Request request -> limits.request(request);
-                case Paginate paginate -> limits.call(paginate.page(), StepAddress.of(paginate.id()).step("page", 0));
+                case Feed feed -> limits.feed(feed);
             }
         }
         return List.copyOf(limits.diagnostics);
@@ -113,8 +112,24 @@ final class ModelLimits {
     private void request(Request request) {
         StepAddress at = StepAddress.of(request.id());
         accepts(request.accept(), at);
-        function(request.steps(), at);
+        steps(request.steps(), at);
         sending(request.method(), request.body(), request.retry(), at);
+    }
+
+    // a feed: its accepts, the query of its start, its steps, its next and its stop, and its retry, as a get's
+    private void feed(Feed feed) {
+        StepAddress at = StepAddress.of(feed.id());
+        accepts(feed.accept(), at);
+        if (feed.start().isRequest()) {
+            query(feed.start().query(), at.part("start").part("query"));
+        }
+        steps(feed.steps(), at);
+        query(feed.next().query(), at.part("next").part("query"));
+        if (feed.stop() != null) {
+            query(feed.stop().left(), at.part("stop").part("left"));
+            query(feed.stop().right(), at.part("stop").part("right"));
+        }
+        retry(feed.retry(), at);
     }
 
     // each request of a login as a request function: its accepts, its next lines, its expires, what it sends
@@ -165,16 +180,6 @@ final class ModelLimits {
         }
     }
 
-    // the queries of the next steps of a function first, then its steps
-    private void function(List<Step> steps, StepAddress function) {
-        for (int i = 0; i < steps.size(); i++) {
-            if (steps.get(i) instanceof Next next) {
-                query(next.query(), function.step(STEPS, i).part("query"));
-            }
-        }
-        steps(steps, function);
-    }
-
     private void steps(List<Step> steps, StepAddress parent) {
         for (int i = 0; i < steps.size(); i++) {
             StepAddress at = parent.step(STEPS, i);
@@ -186,7 +191,7 @@ final class ModelLimits {
                     steps(each.steps(), at);
                 }
                 default -> {
-                    // a next step is looked at with its function; the other steps hold no query
+                    // the other steps hold no query
                 }
             }
         }

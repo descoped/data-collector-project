@@ -22,10 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Finding N7, reproduced (plan row 0.5c), pinned as it is: when the two resume marks disagree, a page of entries is
  * lost and the run completes. On the filesystem provider, as CrashResumeTest: a process uploads pages 1 and 11 and
  * their entries; the next one writes page 21 and its entries 21 to 30 and crashes before anything of it is uploaded.
- * Then the buffer folder of the entry topic is lost and the page topic's is kept, so the page topic ends at 21 and the
- * entry topic at 20. The resumed run asks from 21 again, finds page 21 committed and the last committed entry not in
- * it, takes that entry to be in a later page (CommittedPositions.committedInPage), and discards 21 to 30 as written
- * before.
+ * Then the buffer folder of the entry topic is lost and the page topic's is kept, so the page topic ends at the mark of
+ * page 21 and the entry topic at 20. The resumed run starts the feed from that mark's next page, 31, as from a page an
+ * earlier run completed, so it never asks for 21 to 30 again.
  */
 @ExtendWith(TestServerExtension.class)
 class DisagreeingMarksPinTest {
@@ -65,7 +64,7 @@ class DisagreeingMarksPinTest {
         try (ContentStore reader = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", reading)) {
             List<Long> withoutTheLostPage = LongStream.concat(LongStream.rangeClosed(1, 20), LongStream.rangeClosed(31, 50)).boxed().toList();
             assertEquals(withoutTheLostPage, CrashResumeTest.positions(reader, TOPIC), "entries 21 to 30 are missing, and the run completed");
-            assertEquals(List.of(1L, 11L, 21L, 31L, 41L), CrashResumeTest.positions(reader, PAGE_TOPIC), "every page once");
+            assertEquals(CrashResumeTest.PAGES, CrashResumeTest.pages(reader, TOPIC), "every page once");
         }
     }
 }

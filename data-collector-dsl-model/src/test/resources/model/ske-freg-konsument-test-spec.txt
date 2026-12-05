@@ -2,7 +2,6 @@ Specification
   id "SKE-FREG-KONSUMENT-TEST"
   name "Collect FREG Konsument Test"
   topic "freg-konsument-test"
-  entryLimit null
   headers
     "accept"
       Template "application/xml"
@@ -15,38 +14,25 @@ Specification
       Template "https://folkeregisteret.api.skatteetaten.no"
     "PlaygroundURL"
       Template "https://folkeregisteret-api-konsument-playground.sits.no"
-    "nextSequence"
-      Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
   certificate "ske-test-certs"
   identities []
   logins []
   functions
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromSequence"
-          variable "nextSequence"
-      until
-        IsNull
-          variable "nextSequence"
-      readAhead 1500
-      keepPages true
-      page
-        Call
-          target "event-list"
-          arguments {}
-          require []
-    Request
-      id "event-list"
-      method GET
+    Feed
+      id "events"
       url
-        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${fromSequence}"
+        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${sequence}"
       login null
       headers {}
-      body null
       retry null
       accept []
+      start
+        Start
+          name "sequence"
+          value
+            Literal 1
+          url null
+          query null
       steps
         Items
           split
@@ -87,8 +73,9 @@ Specification
                     input null
                     bindings {}
               require []
+      next
         Next
-          name "nextSequence"
+          name "sequence"
           query
             LanguageQuery
               language "regex"
@@ -100,6 +87,7 @@ Specification
                   input null
                   bindings {}
               bindings {}
+      stop null
     Request
       id "event-document"
       method GET
@@ -130,4 +118,4 @@ Specification
           key
             Template "person"
           state {}
-  start "loop"
+  start "events"

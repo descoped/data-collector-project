@@ -1,7 +1,7 @@
 the run, in order:
   workerStarted EVENTS events
   worker observer start
-  runStarted Paginate loop events; client timeout 20 s, request timeout 15 s, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
+  runStarted Feed loop events; client timeout 20 s, request timeout 15 s, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
   runEnded EVENTS FAILED: CompletionException
   worker observer finish FAILED
   workerFinished EVENTS FAILED
@@ -10,20 +10,20 @@ the positions released, in order:
   positionsReleased events 1002 1002
 every other event, counted:
   1 x addingPage events
-  1 x attemptFailed Get page 1
-  1 x attemptFailed Get page 2
-  1 x attemptFailed Get page 3
+  1 x attemptFailed Get loop 1
+  1 x attemptFailed Get loop 2
+  1 x attemptFailed Get loop 3
   2 x entryBuffered events
   2 x entryFannedOut
+  1 x feedStarted Feed loop 1
   1 x operationFailed https://source.test: IllegalStateException
-  1 x pageCompleted Paginate loop
-  1 x pageEntriesCompleted Paginate loop
-  2 x pageStarted Paginate loop
-  1 x paginateStarted Paginate loop 1
-  2 x positionsCompleted Paginate loop 1
-  1 x positionsExpected Paginate loop 2
+  1 x pageCompleted Feed loop
+  1 x pageEntriesCompleted Feed loop
+  2 x pageStarted Feed loop
+  2 x positionsCompleted Feed loop 1
+  1 x positionsExpected Feed loop 2
   2 x publishing events 1
-  2 x requestCompleted Get page
+  2 x requestCompleted Get loop
   1 x requestRetried https://source.test 1
   1 x requestRetried https://source.test 2
   4 x requestStarted https://source.test

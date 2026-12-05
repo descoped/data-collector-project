@@ -1,7 +1,7 @@
 the run, in order:
   workerStarted EVENTS events
   worker observer start
-  runStarted Paginate loop events; client timeout 20 s, request timeout 15 s, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
+  runStarted Feed loop events; client timeout 20 s, request timeout 15 s, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
   runEnded EVENTS COMPLETED
   worker observer finish COMPLETED
   workerFinished EVENTS COMPLETED
@@ -14,14 +14,14 @@ every other event, counted:
   2 x addingPage events
   4 x entryBuffered events
   4 x entryFannedOut
-  3 x pageCompleted Paginate loop
-  3 x pageEntriesCompleted Paginate loop
-  3 x pageStarted Paginate loop
-  1 x paginateStarted Paginate loop 1
-  4 x positionsCompleted Paginate loop 1
-  2 x positionsExpected Paginate loop 2
+  1 x feedStarted Feed loop 1
+  3 x pageCompleted Feed loop
+  3 x pageEntriesCompleted Feed loop
+  3 x pageStarted Feed loop
+  4 x positionsCompleted Feed loop 1
+  2 x positionsExpected Feed loop 2
   4 x publishing events 1
-  3 x requestCompleted Get page
+  3 x requestCompleted Get loop
   3 x requestStarted https://source.test
   3 x responded 200
 the run's failure, and its causes, as their classes:

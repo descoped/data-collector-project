@@ -59,7 +59,7 @@ class LimitsTest {
 
     @Test
     void fiveHundredMistakesGiveAHundredDiagnosticsAndTheLastOne() {
-        StringBuilder text = new StringBuilder(HEAD);
+        StringBuilder text = new StringBuilder("specification S \"s\" {\n  feed f \"u\" {\n");
         for (int i = 0; i < 500; i++) {
             text.append("    next n =\n");
         }
@@ -81,9 +81,10 @@ class LimitsTest {
         StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  topic \"large\"\n");
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
-                    .append("  get f").append(i).append(" \"https://example.org/items/").append(i)
+                    .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)
                     .append("?page=${page}\" {\n")
                     .append("    header Authorization = \"Bearer ${accessToken}\"\n")
+                    .append("    start page = 1\n")
                     .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
                     .append("      store entry with {\n        index = ${").append(i).append("}\n      }\n")
                     .append("      call f").append(i + 1).append("(id = jq '.id', all = body)\n")
@@ -101,7 +102,7 @@ class LimitsTest {
         }
         List<String> texts = List.of(everyByte.toString(), "\"", "${", "{".repeat(100_000),
                 HEAD + "{".repeat(100_000), HEAD + "(".repeat(100_000), HEAD + "    store \"" + "x".repeat(1_000_000),
-                HEAD + "    next n = ${" + "{".repeat(100_000), "specification", "\u0000￿\uD800");
+                HEAD + "    store ${" + "{".repeat(100_000), "specification", "\u0000￿\uD800");
         for (String text : texts) {
             ParseResult result = assertDoesNotThrow(() -> SpecificationParser.parse("rubbish.dc", text));
             assertFalse(result.diagnostics().isEmpty());

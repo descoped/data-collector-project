@@ -41,29 +41,18 @@ class UpdatesQueryPinsTest {
             {"_links": {"self": {"href": "https://source.test/updates?oppdateringsid=105&page=0&size=20"}},
              "page": {"size": 20, "totalElements": 0, "totalPages": 0, "number": 0}}""";
 
-    // the feed. The blanks, in order: the query of the first position, the query of the items and the query of the
-    // next position
+    // the feed, whose start is the first update of a page of one. The blanks, in order: the query of the first
+    // position, the query of the items and the query of the next position
     static final String FEED = """
             specification UPDATES "updates" {
               topic "updates"
 
-              get first "https://source.test/updates?size=1" {
-                call loop(nextPosition = jq '%s')
-              }
-
-              paginate loop {
-                cursor fromPosition = nextPosition
-                until nextPosition is null
-                read-ahead 30
-                keep-pages
-                call page() require nextPosition
-              }
-
-              get page "https://source.test/updates?oppdateringsid=${nextPosition}" {
+              feed loop "https://source.test/updates?oppdateringsid=${fromPosition}" {
+                start fromPosition = get "https://source.test/updates?size=1" jq '%s'
                 items jq '%s' key jq '.oppdateringsid' {
                   store entry
                 }
-                next nextPosition = jq '%s'
+                next fromPosition = jq '%s'
               }
             }
             """;
@@ -128,16 +117,15 @@ class UpdatesQueryPinsTest {
         }
     }
 
-    // a first page without updates: [0]? gives null, not a failure. The paginate asks for its first page all the same,
-    // since its until is checked after a page (C1, C5), and the run fails there: a null cannot be written into the URL
+    // a first page without updates: [0]? gives null, not a failure. A start of null asks for no page: the feed has
+    // nothing to start from, and the run completes (C1, C5: before, the paginate asked for its first page all the same,
+    // and the run failed there, since a null cannot be written into the URL)
     @Test
     @Timeout(120)
     void thatAFirstPageWithoutUpdatesGivesNoFirstPosition() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, updates(), FIRST_UPDATE, GUARDED_ITEMS, LAST_UPDATE);
-            assertEquals(Status.FAILED, ending.status());
-            assertEquals("EvaluationException: The expression ${nextPosition} in url is null: a null cannot be written into a text",
-                    ending.causes().getLast());
+            assertEquals(Status.COMPLETED, ending.status(), () -> ending.causes().toString());
             assertEquals(List.of(GET + FIRST), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }

@@ -5,7 +5,7 @@ specification BLANK "Blank lines" {
   var b = "2"
 
   get page "u" {
-    console
+    process "p"
 
     // a comment after two blank lines
 

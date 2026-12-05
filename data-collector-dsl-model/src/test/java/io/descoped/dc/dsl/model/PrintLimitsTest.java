@@ -3,8 +3,8 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
@@ -58,7 +58,8 @@ class PrintLimitsTest {
             query = i % 2 == 0 ? new LanguageQuery("jq", ".", query, Map.of())
                     : new Eval(query, "v", new Expression("v"));
         }
-        String text = Printed.text(Models.specification(Models.get(F, new Next("n", query))), "terms");
+        String text = Printed.text(Models.specification(Models.get(F, new Items(query, Models.jq("."), Map.of(),
+                List.of()))), "terms");
         assertEquals(TERMS - 1, text.chars().filter(c -> c == '|').count());
         assertFalse(SpecificationReader.read(Printed.FILE, text).hasErrors());
     }

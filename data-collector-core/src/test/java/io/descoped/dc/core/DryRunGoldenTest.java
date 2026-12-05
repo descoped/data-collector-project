@@ -86,7 +86,7 @@ class DryRunGoldenTest {
     @Test
     @Timeout(60)
     void thatThePageOfEnhetsregisteretIsWhatItsGoldenRunPublished() throws IOException {
-        DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-test"), "enheter-page",
+        DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-test"), "enheter",
                 recorded("brreg-enheter", "/enhetsregisteret/api/enheter/?page=0&size=20"), Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());
@@ -95,12 +95,13 @@ class DryRunGoldenTest {
         Map<String, List<String>> firstPage = new LinkedHashMap<>();
         golden.entrySet().stream().limit(20).forEach(entry -> firstPage.put(entry.getKey(), entry.getValue()));
         assertEquals(firstPage, dryRunContents(result));
-        assertEquals(Map.of("nextPage", 1L), result.next(), "the next page, a number");
-        assertEquals(Boolean.FALSE, result.until());
+        assertEquals(1L, result.next(), "the next page, a number");
+        assertEquals(Boolean.FALSE, result.ends());
 
-        assertEquals("0", result.keptPage());
         Map<String, List<String>> pages = golden("enhetsregisteret-test", "pages.txt");
-        String pageContent = pages.get("0").getFirst();
+        String mark = pages.keySet().iterator().next();
+        assertEquals(mark, result.keptPage(), "the first page's mark in the golden run's page topic");
+        String pageContent = pages.get(mark).getFirst();
         byte[] body = Files.readAllBytes(RECORDED.resolve("brreg-enheter/page-0.json"));
         assertEquals("page sha256:" + sha256(body) + " " + body.length + " bytes", pageContent,
                 "the page the dry run keeps is the golden run's page document");
@@ -115,7 +116,7 @@ class DryRunGoldenTest {
 
         assertNull(result.failure(), result.failure());
         assertEquals(golden("enhetsregisteret-download", "stream.txt"), dryRunContents(result));
-        assertNull(result.until());
+        assertNull(result.ends());
         assertNull(result.keptPage());
     }
 }

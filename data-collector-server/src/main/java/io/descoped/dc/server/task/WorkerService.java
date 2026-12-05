@@ -158,6 +158,8 @@ public class WorkerService implements Service {
      * topic.
      *
      * @param specification the model of the specification
+     * @param settings      how the task runs: its entry limit, read-ahead and debug, each the configuration's default
+     *                      when it is not given
      * @return the worker's id, or {@code null} if the task was rejected: a task with the id runs, or a running task
      * writes to the topic
      * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, the limits of
@@ -165,13 +167,13 @@ public class WorkerService implements Service {
      *                                       bundle the server does not have; then no worker is built and no topic is
      *                                       opened
      */
-    public String createOrRejectTask(Specification specification) {
+    public String createOrRejectTask(Specification specification, TaskSettings settings) {
         // the store keeps what is buffered by topic, so a topic has one writer: a second specification on a topic a
         // running one writes to is refused, as a second run of the same specification is (K2). One lock for every
         // task, because the two specifications have different ids
         createLock.lock();
         try {
-            return createOrReject(specification);
+            return createOrReject(specification, settings);
         } catch (PlanException e) {
             throw new RefusedSpecificationException(e.diagnostics());
         } catch (UnresolvedNameException e) {
@@ -190,7 +192,7 @@ public class WorkerService implements Service {
         }
     }
 
-    private String createOrReject(Specification specification) {
+    private String createOrReject(Specification specification, TaskSettings settings) {
         workManager.lock(specification.id());
         try {
             if (workManager.isRunning(specification.id())) {
@@ -208,7 +210,10 @@ public class WorkerService implements Service {
                     .workerObserver(workerObserver)
                     .specification(specification)
                     .contentStore(contentStore)
-                    .keepContentStoreOpenOnWorkerCompletion(false);
+                    .keepContentStoreOpenOnWorkerCompletion(false)
+                    .stopAtNumberOfIterations(settings.limit())
+                    .readAhead(settings.readAhead())
+                    .debug(settings.debug());
 
             if (printSpecification) {
                 workerBuilder.printConfiguration();

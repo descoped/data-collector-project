@@ -17,14 +17,15 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
+import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Comment;
-import io.descoped.dc.dsl.syntax.Console;
-import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.Feed;
+import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -36,20 +37,15 @@ import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
-import io.descoped.dc.dsl.syntax.KeepPages;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Paginate;
-import io.descoped.dc.dsl.syntax.PaginateLine;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
@@ -59,9 +55,11 @@ import io.descoped.dc.dsl.syntax.Sign;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
+import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.State;
 import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
@@ -70,8 +68,6 @@ import io.descoped.dc.dsl.syntax.TextPart;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
-import io.descoped.dc.dsl.syntax.UntilExpression;
-import io.descoped.dc.dsl.syntax.UntilNull;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
@@ -108,34 +104,37 @@ final class Parser {
     private static final String HEADER = "header";
     private static final String IDENTITY = "identity";
     private static final String AUTH = "auth";
-    private static final String PAGINATE = "paginate";
-    private static final String CURSOR = "cursor";
+    private static final String FEED = "feed";
+    private static final String START = "start";
+    private static final String NEXT = "next";
+    private static final String STOP = "stop";
     private static final String FOUND = ", found ";
 
-    private static final Set<String> HEADERS = Set.of("topic", "limit", "certificate", HEADER, "var", IDENTITY, AUTH);
+    private static final Set<String> HEADERS = Set.of("topic", "certificate", HEADER, "var", IDENTITY, AUTH);
     private static final Set<String> METHODS = Set.of("get", "post", "put", "delete");
-    private static final Set<String> FUNCTIONS = Set.of("get", "post", "put", "delete", PAGINATE);
+    private static final Set<String> FUNCTIONS = Set.of("get", "post", "put", "delete", FEED);
     private static final Set<String> JWT_LINES = Set.of("bundle", "issuer", "audience", "scope", "ttl", "claim");
     private static final Set<String> REQUEST_LINES = Set.of(HEADER, AUTH, "body", "part", "retry", "accept");
     private static final Set<String> AUTH_REQUEST_LINES = Set.of(HEADER, "body", "part", "retry", "accept");
-    private static final Set<String> AUTH_STEPS = Set.of("next", "expires");
-    private static final Set<String> STEPS = Set.of("call", "items", "each", "store", "next", "console", "process");
-    private static final Set<String> PAGINATE_LINES = Set.of(CURSOR, "until", "read-ahead", "keep-pages");
+    private static final Set<String> FEED_LINES = Set.of(HEADER, AUTH, "retry", "accept");
+    private static final Set<String> AUTH_STEPS = Set.of(NEXT, "expires");
+    private static final Set<String> STEPS = Set.of("call", "items", "each", "store", "process");
+    private static final Set<String> PAGING = Set.of(START, NEXT, STOP);
     private static final Set<String> KEYWORD_TERMS = Set.of("body", "json-items", "xml-items");
     private static final Set<String> LATER = Set.of("fetch", "delay", "backoff", "if", "else", "poll", "param",
             "fragment", "use", "crawl");
 
     private static final Set<String> SPECIFICATION_STARTS = union(HEADERS, FUNCTIONS);
     private static final Set<String> REQUEST_STARTS = union(REQUEST_LINES, STEPS);
-    private static final Set<String> PAGINATE_STARTS = union(PAGINATE_LINES, Set.of("call"));
+    private static final Set<String> FEED_STARTS = union(union(FEED_LINES, PAGING), STEPS);
     private static final Set<String> ITEMS_STARTS = union(STEPS, Set.of("var"));
     private static final Set<String> AUTH_STARTS = Set.of(HEADER);
     private static final Set<String> AUTH_REQUEST_STARTS = union(AUTH_REQUEST_LINES, AUTH_STEPS);
     private static final Set<String> ALL_STARTS = Stream.of(HEADERS, FUNCTIONS, JWT_LINES, REQUEST_LINES, STEPS,
-            PAGINATE_LINES, AUTH_STEPS, LATER).flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
+            PAGING, AUTH_STEPS, LATER).flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
 
-    private static final String A_FUNCTION = "a function (get, post, put, delete, paginate)";
-    private static final String A_STEP = "a step (call, items, each, store, next, console, process)";
+    private static final String A_FUNCTION = "a function (get, post, put, delete, feed)";
+    private static final String A_STEP = "a step (call, items, each, store, process)";
     private static final String A_VALUE = "a value (a string, ${...}, a whole number, true or false)";
     private static final String TRUE = "true";
     private static final String FALSE = "false";
@@ -147,6 +146,13 @@ final class Parser {
     private static final String A_VARIABLE_AFTER = "a variable after '";
     private static final String THE_SPECIFICATION = "the specification";
     private static final String THE_LOGIN_REQUEST = "the request of the login";
+    private static final String A_URL = "the URL (a string, ${...}, a whole number, true or false)";
+    // the stages of the lines of a feed, in the order the grammar gives them
+    private static final int REQUEST_LINES_STAGE = 0;
+    private static final int START_STAGE = 1;
+    private static final int STEPS_STAGE = 2;
+    private static final int NEXT_STAGE = 3;
+    private static final int STOP_STAGE = 4;
 
     /** Thrown after a mistake is reported; the block loop that catches it skips the statement. */
     private static final class Failure extends RuntimeException {
@@ -222,6 +228,8 @@ final class Parser {
     private int nesting;
     // the blocks of logins open around the parser: in one, a method word that a URL follows starts a request
     private int logins;
+    // the '{' of the feed the parser is in, or null: in a block inside it, its next and stop lines close the block
+    private Token feedOpen;
     private int lastReported = -1;
 
     Parser(Lexer lexer, Reporter reporter, int length) {
@@ -439,7 +447,8 @@ final class Parser {
      * At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. A
      * function starts with a function word first on its line that '=' does not follow: <code>get = ...</code> is an
      * entry of a store's state. In a login, a method word that a value follows starts a request of
-     * the login, which has no name, and closes a request of the login before it that misses its '}'.
+     * the login, which has no name, and closes a request of the login before it that misses its '}'. In a block inside
+     * a feed, a <code>next</code> or <code>stop</code> line, which belongs to the feed, closes the block.
      */
     private boolean blockEnds(Token open, String what) {
         Token token = peek();
@@ -449,7 +458,9 @@ final class Parser {
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && FUNCTIONS.contains(token.text())
                 && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS)
                 && !(startsAuthRequest(token) && !THE_LOGIN_REQUEST.equals(what));
-        if (token.is(Kind.END) || function) {
+        boolean paging = feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
+                && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !peekSecond().is(Kind.EQUALS);
+        if (token.is(Kind.END) || function || paging) {
             report(SyntaxCodes.UNCLOSED_BLOCK, token, "expected '}' to close " + what + " opened at " + open.line()
                     + ":" + open.column() + FOUND + describe(token));
             return true;
@@ -545,9 +556,9 @@ final class Parser {
             }
             headers.add(header());
         } else if (isWordIn(FUNCTIONS)) {
-            functions.add(isWord(PAGINATE) ? paginate() : request());
+            functions.add(isWord(FEED) ? feed() : request());
         } else if (functions.isEmpty()) {
-            throw fail("a header (topic, limit, certificate, header, var, identity, auth) or " + A_FUNCTION);
+            throw fail("a header (topic, certificate, header, var, identity, auth) or " + A_FUNCTION);
         } else {
             throw fail(A_FUNCTION + OR_CLOSE);
         }
@@ -560,11 +571,6 @@ final class Parser {
             case "topic" -> statement((sink, first) -> {
                 StringLiteral topic = string("the topic (a string) after 'topic'");
                 return new Topic(span(first), sink.trivia(), topic);
-            });
-            case "limit" -> statement((sink, first) -> {
-                IntegerLiteral entries = number("the number of entries after 'limit'");
-                expectWord("entries", "after the number of entries");
-                return new Limit(span(first), sink.trivia(), entries);
             });
             case "certificate" -> statement((sink, first) -> {
                 StringLiteral bundle = string("the name of a certificate bundle (a string) after 'certificate'");
@@ -718,7 +724,7 @@ final class Parser {
                 outOfOrder("before the next and expires lines of the request");
             }
             lines.add(requestLine());
-        } else if (isWord("next")) {
+        } else if (isWord(NEXT)) {
             steps.add(next());
         } else if (isWord("expires")) {
             steps.add(expires());
@@ -748,7 +754,7 @@ final class Parser {
             Token open;
             try {
                 name = name("the name of the function after '" + first.text() + "'");
-                url = value("the URL (a string, ${...}, a whole number, true or false) after the name of the function");
+                url = value(A_URL + " after the name of the function");
                 open = openBlock(TO_OPEN + "request");
             } catch (Failure failure) {
                 open = skipToOpen(failure);
@@ -874,71 +880,99 @@ final class Parser {
         return new Code(span(first), from, to);
     }
 
-    private Paginate paginate() {
+    private Feed feed() {
         return statement((sink, first) -> {
             Name name = null;
+            Value url = null;
             Token open;
             try {
-                name = name("the name of the function after 'paginate'");
-                open = openBlock(TO_OPEN + PAGINATE);
+                name = name("the name of the function after 'feed'");
+                url = value(A_URL + " after the name of the function");
+                open = openBlock(TO_OPEN + FEED);
             } catch (Failure failure) {
                 open = skipToOpen(failure);
             }
-            List<PaginateLine> lines = new ArrayList<>();
-            List<Call> calls = new ArrayList<>(1);
-            lines(open, named(PAGINATE, name), startsWith(PAGINATE_STARTS), true,
-                    () -> paginateBlockLine(lines, calls));
-            Call call = calls.isEmpty() ? null : calls.getFirst();
-            if (call == null) {
-                report(SyntaxCodes.EXPECTED, peek(), "expected the call of the page (call), the last line of a"
-                        + " paginate, found " + describe(peek()));
+            List<RequestLine> lines = new ArrayList<>();
+            List<FeedLine> paging = new ArrayList<>();
+            List<Step> steps = new ArrayList<>();
+            int[] stage = {REQUEST_LINES_STAGE};
+            Token outer = feedOpen;
+            feedOpen = open;
+            try {
+                lines(open, named(FEED, name), startsWith(FEED_STARTS), true,
+                        () -> feedBlockLine(lines, paging, steps, stage));
+            } finally {
+                feedOpen = outer;
             }
             Leading close = closeBlock(sink);
-            return new Paginate(span(first), sink.trivia(), name, lines, call, close);
+            return new Feed(span(first), sink.trivia(), name, url, lines, paging, steps, close);
         });
     }
 
-    private void paginateBlockLine(List<PaginateLine> lines, List<Call> calls) {
-        if (isWordIn(PAGINATE_LINES)) {
-            if (!calls.isEmpty()) {
-                outOfOrder("before the call of the paginate");
-            }
-            lines.add(paginateLine());
-        } else if (isWord("call") && calls.isEmpty()) {
-            calls.add(call());
-        } else if (calls.isEmpty()) {
-            throw fail("cursor, until, read-ahead, keep-pages or call");
+    // a line of a feed: its request lines, its start, its steps, its next and its stop, in that order; a line out of
+    // order is reported and read all the same
+    private void feedBlockLine(List<RequestLine> lines, List<FeedLine> paging, List<Step> steps, int[] stage) {
+        if (isWordIn(FEED_LINES)) {
+            inStage(stage, REQUEST_LINES_STAGE, "before the start of the feed");
+            lines.add(requestLine());
+        } else if (isWord(START)) {
+            inStage(stage, START_STAGE, "before the steps of the feed");
+            paging.add(start());
+        } else if (isWordIn(STEPS)) {
+            inStage(stage, STEPS_STAGE, "before the next line of the feed");
+            steps.add(step());
+        } else if (isWord(NEXT)) {
+            inStage(stage, NEXT_STAGE, "before the stop line of the feed");
+            paging.add(next());
+        } else if (isWord(STOP)) {
+            inStage(stage, STOP_STAGE, "last in the feed");
+            paging.add(stop());
         } else {
-            throw fail("'}' after the call, the last line of a paginate");
+            throw fail(switch (stage[0]) {
+                case REQUEST_LINES_STAGE -> "a request line (header, auth, retry, accept) or start";
+                case START_STAGE, STEPS_STAGE -> A_STEP + ", next" + OR_CLOSE;
+                case NEXT_STAGE -> "stop" + OR_CLOSE;
+                default -> "'}' after the stop line, the last line of a feed";
+            });
         }
     }
 
-    private PaginateLine paginateLine() {
-        return statement((sink, first) -> switch (first.text()) {
-            case CURSOR -> {
-                Name name = name("the name of the cursor after 'cursor'");
-                expect(Kind.EQUALS, EQUALS_AFTER + CURSOR);
-                Name variable = name("the variable that 'next' writes, after '='");
-                yield new Cursor(span(first), sink.trivia(), name, variable);
+    // a line of a stage: out of order when a line of a later stage came before it
+    private void inStage(int[] stage, int line, String belongs) {
+        if (stage[0] > line) {
+            outOfOrder(belongs);
+        } else {
+            stage[0] = line;
+        }
+    }
+
+    private Start start() {
+        return statement((sink, first) -> {
+            Name name = name("the name of the paging value after 'start'");
+            expect(Kind.EQUALS, EQUALS_AFTER + "paging value");
+            if (isWord("get")) {
+                advance();
+                Value url = value(A_URL + " after 'get'");
+                Query query = query("the URL of the start");
+                return new Start(span(first), sink.trivia(), name, null, url, query);
             }
-            case "until" -> until(sink, first);
-            case "read-ahead" -> {
-                IntegerLiteral positions = number("the number of positions after 'read-ahead'");
-                yield new ReadAhead(span(first), sink.trivia(), positions);
-            }
-            default -> new KeepPages(span(first), sink.trivia());
+            Value value = value("a value (a string, ${...}, a whole number, true or false) or get after '='");
+            return new Start(span(first), sink.trivia(), name, value, null, null);
         });
     }
 
-    private PaginateLine until(Sink sink, Token first) {
-        if (is(Kind.EXPRESSION)) {
-            Expression condition = (Expression) advance().value();
-            return new UntilExpression(span(first), sink.trivia(), condition);
-        }
-        Name variable = name("a variable or ${...} after 'until'");
-        expectWord("is", "after the variable");
-        expectWord("null", "after 'is'");
-        return new UntilNull(span(first), sink.trivia(), variable);
+    private Stop stop() {
+        return statement((sink, first) -> {
+            expectWord("when", "after 'stop'");
+            Query left = query("'when'");
+            Comparison comparison = (is(Kind.EQUALS) || is(Kind.COMPARISON)) ? Comparison.of(peek().text()) : null;
+            if (comparison == null) {
+                throw fail("a comparison (=, !=, <, <=, >, >=) after the query");
+            }
+            advance();
+            Query right = query("'" + comparison.sign() + "'");
+            return new Stop(span(first), sink.trivia(), left, comparison, right);
+        });
     }
 
     // ---- steps
@@ -949,8 +983,6 @@ final class Parser {
             case "items" -> items();
             case "each" -> each();
             case "store" -> store();
-            case "next" -> next();
-            case "console" -> statement((sink, first) -> new Console(span(first), sink.trivia()));
             default -> process();
         };
     }
@@ -1118,8 +1150,8 @@ final class Parser {
 
     private Next next() {
         return statement((sink, first) -> {
-            Name name = name("the name of the variable after 'next'");
-            expect(Kind.EQUALS, EQUALS_AFTER + "variable");
+            Name name = name("the name of the value after 'next'");
+            expect(Kind.EQUALS, EQUALS_AFTER + "value");
             Query query = query(EQUALS_SIGN);
             return new Next(span(first), sink.trivia(), name, query);
         });

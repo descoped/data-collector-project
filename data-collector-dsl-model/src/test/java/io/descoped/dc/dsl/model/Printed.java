@@ -64,7 +64,7 @@ final class Printed {
         Map<String, Function> functions = new LinkedHashMap<>();
         functions.put(model.start(), model.functions().get(model.start()));
         functions.putAll(model.functions());
-        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
+        return new Specification(model.id(), model.name(), model.topic(), model.headers(),
                 model.variables(), model.certificate(), model.identities(), model.logins(), functions, model.start());
     }
 

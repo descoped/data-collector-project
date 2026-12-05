@@ -1,6 +1,5 @@
 package io.descoped.dc.core.el;
 
-import io.descoped.dc.api.model.Cursor;
 import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
@@ -37,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * example, or a changed one, show up here.
  * <p>
  * The texts are those of the model's records: every template and every expression of the functions, the headers, the
- * variables and the identities, and the variable of each cursor, which is read as an expression; a jq or an XPath
+ * variables and the identities; a jq or an XPath
  * query's text is not a template and holds none. A template gives each
  * expression the template scanner finds in it; an expression gives its first one, or its whole text when it holds
  * none, as it is evaluated.
@@ -61,7 +60,7 @@ class ExampleExpressionsTest {
     }
 
     // a new example, or a changed one, that adds or drops an expression changes the count
-    static final int DISTINCT_EXPRESSIONS = 68;
+    static final int DISTINCT_EXPRESSIONS = 53;
 
     @Test
     void thatEveryExampleExpressionParses() {
@@ -77,11 +76,9 @@ class ExampleExpressionsTest {
         Map<String, ParsedExpression> expressions = exampleExpressions();
         expressions.forEach((text, parsed) -> assertFalse(variables(parsed).isEmpty(), text));
         assertEquals(Set.of("position"), variables(expressions.get("position")));
-        assertEquals(Set.of("cast", "contentStream"),
-                variables(expressions.get("cast.toLong(contentStream.lastOrInitialPosition(0)) + 1")));
-        assertEquals(Set.of("fromStartPosition", "updateId"),
-                variables(expressions.get("fromStartPosition == 1 ? updateId : fromStartPosition")));
-        assertEquals(Set.of("nextPage", "totalPages"), variables(expressions.get("nextPage > totalPages")));
+        assertEquals(Set.of("cast", "lastSequence"),
+                variables(expressions.get("cast.toLong(lastSequence) + 1")));
+        assertEquals(Set.of("lastUpdateId"), variables(expressions.get("lastUpdateId + 1")));
         assertEquals(Set.of("ENV.ssb.altinn.appId"), variables(expressions.get("ENV.'ssb.altinn.appId'")));
     }
 
@@ -149,8 +146,6 @@ class ExampleExpressionsTest {
                 case Literal _ -> {
                     // nothing to read
                 }
-                // the cursor's variable is read as an expression, as the compile reads it
-                case Cursor(String _, String variable) -> expressions.add("${" + variable + "}");
                 case LanguageQuery query -> {
                     // a query's text is not a template, and a binding names a variable: neither holds an expression
                     queries.computeIfAbsent(query.language(), _ -> new TreeSet<>()).add(query.text());

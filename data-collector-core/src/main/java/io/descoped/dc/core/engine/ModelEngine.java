@@ -6,13 +6,12 @@ import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Literal;
-import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.el.CompiledExpression;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.el.EvaluationException;
-import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
@@ -47,8 +46,11 @@ public final class ModelEngine {
      * @param certificates    the certificate bundles, or {@code null} when none are loaded
      * @param workerVariables the variables given to the worker, which win over the specification's
      * @param workerHeaders   the headers given to the worker, sent when the specification has none
-     * @param workerLimit     the entry limit given to the worker, which wins over the specification's, or {@code null}
+     * @param limit           the entry limit of the task, or {@code null} for none
      * @param entryCount      the count of the entry limit, kept by the worker over its runs, -1 before it counts
+     * @param readAhead       the read-ahead of the task: how many positions a feed counts and has not released
+     *                        before it stops asking for the next page; 0 asks for the next page once a page is complete
+     * @param debug           whether the run logs each response, as the task's {@code debug} asks
      * @param committed       what an earlier run of the topic committed, read already
      * @param processors      a new processor of a name a {@code process} step gives; it fails for a name the worker
      *                        does not have
@@ -57,8 +59,8 @@ public final class ModelEngine {
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, CompiledTexts texts, CompiledQueries queries,
                         CertificateFactory certificates, Map<String, Object> workerVariables,
-                        Map<String, List<String>> workerHeaders, Long workerLimit, AtomicLong entryCount,
-                        CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
+                        Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
+                        boolean debug, CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
 
         /**
          * Checks the setup.
@@ -79,18 +81,20 @@ public final class ModelEngine {
             Objects.requireNonNull(committed, "committed");
             Objects.requireNonNull(processors, "processors");
             Objects.requireNonNull(events, "events");
+            if (readAhead < 0) {
+                throw new IllegalArgumentException("readAhead is less than 0");
+            }
         }
 
         /**
-         * The setup without the worker's entry limit, and its count started again: the specification's limit, if it
-         * has one, applies to the next run.
+         * The setup without an entry limit, and its count started again.
          *
          * @return the setup
          */
-        public Setup withoutWorkerLimit() {
+        public Setup withoutLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
-                    workerVariables, workerHeaders, null, entryCount, committed, processors, events);
+                    workerVariables, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events);
         }
 
         /**
@@ -101,12 +105,7 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
-                    workerVariables, workerHeaders, workerLimit, entryCount, committed, processors, other);
-        }
-
-        // the worker's limit, or else the specification's
-        Long entryLimit() {
-            return workerLimit != null ? workerLimit : model.entryLimit();
+                    workerVariables, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other);
         }
     }
 
@@ -124,7 +123,7 @@ public final class ModelEngine {
 
     /**
      * Asks the run to stop: what it started is cancelled, and {@link #run()} throws a {@link TerminationException},
-     * inside a {@link java.util.concurrent.CompletionException} when a paginate ran. A stop before the run starts
+     * inside a {@link java.util.concurrent.CompletionException} when a feed ran. A stop before the run starts
      * stops it at once; a stop after its work ended does nothing.
      */
     public void stop() {
@@ -200,58 +199,45 @@ public final class ModelEngine {
     }
 
     /**
-     * Runs one request function of the specification on the calling thread, as a dry run: the specification's
-     * variables are evaluated, then the function runs with its steps, as one page, and every call it makes is told and
-     * not followed ({@link Rehearsal}). When a paginate calls the function as its page, the function runs as that
-     * paginate's page, with its cursor, found as the paginate finds the cursor of its first page unless the
-     * variables give the cursor's alias, and its {@code until} is evaluated on the page's {@code next} values. What
-     * the client and the content store of the setup are given is the caller's to record: a dry run gives a client
-     * that sends nothing and a store that keeps nothing.
+     * Runs one function of the specification on the calling thread, as a dry run of one page: the specification's
+     * variables are evaluated, then the function runs with its steps, and every call it makes is told and not followed
+     * ({@link Rehearsal}). A feed runs its first page: its paging value is the variable of its name when the variables
+     * give one, or else its start's; then its next value is read, and its stop. What the client and the content store
+     * of the setup are given is the caller's to record: a dry run gives a client that sends nothing and a store that
+     * keeps nothing.
      *
-     * @param function the id of a request function of the specification
+     * @param function the id of a function of the specification
      * @return what the steps did; a failure of a step is in it, with what the steps did before it
      */
     public Rehearsal.Outcome rehearse(String function) {
         Rehearsal rehearsal = new Rehearsal();
         Parts parts = parts(rehearsal);
-        Paginate paginate = paginateOf(function);
         Page page = null;
-        Boolean until = null;
+        Boolean ends = null;
         String kept = null;
         try {
             Map<String, Object> variables = variables(parts.expressions());
-            if (paginate == null) {
-                page = new Page(variables, null, false, rehearsal);
-                parts.functions().alone(function, variables, page);
-            } else {
-                String alias = paginate.cursor().alias();
-                Object cursor = setup.workerVariables().containsKey(alias) ? setup.workerVariables().get(alias)
-                        : PageLoop.cursor(paginate, variables);
-                page = new Page(variables, cursor, paginate.keepPages(), rehearsal);
-                Map<String, Object> pageVariables = new LinkedHashMap<>(variables);
-                pageVariables.put(alias, cursor);
-                parts.functions().page(paginate.page(), pageVariables, null, null, Frame.start(variables), page);
-                if (PageLoop.isKept(page, setup.committed())) {
-                    kept = ValueText.of(page.cursor());
+            if (setup.model().functions().get(function) instanceof Feed feed) {
+                String name = feed.start().name();
+                Frame start = Frame.start(variables);
+                Object value = setup.workerVariables().containsKey(name) ? setup.workerVariables().get(name)
+                        : parts.functions().start(feed, variables, start);
+                page = new Page(variables, value, false, rehearsal);
+                parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
+                if (FeedLoop.isKept(page)) {
+                    kept = FeedLoop.mark(feed, FeedLoop.values(feed, variables, parts.expressions()), page).position();
                 }
                 if (!page.isEndOfStream()) {
-                    until = PageLoop.until(paginate, page.next(), parts.expressions());
+                    ends = page.ends();
                 }
+            } else {
+                page = new Page(variables, null, false, rehearsal);
+                parts.functions().alone(function, variables, page);
             }
-            return rehearsal.outcome(page, until, kept, null);
+            return rehearsal.outcome(page, ends, kept, null);
         } catch (RuntimeException e) {
-            return rehearsal.outcome(page, until, kept, e);
+            return rehearsal.outcome(page, ends, kept, e);
         }
-    }
-
-    // the first paginate, in the order of the model, that calls the function as its page, or null
-    private Paginate paginateOf(String function) {
-        return setup.model().functions().values().stream()
-                .filter(Paginate.class::isInstance)
-                .map(Paginate.class::cast)
-                .filter(paginate -> paginate.page().target().equals(function))
-                .findFirst()
-                .orElse(null);
     }
 
     // what runs the functions of the run, or of a dry run
@@ -260,8 +246,7 @@ public final class ModelEngine {
 
     private Parts parts(Rehearsal rehearsal) {
         EngineEvents events = setup.events();
-        Expressions expressions = new Expressions(setup.texts(), setup.configuration(), setup.topic(),
-                setup.contentStore(), events);
+        Expressions expressions = new Expressions(setup.texts(), setup.configuration());
         Settings settings = Settings.of(setup.configuration(), Logins.headerNames(setup.model().logins()));
         QueryRunner queries = new QueryRunner(setup.queries(), expressions);
         Logins logins = new Logins(setup.model().logins(), queries, expressions, rehearsal != null);
@@ -272,10 +257,11 @@ public final class ModelEngine {
                 setup.workerHeaders(), expressions, new RequestBodies(setup.model().identities(), expressions, signer),
                 queries, logins, events);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
-                new EntryLimit(setup.entryLimit(), setup.entryCount()), new Places(settings.places()), events,
+                new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
-                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control, rehearsal);
+                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control,
+                setup.readAhead(), setup.debug(), rehearsal);
         return new Parts(expressions, logins, functions);
     }
 

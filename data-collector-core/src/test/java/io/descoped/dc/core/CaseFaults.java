@@ -69,7 +69,7 @@ final class CaseFaults {
                     shape.requests().retry() == Retry.PAGE ? page : position, 1 + random.nextInt(3));
             case PAGE_OF_FAILURES -> new CaseFault(kind, shape.pageOf(position), 0);
             case STOP -> new CaseFault(kind, 1 + random.nextInt(requests(shape)), 0);
-            case ENTRY_LIMIT -> new CaseFault(kind, position, random.nextInt(2));
+            case ENTRY_LIMIT -> new CaseFault(kind, position, 0);
             default -> new CaseFault(kind, page, 0);
         };
     }
@@ -82,8 +82,8 @@ final class CaseFaults {
     // ---- what a shape is changed to ----
 
     static CaseShape jsonQuery(CaseShape shape) {
-        return new CaseShape(Format.JSON, Split.QUERY, shape.key(), shape.paging(), shape.mark(), shape.pages(), -1,
-                shape.item(), shape.requests(), shape.limits(), shape.threads());
+        return new CaseShape(Format.JSON, Split.QUERY, shape.key(), shape.paging(), shape.pages(), -1,
+                shape.item(), shape.requests(), shape.limit(), shape.threads());
     }
 
     static CaseShape withDepth(CaseShape shape, int depth) {
@@ -97,18 +97,18 @@ final class CaseFaults {
     }
 
     static CaseShape withItem(CaseShape shape, Item item) {
-        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.mark(), shape.pages(),
-                shape.bare(), item, shape.requests(), shape.limits(), shape.threads());
+        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
+                shape.bare(), item, shape.requests(), shape.limit(), shape.threads());
     }
 
     static CaseShape withRequests(CaseShape shape, Requests requests) {
-        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.mark(), shape.pages(),
-                shape.bare(), shape.item(), requests, shape.limits(), shape.threads());
+        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
+                shape.bare(), shape.item(), requests, shape.limit(), shape.threads());
     }
 
     static CaseShape withPages(CaseShape shape, List<Integer> pages, int bare) {
-        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.mark(), pages, bare,
-                shape.item(), shape.requests(), shape.limits(), shape.threads());
+        return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), pages, bare,
+                shape.item(), shape.requests(), shape.limit(), shape.threads());
     }
 
     // at least one entry that a run reaches: on the first page, when it has none
@@ -165,23 +165,18 @@ final class CaseFaults {
         if (paging == null) {
             return pages.size() == 1 && shape.bare() < 0;
         }
-        return paging.readAhead() >= 0 && shape.split() == Split.QUERY && !shape.mark() && validBare(shape)
-                && validCursor(paging, pages);
+        return paging.readAhead() >= 0 && shape.split() == Split.QUERY && validBare(shape)
+                && (!paging.byPosition() || !pages.contains(0));
     }
 
-    // a page without its items field: on a feed of JSON pages split by jq, walked by the number of the page, a page
-    // without entries
+    // a page without its items field: in a feed of JSON pages split by jq, by the number of the page, a page without
+    // entries; a feed by position has no page without entries
     private static boolean validBare(CaseShape shape) {
         if (shape.bare() < 0) {
             return true;
         }
         boolean feed = !shape.paging().byPosition() && shape.format() == Format.JSON && shape.split() == Split.QUERY;
         return feed && shape.bare() < shape.pages().size() && shape.pages().get(shape.bare()) == 0;
-    }
-
-    // a cursor by the number of the page keeps the pages; a cursor by position has no page without entries
-    private static boolean validCursor(Paging paging, List<Integer> pages) {
-        return paging.byPosition() ? !pages.contains(0) : paging.keepPages();
     }
 
     private static boolean validItem(Item item, Format format) {
@@ -224,7 +219,7 @@ final class CaseFaults {
             case PAGE_OF_FAILURES -> fault.at() >= 0 && fault.at() < shape.reachedPages() && depth > 0
                     && shape.pages().get(fault.at()) > 0;
             case STOP -> fault.at() >= 1;
-            case ENTRY_LIMIT -> position && (fault.count() == 0 || fault.count() == 1);
+            case ENTRY_LIMIT -> position && fault.count() == 0;
         };
     }
 
@@ -242,6 +237,6 @@ final class CaseFaults {
     // whether the source is asked for a page by its index in a run from the start: by position, only a page that
     // holds entries is
     private static boolean pageAnswered(CaseShape shape, int page) {
-        return !shape.paginates() || !shape.paging().byPosition() || shape.pages().get(page) > 0;
+        return !shape.feeds() || !shape.paging().byPosition() || shape.pages().get(page) > 0;
     }
 }

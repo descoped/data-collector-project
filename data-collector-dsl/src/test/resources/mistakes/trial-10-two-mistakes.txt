@@ -1,2 +1,2 @@
-8:5 [151-157] syntax.expected: expected cursor, until, read-ahead, keep-pages or call, found 'untill'
-14:5 [276-281] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'items'
+8:5 [179-184] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'start'
+12:5 [265-269] syntax.expected: expected a step (call, items, each, store, process), next or '}', found 'nxet'

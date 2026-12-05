@@ -1,8 +1,10 @@
 specification FUNCTIONS "Blank lines between functions" {
   topic "t"
 
-  paginate loop {
+  feed loop "u" {
+    start a = 1
     call page()
+    next a = body
   }
 
   get page "u" {

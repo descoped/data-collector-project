@@ -25,32 +25,21 @@ import java.util.Locale;
 record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
 
     /**
-     * The text of the specification of the first run: with the entry limit of the fault when it is the
-     * specification's.
+     * The text of the specification: the same for every run of the case.
      *
      * @return the text
      */
     String text() {
-        boolean limited = fault.kind() == Kind.ENTRY_LIMIT && fault.count() == 0;
-        return CaseText.of(shape, title(), limited ? fault.at() : shape.specificationLimit());
+        return CaseText.of(shape, title());
     }
 
     /**
-     * The text of the specification of a run without the fault: the resume, and the run the resume must equal.
-     *
-     * @return the text
-     */
-    String plainText() {
-        return CaseText.of(shape, title(), shape.specificationLimit());
-    }
-
-    /**
-     * The worker's entry limit of the first run: the fault's when it is the worker's.
+     * The task's entry limit of the first run: the fault's, when the fault is an entry limit.
      *
      * @return the limit, or 0 for none
      */
     int workerLimit() {
-        return fault.kind() == Kind.ENTRY_LIMIT && fault.count() == 1 ? fault.at() : shape.workerLimit();
+        return fault.kind() == Kind.ENTRY_LIMIT ? fault.at() : shape.workerLimit();
     }
 
     private String title() {
@@ -92,12 +81,11 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
     private void list(List<String> features) {
         boolean json = shape.format() == Format.JSON;
         List<Integer> pages = shape.pages();
-        if (shape.paginates()) {
-            features.add("paginate");
+        if (shape.feeds()) {
+            features.add("feed");
             features.add("read-ahead " + shape.paging().readAhead());
-            features.add(shape.paging().keepPages() ? "pages kept" : "pages not kept");
-            features.add(shape.paging().byPosition() ? "cursor by position" : "cursor by page");
-            features.add(shape.paging().untilExpression() ? "until expression" : "until is null");
+            features.add(shape.paging().byPosition() ? "paging by position" : "paging by page");
+            features.add(shape.paging().stopWhen() ? "stop when" : "ends at no next");
             features.add(pages.size() + " pages");
             if (pages.contains(0)) {
                 features.add("an empty page");
@@ -106,7 +94,7 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
                 features.add("a short last page");
             }
         } else {
-            features.add(shape.mark() ? "one get from the last position" : "one get");
+            features.add("one get");
         }
         if (shape.bare() >= 0) {
             features.add("a page without its items field");
@@ -162,11 +150,8 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
         if (shape.requests().accept() != Accept.NONE) {
             features.add("accept " + shape.requests().accept().name().toLowerCase(Locale.ROOT));
         }
-        if (shape.limits().specification() || fault.kind() == Kind.ENTRY_LIMIT && fault.count() == 0) {
-            features.add("specification limit");
-        }
-        if (shape.limits().worker() || fault.kind() == Kind.ENTRY_LIMIT && fault.count() == 1) {
-            features.add("worker limit");
+        if (shape.limit() || fault.kind() == Kind.ENTRY_LIMIT) {
+            features.add("task limit");
         }
     }
 

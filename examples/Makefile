@@ -281,31 +281,31 @@ remove-filesystem-dev: ## remove filesystem
 
 .PHONY: collect-freg-playground
 collect-freg-playground: ## Collect freg playground
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-playground-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=1500' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-playground-spec.dc
 
 .PHONY: collect-freg-konsument-test
 collect-freg-konsument-test: ## Collect konsument test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-konsument-test-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=1500' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-konsument-test-spec.dc
 
 .PHONY: collect-freg-bulk-uttrekk-prod
 collect-freg-bulk-uttrekk-prod: ## Collect freg bulk uttrekk
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-bulk-uttrekk-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=100000' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-freg-bulk-uttrekk-spec.dc
 
 .PHONY: collect-sirius-person-utkast
 collect-sirius-person-utkast: ## Collect sirius person utkast
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-utkast-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-utkast-spec.dc
 
 .PHONY: collect-sirius-person-fastsatt
 collect-sirius-person-fastsatt: ## Collect sirius person fastsatt
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-fastsatt-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-fastsatt-spec.dc
 
 .PHONY: collect-tvinn-test
 collect-tvinn-test: ## Collect tvinn Test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-test-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-test-spec.dc
 
 .PHONY: collect-tvinn-api-test
 collect-tvinn-api-test: ## Collect tvinn API-test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-api-test-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/toll-tvinn-api-test-spec.dc
 
 .PHONY: collect-altinn-test
 collect-altinn-test: ## Collect Altinn 3 Test
@@ -313,11 +313,11 @@ collect-altinn-test: ## Collect Altinn 3 Test
 
 .PHONY: collect-moveit-test
 collect-moveit-test: ## Collect MoveIt Test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/moveit-test-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=8' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/moveit-test-spec.dc
 
 .PHONY: collect-enheter-test
 collect-enheter-test: ## Collect enheter test
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i localhost:${DC_PORT}/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?limit=499&read-ahead=30' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
 
 .PHONY: collect-enheter-download
 collect-enheter-download: ## Collect enheter download (huge file)

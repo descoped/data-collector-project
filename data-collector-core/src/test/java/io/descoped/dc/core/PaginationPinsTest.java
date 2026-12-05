@@ -42,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PaginationPinsTest {
 
     static final String TOPIC = "pagination";
-    static final String PAGES_TOPIC = TOPIC + "-pages";
     static final String GET = "GET";
     static final String THREADS = "data.collector.worker.threads";
     static final String ITEMS = "/items";
@@ -55,30 +54,21 @@ class PaginationPinsTest {
     static final String DOC_2 = "/doc/2";
     static final String DOC_3 = "/doc/3";
     static final String PAGE_1 = "/items?page=1";
-    static final String COMPLETION = "CompletionException";
-    static final String NULL_POINTER = "NullPointerException";
     static final String THE_RUN_FAILS = "the run fails";
 
-    // the feed, read ahead as the blank says
+    // the feed, read ahead as the test's setting says
     static final String FEED = """
             specification PAGINATION "read-ahead" {
               topic "pagination"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead %d
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   call doc(id = jq '.id')
                   store item
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
 
               get doc "https://source.test/doc/${id}" {
@@ -128,6 +118,7 @@ class PaginationPinsTest {
     Map<Integer, String> readAhead(int readAhead, Map<Integer, String> expected) throws Exception {
         Map<Integer, String> lastPublishedAtRequest = new ConcurrentHashMap<>();
         try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "12")) {
+            engineCase.settings().readAhead(readAhead);
             engineCase.source().script(request -> {
                 if (ITEMS.equals(request.path())) {
                     String last = engineCase.store().lastPosition(TOPIC);
@@ -139,7 +130,7 @@ class PaginationPinsTest {
             for (int position = 1; position <= 9; position++) {
                 holds.add(engineCase.source().hold(GET, "/doc/" + position));
             }
-            EngineCase.Run run = engineCase.start(FEED.formatted(readAhead));
+            EngineCase.Run run = engineCase.start(FEED);
             awaitPages(engineCase, expected, NONE);
             for (int position = 1; position <= 9; position++) {
                 String published = Integer.toString(position);
@@ -197,6 +188,7 @@ class PaginationPinsTest {
         AtomicBoolean linkReleased = new AtomicBoolean();
         Map<String, Boolean> releasedAtRequest = new ConcurrentHashMap<>();
         try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "4")) {
+            engineCase.settings().readAhead(10);
             engineCase.source().script(request -> {
                 releasedAtRequest.putIfAbsent(request.target(), linkReleased.get());
                 return switch (request.target()) {
@@ -213,21 +205,15 @@ class PaginationPinsTest {
                       topic "pagination"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 10
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
                         each jq '.links[]' {
                           call link(name = jq '.name')
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
 
                       get link "https://source.test/link/${name}" {
@@ -256,7 +242,8 @@ class PaginationPinsTest {
     void thatOnOneThreadTheDocumentsAreAskedForInOrderAndEachPageBeforeItsDocuments() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
             engineCase.source().script(PaginationPinsTest::feed);
-            assertEquals(Status.COMPLETED, engineCase.run(FEED.formatted(10)).status());
+            engineCase.settings().readAhead(10);
+            assertEquals(Status.COMPLETED, engineCase.run(FEED).status());
             List<String> lines = engineCase.source().lines();
             assertEquals(get(DOC_1, DOC_2, DOC_3, "/doc/4", "/doc/5", "/doc/6", "/doc/7", "/doc/8", "/doc/9"),
                     lines.stream().filter(line -> line.contains("/doc/")).toList());
@@ -266,15 +253,15 @@ class PaginationPinsTest {
                 assertTrue(lines.indexOf(GET + " " + pageTarget(page)) < lines.indexOf(GET + " /doc/" + (3 * page + 1)),
                         lines::toString);
             }
-            assertEquals(List.of("0", "1", "2"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }
     }
 
-    // C17: a paginate gives nothing back to the function that called it: the call after it reads the cursor's
-    // variable as the run started, not the last page's next
+    // C17: a feed gives nothing back to the function that called it: the call after it reads the variable its start
+    // read as the run started, not the last page's next
     @Test
     @Timeout(120)
-    void thatAPaginateGivesNothingBackToItsCaller() throws Exception {
+    void thatAFeedGivesNothingBackToItsCaller() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> switch (request.target()) {
                 case "/items?page=0" -> Answer.json("""
@@ -284,7 +271,7 @@ class PaginationPinsTest {
                 default -> Answer.json(DOC);
             });
             Ending ending = engineCase.run("""
-                    specification PAGINATION "after a paginate" {
+                    specification PAGINATION "after a feed" {
                       topic "pagination"
                       var nextPage = "0"
 
@@ -293,18 +280,12 @@ class PaginationPinsTest {
                         call after()
                       }
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
 
                       get after "https://source.test/after/${nextPage}" {
@@ -324,23 +305,17 @@ class PaginationPinsTest {
               topic "pagination"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
-                next nextPage = jq '.next'
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = ${nextPage}
+                next fromPage = jq '.next'
               }
             }
             """;
 
-    // C19, X11: a paginate whose page has no items pages on: page 1 has no next, and the run completes
+    // C19, X11: a feed without an items step pages on: page 1 has no next, and the run completes
     @Test
     @Timeout(120)
-    void thatAPaginateWhosePageHasNoItemsPagesOn() throws Exception {
+    void thatAFeedWithoutItemsPagesOn() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("0".equals(request.query(PAGE)) ? """
                     {"next": "1"}""" : "{}"));
@@ -350,14 +325,15 @@ class PaginationPinsTest {
         }
     }
 
-    // C19: unless the until holds after that page: then the run completes
+    // C19: unless its stop holds after that page: then the run completes
     @Test
     @Timeout(120)
-    void thatAPageWithoutItemsWhoseUntilHoldsCompletes() throws Exception {
+    void thatAFeedWithoutItemsWhoseStopHoldsCompletes() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
-                    {"last": true}"""));
-            assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_ITEMS).status());
+                    {"last": true, "next": "1"}"""));
+            assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_ITEMS.replace("next fromPage = jq '.next'",
+                    "next fromPage = jq '.next'\n    stop when jq '.last' = ${true}")).status());
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
         }
     }
@@ -380,21 +356,14 @@ class PaginationPinsTest {
                       topic "pagination"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           call doc(id = jq '.id')
                           store item
                         }
-                        next nextPage = jq '.next'
                         call other()
+                        next fromPage = jq '.next'
                       }
 
                       get doc "https://source.test/doc/${id}" {
@@ -415,12 +384,12 @@ class PaginationPinsTest {
             Ending ending = run.awaitEnd();
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1", "2"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
             assertEquals(3, engineCase.source().lines().stream().filter("GET /other"::equals).count());
         }
     }
 
-    // ---- X3: an item that stores nothing, under a paginate ----
+    // ---- X3: an item that stores nothing, in a feed ----
 
     // item 2 has no parts, so its each stores nothing: it is no message, and holds nothing back
     static final String STORES_NOTHING = """
@@ -428,31 +397,25 @@ class PaginationPinsTest {
               topic "pagination"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead %d
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   each jq '.parts[]' {
                     store part
                   }
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
             }
             """;
 
     // X3: every position that stores is published, every page with items is kept
     static void assertEveryPositionThatStoresIsPublished(EngineCase engineCase, int readAhead) throws InterruptedException {
-        assertEquals(Status.COMPLETED, engineCase.run(STORES_NOTHING.formatted(readAhead)).status());
+        engineCase.settings().readAhead(readAhead);
+        assertEquals(Status.COMPLETED, engineCase.run(STORES_NOTHING).status());
         assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
         assertEquals(List.of("1", "3", "4", "5", "6"), engineCase.positions(TOPIC));
-        assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
+        assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
     }
 
     static Answer partsFeed(Received request) {
@@ -467,7 +430,7 @@ class PaginationPinsTest {
         };
     }
 
-    // X2, X3, read-ahead 1: item 2 holds nothing back, so the paginate asks for page 1 and completes
+    // X2, X3, read-ahead 1: item 2 holds nothing back, so the feed asks for page 1 and completes
     @Test
     @Timeout(120)
     void thatAnItemThatStoresNothingHoldsNothingBackWhenReadingAheadOne() throws Exception {
@@ -487,26 +450,20 @@ class PaginationPinsTest {
         }
     }
 
-    // ---- C7, C8, X10: what the until sees after a page ----
+    // ---- C7, C8, X10: what the stop compares after a page ----
 
-    static final String UNTIL = """
-            specification PAGINATION "until" {
+    // the feed of one item a page, whose stop is the blank
+    static final String STOP = """
+            specification PAGINATION "stop" {
               topic "pagination"
-              var nextPage = "0"
-              var max = "2"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until %s
-                read-ahead 1
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = 0
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
+                stop when %s
               }
             }
             """;
@@ -514,7 +471,7 @@ class PaginationPinsTest {
     static Answer onePerPage(Received request) {
         int page = Integer.parseInt(request.query(PAGE));
         return Answer.json("""
-                {"items": [{"id": "%d"}], "next": "%d"}""".formatted(page + 1, page + 1));
+                {"items": [{"id": "%d"}], "next": "%d", "page": %d, "last": %b}""".formatted(page + 1, page + 1, page, page == 2));
     }
 
     // the one diagnostic a text is refused with when its worker is built; nothing is asked
@@ -522,60 +479,60 @@ class PaginationPinsTest {
         PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(text));
         assertEquals(1, refused.diagnostics().size(), refused::getMessage);
         assertEquals(List.of(), engineCase.source().lines());
-        Diagnostic diagnostic = refused.diagnostics().getFirst();
-        assertEquals("variable.unset", diagnostic.code());
-        return diagnostic;
+        return refused.diagnostics().getFirst();
     }
 
-    // C7, X10, N5a: an until sees only its page's next values, so one that reads a variable of the specification is
-    // refused before the run, at the until; before, it failed the run after page 0
+    // C7, X10, N5a: a stop that reads a variable no page has is refused before the run, at the stop
     @Test
     @Timeout(120)
-    void thatAnUntilThatReadsAnotherVariableIsRefused() {
+    void thatAStopThatReadsAVariableNoPageHasIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            Diagnostic diagnostic = refused(engineCase, UNTIL.formatted("${nextPage > max}"));
+            Diagnostic diagnostic = refused(engineCase, STOP.formatted("${max} = ${true}"));
 
-            assertEquals("loop:until", diagnostic.address().toString());
+            assertEquals("variable.unset", diagnostic.code());
+            assertEquals("loop:stop:left", diagnostic.address().toString());
             assertEquals("expression", diagnostic.field());
-            assertTrue(diagnostic.message().contains("reads max"), diagnostic::message);
+            assertTrue(diagnostic.message().contains("max"), diagnostic::message);
         }
     }
 
-    // C8: an until that is not a boolean fails the page with a ClassCastException
+    // a stop holds after the page whose values it compares: = on a boolean of the page ends the feed at page 2
     @Test
     @Timeout(120)
-    void thatAnUntilThatIsNotABooleanFails() throws Exception {
+    void thatAStopEndsTheFeedAtThePageItHoldsOn() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(UNTIL.formatted("${nextPage}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.last' = ${true}"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
+            assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
+            assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
+        }
+    }
+
+    // C8: a stop that orders two values of different kinds, a number and a boolean, fails the page: only = and !=
+    // compare them
+    @Test
+    @Timeout(120)
+    void thatAStopThatOrdersValuesOfDifferentKindsFails() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(PaginationPinsTest::onePerPage);
+            Ending ending = engineCase.run(STOP.formatted("jq '.page' > ${true}"));
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
-            assertEquals(List.of(COMPLETION, "ClassCastException"), ending.kinds(), ending.causes()::toString);
+            assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not kept");
         }
     }
 
-    // C8: an until that is null fails with a NullPointerException
-    @Test
-    @Timeout(120)
-    void thatAnUntilThatIsNullFails() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(UNTIL.formatted("${null}"));
-
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
-            assertEquals(get(pageTarget(0)), engineCase.source().lines());
-            assertEquals(List.of(COMPLETION, NULL_POINTER), ending.kinds(), ending.causes()::toString);
-        }
-    }
-
-    // C7, X10, question 1: the MoveIt shape, until ${nextPage > totalPages} with both as next values, read by jq as
-    // numbers. Two numbers compare as numbers: with 9 pages and with 10 the run asks for every page and no more. As
-    // texts, "10" > "9" does not hold and "2" > "10" does
+    // C7, X10, question 1: the MoveIt shape, stop when jq '.paging.page' >= jq '.paging.totalPages', both numbers of
+    // jq. Two numbers compare as numbers: with 9 pages and with 10 the run asks for every page and no more. As texts,
+    // "10" >= "9" would not hold and "2" >= "10" would
     @ParameterizedTest
     @ValueSource(ints = {9, 10})
     @Timeout(120)
-    void thatAnUntilComparesTwoNextValuesAsNumbers(int totalPages) throws Exception {
+    void thatAStopComparesTwoNumbersAsNumbers(int totalPages) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> {
                 int page = Integer.parseInt(request.query(PAGE));
@@ -586,22 +543,14 @@ class PaginationPinsTest {
             Ending ending = engineCase.run("""
                     specification PAGINATION "moveit" {
                       topic "pagination"
-                      var nextPage = 1
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until ${nextPage > totalPages}
-                        read-ahead 8
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = 1
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.paging.page' as lastPage | ${lastPage + 1}
-                        next totalPages = jq '.paging.totalPages'
+                        next fromPage = jq '.paging.page' as lastPage | ${lastPage + 1}
+                        stop when jq '.paging.page' >= jq '.paging.totalPages'
                       }
                     }
                     """);
@@ -611,22 +560,19 @@ class PaginationPinsTest {
             assertEquals(get(pages.stream().map(page -> "/items?page=" + page).toArray(String[]::new)),
                     engineCase.source().lines());
             assertEquals(pages, engineCase.positions(TOPIC));
-            assertEquals(pages, engineCase.positions(PAGES_TOPIC));
+            assertEquals(pages, engineCase.pages(TOPIC));
         }
     }
 
-    // N3a: a page without items ends the paging, and the until is not evaluated: the last page of a feed has no items
-    // and no next, and an until expression that reads the next value would find the null when the cursor's start
-    // value is an expression. The shape of the resume of a feed whose last page was all that was left, with the start
-    // value read from the stream
+    // N3a: a page without items ends the feed, and its stop is not asked: the last page of a feed has no items and no
+    // fields, and a stop that orders a field of it would find null, which orders nothing
     @Test
     @Timeout(120)
-    void thatAPageWithoutItemsEndsThePagingBeforeItsUntilIsEvaluated() throws Exception {
+    void thatAPageWithoutItemsEndsTheFeedBeforeItsStopIsAsked() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": []}"""));
-            Ending ending = engineCase.run(UNTIL.formatted("${cast.toLong(nextPage) > 5}")
-                    .replace("var nextPage = \"0\"", "var nextPage = ${cast.toLong(\"0\")}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.page' > ${5}"));
 
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
@@ -634,50 +580,42 @@ class PaginationPinsTest {
         }
     }
 
-    // a page whose cursor is null cannot be kept, since a kept page is written under its cursor: the next value is
-    // null, the until does not end the paging, and the page (whose URL does not read the cursor) is asked for; the
-    // paginate then fails with the engine's message, before the page's steps run. A cursor that is null after a
-    // process step fails the same way
+    // a feed whose URL does not read its paging value would ask for the same page again and again: it is refused
+    // before the run, at the feed's URL
     @Test
     @Timeout(120)
-    void thatAKeptPageWithoutACursorFailsThePaginate() throws Exception {
+    void thatAFeedWhoseUrlDoesNotReadItsPagingValueIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> Answer.json("""
-                    {"items": [{"id": "1"}]}"""));
-            Ending ending = engineCase.run("""
-                    specification PAGINATION "a kept page without a cursor" {
-                      topic "pagination"
-                      var more = "1"
+            Diagnostic diagnostic = refused(engineCase, STOP.formatted("jq '.last' = ${true}")
+                    .replace("items?page=${fromPage}", "items"));
 
-                      paginate loop {
-                        cursor from = more
-                        until ${more == 'end'}
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items" {
-                        items jq '.items[]' key jq '.id' {
-                          store item
-                        }
-                        next more = jq '.next'
-                      }
-                    }
-                    """);
-
-            assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(
-                    "Unable to resolve position for function page.addPageContent(cursor)!")), ending.causes()::toString);
-            assertEquals(get("/items", "/items"), engineCase.source().lines(), "the second page has no cursor");
+            assertEquals("variable.paging-unread", diagnostic.code());
+            assertEquals("loop", diagnostic.address().toString());
+            assertEquals("url", diagnostic.field());
         }
     }
 
-    // C3, question 2: the cursor is a number on every page: on the first page the start value as evaluated, on the
-    // next the next value, a number read by jq. The URL adds one to the cursor: 0 + 1 is 1, and 1 + 1 is 2; the page
-    // topic writes each cursor as its decimal text
+    // a start of null asks for no page: the feed has nothing to start from
     @Test
     @Timeout(120)
-    void thatTheCursorIsANumberOnEveryPage() throws Exception {
+    void thatAStartOfNullAsksForNoPage() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(PaginationPinsTest::onePerPage);
+            Ending ending = engineCase.run(STOP.formatted("jq '.last' = ${true}").replace("start fromPage = 0",
+                    "start fromPage = ${null}"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of(), engineCase.source().lines());
+            assertEquals(List.of(), engineCase.positions(TOPIC));
+        }
+    }
+
+    // C3, question 2: the paging value is a number on every page: on the first page the start value, on the next the
+    // next value, a number read by jq. The URL adds one to it: 0 + 1 is 1, and 1 + 1 is 2; the page mark keeps it as a
+    // number
+    @Test
+    @Timeout(120)
+    void thatThePagingValueIsANumberOnEveryPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> "1".equals(request.query(PAGE))
                     ? Answer.json("""
@@ -685,70 +623,57 @@ class PaginationPinsTest {
                     : Answer.json("""
                     {"items": []}"""));
             Ending ending = engineCase.run("""
-                    specification PAGINATION "the cursor's type" {
+                    specification PAGINATION "the paging value's type" {
                       topic "pagination"
-                      var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage + 1}" {
+                      feed loop "https://source.test/items?page=${fromPage + 1}" {
+                        start fromPage = 0
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals(get(PAGE_1, "/items?page=2"), engineCase.source().lines());
-            assertEquals(List.of("0"), engineCase.positions(PAGES_TOPIC), "the page with items, at its cursor 0");
+            assertEquals(List.of("{\"feed\":\"loop\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}"),
+                    engineCase.positions(TOPIC + "-pages"), "the page with items, under its paging value 0");
         }
     }
 
-    // C2, X30, N5a: a cursor whose variable no path to the paginate sets is refused before the run, at the cursor;
-    // before, it was the literal text of a reference to it, which no URL can hold, and the first page failed
+    // C2, X30, N5a: a start that reads a variable no path to the feed sets is refused before the run, at the start
     @Test
     @Timeout(120)
-    void thatACursorOfAnUnsetVariableIsRefused() {
+    void thatAStartOfAnUnsetVariableIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Diagnostic diagnostic = refused(engineCase, """
-                    specification PAGINATION "an unset cursor" {
+                    specification PAGINATION "an unset start" {
                       topic "pagination"
 
-                      paginate loop {
-                        cursor fromPage = never
-                        until never is null
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${never}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next never = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);
 
-            assertEquals("loop:cursor", diagnostic.address().toString());
-            assertEquals("variable", diagnostic.field());
+            assertEquals("variable.unset", diagnostic.code());
+            assertEquals("loop:start", diagnostic.address().toString());
+            assertEquals("value", diagnostic.field());
             assertTrue(diagnostic.message().contains("never"), diagnostic::message);
         }
     }
 
-    // C21, H2c: the arguments of a paginate's page call are read from the response of the function that called the
-    // paginate on its first page, and from the response of the page before on each later page
+    // C21, H2c: the variables of a feed are the arguments of the call of it, read from the response of the function
+    // that called it, the same on every page; only the paging value changes from page to page
     @Test
     @Timeout(120)
-    void thatThePageCallReadsItsArgumentsFromTheResponseBeforeIt() throws Exception {
+    void thatAFeedsArgumentsAreTheSameOnEveryPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/start" -> Answer.json("""
@@ -759,64 +684,52 @@ class PaginationPinsTest {
                 default -> Answer.text(404, NOT_FOUND);
             });
             Ending ending = engineCase.run("""
-                    specification PAGINATION "page arguments" {
+                    specification PAGINATION "feed arguments" {
                       topic "pagination"
                       var nextPage = "0"
 
                       get start "https://source.test/start" {
-                        call loop()
+                        call loop(x = jq '.y')
                       }
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page(x = jq '.y')
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}&x=${x}" {
+                      feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get("/start", "/items?page=0&x=from-start", "/items?page=1&x=from-page-0"), engineCase.source().lines());
+            assertEquals(get("/start", "/items?page=0&x=from-start", "/items?page=1&x=from-start"), engineCase.source().lines());
         }
     }
 
-    // H2c, N5a: a paginate that is the start function has no response before its first page: the argument is not set
-    // there, so the URL that reads it is refused before the run; before, the first page failed as on any variable that
-    // is not defined
+    // H2c, N5a: a feed that is the start function has no caller to give it the variable its URL reads, so the URL is
+    // refused before the run
     @Test
     @Timeout(120)
-    void thatAPageCallArgumentWithoutAResponseIsRefused() {
+    void thatAFeedVariableNothingSetsIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "no response for the argument" {
                       topic "pagination"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page(x = jq '.y')
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}&x=${x}" {
+                      feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);
 
-            assertEquals("page", diagnostic.address().toString());
+            assertEquals("variable.unset", diagnostic.code());
+            assertEquals("loop", diagnostic.address().toString());
             assertEquals("url", diagnostic.field());
             assertTrue(diagnostic.message().contains("The variable x "), diagnostic::message);
         }

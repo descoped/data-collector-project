@@ -40,7 +40,6 @@ class ModelChecksTextTest {
                 header accept = "b"
                 store first
                 items jq '.items[]' key json-items {
-                  next inner = jq '.next'
                   items jq '.inner[]' key jq '.id' {
                     store nested
                   }
@@ -66,10 +65,10 @@ class ModelChecksTextTest {
                 store detail
               }
 
-              paginate loop {
-                cursor from = more
-                until more is null
+              feed loop "https://example.org/loop?from=${from}" {
+                start from = 1
                 call list()
+                next more = jq '.next'
               }
 
               post grant "https://example.org/token" {
@@ -82,7 +81,7 @@ class ModelChecksTextTest {
     private static final Map<String, String> WORDS = Map.ofEntries(
             entry(ModelCheckCodes.STORE_OUTSIDE_ITEMS, "store"),
             entry(ModelCheckCodes.MISPLACED_STREAM_ITEMS, ITEMS),
-            entry(ModelCheckCodes.NESTED_NEXT, "next"),
+            entry(ModelCheckCodes.NEXT_NAME, "next"),
             entry(ModelCheckCodes.NESTED_ITEMS, ITEMS),
             entry(ModelCheckCodes.MORE_THAN_ONE_ITEMS, ITEMS),
             entry(ModelCheckCodes.UNKNOWN_FUNCTION, "call missing()"),
@@ -111,14 +110,14 @@ class ModelChecksTextTest {
                 "check.header-case list headers",
                 "check.store-outside-items list#0",
                 "check.misplaced-stream-items list#1 key",
-                "check.nested-next list#1.0",
-                "check.nested-items list#1.1",
-                "check.nested-items list#1.2/document#0",
-                "check.cycle list#1.2/document#0.0 target",
+                "check.nested-items list#1.0",
+                "check.nested-items list#1.1/document#0",
+                "check.cycle list#1.1/document#0.0 target",
                 "check.more-than-one-items list#2",
                 "check.unknown-function list#3.0 target",
                 "check.store-outside-items list#4/detail#0",
-                "check.cycle list#5/loop#0 target"), findings);
+                "check.cycle list#5/loop#0 target",
+                "check.next-name loop:next name"), findings);
     }
 
     @Test
@@ -140,7 +139,7 @@ class ModelChecksTextTest {
     void aFindingWithACallPathIsFoundInTheFunctionItEndsIn() {
         ReadResult read = Texts.valid(TEXT);
         StepAddress detailStore = StepAddress.of(LIST).step(STEPS, 4).function("detail").step(STEPS, 0);
-        StepAddress cycle = StepAddress.of(LIST).step(STEPS, 5).function("loop").step("page", 0);
+        StepAddress cycle = StepAddress.of(LIST).step(STEPS, 5).function("loop").step(STEPS, 0);
         Map<StepAddress, String> places = ModelChecks.check(read.specification()).stream()
                 .filter(diagnostic -> diagnostic.address() != null)
                 .collect(Collectors.toMap(Diagnostic::address, diagnostic -> text(read, diagnostic.address()),

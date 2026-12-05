@@ -18,7 +18,6 @@ final class Models {
 
     static final String JQ = "jq";
     static final String XPATH = "xpath";
-    private static final String NEXT_PAGE = "nextPage";
     private static final String AUTHORIZATION = "Authorization";
     private static final String ALTINN = "altinn";
     private static final String POSITION = "position";
@@ -33,22 +32,18 @@ final class Models {
     static Specification enhetsregisteretTest() {
         Map<String, Value> variables = new LinkedHashMap<>();
         variables.put(BASE_URL, new Template("https://data.brreg.no/enhetsregisteret/api"));
-        variables.put(NEXT_PAGE, new Expression("cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"));
         variables.put("pageSize", new Literal(20L));
 
-        Paginate loop = new Paginate("loop-pages-until-done", new Cursor("fromPage", NEXT_PAGE), new IsNull(NEXT_PAGE),
-                30, true, call("enheter-page"));
+        Feed enheter = new Feed("enheter", new Template("${baseURL}/enheter/?page=${page}&size=${pageSize}"), null,
+                Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
+                List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
+                        List.of(store("enhet")))),
+                new Next("page", new Eval(jq(".page.number"), "currentPageNumber",
+                        new Expression("currentPageNumber + 1"))), null);
 
-        Request page = get("enheter-page", "${baseURL}/enheter/?page=${fromPage}&size=${pageSize}", Map.of(), List.of(),
-                List.of(
-                        new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
-                                List.of(store("enhet"))),
-                        new Next(NEXT_PAGE, new Eval(jq(".page.number"), "currentPageNumber",
-                                new Expression("currentPageNumber + 1")))));
-
-        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", "enhetsregister", 499L,
+        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", "enhetsregister",
                 ordered(entry("accept", List.of(new Template("application/json")))), variables, null, List.of(), List.of(),
-                functions(loop, page), "loop-pages-until-done");
+                functions(enheter), "enheter");
     }
 
     // altinn3-test-spec.dc
@@ -100,7 +95,7 @@ final class Models {
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
-        return new Specification("ALTINN-TEST", "Altinn 3", "altinn-test", null, Map.of(), variables, null,
+        return new Specification("ALTINN-TEST", "Altinn 3", "altinn-test", Map.of(), variables, null,
                 List.of(maskinporten), List.of(altinn), functions(page, downloadFile), "page");
     }
 
@@ -109,7 +104,7 @@ final class Models {
         Map<String, Value> variables = new LinkedHashMap<>();
         variables.put(BASE_URL, new Template("http://localhost/api"));
         variables.put(TOKEN, null);
-        variables.put("start", new Expression("contentStream.lastOrInitialPosition(0)"));
+        variables.put("start", new Expression("cast.toLong('1')"));
         variables.put("pageSize", new Literal(-25L));
         variables.put("verbose", new Literal(true));
 
@@ -150,29 +145,28 @@ final class Models {
 
         Request formPost = new Request("form-post", Method.POST, new Template("${baseURL}/form"), null, Map.of(),
                 new Form(new Template("a=b&token=${token}"), null), null, List.of(),
-                List.of(call("loop")));
+                List.of(new Call("loop", Map.of(), List.of(TOKEN))));
 
-        Paginate loop = new Paginate("loop", new Cursor("from", "start"), new IsTrue(new Expression("from > 10")), 5,
-                true, new Call("page", Map.of(), List.of(TOKEN)));
-
-        Request page = get("page", "${baseURL}/page?from=${from}", Map.of(), List.of(), List.of(
-                new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name"))), List.of(
+        Feed loop = new Feed("loop", new Template("${baseURL}/page?from=${from}"), "api",
+                ordered(entry("X-Page", List.of(new Template("${from}")))), new Retry(503, Duration.ofSeconds(1)),
+                List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Expression("start")), List.of(
+                new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name")),
+                        entry("checked", new Eval(null, null, new Expression("now()")))), List.of(
                         new Store(new Template("item"), ordered(
                                 entry("name", new Expression("name")),
                                 entry("url", new Template("${baseURL}/items/${position}")))),
                         new Each(jq(".children[]"), List.of(
-                                new ProcessStep("child-processor", List.of("childId", "childName")),
-                                new Console())))),
-                new Next("start", new Eval(jq(".next"), "nextFrom", new Expression("cast.toLong(nextFrom) + 1"))),
-                new Next("checked", new Eval(null, null, new Expression("now()"))),
-                new Next("selected", new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
-                        ordered(entry("a", "a"), entry("b", TOKEN)))),
-                new Next("last", new LanguageQuery("regex", "[0-9]+",
-                        new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of())),
-                call("stream-loop")));
+                                new ProcessStep("child-processor", List.of("childId", "childName")))))),
+                call("stream-loop")),
+                new Next("from", new Eval(jq(".next"), "nextFrom", new Expression("cast.toLong(nextFrom) + 1"))),
+                new Stop(new LanguageQuery("regex", "[0-9]+",
+                        new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of()), Comparison.GREATER_OR_EQUAL,
+                        new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
+                                ordered(entry("a", "a"), entry("b", TOKEN)))));
 
-        Paginate streamLoop = new Paginate("stream-loop", new Cursor("marker", "nextMarker"), new IsNull("nextMarker"),
-                0, false, call("stream"));
+        Feed streamLoop = new Feed("stream-loop", new Template("${baseURL}/markers/${marker}"), null, Map.of(), null,
+                List.of(), Start.get("marker", new Template("${baseURL}/markers"), jq(".first")), List.of(call("stream")),
+                new Next("marker", jq(".next")), null);
 
         Request stream = new Request("stream", Method.DELETE, new Template("${baseURL}/stream"), null, Map.of(), null, null,
                 List.of(), List.of(
@@ -180,11 +174,11 @@ final class Models {
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery(XPATH, "/entry/id", null, Map.of()),
                         Map.of(), List.of(store(ENTRY)))));
 
-        return new Specification("EVERY-KIND", "Every kind", "every-kind", 1000L,
+        return new Specification("EVERY-KIND", "Every kind", "every-kind",
                 ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new Expression("traceId")))),
                 variables, "client-certs", List.of(signer), List.of(login),
-                functions(signIn, upload, formPost, loop, page, streamLoop, stream), "sign-in");
+                functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
     }
 
     static LanguageQuery jq(String text) {

@@ -2,14 +2,16 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
@@ -17,7 +19,9 @@ import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -32,7 +36,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -243,29 +246,41 @@ class ReaderTest {
     }
 
     @Test
-    void aPaginateWithoutReadAheadOrKeepPages() {
+    void aFeedHasItsStartItsStepsItsNextAndItsStop() {
         Specification specification = read("""
                 specification S "s" {
                   topic "t"
-                  limit 10 entries
                   certificate "certs"
 
-                  paginate loop {
-                    cursor from = nextPage
-                    until ${nextPage > last}
+                  feed loop "https://example.org?from=${from}" {
+                    header Accept = "a"
+                    start from = get "https://example.org/first" jq '.first'
                     call page() require a, b
+                    next from = jq '.next'
+                    stop when jq '.page' >= ${10}
+                  }
+
+                  feed values "https://example.org?page=${page}" {
+                    start page = 1
+                    next page = jq '.next'
                   }
 
                   get page "https://example.org" {
-                    next nextPage = jq '.next'
+                    store page
                   }
                 }
                 """);
-        Paginate paginate = (Paginate) specification.functions().get("loop");
-        assertEquals(0, paginate.readAhead());
-        assertFalse(paginate.keepPages());
-        assertEquals(List.of(A, B), paginate.page().require());
-        assertEquals(10L, specification.entryLimit());
+        Feed loop = (Feed) specification.functions().get("loop");
+        assertEquals(Start.get("from", new Template("https://example.org/first"), jq(".first")), loop.start());
+        assertEquals(List.of(A, B), ((Call) loop.steps().getFirst()).require());
+        assertEquals(new Next("from", jq(".next")), loop.next());
+        assertEquals(new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, new Eval(null, null, new Expression("10"))),
+                loop.stop());
+        assertEquals(List.of(new Template("a")), loop.headers().get("Accept"));
+        Feed values = (Feed) specification.functions().get("values");
+        assertEquals(Start.of("page", new Literal(1L)), values.start());
+        assertEquals(List.of(), values.steps());
+        assertNull(values.stop());
         assertEquals("certs", specification.certificate());
     }
 
@@ -343,5 +358,9 @@ class ReaderTest {
     void theReaderTakesNoNull() {
         assertThrows(NullPointerException.class, () -> SpecificationReader.read(null, ""));
         assertThrows(NullPointerException.class, () -> SpecificationReader.read("test.dc", null));
+    }
+
+    private static LanguageQuery jq(String text) {
+        return new LanguageQuery("jq", text, null, Map.of());
     }
 }

@@ -38,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ErrorPinsTest {
 
     static final String TOPIC = "errors";
-    static final String PAGES_TOPIC = TOPIC + "-pages";
     static final String GET = "GET";
     static final String THREADS = "data.collector.worker.threads";
     static final String FIRST = "1001";
@@ -71,20 +70,13 @@ class ErrorPinsTest {
               topic "errors"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead %d
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   call doc(id = jq '.id')
                   store item
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
 
               get doc "https://source.test/doc/${id}" {
@@ -156,7 +148,7 @@ class ErrorPinsTest {
         assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
         assertEquals(3, count(engineCase, DOC_1002));
         assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
-        assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
+        assertEquals(List.of(), engineCase.pages(TOPIC));
     }
 
     // 1002 is refused three times while 1001 is held, and the run ends without the release; 1003 may have asked for its
@@ -172,7 +164,7 @@ class ErrorPinsTest {
         }
         assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
         assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
-        assertEquals(List.of(), engineCase.positions(PAGES_TOPIC), "the failed page is not kept");
+        assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not kept");
         assertEquals(3, count(engineCase, DOC_1002));
         assertTrue(count(engineCase, DOC_1003) <= 1);
         assertEquals(get(DOC_1001, DOC_1002, DOC_1002, DOC_1002, PAGE_0),
@@ -428,7 +420,7 @@ class ErrorPinsTest {
         }
     }
 
-    // D21, X28: an XPath next that finds nothing fails the page, where jq would give null and end the paginate. The
+    // D21, X28: an XPath next that finds nothing fails the page, where jq would give null and end the feed. The
     // next is evaluated before the items fan out, so nothing is published
     @Test
     @Tag("odd")
@@ -441,18 +433,12 @@ class ErrorPinsTest {
                       topic "errors"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/feed?page=${fromPage}" {
+                      feed loop "https://source.test/feed?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry
                         }
-                        next nextPage = xpath '/feed/link/@href'
+                        next fromPage = xpath '/feed/link/@href'
                       }
                     }
                     """);

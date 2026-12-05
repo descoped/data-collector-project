@@ -1,5 +1,5 @@
-SpecificationFile 0-722 1:1
-  specification Specification 0-721 1:1
+SpecificationFile 0-473 1:1
+  specification Specification 0-472 1:1
     id Name 14-30 1:15 text="Enhetsregisteret" written="Enhetsregisteret"
     name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
       parts
@@ -9,84 +9,69 @@ SpecificationFile 0-722 1:1
         topic StringLiteral 67-83 2:9 written="\"enhetsregister\""
           parts
             TextPart 68-82 2:10 written="enhetsregister" text="enhetsregister"
-      Limit 86-103 3:3
-        entries IntegerLiteral 92-95 3:9 written="499" value=499
-      HeaderLine 106-140 4:3
-        name Name 113-119 4:10 text="accept" written="accept"
-        value StringLiteral 122-140 4:19 written="\"application/json\""
+      HeaderLine 86-120 3:3
+        name Name 93-99 3:10 text="accept" written="accept"
+        value StringLiteral 102-120 3:19 written="\"application/json\""
           parts
-            TextPart 123-139 4:20 written="application/json" text="application/json"
-      Var 144-203 6:3
+            TextPart 103-119 3:20 written="application/json" text="application/json"
+      Var 124-183 5:3
         trivia blankLines=1
-        name Name 148-155 6:7 text="baseURL" written="baseURL"
-        value StringLiteral 159-203 6:18 written="\"https://data.brreg.no/enhetsregisteret/api\""
+        name Name 128-135 5:7 text="baseURL" written="baseURL"
+        value StringLiteral 139-183 5:18 written="\"https://data.brreg.no/enhetsregisteret/api\""
           parts
-            TextPart 160-202 6:19 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
-      Var 206-284 7:3
-        name Name 210-218 7:7 text="nextPage" written="nextPage"
-        value Expression 221-284 7:18 written="${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}" source="cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"
-      Var 287-304 8:3
-        name Name 291-299 8:7 text="pageSize" written="pageSize"
-        value IntegerLiteral 302-304 8:18 written="20" value=20
+            TextPart 140-182 5:19 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
+      Var 186-203 6:3
+        name Name 190-198 6:7 text="pageSize" written="pageSize"
+        value IntegerLiteral 201-203 6:18 written="20" value=20
     functions
-      Paginate 308-459 10:3
+      Feed 207-470 8:3
         trivia blankLines=1
-        name Name 317-338 10:12 text="loop-pages-until-done" written="loop-pages-until-done"
-        lines
-          Cursor 345-371 11:5
-            name Name 352-360 11:12 text="fromPage" written="fromPage"
-            variable Name 363-371 11:23 text="nextPage" written="nextPage"
-          UntilNull 376-398 12:5
-            variable Name 382-390 12:11 text="nextPage" written="nextPage"
-          ReadAhead 403-416 13:5
-            positions IntegerLiteral 414-416 13:16 written="30" value=30
-          KeepPages 421-431 14:5
-        call Call 436-455 15:5
-          function Name 441-453 15:10 text="enheter-page" written="enheter-page"
-          arguments []
-          require []
-      Request 463-719 18:3 method=GET
-        trivia blankLines=1
-        name Name 467-479 18:7 text="enheter-page" written="enheter-page"
-        url StringLiteral 480-535 18:20 written="\"${baseURL}/enheter/?page=${fromPage}&size=${pageSize}\""
+        name Name 212-219 8:8 text="enheter" written="enheter"
+        url StringLiteral 220-271 8:16 written="\"${baseURL}/enheter/?page=${page}&size=${pageSize}\""
           parts
-            Expression 481-491 18:21 written="${baseURL}" source="baseURL"
-            TextPart 491-506 18:31 written="/enheter/?page=" text="/enheter/?page="
-            Expression 506-517 18:46 written="${fromPage}" source="fromPage"
-            TextPart 517-523 18:57 written="&size=" text="&size="
-            Expression 523-534 18:63 written="${pageSize}" source="pageSize"
+            Expression 221-231 8:17 written="${baseURL}" source="baseURL"
+            TextPart 231-246 8:27 written="/enheter/?page=" text="/enheter/?page="
+            Expression 246-253 8:42 written="${page}" source="page"
+            TextPart 253-259 8:49 written="&size=" text="&size="
+            Expression 259-270 8:55 written="${pageSize}" source="pageSize"
         lines []
-        steps
-          Items 542-629 19:5
-            split Query 548-573 19:11
+        paging
+          Start 278-292 9:5
+            name Name 284-288 9:11 text="page" written="page"
+            value IntegerLiteral 291-292 9:18 written="0" value=0
+            url null
+            query null
+          Next 389-466 13:5
+            name Name 394-398 13:10 text="page" written="page"
+            query Query 401-466 13:17
               terms
-                LanguageTerm 548-573 19:11
-                  language Name 548-550 19:11 text="jq" written="jq"
-                  text RawLiteral 551-573 19:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
+                LanguageTerm 401-439 13:17
+                  language Name 401-403 13:17 text="jq" written="jq"
+                  text RawLiteral 404-418 13:20 written="'.page.number'" text=".page.number"
+                  bindings []
+                  as Name 422-439 13:38 text="currentPageNumber" written="currentPageNumber"
+                ExpressionTerm 442-466 13:58
+                  expression Expression 442-466 13:58 written="${currentPageNumber + 1}" source="currentPageNumber + 1"
+                  as null
+        steps
+          Items 297-384 10:5
+            split Query 303-328 10:11
+              terms
+                LanguageTerm 303-328 10:11
+                  language Name 303-305 10:11 text="jq" written="jq"
+                  text RawLiteral 306-328 10:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
                   bindings []
                   as null
-            key Query 578-603 19:41
+            key Query 333-358 10:41
               terms
-                LanguageTerm 578-603 19:41
-                  language Name 578-580 19:41 text="jq" written="jq"
-                  text RawLiteral 581-603 19:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
+                LanguageTerm 333-358 10:41
+                  language Name 333-335 10:41 text="jq" written="jq"
+                  text RawLiteral 336-358 10:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
                   as null
             variables []
             steps
-              Store 612-623 20:7
-                name Name 618-623 20:13 text="enhet" written="enhet"
+              Store 367-378 11:7
+                name Name 373-378 11:13 text="enhet" written="enhet"
                 value null
                 state null
-          Next 634-715 22:5
-            name Name 639-647 22:10 text="nextPage" written="nextPage"
-            query Query 650-715 22:21
-              terms
-                LanguageTerm 650-688 22:21
-                  language Name 650-652 22:21 text="jq" written="jq"
-                  text RawLiteral 653-667 22:24 written="'.page.number'" text=".page.number"
-                  bindings []
-                  as Name 671-688 22:42 text="currentPageNumber" written="currentPageNumber"
-                ExpressionTerm 691-715 22:62
-                  expression Expression 691-715 22:62 written="${currentPageNumber + 1}" source="currentPageNumber + 1"
-                  as null

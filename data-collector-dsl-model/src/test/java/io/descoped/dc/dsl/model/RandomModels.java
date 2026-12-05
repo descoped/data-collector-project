@@ -3,16 +3,13 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Condition;
-import io.descoped.dc.api.model.Console;
-import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
-import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -22,7 +19,6 @@ import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
@@ -32,8 +28,10 @@ import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -65,8 +63,8 @@ import java.util.stream.Stream;
 final class RandomModels {
 
     private static final List<String> NAMES = List.of("a", "b2", "_c", "d-", "Content-Type", "x_y-z", "next",
-            "items", "store", "with", "as", "get", "paginate", "fetch", "body", "key", "is", "null", "call", "require",
-            "yields", "file", "charset", "sign", "jwt", "when", "entries", "every", "var", "console", "json-items");
+            "items", "store", "with", "as", "get", "feed", "fetch", "body", "key", "is", "null", "call", "require",
+            "yields", "file", "charset", "sign", "jwt", "when", "start", "stop", "every", "var", "json-items");
     // the names of query languages: never body, json-items or xml-items, which are terms
     private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
     // the names of a header, a claim, a part and an entry of a store's state, which the text writes as a word or a
@@ -99,7 +97,7 @@ final class RandomModels {
         List<String> ids = distinctNames(1 + random.nextInt(4));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (String id : ids) {
-            functions.put(id, random.nextInt(3) == 0 ? paginate(id) : request(id));
+            functions.put(id, random.nextInt(3) == 0 ? feed(id) : request(id));
         }
         Map<String, Value> variables = new LinkedHashMap<>();
         for (String name : distinctNames(random.nextInt(4))) {
@@ -113,12 +111,8 @@ final class RandomModels {
         for (String id : distinctNames(random.nextInt(3))) {
             logins.add(login(id));
         }
-        return new Specification(name(), plain(true), plain(true), optional(this::entryLimit), headers(), variables,
+        return new Specification(name(), plain(true), plain(true), headers(), variables,
                 optional(() -> plain(true)), identities, logins, functions, ids.get(random.nextInt(ids.size())));
-    }
-
-    private Long entryLimit() {
-        return random.nextBoolean() ? Long.MAX_VALUE - random.nextInt(2) : 1 + random.nextInt(1000);
     }
 
     private JwtIdentity identity(String id) {
@@ -140,7 +134,8 @@ final class RandomModels {
             }
             List<Next> next = new ArrayList<>();
             for (int j = random.nextInt(3); j > 0; j--) {
-                if (next() instanceof Next value) {
+                Next value = next();
+                if (value != null) {
                     next.add(value);
                 }
             }
@@ -157,7 +152,6 @@ final class RandomModels {
     // ---- functions
 
     private Request request(String id) {
-        nextNames = new HashSet<>();
         List<Accept> accept = new ArrayList<>();
         for (int i = random.nextInt(3); i > 0; i--) {
             accept.add(accept());
@@ -167,14 +161,18 @@ final class RandomModels {
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
 
-    private Paginate paginate(String id) {
-        Condition until = random.nextBoolean() ? new IsNull(name()) : new IsTrue(expression());
-        int readAhead = switch (random.nextInt(3)) {
-            case 0 -> 0;
-            case 1 -> Integer.MAX_VALUE;
-            default -> random.nextInt(10_000);
-        };
-        return new Paginate(id, new Cursor(name(), name()), until, readAhead, random.nextBoolean(), call());
+    // a feed: its next names its paging value, but now and then another name, which the text says as well
+    private Feed feed(String id) {
+        List<Accept> accept = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            accept.add(accept());
+        }
+        String paging = name();
+        Start start = random.nextBoolean() ? Start.of(paging, value()) : Start.get(paging, value(), query());
+        Stop stop = random.nextBoolean() ? null
+                : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
+        return new Feed(id, value(), optional(this::name), headers(), optional(this::retry), accept, start, steps(0),
+                new Next(random.nextInt(5) == 0 ? name() : paging, query()), stop);
     }
 
     private Map<String, List<Value>> headers() {
@@ -251,14 +249,12 @@ final class RandomModels {
     }
 
     private Step step(int depth) {
-        int kind = random.nextInt(depth < STEP_DEPTH ? 7 : 5);
+        int kind = random.nextInt(depth < STEP_DEPTH ? 5 : 3);
         return switch (kind) {
             case 0 -> call();
             case 1 -> store();
-            case 2 -> next();
-            case 3 -> new Console();
-            case 4 -> new ProcessStep(plain(true), distinctNames(random.nextInt(3)));
-            case 5 -> items(depth);
+            case 2 -> new ProcessStep(plain(true), distinctNames(random.nextInt(3)));
+            case 3 -> items(depth);
             default -> new Each(query(), steps(depth + 1));
         };
     }
@@ -295,11 +291,11 @@ final class RandomModels {
         return new Store(key, state);
     }
 
-    // a next value of a name the function has not given yet, or a console when every name is given
-    private Step next() {
+    // a next value of a login of a name the login has not given yet, or null when every name is given
+    private Next next() {
         List<String> free = NAMES.stream().filter(name -> !nextNames.contains(name)).toList();
         if (free.isEmpty()) {
-            return new Console();
+            return null;
         }
         String name = free.get(random.nextInt(free.size()));
         nextNames.add(name);

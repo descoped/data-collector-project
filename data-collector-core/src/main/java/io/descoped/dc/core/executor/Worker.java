@@ -168,7 +168,7 @@ public class Worker {
         return services;
     }
 
-    // the producers of the worker's topic, and of its page topic when a paginate adds page content
+    // the producers of the worker's topic, and of its page topic when a feed keeps its pages
     private void openTopics() {
         String topic = engine.topic();
         ContentStore contentStore = engine.contentStore();
@@ -187,8 +187,8 @@ public class Worker {
      */
 
     /**
-     * Removes the entry limit given to the worker ({@link WorkerBuilder#stopAtNumberOfIterations(Integer)}), so that
-     * the worker can run again. A worker that made its own content store closes it at the end of a run, so it can run again only with
+     * Removes the entry limit of the task ({@link WorkerBuilder#stopAtNumberOfIterations(Integer)}), so that the
+     * worker can run again. A worker that made its own content store closes it at the end of a run, so it can run again only with
      * {@link WorkerBuilder#keepContentStoreOpenOnWorkerCompletion(boolean)} set; otherwise build a new worker.
      */
     public void resetMaxNumberOfIterations() {
@@ -402,6 +402,21 @@ public class Worker {
      */
     public static class WorkerBuilder {
 
+        /**
+         * The configuration key of the default entry limit of a task.
+         */
+        public static final String TASK_LIMIT = "data.collector.task.limit";
+
+        /**
+         * The configuration key of the default read-ahead of a task.
+         */
+        public static final String TASK_READ_AHEAD = "data.collector.task.read-ahead";
+
+        /**
+         * The configuration key of whether a task logs each response by default.
+         */
+        public static final String TASK_DEBUG = "data.collector.task.debug";
+
         private static final Logger LOG = LoggerFactory.getLogger(WorkerBuilder.class);
         boolean printConfiguration;
         private Specification model;
@@ -409,8 +424,10 @@ public class Worker {
         private final Headers headers = new Headers();
         private final Services services = Services.create();
         private final Map<String, Object> variables = new LinkedHashMap<>();
-        // the entry limit given to the worker, or null
+        // the settings of the task, or null for the configuration's default
         private Integer numberOfIterations;
+        private Integer readAhead;
+        private Boolean debug;
         private Path sslFactoryScanDirectory;
         private String sslFactoryBundleName;
         private String topicName;
@@ -562,15 +579,41 @@ public class Worker {
         }
 
         /**
-         * Ends the stream early: the count adds one for each page and one for each entry fanned out, and once it has
-         * reached the limit, the stream ends before the next entry. The page it ends in is not committed, so a later run
-         * writes the rest of it. Meant for tests.
+         * The entry limit of the task, which ends the stream early: the count adds one for each page and one for each
+         * entry fanned out, and once it has reached the limit, the stream ends before the next entry. The page it ends
+         * in is not kept, so a later run writes the rest of it. Without it, the limit is the configuration's
+         * {@value #TASK_LIMIT}, or none.
          *
-         * @param numberOfIterations the limit of the count
+         * @param numberOfIterations the limit of the count, or {@code null} for the configuration's
          * @return this builder
          */
         public WorkerBuilder stopAtNumberOfIterations(Integer numberOfIterations) {
             this.numberOfIterations = numberOfIterations;
+            return this;
+        }
+
+        /**
+         * The read-ahead of the task: a feed asks for its next page while fewer positions than this are counted and
+         * not yet released, so that pages are fetched while items run. Without it, the read-ahead is the
+         * configuration's {@value #TASK_READ_AHEAD}, or 0, which asks for the next page once a page is complete.
+         *
+         * @param readAhead the read-ahead, 0 or more, or {@code null} for the configuration's
+         * @return this builder
+         */
+        public WorkerBuilder readAhead(Integer readAhead) {
+            this.readAhead = readAhead;
+            return this;
+        }
+
+        /**
+         * Whether the run logs each response it fetches, at {@code INFO}: its status and URL, the variables, with
+         * secret values masked, and the body. Without it, it is the configuration's {@value #TASK_DEBUG}, or off.
+         *
+         * @param debug whether to log, or {@code null} for the configuration's
+         * @return this builder
+         */
+        public WorkerBuilder debug(Boolean debug) {
+            this.debug = debug;
             return this;
         }
 
@@ -660,15 +703,33 @@ public class Worker {
 
             boolean madeContentStore = contentStore();
 
-            // the worker's entry limit wins over the specification's. A process step gets a new processor of its name,
+            // the task's settings, or the configuration's defaults. A process step gets a new processor of its name,
             // created with the worker's services; the events are given when the run starts
+            Integer limit = numberOfIterations != null ? numberOfIterations : setting(TASK_LIMIT, 1);
+            Integer ahead = readAhead != null ? readAhead : setting(TASK_READ_AHEAD, 0);
+            if (ahead != null && ahead < 0) {
+                throw new IllegalArgumentException("The read-ahead is less than 0");
+            }
+            boolean logs = debug != null ? debug : Boolean.parseBoolean(configurationMap.get(TASK_DEBUG));
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
                     services.get(CertificateFactory.class), variables, headers.asMap(),
-                    numberOfIterations == null ? null : Long.valueOf(numberOfIterations), new AtomicLong(-1), committed,
-                    processors(services), EngineEvents.NONE);
+                    limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
+                    committed, processors(services), EngineEvents.NONE);
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        // a number of the configuration, or null when it is not set
+        private Integer setting(String key, int least) {
+            if (!configurationMap.contains(key) || configurationMap.get(key).isBlank()) {
+                return null;
+            }
+            int value = Integer.parseInt(configurationMap.get(key).trim());
+            if (value < least) {
+                throw new IllegalArgumentException(key + " is less than " + least);
+            }
+            return value;
         }
 
         private static Function<String, Processor> processors(Services services) {

@@ -32,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StopPinsTest {
 
     static final String TOPIC = "stop";
-    static final String PAGES_TOPIC = TOPIC + "-pages";
     static final String GET = "GET";
     static final String THREADS = "data.collector.worker.threads";
     static final String SLOW = "/slow";
@@ -55,7 +54,7 @@ class StopPinsTest {
         return engineCase.source().lines().stream().filter((GET + " " + target)::equals).count();
     }
 
-    // E5, X21: a run with no paginate and no items sees a stop: the second of three chained calls is held, the run is
+    // E5, X21: a run with no feed and no items sees a stop: the second of three chained calls is held, the run is
     // stopped, the stop aborts the held call, and the run is canceled while the source still holds the call
     @Test
     @Timeout(120)
@@ -93,13 +92,13 @@ class StopPinsTest {
         }
     }
 
-    // E5, W4: items outside a paginate do see a stop, at their start and after each step: 2's document is held, 1 is
+    // E5, W4: items outside a feed do see a stop, at their start and after each step: 2's document is held, 1 is
     // published and 3 has asked for its document; after the stop, 2 stores nothing, so nothing after 1 is published,
     // and the run is canceled. Four threads: the three items run at once (the list's own request runs on the run's
     // thread), so 3 asks for its document while 2 is held
     @Test
     @Timeout(120)
-    void thatItemsOutsideAPaginateSeeAStop() throws Exception {
+    void thatItemsOutsideAFeedSeeAStop() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure(THREADS, "4");
             engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
@@ -244,22 +243,14 @@ class StopPinsTest {
     static final String LIMITED = """
             specification STOP "limit" {
               topic "stop"
-              limit %d entries
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
             }
             """;
@@ -280,11 +271,12 @@ class StopPinsTest {
         return IntStream.rangeClosed(from, to).mapToObj(Integer::toString).toList();
     }
 
-    // runs the feed with a limit; it completes
+    // runs the feed with the task's limit; it completes
     EngineCase limited(int limit) throws InterruptedException {
         EngineCase engineCase = EngineCase.of(testServer);
         engineCase.source().script(StopPinsTest::pagesOfTen);
-        assertEquals(Status.COMPLETED, engineCase.run(LIMITED.formatted(limit)).status());
+        engineCase.settings().stopAtNumberOfIterations(limit);
+        assertEquals(Status.COMPLETED, engineCase.run(LIMITED).status());
         return engineCase;
     }
 
@@ -296,7 +288,7 @@ class StopPinsTest {
     void thatALimitOf26WritesTwentyFourEntries() throws Exception {
         try (EngineCase engineCase = limited(26)) {
             assertEquals(positions(1, 24), engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
             assertEquals(get(PAGE_0, "/items?page=1", "/items?page=2"), engineCase.source().lines());
         }
     }
@@ -308,7 +300,7 @@ class StopPinsTest {
     void thatALimitOf30WritesTwentyEightEntries() throws Exception {
         try (EngineCase engineCase = limited(30)) {
             assertEquals(positions(1, 28), engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
         }
     }
 
@@ -318,22 +310,21 @@ class StopPinsTest {
     void thatALimitOf5WritesFiveEntries() throws Exception {
         try (EngineCase engineCase = limited(5)) {
             assertEquals(positions(1, 5), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of(), engineCase.pages(TOPIC));
             assertEquals(get(PAGE_0), engineCase.source().lines());
         }
     }
 
-    // E14: outside a paginate the limit counts the same: limit 5 on one page of 10 writes five entries
+    // E14: outside a feed the limit counts the same: limit 5 on one page of 10 writes five entries
     @Test
     @Timeout(120)
-    void thatALimitOutsideAPaginateWritesThatManyEntries() throws Exception {
+    void thatALimitOutsideAFeedWritesThatManyEntries() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(StopPinsTest::pagesOfTen);
+            engineCase.settings().stopAtNumberOfIterations(5);
             Ending ending = engineCase.run("""
                     specification STOP "limit" {
                       topic "stop"
-                      limit 5 entries
-
                       get page "https://source.test/items?page=0" {
                         items jq '.items[]' key jq '.id' {
                           store item
@@ -367,18 +358,13 @@ class StopPinsTest {
                       topic "stop"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until ${true}
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items json-items key jq '.id' {
                           call doc(id = jq '.id')
                           store item
                         }
+                        next fromPage = ${null}
                       }
 
                       get doc "https://source.test/doc/${id}" {
@@ -398,17 +384,16 @@ class StopPinsTest {
         }
     }
 
-    // E10: a stop while the page of a paginate called from a function is held: the run is canceled, the stop wrapped
-    // once
+    // E10: a stop while the page of a feed called from a function is held: the run is canceled, the stop wrapped once
     @Test
     @Timeout(120)
-    void thatAStopOfAPaginateCalledFromAFunctionIsCanceled() throws Exception {
+    void thatAStopOfAFeedCalledFromAFunctionIsCanceled() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}], "next": "1"}"""));
             ScriptedSource.Hold page = engineCase.source().hold(GET, PAGE_0);
             EngineCase.Run run = engineCase.start("""
-                    specification STOP "a paginate in a call" {
+                    specification STOP "a feed in a call" {
                       topic "stop"
                       var nextPage = "0"
 
@@ -416,18 +401,12 @@ class StopPinsTest {
                         call loop()
                       }
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);

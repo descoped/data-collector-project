@@ -15,8 +15,8 @@ building, testing and extending dc see the [Developer guide](developer-guide.md)
 ## Overview
 
 Data Collector is a specification driven HTTP crawler. A specification is a text of functions, requests (`get`,
-`post`, `put`, `delete`) and paginates, and the steps of a page (`items`, `store`, `next`, `call`, `each`, `process`,
-`console`), with queries (jq, XPath, regular expressions, CSS selectors for HTML, JEXL expressions). A `Worker` runs a specification: it pages
+`post`, `put`, `delete`) and feeds (`feed`: a start, the steps of each page, a next and a stop), and the steps
+(`items`, `store`, `call`, `each`, `process`), with queries (jq, XPath, regular expressions, CSS selectors for HTML, JEXL expressions). A `Worker` runs a specification: it pages
 through an API, and publishes each entry as a position on a content stream. A content store connector writes the stream; the
 `rawdata` connector writes it to rawdata-client topics. The server runs specifications as tasks over HTTP.
 
@@ -133,8 +133,9 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 A specification is a text of the [specification language](specification-language.md). `SpecificationReader`
 (`data-collector-dsl-model`) reads it into the model of `io.descoped.dc.api.model`: the specification with its topic,
-headers, variables, identities, logins (`Login`, its `LoginRequest`s and its headers) and limit, its functions (`Request`, and `Paginate` with one cursor) and the steps of
-a page (`Items` with one split and one key, `Store`, `Next`, `Call`, `Each`, `ProcessStep`, `Console`), as records in
+headers, variables, identities and logins (`Login`, its `LoginRequest`s and its headers), its functions (`Request`, and
+`Feed` with its `Start`, `Next` and `Stop`) and the steps (`Items` with one split and one key, `Store`, `Call`, `Each`,
+`ProcessStep`), as records in
 sealed families that depend on nothing but the JDK. The start function is the first function of the text. A model is
 immutable data: no run writes to it, so one model can be run any number of times, also by several workers at once.
 `SpecificationDump` prints a model as its canonical text, one line per record and per field.
@@ -186,10 +187,10 @@ find; the warnings of an earlier step come first:
    The functions compiled are those the start function reaches, each once, then the logins they use, then the
    specification's headers and variables. Each query is compiled by its language ([Query languages](#query-languages)).
 
-4. **The variables a run reads** (`ModelVariables`, code `variable.unset` of `VariableCodes`): every expression of a
-   text, every binding, `require` name and cursor, and every `until`, checked against the variables that every call
-   path from the start function to it sets, as the engine sets them; an `until` sees the `next` values of its page
-   alone. What an expression reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so
+4. **The variables a run reads** (`ModelVariables`, codes `variable.unset` and `variable.paging-unread` of
+   `VariableCodes`): every expression of a text, every binding and `require` name, and the `start`, `next` and `stop`
+   of every feed, checked against the variables that every call path from the start function to it sets, as the
+   engine sets them; a page of a feed sees its paging value too, which `start` sets, and a feed's URL must read it. What an expression reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so
    a read JEXL protects (`${x ?? 'a'}`) is not one; the bound names are never findings, and nothing after a `process`
    step on its path is. Each login a reached request uses is checked once, in its own scope: the run's variables and
    the `next` values of its requests before. See
@@ -205,7 +206,8 @@ find; the warnings of an earlier step come first:
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
 | `query.binding-name` | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
 | `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the run's variables, has bindings; the field is `bindings` |
-| `variable.unset` | a variable is read where a call path from the start function does not set it, or an `until` reads a name that is not a `next` of its page; the address is that of what reads it, with the call path when more than one path reaches its function, and the field that of the text, the binding (`bindings`), the `require` or the cursor (`variable`) |
+| `variable.unset` | a variable is read where a call path from the start function does not set it, also by a feed's `start`, `next` or `stop`; the address is that of what reads it, with the call path when more than one path reaches its function, and the field that of the text, the binding (`bindings`) or the `require` |
+| `variable.paging-unread` | the URL of a feed does not read its paging value, the name its `start` sets: every page would ask for the same URL; the address is the feed's, the field `url` |
 
 A `Diagnostic` has a severity (`ERROR`, `WARNING`), a code, an address (`StepAddress`, or none for the whole
 specification), the field, an offset range in the field's text, a message, and an origin (file, line, column) that a
@@ -245,8 +247,8 @@ takes the model with `specification(model)`; `build()` prepares the run:
    bundles loaded fails `build()` with an `UnresolvedNameException` (code `security.unknown-bundle`). The client is
    wrapped in an `ObservedClient`. See [The HTTP client](developer-guide.md#the-http-client).
 5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's. It is the topic of
-   everything the run does: the producers it opens, the committed positions it reads, the specification's variables
-   that read the resume mark, and what it publishes.
+   everything the run does: the producers it opens, the page mark and the committed positions it reads, and what it
+   publishes.
 6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
    creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
@@ -265,8 +267,8 @@ everything around the run itself, in this order:
 
 1. Calls each `WorkerObserver.start(WorkerObservable)`.
 2. Tells the engine observers that the run starts (`runStarted`), with its settings.
-3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when a paginate the start function reaches
-   keeps its pages, and reads what earlier runs of the topic committed.
+3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when the start function reaches a feed,
+   and reads what earlier runs of the topic committed: the last page mark and the last position.
 4. Runs the engine (`ModelEngine.run()`): it evaluates the specification's variables, once, in the written order (a
    variable given to the worker wins and is not evaluated; a failure fails the run here, before any request), then
    runs the start function. It returns when nothing of the run runs any more.
@@ -303,8 +305,8 @@ thread can still go on. What must not happen after a stop does not wait for the 
 asks `RunControl.check()` before each step and before each write to the stream, so once `stop()` has returned no step
 starts and nothing more is written; a write that had begun ends. Whichever comes first, the stop or the end of the
 run's work, decides how the run ends: a stopped run ends as `CANCELED`, whichever of its threads was first to end on
-the stop. A stop while a paginate runs is a `CompletionException` around the `TerminationException`, as a paginate
-gives every failure of its pages.
+the stop. A stop while a feed runs is a `CompletionException` around the `TerminationException`, as a feed gives every
+failure of its pages.
 
 **Places.** The most items a run works on at once is `data.collector.worker.threads` (default: the processors plus
 two), counted by `Places`. An item takes a place before it starts and gives it back when it is done; whatever the item
@@ -317,10 +319,10 @@ The parts of the engine, each in a class of its own:
 | Class | Does |
 |---|---|
 | `ModelEngine` | the run: the specification's variables, then the start function, in the run's group |
-| `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each`, `console` and `process` ([Specification language](specification-language.md#steps)) |
+| `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](specification-language.md#steps)); with the task's `debug`, each response it fetches is logged |
 | `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers, URL and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)); a `401` to a request with a login renews the login and sends it again once |
 | `Logins` | the logins of a run ([Logins](specification-language.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
-| `PageLoop`, `Page` | one run of a paginate: its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the paginate ([Paginate](specification-language.md#paginate)) |
+| `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](specification-language.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
 | `StreamWriter`, `Slot` | the one writer of the stream ([The content stream](#the-content-stream)) |
 | `QueryRunner`, `Expressions`, `Processes` | queries, expressions and `process` steps, on plain values |
@@ -333,25 +335,26 @@ parsers of `io.descoped.dc.core.document` (`JsonTokenParser`, `XmlTokenParser`),
 memory; the file is read twice, once to count the items and once to start them, and is deleted when the steps of its
 function have ended, however they end, and when its request fails.
 
-**The dry run.** `DryRun` (`io.descoped.dc.core.executor`) tries one request function against a saved response,
+**The dry run.** `DryRun` (`io.descoped.dc.core.executor`) tries one request function, or one page of a feed,
+against a saved response,
 with nothing sent and nothing stored ([Specification language](specification-language.md#a-dry-run-of-one-page)). It
 runs the engine's own steps, through `ModelEngine.rehearse(function)`, which builds the parts of a run as `run()`
-does and runs the one function under a `Page` that no paginate reads, as its paginate's first page when one calls it.
+does and runs the one function under a `Page` that no feed reads; a feed runs one page, from the paging value given
+or its start's value.
 The client and the store of the setup are the dry run's: a client that answers the function's request with the saved
 response and sends nothing else, and a store that keeps what the items buffer by position and stores nothing. The
 engine has one seam for it, used by the dry run only: `Functions` holds a `Rehearsal`, `null` in a run, and with one,
 a `call` is told to it with the request its function would send first (`RequestSender.request`, the method a run
-sends through) instead of running the function, and a `console` logs nothing. With a `Rehearsal`, `Logins` runs no
+sends through) instead of running the function, and no response is logged. With a `Rehearsal`, `Logins` runs no
 login: a request that uses one is made with each of its headers as `****`, and the dry run names the login in the
 request it tells (`SentRequest.auth`). The positions of the page's items
-reach the `Rehearsal` as they reach a paginate, through `Page.Listener.expected`, which is given the positions where it
+reach the `Rehearsal` as they reach a feed, through `Page.Listener.expected`, which is given the positions where it
 was given their count. A run sees none of it.
 
 **Expressions and queries.** Expressions (`${...}`) are parsed and evaluated in `io.descoped.dc.core.el`, which the
 module exports to JEXL only. Apache Commons JEXL runs in a sandbox (closed-world permissions, no `new`). An expression
 sees a copy of the variables of its step (`ExpressionScope`), `ENV` (the `spec.` keys of the configuration map,
-without the prefix), `cast` (`ELCast`), `convert` (`ELConvert`), `contentStream` (`ELContentStream`, which reads the
-last position of the run's topic) and the functions of the `ExpressionFunctions` providers (api,
+without the prefix), `cast` (`ELCast`), `convert` (`ELConvert`) and the functions of the `ExpressionFunctions` providers (api,
 `io.descoped.dc.api.el`). `ExpressionCompiler` compiles a text as a `CompiledTemplate` (the literal pieces and the
 parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text). A template
 filled into a text dc uses fails with an `EvaluationException` when one of its expressions is `null`, so a `null`
@@ -404,11 +407,11 @@ not its message, which could hold anything. It refuses the split of `items` or `
 is one class and one service line: see [Developer guide](developer-guide.md#adding-a-query-language).
 
 **Events.** The engine tells what happens through its own small interface, `EngineEvents`, in plain values only: a
-function is named by its kind and its id as the model has them (`Get page`, `Paginate loop`; the kind of a request
-function is its method). The worker gives it `EngineObserverEvents` (`io.descoped.dc.core.executor`), which tells the
-engine observers, with the worker's id: a paginate started with its read-ahead, a page started, its steps done and it
+function is named by its kind and its id as the model has them (`Get page`, `Feed loop`; the kind of a request
+function is its method, and the request of a feed's page is `Get` with the feed's id). The worker gives it `EngineObserverEvents` (`io.descoped.dc.core.executor`), which tells the
+engine observers, with the worker's id: a feed started with its read-ahead (`feedStarted`), a page started, its steps done and it
 complete, the positions expected and released, an item started (`entryFannedOut`, with the kind `Items` and the id of
-its function), an attempt failed, a request tried again and done, a `get` failed, and a resume mark read. The worker
+its function), an attempt failed, a request tried again and done, and a `get` failed. The worker
 tells the run's start and end itself, and the HTTP client and the content store tell what they do by themselves
 (`ObservedClient`, `ObservedContentStore`). An event never carries a secret: a URL is masked (`Masking.url`) before it
 leaves the engine, and the observers are told its location only. See [Metrics and monitoring](#metrics-and-monitoring).
@@ -424,8 +427,6 @@ The engine does these on purpose for now, each held by a test, where a later dec
   written (`JwtGrantPinTest`, `SigningPinsTest`).
 - The entry limit counts one for each `items` step after the first, so a limit writes fewer entries than it says
   (`StopPinsTest`, `DurableStreamTest`, `IterationLimitPinsTest`).
-- A failure of the expression of an `until` fails the run as it is; a value that is not a boolean fails it inside a
-  `CompletionException` (`PaginationPinsTest`, the `until` pins).
 - A `store` under a call, or in an `each`, stores its function's response without state (`StorePinsTest`).
 - Every request under a `get` with `retry while` follows its rule, whatever its method (`EngineShapePinsTest`).
 - The wait between attempts also follows the last failed attempt
@@ -444,10 +445,8 @@ The engine does these on purpose for now, each held by a test, where a later dec
 - A `get` is told as failed when its request fails or a step on its own thread fails, so a `get` whose call fails is
   told as well as the `get` it called; the failure of one of its items is not its own (`EngineEventsPinTest`,
   `EngineObserverMetricsTest.thatAFailedGetIsCounted`, the request only).
-- The call of a page after the first reads its arguments from the response of the page before it
-  (`PaginationPinsTest.thatThePageCallReadsItsArgumentsFromTheResponseBeforeIt`).
-- A failure or a stop inside a paginate is wrapped in one `CompletionException` (`ItemsFanOutTest`,
-  `StopPinsTest.thatAStopOfAStreamedItemIsCanceled`, `StopPinsTest.thatAStopOfAPaginateCalledFromAFunctionIsCanceled`).
+- A failure or a stop inside a feed is wrapped in one `CompletionException` (`ItemsFanOutTest`,
+  `StopPinsTest.thatAStopOfAStreamedItemIsCanceled`, `StopPinsTest.thatAStopOfAFeedCalledFromAFunctionIsCanceled`).
 - An item stream waits for its items at each thousand, and a split by a query at each
   `data.collector.parallel.queueBuffer.threshold` when it is set (`ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`,
   `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold`).
@@ -470,14 +469,18 @@ writer of a run's stream: nothing else of the engine calls a method of the conte
 
 A stream is durable, and a position committed in the store is never written again (#71, #72):
 
-- **A page is kept when it is complete.** A paginate completes its pages in order, each when every item of it is
-  done; its items, and those of every page before it, are then published. Only then does `StreamWriter` write the
-  page's document to `<topic>-pages`. A page in flight, a failed page, a page with no items and a page the entry
-  limit cut are not kept, so the page topic's last position is always the last complete page. The page's body is held
-  in memory until then, for every page that is read ahead.
-- **A resumed run skips what an earlier run committed.** When the worker starts, `CommittedPositions` reads the page
-  topic's last position and the topic's last position. A page at the last complete page's position is not written
-  again (the page topic keeps the document as first written). Its entries are not written again up to and including
+- **A page is kept when it is complete.** A feed completes its pages in order, each when every item of it is done;
+  its items, and those of every page before it, are then published. Only then does `StreamWriter` write the page's
+  document to `<topic>-pages`, under its page mark (`PageMark`: the feed's id, a hash of the values its request reads
+  besides its paging value, the page's paging value and the next one, as a JSON object). A page in flight, a failed
+  page, a page with no items and a page the entry limit cut are not kept, so the page topic's last position is always
+  the mark of the last complete page. The page's body is held in memory until then, for every page that is read
+  ahead.
+- **A feed resumes from its page mark.** When the worker starts, `CommittedPositions` reads the page topic's last
+  position and the topic's last position. A feed whose id and values are the mark's starts from the mark's next
+  paging value, or from the page itself when the feed ended there; any other feed starts from its `start`. The
+  specification has no say in it. A page at the last complete page's mark is not written again (the page topic keeps
+  the document as first written). Its entries are not written again up to and including
   the last committed entry when that entry is in the page, so entries a grown last page gained are written; when it is
   not, all of them are skipped. In the first page that holds the last committed entry, the entries up to and including
   it, in the page's order, are not written. Positions are compared by equality and page order only, never sorted. A
@@ -491,14 +494,14 @@ A stream is durable, and a position committed in the store is never written agai
   everything it started, and the worker calls `ContentStore.discard(topic)` before its observers' `finish`, so a later
   run never publishes content of an earlier one.
 
-With one writer per topic this holds for every way a specification resumes: from the last entry, from the next page
-or on the last page.
+With one writer per topic this holds however a feed resumes: from the next page, or on the last page when the feed
+ended there.
 
 It also holds across a crash of the process. rawdata-client 3.2 guarantees in every provider that a publish that
 returned survives a crash of the process, and that once a producer of a topic exists, its last message holds
 everything published before, a crashed process's publishes included. So the worker opens the producers of its topic,
-and of the page topic when a paginate it reaches keeps its pages (behind a call, in `items` or in an `each` alike),
-before it or the specification's `contentStream` expressions read what is committed.
+and of the page topic when it reaches a feed (behind a call, in `items` or in an `each` alike), before it reads what
+is committed.
 
 This rests on one assumption about deployment: with the `filesystem`, `gcs` and `s3` providers, `local-temp-folder` is on
 durable, persistent storage, such as a persistent block device (AWS EBS, a GCE persistent disk) or a
@@ -718,11 +721,10 @@ Nobody installs anything: a specification, a library user and the server get the
 | a run starts, with its settings (`runStarted`), and ends, with its outcome (`runEnded`) | `Worker`: after the worker observers have started; when the outcome is known, after the engine has ended everything it started and before the worker closes its topics and tells its worker observers, so `runEnded` is the last event of the run |
 | a request is sent, answered or fails | `ObservedClient`, which `Worker` wraps around the client it registers |
 | an attempt fails, a request is tried again, the request of a function completes, with its duration; a `get` fails | the engine (`RequestSender`), through `EngineObserverEvents` |
-| a paginate starts, with its read-ahead; a page starts, its steps are done, it completes | the engine (`PageLoop`) |
-| a page expects positions, positions complete | the engine (`PageLoop`) |
+| a feed starts, with its read-ahead (`feedStarted`); a page starts, its steps are done, it completes | the engine (`FeedLoop`) |
+| a page expects positions, positions complete | the engine (`FeedLoop`) |
 | an item starts (`entryFannedOut`, with the kind `Items` and the id of its function) | the engine (`ItemFanOut`) |
 | positions are released in order and published | the engine (`StreamWriter`) |
-| a topic's last position is read | `EvaluateLastContentStreamPosition`, for `contentStream` |
 | the content store adds a page, buffers, publishes | `ObservedContentStore`, which `Worker` wraps around the store it registers |
 
 The engine calls the observers synchronously, on the thread that does the work, in the order of their class names, and then those
@@ -733,7 +735,7 @@ carry ids, the kinds of functions, the request's location, topics, positions, co
 headers. The start of a run (`RunEvent`) carries its settings as the health output shows them: the HTTP timeouts, the
 number of items the run works on at once, the certificate bundle's name and the specification's headers, with the
 values of secret headers masked. The worker, run, function and position events carry the worker's id, so that an
-observer can tell the workers of one JVM apart. A function is a `NodeEvent`: its kind (`Paginate`, the method of a
+observer can tell the workers of one JVM apart. A function is a `NodeEvent`: its kind (`Feed`, the method of a
 request, or `Items`) and the id of the function. An event
 that takes time returns an `Observation`, closed when the work ends: a timer here, a span for a tracing provider.
 
@@ -755,7 +757,7 @@ modules they recorded nothing (#25), and dc has no agent.
 | `dc_client_request_retry` | counter | `location` | Requests tried again after a failure |
 | `dc_worker_started` | counter | `specification` | Workers started |
 | `dc_worker_finished` | counter | `specification`, `status` | Workers finished: `COMPLETED`, `CANCELED` or `FAILED` |
-| `dc_pagination_page` | counter | `node` | Pages completed by paginates, by the paginate's id |
+| `dc_pagination_page` | counter | `node` | Pages completed by feeds, by the feed's id |
 | `dc_parallel_entry` | counter | | Items whose steps started |
 | `dc_application_since` | gauge | | Start time of the application, in epoch milliseconds |
 | `dc_application_uptime` | gauge | | Time since the start of the application, in milliseconds; a callback gauge, read at each scrape |
@@ -796,10 +798,10 @@ another.
 | `status`, `ended`, `failure-cause`, `thread-dump` | `runEnded` |
 | `request-count`, `last-request-duration-millis`, `avg-request-duration-millis` | `requestCompleted` |
 | `retry-on-failure-count` | `attemptFailed` |
-| `prefetch-threshold` | `paginateStarted` |
+| `prefetch-threshold` | `feedStarted` |
 | `prefetch-count` | `pageStarted` (up), `pageEntriesCompleted` (down) |
 | `expected-count`, `completed-count` | `positionsExpected`, `positionsCompleted` |
-| `content-stream.start-position`, `content-stream.last-position` | `positionsReleased`, `positionRead` |
+| `content-stream.start-position`, `content-stream.last-position` | `positionsReleased` |
 
 ## Class diagrams
 
@@ -844,7 +846,7 @@ classDiagram
     <<interface>> EngineEvents
     class EngineObserverEvents
     class Functions
-    class PageLoop
+    class FeedLoop
     class ItemFanOut
     class RequestSender
     class StreamWriter
@@ -863,10 +865,10 @@ classDiagram
     ModelEngine --> RunControl
     ModelEngine --> StreamWriter
     Functions --> RequestSender
-    Functions ..> PageLoop : a paginate
+    Functions ..> FeedLoop : a feed
     Functions ..> ItemFanOut : an items step
     ItemFanOut --> Places
-    PageLoop ..> TaskGroup : pages
+    FeedLoop ..> TaskGroup : pages
     ItemFanOut ..> TaskGroup : items
 ```
 

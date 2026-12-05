@@ -1,5 +1,5 @@
-SpecificationFile 0-1549 1:1
-  specification Specification 0-1548 1:1
+SpecificationFile 0-1327 1:1
+  specification Specification 0-1326 1:1
     id Name 14-33 1:15 text="SKE-SIRIUS-FASTSATT" written="SKE-SIRIUS-FASTSATT"
     name StringLiteral 34-50 1:35 written="\"Collect Sirius\""
       parts
@@ -37,165 +37,152 @@ SpecificationFile 0-1549 1:1
         value StringLiteral 333-343 9:37 written="\"fastsatt\""
           parts
             TextPart 334-342 9:38 written="fastsatt" text="fastsatt"
-      Var 346-438 10:3
-        name Name 350-362 10:7 text="nextSequence" written="nextSequence"
-        value Expression 380-438 10:37 written="${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}" source="cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
     functions
-      Paginate 442-582 12:3
+      Feed 347-978 11:3
         trivia blankLines=1
-        name Name 451-455 12:12 text="loop" written="loop"
-        lines
-          Cursor 462-496 13:5
-            name Name 469-481 13:12 text="fromSequence" written="fromSequence"
-            variable Name 484-496 13:27 text="nextSequence" written="nextSequence"
-          UntilNull 501-527 14:5
-            variable Name 507-519 14:11 text="nextSequence" written="nextSequence"
-          ReadAhead 532-546 15:5
-            positions IntegerLiteral 543-546 15:16 written="150" value=150
-          KeepPages 551-561 16:5
-        call Call 566-578 17:5
-          function Name 571-576 17:10 text="parts" written="parts"
-          arguments []
-          require []
-      Request 586-1200 20:3 method=GET
-        trivia blankLines=1
-        name Name 590-595 20:7 text="parts" written="parts"
-        url StringLiteral 596-734 20:13 written="\"${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}\""
+        name Name 352-358 11:8 text="events" written="events"
+        url StringLiteral 359-493 11:15 written="\"${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${sequence}&antall=${hentAntallMeldingerOmGangen}\""
           parts
-            Expression 597-607 20:14 written="${baseURL}" source="baseURL"
-            TextPart 607-640 20:24 written="/api/formueinntekt/skattemelding/" text="/api/formueinntekt/skattemelding/"
-            Expression 640-651 20:57 written="${hendelse}" source="hendelse"
-            TextPart 651-680 20:68 written="/hendelser/?fraSekvensnummer=" text="/hendelser/?fraSekvensnummer="
-            Expression 680-695 20:97 written="${fromSequence}" source="fromSequence"
-            TextPart 695-703 20:112 written="&antall=" text="&antall="
-            Expression 703-733 20:120 written="${hentAntallMeldingerOmGangen}" source="hentAntallMeldingerOmGangen"
+            Expression 360-370 11:16 written="${baseURL}" source="baseURL"
+            TextPart 370-403 11:26 written="/api/formueinntekt/skattemelding/" text="/api/formueinntekt/skattemelding/"
+            Expression 403-414 11:59 written="${hendelse}" source="hendelse"
+            TextPart 414-443 11:70 written="/hendelser/?fraSekvensnummer=" text="/hendelser/?fraSekvensnummer="
+            Expression 443-454 11:99 written="${sequence}" source="sequence"
+            TextPart 454-462 11:110 written="&antall=" text="&antall="
+            Expression 462-492 11:118 written="${hentAntallMeldingerOmGangen}" source="hentAntallMeldingerOmGangen"
         lines []
-        steps
-          Items 741-1071 21:5
-            split Query 747-774 21:11
+        paging
+          Start 500-518 12:5
+            name Name 506-514 12:11 text="sequence" written="sequence"
+            value IntegerLiteral 517-518 12:22 written="1" value=1
+            url null
+            query null
+          Next 858-974 21:5
+            name Name 863-871 21:10 text="sequence" written="sequence"
+            query Query 874-974 21:21
               terms
-                LanguageTerm 747-774 21:11
-                  language Name 747-752 21:11 text="xpath" written="xpath"
-                  text RawLiteral 753-774 21:17 written="'/hendelser/hendelse'" text="/hendelser/hendelse"
+                LanguageTerm 874-939 21:21
+                  language Name 874-879 21:21 text="xpath" written="xpath"
+                  text RawLiteral 880-923 21:27 written="'/hendelser/hendelse[last()]/sekvensnummer'" text="/hendelser/hendelse[last()]/sekvensnummer"
+                  bindings []
+                  as Name 927-939 21:74 text="lastSequence" written="lastSequence"
+                ExpressionTerm 942-974 21:89
+                  expression Expression 942-974 21:89 written="${cast.toLong(lastSequence) + 1}" source="cast.toLong(lastSequence) + 1"
+                  as null
+        steps
+          Items 523-853 13:5
+            split Query 529-556 13:11
+              terms
+                LanguageTerm 529-556 13:11
+                  language Name 529-534 13:11 text="xpath" written="xpath"
+                  text RawLiteral 535-556 13:17 written="'/hendelser/hendelse'" text="/hendelser/hendelse"
                   bindings []
                   as null
-            key Query 779-810 21:43
+            key Query 561-592 13:43
               terms
-                LanguageTerm 779-810 21:43
-                  language Name 779-784 21:43 text="xpath" written="xpath"
-                  text RawLiteral 785-810 21:49 written="'/hendelse/sekvensnummer'" text="/hendelse/sekvensnummer"
+                LanguageTerm 561-592 13:43
+                  language Name 561-566 13:43 text="xpath" written="xpath"
+                  text RawLiteral 567-592 13:49 written="'/hendelse/sekvensnummer'" text="/hendelse/sekvensnummer"
                   bindings []
                   as null
             variables []
             steps
-              Store 819-830 22:7
-                name Name 825-830 22:13 text="entry" written="entry"
+              Store 601-612 14:7
+                name Name 607-612 14:13 text="entry" written="entry"
                 value null
                 state null
-              Call 837-1065 23:7
-                function Name 842-858 23:12 text="fastsatt-melding" written="fastsatt-melding"
+              Call 619-847 15:7
+                function Name 624-640 15:12 text="fastsatt-melding" written="fastsatt-melding"
                 arguments
-                  Argument 868-923 24:9
-                    name Name 868-889 24:9 text="fastsattIdentifikator" written="fastsattIdentifikator"
-                    query Query 892-923 24:33
+                  Argument 650-705 16:9
+                    name Name 650-671 16:9 text="fastsattIdentifikator" written="fastsattIdentifikator"
+                    query Query 674-705 16:33
                       terms
-                        LanguageTerm 892-923 24:33
-                          language Name 892-897 24:33 text="xpath" written="xpath"
-                          text RawLiteral 898-923 24:39 written="'/hendelse/identifikator'" text="/hendelse/identifikator"
+                        LanguageTerm 674-705 16:33
+                          language Name 674-679 16:33 text="xpath" written="xpath"
+                          text RawLiteral 680-705 16:39 written="'/hendelse/identifikator'" text="/hendelse/identifikator"
                           bindings []
                           as null
-                  Argument 933-982 25:9
-                    name Name 933-947 25:9 text="gjelderPeriode" written="gjelderPeriode"
-                    query Query 950-982 25:26
+                  Argument 715-764 17:9
+                    name Name 715-729 17:9 text="gjelderPeriode" written="gjelderPeriode"
+                    query Query 732-764 17:26
                       terms
-                        LanguageTerm 950-982 25:26
-                          language Name 950-955 25:26 text="xpath" written="xpath"
-                          text RawLiteral 956-982 25:32 written="'/hendelse/gjelderPeriode'" text="/hendelse/gjelderPeriode"
+                        LanguageTerm 732-764 17:26
+                          language Name 732-737 17:26 text="xpath" written="xpath"
+                          text RawLiteral 738-764 17:32 written="'/hendelse/gjelderPeriode'" text="/hendelse/gjelderPeriode"
                           bindings []
                           as null
-                  Argument 992-1057 26:9
-                    name Name 992-1014 26:9 text="registreringstidspunkt" written="registreringstidspunkt"
-                    query Query 1017-1057 26:34
+                  Argument 774-839 18:9
+                    name Name 774-796 18:9 text="registreringstidspunkt" written="registreringstidspunkt"
+                    query Query 799-839 18:34
                       terms
-                        LanguageTerm 1017-1057 26:34
-                          language Name 1017-1022 26:34 text="xpath" written="xpath"
-                          text RawLiteral 1023-1057 26:40 written="'/hendelse/registreringstidspunkt'" text="/hendelse/registreringstidspunkt"
+                        LanguageTerm 799-839 18:34
+                          language Name 799-804 18:34 text="xpath" written="xpath"
+                          text RawLiteral 805-839 18:40 written="'/hendelse/registreringstidspunkt'" text="/hendelse/registreringstidspunkt"
                           bindings []
                           as null
                 require []
-          Next 1076-1196 29:5
-            name Name 1081-1093 29:10 text="nextSequence" written="nextSequence"
-            query Query 1096-1196 29:25
-              terms
-                LanguageTerm 1096-1161 29:25
-                  language Name 1096-1101 29:25 text="xpath" written="xpath"
-                  text RawLiteral 1102-1145 29:31 written="'/hendelser/hendelse[last()]/sekvensnummer'" text="/hendelser/hendelse[last()]/sekvensnummer"
-                  bindings []
-                  as Name 1149-1161 29:78 text="lastSequence" written="lastSequence"
-                ExpressionTerm 1164-1196 29:93
-                  expression Expression 1164-1196 29:93 written="${cast.toLong(lastSequence) + 1}" source="cast.toLong(lastSequence) + 1"
-                  as null
-      Request 1204-1546 32:3 method=GET
+      Request 982-1324 24:3 method=GET
         trivia blankLines=1
-        name Name 1208-1224 32:7 text="fastsatt-melding" written="fastsatt-melding"
-        url StringLiteral 1225-1389 32:24 written="\"${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${fastsattIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}\""
+        name Name 986-1002 24:7 text="fastsatt-melding" written="fastsatt-melding"
+        url StringLiteral 1003-1167 24:24 written="\"${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${fastsattIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}\""
           parts
-            Expression 1226-1236 32:25 written="${baseURL}" source="baseURL"
-            TextPart 1236-1269 32:35 written="/api/formueinntekt/skattemelding/" text="/api/formueinntekt/skattemelding/"
-            Expression 1269-1280 32:68 written="${hendelse}" source="hendelse"
-            TextPart 1280-1281 32:79 written="/" text="/"
-            Expression 1281-1299 32:80 written="${rettighetspakke}" source="rettighetspakke"
-            TextPart 1299-1300 32:98 written="/" text="/"
-            Expression 1300-1317 32:99 written="${gjelderPeriode}" source="gjelderPeriode"
-            TextPart 1317-1318 32:116 written="/" text="/"
-            Expression 1318-1342 32:117 written="${fastsattIdentifikator}" source="fastsattIdentifikator"
-            TextPart 1342-1363 32:141 written="?gjelderPaaTidspunkt=" text="?gjelderPaaTidspunkt="
-            Expression 1363-1388 32:162 written="${registreringstidspunkt}" source="registreringstidspunkt"
+            Expression 1004-1014 24:25 written="${baseURL}" source="baseURL"
+            TextPart 1014-1047 24:35 written="/api/formueinntekt/skattemelding/" text="/api/formueinntekt/skattemelding/"
+            Expression 1047-1058 24:68 written="${hendelse}" source="hendelse"
+            TextPart 1058-1059 24:79 written="/" text="/"
+            Expression 1059-1077 24:80 written="${rettighetspakke}" source="rettighetspakke"
+            TextPart 1077-1078 24:98 written="/" text="/"
+            Expression 1078-1095 24:99 written="${gjelderPeriode}" source="gjelderPeriode"
+            TextPart 1095-1096 24:116 written="/" text="/"
+            Expression 1096-1120 24:117 written="${fastsattIdentifikator}" source="fastsattIdentifikator"
+            TextPart 1120-1141 24:141 written="?gjelderPaaTidspunkt=" text="?gjelderPaaTidspunkt="
+            Expression 1141-1166 24:162 written="${registreringstidspunkt}" source="registreringstidspunkt"
         lines
-          Accept 1396-1406 33:5
+          Accept 1174-1184 25:5
             codes
-              Code 1403-1406 33:12
-                from IntegerLiteral 1403-1406 33:12 written="200" value=200
+              Code 1181-1184 25:12
+                from IntegerLiteral 1181-1184 25:12 written="200" value=200
                 to null
             when null
             values []
-          Accept 1411-1467 34:5
+          Accept 1189-1245 26:5
             codes
-              Code 1418-1421 34:12
-                from IntegerLiteral 1418-1421 34:12 written="404" value=404
+              Code 1196-1199 26:12
+                from IntegerLiteral 1196-1199 26:12 written="404" value=404
                 to null
-            when Query 1427-1445 34:21
+            when Query 1205-1223 26:21
               terms
-                LanguageTerm 1427-1445 34:21
-                  language Name 1427-1432 34:21 text="xpath" written="xpath"
-                  text RawLiteral 1433-1445 34:27 written="'/feil/kode'" text="/feil/kode"
+                LanguageTerm 1205-1223 26:21
+                  language Name 1205-1210 26:21 text="xpath" written="xpath"
+                  text RawLiteral 1211-1223 26:27 written="'/feil/kode'" text="/feil/kode"
                   bindings []
                   as null
             values
-              StringLiteral 1449-1457 34:43 written="\"SM-001\""
+              StringLiteral 1227-1235 26:43 written="\"SM-001\""
                 parts
-                  TextPart 1450-1456 34:44 written="SM-001" text="SM-001"
-              StringLiteral 1459-1467 34:53 written="\"SM-002\""
+                  TextPart 1228-1234 26:44 written="SM-001" text="SM-001"
+              StringLiteral 1237-1245 26:53 written="\"SM-002\""
                 parts
-                  TextPart 1460-1466 34:54 written="SM-002" text="SM-002"
-          Accept 1472-1518 35:5
+                  TextPart 1238-1244 26:54 written="SM-002" text="SM-002"
+          Accept 1250-1296 27:5
             codes
-              Code 1479-1482 35:12
-                from IntegerLiteral 1479-1482 35:12 written="410" value=410
+              Code 1257-1260 27:12
+                from IntegerLiteral 1257-1260 27:12 written="410" value=410
                 to null
-            when Query 1488-1506 35:21
+            when Query 1266-1284 27:21
               terms
-                LanguageTerm 1488-1506 35:21
-                  language Name 1488-1493 35:21 text="xpath" written="xpath"
-                  text RawLiteral 1494-1506 35:27 written="'/feil/kode'" text="/feil/kode"
+                LanguageTerm 1266-1284 27:21
+                  language Name 1266-1271 27:21 text="xpath" written="xpath"
+                  text RawLiteral 1272-1284 27:27 written="'/feil/kode'" text="/feil/kode"
                   bindings []
                   as null
             values
-              StringLiteral 1510-1518 35:43 written="\"SM-013\""
+              StringLiteral 1288-1296 27:43 written="\"SM-013\""
                 parts
-                  TextPart 1511-1517 35:44 written="SM-013" text="SM-013"
+                  TextPart 1289-1295 27:44 written="SM-013" text="SM-013"
         steps
-          Store 1523-1542 36:5
-            name Name 1529-1542 36:11 text="skattemelding" written="skattemelding"
+          Store 1301-1320 28:5
+            name Name 1307-1320 28:11 text="skattemelding" written="skattemelding"
             value null
             state null

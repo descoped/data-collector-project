@@ -14,17 +14,16 @@ import java.util.List;
  * @param format   the format of the source's documents
  * @param split    how the items are split from a page
  * @param key      how the key of an item is read
- * @param paging   how the pages are walked, or {@code null} for one {@code get} of a list
- * @param mark     for one {@code get} of a list: whether its URL starts after the last position of the stream
+ * @param paging   how the feed walks the pages, or {@code null} for one {@code get} of a list
  * @param pages    the number of entries on each page; one {@code get} of a list has one page
  * @param bare     the index of a page the source answers without its items field (JSON pages only), or -1
  * @param item     what an item does
  * @param requests the headers, variables and rules of the requests
- * @param limits   the entry limits that do not cut the stream
+ * @param limit    whether the task has an entry limit, one that does not cut the stream ({@link #enoughEntries()})
  * @param threads  {@code data.collector.worker.threads}, or 0 for the default
  */
-record CaseShape(Format format, Split split, Key key, Paging paging, boolean mark, List<Integer> pages, int bare,
-                 Item item, Requests requests, Limits limits, int threads) {
+record CaseShape(Format format, Split split, Key key, Paging paging, List<Integer> pages, int bare, Item item,
+                 Requests requests, boolean limit, int threads) {
 
     CaseShape {
         pages = List.copyOf(pages);
@@ -83,14 +82,14 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * How a paginate walks the pages.
+     * How a feed walks the pages.
      *
-     * @param readAhead       the read-ahead, 0 to 5
-     * @param keepPages       whether the pages are kept
-     * @param byPosition      whether the cursor is a position (the page from it), not the number of a page
-     * @param untilExpression whether the {@code until} is an expression, not {@code is null}
+     * @param readAhead  the task's read-ahead, 0 to 5
+     * @param byPosition whether the paging value is a position (the page from it), not the number of a page
+     * @param stopWhen   whether the feed has a {@code stop when}, which ends it while the source still links a next
+     *                   page; without it, the feed ends where the source gives no next page
      */
-    record Paging(int readAhead, boolean keepPages, boolean byPosition, boolean untilExpression) {
+    record Paging(int readAhead, boolean byPosition, boolean stopWhen) {
     }
 
     /**
@@ -124,16 +123,6 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * The entry limits a case has as a shape, large enough not to cut the stream ({@link #enoughEntries()}): the
-     * specification's and the worker's ({@code stopAtNumberOfIterations}).
-     *
-     * @param specification whether the specification has a limit
-     * @param worker        whether the worker has a limit
-     */
-    record Limits(boolean specification, boolean worker) {
-    }
-
-    /**
      * An entry limit that does not cut the stream: the limit counts a page and an entry alike, and a request of a page
      * after the last one too.
      *
@@ -144,21 +133,12 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * The specification's entry limit of the shape.
-     *
-     * @return the limit, or 0 for none
-     */
-    int specificationLimit() {
-        return limits.specification() ? enoughEntries() : 0;
-    }
-
-    /**
-     * The worker's entry limit of the shape.
+     * The task's entry limit of the shape: the worker's {@code stopAtNumberOfIterations}.
      *
      * @return the limit, or 0 for none
      */
     int workerLimit() {
-        return limits.worker() ? enoughEntries() : 0;
+        return limit ? enoughEntries() : 0;
     }
 
     /**
@@ -171,8 +151,8 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * The number of pages a run from the start asks for: a page without entries is the last one, so a paginate asks
-     * for no page after the first page without entries.
+     * The number of pages a run from the start asks for: a page without entries is the last one, so a feed asks for
+     * no page after the first page without entries.
      *
      * @return the number of pages
      */
@@ -227,20 +207,11 @@ record CaseShape(Format format, Split split, Key key, Paging paging, boolean mar
     }
 
     /**
-     * Whether the case walks pages with a paginate.
+     * Whether the case walks pages with a feed, which keeps each complete page in {@code <topic>-pages}.
      *
-     * @return {@code true} for a paginate, {@code false} for one {@code get} of a list
+     * @return {@code true} for a feed, {@code false} for one {@code get} of a list
      */
-    boolean paginates() {
+    boolean feeds() {
         return paging != null;
-    }
-
-    /**
-     * Whether the pages are kept in {@code <topic>-pages}.
-     *
-     * @return whether they are
-     */
-    boolean keepsPages() {
-        return paging != null && paging.keepPages();
     }
 }

@@ -2,7 +2,6 @@ Specification
   id "ALTINN-TEST"
   name "Altinn 3"
   topic "altinn-test"
-  entryLimit null
   headers {}
   variables
     "appId"

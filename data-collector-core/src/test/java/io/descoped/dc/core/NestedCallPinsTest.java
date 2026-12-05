@@ -40,19 +40,13 @@ class NestedCallPinsTest {
               topic "nested"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                call page()
-              }
-
-              get page "https://source.test/entities?page=${fromPage}" {
+              feed loop "https://source.test/entities?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.entities[]' key jq '.id' {
                   store entity
                   call document(id = jq '.id')
                 }
-                next nextPage = jq '.next'
+                next fromPage = jq '.next'
               }
 
               get document "https://source.test/documents/${id}" {

@@ -2,7 +2,6 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -24,8 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   fails the step (TemplateNullTest); a query's text is no longer a template (CompiledQueriesTest); a header of the
  *   specification is a template too (SpecificationHeadersTest); the manifest records the headers as sent;
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
- *   start function, and a value a step sets wins over them in the steps after it, also at the start of a paginate;
- * - the limit of a specification's text, which limits the run.
+ *   start function, and a value a step sets wins over them in the steps after it, also at the start of a feed.
  */
 @ExtendWith(TestServerExtension.class)
 class ExpressionCallSitePinsTest {
@@ -110,12 +108,12 @@ class ExpressionCallSitePinsTest {
         }
     }
 
-    // at the start of a paginate the context wins too: the argument of the call, not the specification's value
-    // (before, the paginate's start laid the specification's evaluated variables over its context, and the request was
+    // at the start of a feed the context wins too: the argument of the call, not the specification's value (before,
+    // the start of a paginate laid the specification's evaluated variables over its context, and the request was
     // /merge/spec)
     @Test
     @Timeout(120)
-    void thatAtAPaginateStartTheContextWins() throws Exception {
+    void thatAtAFeedsStartTheContextWins() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
@@ -127,33 +125,13 @@ class ExpressionCallSitePinsTest {
                         call loop(v = ${'input'})
                       }
 
-                      paginate loop {
-                        cursor fromPage = start
-                        until next is null
-                        call page()
-                      }
-
-                      get page "https://source.test/merge/${v}" {
-                        next next = jq '.next'
+                      feed loop "https://source.test/merge/${v}?page=${fromPage}" {
+                        start fromPage = ${start}
+                        next fromPage = jq '.next'
                       }
                     }
                     """).status());
-            assertEquals(List.of("GET /start", "GET /merge/input"), engineCase.source().lines());
-        }
-    }
-
-    // the limit of a specification's text limits the run as the worker's stopAtNumberOfIterations does: sample-items'
-    // pages hold 2, 1 and 0 items, and 3 ends the stream before the first item of page 1. The text is
-    // RecordedSourceTest's specification with a limit
-    @Test
-    @Timeout(120)
-    void thatTheLimitOfTheTextLimitsTheRun() throws Exception {
-        try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run(RecordedSourceTest.text(3)).status());
-
-            assertEquals(List.of("1001", "1002"), engineCase.positions("sample-items"));
-            assertEquals(List.of("GET /api/items?page=0&size=2", "GET /api/items?page=1&size=2"),
-                    RecordedSource.requests(RecordedSourceTest.RECORDING));
+            assertEquals(List.of("GET /start", "GET /merge/input?page=0"), engineCase.source().lines());
         }
     }
 }

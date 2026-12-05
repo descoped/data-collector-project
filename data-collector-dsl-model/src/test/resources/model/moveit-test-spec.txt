@@ -2,7 +2,6 @@ Specification
   id "MOVEIT-TEST"
   name "MoveIt Test"
   topic "moveit-test"
-  entryLimit null
   headers {}
   variables
     "baseURL"
@@ -11,8 +10,6 @@ Specification
       Template "/Home/moveitapi"
     "pageSize"
       Literal 5
-    "nextPage"
-      Expression "cast.toLong(contentStream.lastOrInitialPagePosition(1))"
   certificate null
   identities []
   logins
@@ -62,7 +59,7 @@ Specification
       accept []
       steps
         Call
-          target "loop"
+          target "files"
           arguments
             "folderId"
               LanguageQuery
@@ -72,33 +69,21 @@ Specification
                 bindings
                   "rootFolder" "rootFolder"
           require []
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromPage"
-          variable "nextPage"
-      until
-        IsTrue
-          expression
-            Expression "nextPage > totalPages"
-      readAhead 8
-      keepPages true
-      page
-        Call
-          target "page"
-          arguments {}
-          require ["folderId"]
-    Request
-      id "page"
-      method GET
+    Feed
+      id "files"
       url
-        Template "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
+        Template "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
       login "moveit"
       headers {}
-      body null
       retry null
       accept []
+      start
+        Start
+          name "page"
+          value
+            Literal 1
+          url null
+          query null
       steps
         Items
           split
@@ -141,8 +126,9 @@ Specification
                     input null
                     bindings {}
               require ["folderId"]
+      next
         Next
-          name "nextPage"
+          name "page"
           query
             Eval
               input
@@ -154,9 +140,16 @@ Specification
               bind "lastPage"
               expression
                 Expression "lastPage + 1"
-        Next
-          name "totalPages"
-          query
+      stop
+        Stop
+          left
+            LanguageQuery
+              language "jq"
+              text ".paging.page"
+              input null
+              bindings {}
+          comparison GREATER_OR_EQUAL
+          right
             LanguageQuery
               language "jq"
               text ".paging.totalPages"

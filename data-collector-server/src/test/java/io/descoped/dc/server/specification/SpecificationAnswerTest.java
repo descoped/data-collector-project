@@ -77,20 +77,19 @@ class SpecificationAnswerTest {
                 """);
     }
 
-    // the wrong expression is in a step inside the items block of a function that a paginate calls
+    // the wrong expression is in a step inside the items block of a feed that the start function calls
     static String wrongExpressionInANestedStep() {
         return specification("wrong-nested-expression", """
-                paginate loop {
-                  cursor from = more
-                  until more is null
+                get start "http://localhost/start" {
                   call page()
                 }
 
-                get page "http://localhost/list?from=${from}" {
+                feed page "http://localhost/list?from=${from}" {
+                  start from = 0
                   items jq '.items[]' key jq '.id' {
                     store "${id +}"
                   }
-                  next more = jq '.next'
+                  next from = jq '.next'
                 }
                 """);
     }
@@ -238,7 +237,7 @@ class SpecificationAnswerTest {
         assertEquals(List.of(EXPRESSION_SYNTAX), codes(answer), answer::toString);
         JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
         assertTrue(diagnostic.get(ADDRESS).textValue().contains("page"), diagnostic::toString);
-        assertEquals(List.of(12, 13), place(diagnostic), "the store's key in the function page, not the paginate that"
+        assertEquals(List.of(11, 13), place(diagnostic), "the store's key in the feed page, not the function that"
                 + " calls it");
     }
 

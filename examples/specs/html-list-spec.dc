@@ -2,17 +2,10 @@ specification HTML-LIST "Collect the books of an HTML list" {
   topic "books"
   header accept = "text/html"
 
-  var baseURL  = "https://books.example.test"
-  var nextPage = ${contentStream.lastOrInitialPagePosition("/books?page=1")}
+  var baseURL = "https://books.example.test"
 
-  paginate pages {
-    cursor fromPage = nextPage
-    until nextPage is null
-    keep-pages
-    call list-page()
-  }
-
-  get list-page "${baseURL}${fromPage}" {
+  feed books "${baseURL}${page}" {
+    start page = "/books?page=1"
     items css 'ul.books > li.book' key css 'li::attr(data-id)' {
       var title = css 'h2'
       var year = css 'span.year' | regex '[0-9]{4}'
@@ -21,6 +14,6 @@ specification HTML-LIST "Collect the books of an HTML list" {
         year = ${year}
       }
     }
-    next nextPage = css 'a[rel=next]::attr(href)'
+    next page = css 'a[rel=next]::attr(href)'
   }
 }

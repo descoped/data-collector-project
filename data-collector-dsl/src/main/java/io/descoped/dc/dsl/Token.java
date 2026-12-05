@@ -27,7 +27,7 @@ record Token(Kind kind, int start, int end, int line, int column, String text, b
     /** The kinds of token. */
     enum Kind {
         WORD, NUMBER, DURATION, STRING, RAW, EXPRESSION,
-        OPEN_BRACE, CLOSE_BRACE, OPEN_PAREN, CLOSE_PAREN, EQUALS, COMMA, PIPE, RANGE,
+        OPEN_BRACE, CLOSE_BRACE, OPEN_PAREN, CLOSE_PAREN, EQUALS, COMMA, PIPE, RANGE, COMPARISON,
         END
     }
 

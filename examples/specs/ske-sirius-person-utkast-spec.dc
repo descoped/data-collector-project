@@ -7,17 +7,9 @@ specification SKE-SIRIUS-UTKAST "Collect Sirius" {
   var rettighetspakke             = "ssb"
   var hentAntallMeldingerOmGangen = 100
   var hendelse                    = "utkast"
-  var nextSequence                = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
 
-  paginate loop {
-    cursor fromSequence = nextSequence
-    until nextSequence is null
-    read-ahead 150
-    keep-pages
-    call parts()
-  }
-
-  get parts "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}" {
+  feed events "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${sequence}&antall=${hentAntallMeldingerOmGangen}" {
+    start sequence = 1
     items xpath '/hendelser/hendelse' key xpath '/hendelse/sekvensnummer' {
       store entry
       call utkast-melding(
@@ -26,7 +18,7 @@ specification SKE-SIRIUS-UTKAST "Collect Sirius" {
         registreringstidspunkt = xpath '/hendelse/registreringstidspunkt'
       )
     }
-    next nextSequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' as lastSequence | ${cast.toLong(lastSequence) + 1}
+    next sequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' as lastSequence | ${cast.toLong(lastSequence) + 1}
   }
 
   get utkast-melding "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}" {

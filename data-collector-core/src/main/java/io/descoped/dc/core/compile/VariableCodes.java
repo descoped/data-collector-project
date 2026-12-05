@@ -8,10 +8,16 @@ public final class VariableCodes {
 
     /**
      * A variable is read where a call path from the start function does not set it: by an expression of a template or
-     * a value, a binding of a query, a {@code require} name, the cursor of a paginate, or an {@code until}, which sees
-     * only the {@code next} values of its page.
+     * a value, a binding of a query or a {@code require} name; also a {@code next} or a {@code stop} of a feed that
+     * reads a value no page has.
      */
     public static final String UNSET = "variable.unset";
+
+    /**
+     * The URL of a feed does not read its paging value, the name its {@code start} sets: every page would ask for the
+     * same URL.
+     */
+    public static final String PAGING_UNREAD = "variable.paging-unread";
 
     private VariableCodes() {
     }

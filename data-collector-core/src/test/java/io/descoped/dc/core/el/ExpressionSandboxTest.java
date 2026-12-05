@@ -42,7 +42,7 @@ class ExpressionSandboxTest {
             "${''.getClass().forName('java.lang.Runtime').getRuntime().exec('id')}",
             "${new('java.lang.ProcessBuilder', 'id')}",
             "${cast.getClass().getClassLoader()}",
-            "${contentStream.getClass()}",
+            "${convert.getClass()}",
             "${name.getClass().forName('java.lang.System').exit(1)}",
             "${list.getClass()}",
             "${ENV.getClass()}",

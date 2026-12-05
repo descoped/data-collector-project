@@ -80,9 +80,7 @@ class SiriusGoldenRunTest {
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
+        ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 
@@ -120,7 +118,8 @@ class SiriusGoldenRunTest {
         }
     }
 
-    // the first run is cut inside the first page; the second asks for the event list from the last position + 1
+    // the first run is cut inside the first page, so no page of the feed is complete: the second starts the feed again
+    // from its start, finds the entries written, and writes the rest: the stream of one whole run, its golden file
     @Test
     @Timeout(120)
     void fastsattStopAndContinue() throws Exception {
@@ -130,8 +129,8 @@ class SiriusGoldenRunTest {
             run("ske-sirius-person-fastsatt", contentStore, null);
             List<String> all = eventRequests();
             assertEquals("GET " + EVENTS + "?fraSekvensnummer=1&antall=100", first.getFirst());
-            assertEquals("GET " + EVENTS + "?fraSekvensnummer=22&antall=100", all.get(first.size()));
-            assertGolden(contentStore, "sirius-person-fastsatt", "ske-sirius-person-fastsatt", "stream-stop-and-continue.txt");
+            assertEquals("GET " + EVENTS + "?fraSekvensnummer=1&antall=100", all.get(first.size()));
+            assertGolden(contentStore, "sirius-person-fastsatt", "ske-sirius-person-fastsatt", "stream.txt");
         }
     }
 }

@@ -10,7 +10,7 @@ specification BLANK "Blank lines" {
 
   get page "u" {
 
-    console
+    process "p"
 
 
     // a comment after two blank lines

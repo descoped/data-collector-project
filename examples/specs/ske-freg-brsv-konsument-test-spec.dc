@@ -7,7 +7,6 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
   var KonsumentTestURL            = "https://folkeregisteret-api-konsument.sits.no"
   var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no"
   var PlaygroundURL               = "https://folkeregisteret-api-konsument-playground.sits.no"
-  var nextSequence                = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
 
   identity maskinporten jwt {
     bundle   "ssb-test-certs"
@@ -27,28 +26,20 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
     header Authorization = "Bearer ${accessToken}"
   }
 
-  paginate loop {
-    cursor fromSequence = nextSequence
-    until nextSequence is null
-    read-ahead 1500
-    keep-pages
-    call event-list()
-  }
-
-  get event-list "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${fromSequence}" {
+  feed events "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${sequence}" {
     auth maskinporten
     header accept = "application/xml"
+    start sequence = 1
     items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
       store entry
       call person-document(personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
     }
-    next nextSequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+    next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }
 
   get person-document "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk" {
     auth maskinporten
     header accept = "application/xml"
     store person
-    console
   }
 }

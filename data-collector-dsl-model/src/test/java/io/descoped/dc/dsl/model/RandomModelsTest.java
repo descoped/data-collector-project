@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Specification;
@@ -41,11 +42,12 @@ class RandomModelsTest {
     private static final String MODEL_PACKAGE = "io.descoped.dc.api.model";
 
     // the fields a model may leave out: null, empty, false or 0
-    private static final Set<String> OPTIONAL = Set.of("Specification.entryLimit", "Specification.headers",
+    private static final Set<String> OPTIONAL = Set.of("Specification.headers",
             "Specification.variables", "Specification.certificate", "Specification.identities", "Specification.logins",
             "JwtIdentity.claims", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
             "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
-            "Form.sign", "Part.file", "Part.charset", "Accept.when", "Paginate.readAhead", "Paginate.keepPages",
+            "Form.sign", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
+            "Feed.accept", "Feed.steps", "Feed.stop", "Start.value", "Start.url", "Start.query",
             "Call.arguments", "Call.require", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "Eval.input", "Eval.bind");
 
@@ -76,7 +78,7 @@ class RandomModelsTest {
             assertTrue(texts.contains(written), written);
         }
         // an entry of a with block is the one line that starts with a name and a value after its '='
-        for (String entry : List.of("get", "post", "put", "delete", "paginate")) {
+        for (String entry : List.of("get", "post", "put", "delete", "feed")) {
             assertTrue(Pattern.compile("(?m)^ +" + entry + " = ").matcher(texts).find(), entry);
         }
         for (String escape : List.of("\\n", "\\r", "\\t")) {
@@ -96,6 +98,7 @@ class RandomModelsTest {
         assertEquals(names(reachableRecords()), names(coverage.types));
         Set<Object> constants = new HashSet<>(Arrays.asList(Method.values()));
         constants.addAll(Arrays.asList(StreamFormat.values()));
+        constants.addAll(Arrays.asList(Comparison.values()));
         assertEquals(constants, coverage.constants);
     }
 

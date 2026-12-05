@@ -40,8 +40,8 @@ class WorkerServiceTest {
                 ContentStoreComponent.create(testServer.getConfiguration()));
 
         Specification specification = specification(testServer.testURL(""), "");
-        String workerId = workerService.createOrRejectTask(specification);
-        workerService.createOrRejectTask(specification);
+        String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
+        workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
 
         Thread.sleep(500);
         workerService.cancelTask(workerId);
@@ -59,7 +59,7 @@ class WorkerServiceTest {
 
         Specification specification = specification(testServer.testURL(""), "&failWithStatusCode=404&failAt=1005");
         try {
-            workerService.createOrRejectTask(specification);
+            workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
 
             Thread.sleep(3000);
         } finally {
@@ -96,7 +96,7 @@ class WorkerServiceTest {
                 }
                 """.formatted(testServer.testURL("/api/events?position=1&pageSize=1")));
 
-        RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification));
+        RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS));
 
         Diagnostic diagnostic = refused.diagnostics().getFirst();
         assertEquals("security.unknown-bundle", diagnostic.code());

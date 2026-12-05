@@ -24,12 +24,12 @@ final class Sandbox {
      */
     static final String ENV_PREFIX = "spec.";
 
-    private static final Set<String> BUILT_IN_NAMES = Set.of("ENV", "cast", "convert", "contentStream");
+    private static final Set<String> BUILT_IN_NAMES = Set.of("ENV", "cast", "convert");
 
     // The sandbox: a closed world where only what is listed here may be called (JexlPermissions.create denies the
     // rest), and no new(), imports, pragmas or other scripting. The values of variables are strings, numbers,
     // booleans and collections (java.util, whose classes an expression can only get from a variable, since new() and
-    // class access are off; java.util.* also matches its subpackages, which are closed again one by one); the bound objects are cast, convert, contentStream and the registered functions. A call of
+    // class access are off; java.util.* also matches its subpackages, which are closed again one by one); the bound objects are cast, convert and the registered functions. A call of
     // anything else is not made: as with navigation through null (JEXL's safe default, as in 2.x), it gives null.
     static final String ALLOWED = """
             java.lang { +String {} +CharSequence {} +Number {} +Integer {} +Long {} +Short {} +Byte {} +Double {} +Float {} +Boolean {} +Character {} }
@@ -38,7 +38,7 @@ final class Sandbox {
             java.util.concurrent {} java.util.concurrent.atomic {} java.util.concurrent.locks {} java.util.function {}
             java.util.jar {} java.util.logging {} java.util.prefs {} java.util.random {} java.util.regex {} java.util.spi {}
             java.util.stream {} java.util.zip {}
-            io.descoped.dc.core.el { +ELCast {} +ELConvert {} +ELContentStream {} }
+            io.descoped.dc.core.el { +ELCast {} +ELConvert {} }
             """;
 
     private static final Map<String, Object> functions;

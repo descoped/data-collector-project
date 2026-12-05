@@ -60,14 +60,14 @@ final class CaseCoverage {
     // every shape of part 1 of the comparison and every kind of fault of part 2, by the names of features()
     static List<String> required() {
         List<String> required = new ArrayList<>(List.of(
-                "paginate", "one get", "one get from the last position", "an empty page", "a short last page",
-                "a page without its items field", "more than 8 entries", "pages kept", "pages not kept",
-                "cursor by position", "cursor by page", "until is null", "until expression",
+                "feed", "one get", "an empty page", "a short last page",
+                "a page without its items field", "more than 8 entries",
+                "paging by position", "paging by page", "ends at no next", "stop when",
                 "split jq", "split xpath", "json-items", "xml-items",
                 "store", "store with state", "item variable", "each in the item", "each in the document",
                 "call argument of a variable", "specification header", "function header", "specification variable",
                 "retry while on the page", "retry while on the document", "accept codes", "accept when",
-                "specification limit", "worker limit",
+                "task limit",
                 "several items fail at once on one thread", "several items fail at once on more threads"));
         Stream.of(0, 1, 2, 3, 4, 5).forEach(readAhead -> required.add("read-ahead " + readAhead));
         Stream.of("query", "regex", "eval").forEach(key -> {

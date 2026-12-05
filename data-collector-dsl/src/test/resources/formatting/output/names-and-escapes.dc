@@ -17,7 +17,7 @@ specification NAMES "Names\tand escapes" {
       store entry with {
         "get" = "1"
         get = "2"
-        paginate = ${p}
+        feed = ${p}
         "a b" = "three\nlines\n"
       }
     }

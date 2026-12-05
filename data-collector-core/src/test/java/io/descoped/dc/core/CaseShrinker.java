@@ -6,7 +6,6 @@ import io.descoped.dc.core.CaseShape.Body;
 import io.descoped.dc.core.CaseShape.Format;
 import io.descoped.dc.core.CaseShape.Item;
 import io.descoped.dc.core.CaseShape.Key;
-import io.descoped.dc.core.CaseShape.Limits;
 import io.descoped.dc.core.CaseShape.Method;
 import io.descoped.dc.core.CaseShape.Paging;
 import io.descoped.dc.core.CaseShape.Requests;
@@ -129,20 +128,20 @@ final class CaseShrinker {
                 requests.baseVariable(), Retry.NONE, requests.accept())));
         plainer.add(CaseFaults.withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
                 requests.baseVariable(), requests.retry(), Accept.NONE)));
-        plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.mark(), shape.pages(),
-                shape.bare(), shape.item(), shape.requests(), new Limits(false, false), shape.threads()));
-        plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.mark(), shape.pages(),
-                shape.bare(), shape.item(), shape.requests(), shape.limits(), 1));
-        plainer.add(new CaseShape(shape.format(), shape.split(), Key.QUERY, shape.paging(), false, shape.pages(),
-                shape.bare(), shape.item(), shape.requests(), shape.limits(), shape.threads()));
+        plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
+                shape.bare(), shape.item(), shape.requests(), false, shape.threads()));
+        plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
+                shape.bare(), shape.item(), shape.requests(), shape.limit(), 1));
+        plainer.add(new CaseShape(shape.format(), shape.split(), Key.QUERY, shape.paging(), shape.pages(),
+                shape.bare(), shape.item(), shape.requests(), shape.limit(), shape.threads()));
         if (shape.format() == Format.XML || shape.split() == Split.STREAM) {
-            plainer.add(new CaseShape(Format.JSON, Split.QUERY, shape.key(), shape.paging(), shape.mark(), shape.pages(),
-                    shape.bare(), shape.item(), shape.requests(), shape.limits(), shape.threads()));
+            plainer.add(new CaseShape(Format.JSON, Split.QUERY, shape.key(), shape.paging(), shape.pages(),
+                    shape.bare(), shape.item(), shape.requests(), shape.limit(), shape.threads()));
         }
         Paging paging = shape.paging();
         if (paging != null) {
-            plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), new Paging(1, !paging.byPosition(), paging.byPosition(), false),
-                    false, shape.pages(), shape.bare(), shape.item(), shape.requests(), shape.limits(), shape.threads()));
+            plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), new Paging(1, paging.byPosition(), false),
+                    shape.pages(), shape.bare(), shape.item(), shape.requests(), shape.limit(), shape.threads()));
         }
         return plainer.stream().filter(other -> !other.equals(shape)).toList();
     }

@@ -25,9 +25,9 @@ import java.util.Set;
  *   <li>the texts and queries a run evaluates ({@code ModelTexts}, codes {@code expression.*} and
  *       {@code query.*}): the table of texts ({@link CompiledTexts}) and the table of queries
  *       ({@link CompiledQueries}), each query compiled by its language;</li>
- *   <li>the variables the texts, the bindings, the {@code require} names, the cursors and the {@code until}s read,
- *       each set where it is read on every call path from the start function ({@code ModelVariables}, codes of
- *       {@link VariableCodes}).</li>
+ *   <li>the variables the texts, the bindings and the {@code require} names read, each set where it is read on every
+ *       call path from the start function, and the paging value each feed's URL reads ({@code ModelVariables}, codes
+ *       of {@link VariableCodes}).</li>
  * </ol>
  * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
  * model and the query languages dc has ({@link QueryLanguages#installed()}): it looks at each record of the model a

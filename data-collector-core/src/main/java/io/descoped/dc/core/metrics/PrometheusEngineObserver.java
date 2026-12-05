@@ -108,7 +108,7 @@ public class PrometheusEngineObserver implements EngineObserver {
 
     static final Counter paginationPageCount = Counter.builder()
             .name("dc_pagination_page")
-            .help("Pages completed by paginates")
+            .help("Pages completed by feeds")
             .labelNames("node")
             .register();
 
@@ -168,8 +168,8 @@ public class PrometheusEngineObserver implements EngineObserver {
     }
 
     @Override
-    public void pageCompleted(NodeEvent paginate) {
-        paginationPageCount.labelValues(label(paginate.id())).inc();
+    public void pageCompleted(NodeEvent feed) {
+        paginationPageCount.labelValues(label(feed.id())).inc();
     }
 
     @Override

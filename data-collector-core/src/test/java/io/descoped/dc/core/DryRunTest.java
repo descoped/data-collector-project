@@ -54,14 +54,8 @@ class DryRunTest {
               var token = "t0k3n-4711"
               var more  = "1"
 
-              paginate pages {
-                cursor from = more
-                until more is null
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/list?from=${from}" {
+              feed page "https://source.test/list?from=${from}" {
+                start from = ${more}
                 items jq '.items[]' key jq '.id' {
                   var name = jq '.name'
                   store item with {
@@ -69,7 +63,7 @@ class DryRunTest {
                   }
                   call doc(id = jq '.id', apiKey = jq '.name')
                 }
-                next more = jq '.next'
+                next from = jq '.next'
               }
 
               get doc "https://source.test/doc/${id}" {
@@ -99,21 +93,9 @@ class DryRunTest {
         }
     }
 
-    // the specification's entry limit is not applied: a limit smaller than the page cuts nothing, and the page is kept
-    @Test
-    @Timeout(60)
-    void thatTheEntryLimitOfTheSpecificationIsNotApplied() {
-        String limited = PAGES.replace("  topic \"dry\"\n", "  topic \"dry\"\n  limit 1 entries\n");
-        assertTrue(limited.contains("limit 1 entries"), limited);
-
-        DryRun.Result result = dryRun(limited, PAGE, json(200, LIST));
-
-        assertEquals(List.of("1", "2"), result.items().stream().map(DryRun.Item::position).toList());
-        assertEquals("1", result.keptPage());
-    }
-
-    // the page of a paginate: its cursor is the paginate's first, its items store and call, its next values are read
-    // and its until is evaluated; the call is told with the request it would send, and secret values are masked
+    // the first page of a feed: its paging value is the feed's start, its items store and call, its next value is read
+    // and whether the feed ends there is told; the call is told with the request it would send, and secret values are
+    // masked
     @Test
     @Timeout(60)
     void thatAPageIsPrintedAsARunWouldDoIt() {
@@ -142,14 +124,21 @@ class DryRunTest {
                     request GET https://source.test/doc/2
                       accept: application/json
                       Authorization: ****
-                next more = 3
-                until false
-                keep page 1
-                """.formatted(first.length(), sha256(first), first, second.length(), sha256(second), second),
-                DryRunPrinter.print(result));
+                next 3
+                ends false
+                keep page %s
+                """.formatted(first.length(), sha256(first), first, second.length(), sha256(second), second,
+                        mark("1", "3")), DryRunPrinter.print(result));
     }
 
-    // the cursor's variable, or its alias, given as a variable tries a later page
+    // the page mark of the feed 'page' of PAGES: the feed reads no variable but its paging value, so the values are
+    // the hash of nothing
+    static String mark(String page, String next) {
+        return "{\"feed\":\"page\",\"values\":\"e3b0c44298fc1c14\",\"page\":\"" + page + "\",\"next\":"
+                + (next == null ? "null" : "\"" + next + "\"") + "}";
+    }
+
+    // a variable the start reads, or the paging value itself, given as a variable tries a later page
     @Test
     @Timeout(60)
     void thatAVariableTriesAnotherPage() {
@@ -158,13 +147,13 @@ class DryRunTest {
         DryRun.Result byAlias = DryRun.run(model, PAGE, json(200, LIST), Map.of("from", "31"), Map.of());
 
         assertEquals("https://source.test/list?from=21", byVariable.request().url());
-        assertEquals("21", byVariable.keptPage());
+        assertEquals(mark("21", "3"), byVariable.keptPage());
         assertEquals("https://source.test/list?from=31", byAlias.request().url());
-        assertEquals("31", byAlias.keptPage());
+        assertEquals(mark("31", "3"), byAlias.keptPage());
     }
 
-    // the last page: no next value, so the until holds; a page without items ends the stream, and its until is not
-    // evaluated
+    // the last page: no next value, so the feed ends there; a page without items ends the stream, and whether the feed
+    // ends is not asked
     @Test
     @Timeout(60)
     void thatTheEndOfThePagingIsTold() {
@@ -173,12 +162,12 @@ class DryRunTest {
         DryRun.Result empty = dryRun(PAGES, PAGE, json(200, """
                 {"items": [], "next": null}"""));
 
-        assertEquals(Boolean.TRUE, last.until());
+        assertEquals(Boolean.TRUE, last.ends());
         assertFalse(last.endOfStream());
         assertEquals(List.of("9"), last.items().stream().map(DryRun.Item::position).toList());
 
         assertTrue(empty.endOfStream());
-        assertNull(empty.until());
+        assertNull(empty.ends());
         assertNull(empty.keptPage(), "a page without items is not kept");
         assertEquals(List.of(), empty.items());
     }
@@ -262,7 +251,7 @@ class DryRunTest {
         assertTrue(result.failure().contains("HttpErrorException"), result.failure());
         assertTrue(result.failure().contains("[500]"), result.failure());
         assertFalse(result.failure().contains("s3cr3t"), "the body is given by its size only");
-        assertNull(result.until());
+        assertNull(result.ends());
         assertNull(result.keptPage());
     }
 
@@ -302,10 +291,10 @@ class DryRunTest {
         assertEquals(List.of("1"), with.items().stream().map(DryRun.Item::position).toList());
     }
 
-    // a call outside the items, to a paginate: told with the request of the paginate's first page
+    // a call outside the items, to a feed: told with the request of the feed's first page
     @Test
     @Timeout(60)
-    void thatACallOfAPaginateIsToldWithItsFirstRequest() {
+    void thatACallOfAFeedIsToldWithItsFirstRequest() {
         DryRun.Result result = dryRun("""
                 specification START "a start" {
                   topic "start"
@@ -314,17 +303,12 @@ class DryRunTest {
                     call pages(from = jq '.first')
                   }
 
-                  paginate pages {
-                    cursor at = from
-                    until from is null
-                    call page()
-                  }
-
-                  get page "https://source.test/page?at=${at}" {
+                  feed pages "https://source.test/page?at=${at}" {
+                    start at = ${from}
                     items jq '.items[]' key jq '.id' {
                       store item
                     }
-                    next from = jq '.next'
+                    next at = jq '.next'
                   }
                 }
                 """, "start", json(200, """
@@ -336,7 +320,7 @@ class DryRunTest {
         assertEquals("pages", call.function());
         assertEquals(Map.of("from", "7"), call.arguments());
         assertEquals("https://source.test/page?at=7", call.request().url());
-        assertNull(result.until(), "no paginate calls start");
+        assertNull(result.ends(), "start is no feed");
     }
 
     // a retry while whose status the saved response does not have: the response is checked as in a run
@@ -371,7 +355,8 @@ class DryRunTest {
         DryRun.SavedResponse ok = json(200, "{}");
         Map<String, String> messages = new LinkedHashMap<>();
         messages.put("no function", refusal(PAGES, "missing", ok));
-        messages.put("a paginate", refusal(PAGES, "pages", ok));
+        messages.put("a feed whose start is a request", refusal(PAGES.replace("start from = ${more}",
+                "start from = get \"https://source.test/first\" jq '.first'"), PAGE, ok));
         messages.put("the saved status the retry while sends again", refusal(retryWhile(), "list", json(404, "{}")));
         messages.put("a process step", refusal("""
                 specification PROCESS "a processor" {
@@ -420,7 +405,8 @@ class DryRunTest {
 
         assertEquals(List.of(
                         "The specification has no function 'missing'",
-                        "'pages' is a paginate, and a dry run tries one page: give the id of the function it calls, 'page'",
+                        "The start of the feed 'page' is a request, and a dry run has one answer, the page's: give the"
+                                + " paging value as the variable from",
                         "The saved response has the status 404, which the retry while of the function 'list' answers by"
                                 + " sending the request again after PT15S: a dry run has one answer; save the answer"
                                 + " that ends the retry",

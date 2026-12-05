@@ -1,15 +1,14 @@
 specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
   topic "every-kind"
-  limit 1000 entries
   header Accept = "application/json"
   header Accept = ${accept}
   certificate "client-certs"
-  var baseURL  = "https://example.org/api"
-  var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
+  var baseURL   = "https://example.org/api"
+  var firstPage = ${1 + 0}
   var token
-  var pageSize = 20
-  var below    = -9223372036854775808
-  var verbose  = true
+  var pageSize  = 20
+  var below     = -9223372036854775808
+  var verbose   = true
   identity grant jwt {
     bundle   "jwt-certs"
     issuer   ${clientId}
@@ -25,18 +24,22 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     call loop(accessToken = jq '.access_token')
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    read-ahead 30
-    keep-pages
+  feed loop "${baseURL}/items?page=${fromPage}" {
+    header Authorization = "Bearer ${token}"
+    retry while 503 every 1s
+    accept 200, 404
+    start fromPage = ${firstPage}
     call page() require token
+    next fromPage = jq '.page' as page | ${page + 1}
+    stop when jq '.page' >= jq '.pages'
   }
 
-  paginate until {
-    cursor fromPage = nextPage
-    until ${nextPage > 10}
-    call page()
+  feed until ${cursorURL} {
+    start cursorURL = get "${baseURL}/first" jq '.next'
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next cursorURL = jq '.next'
   }
 
   get page "${baseURL}/items?page=${fromPage}" {
@@ -61,9 +64,7 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
         ) require token, id
       }
       process "processor" yields one, two
-      console
     }
-    next nextPage = jq '.page' as page | ${page + 1}
   }
 
   get download ${downloadURL} {

@@ -38,25 +38,18 @@ class WorkManagerTest {
                   topic "%s"
                   header accept = "application/xml"
 
-                  var nextPosition = "1"
-
-                  paginate loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 5
-                    call page()
-                  }
-
-                  get page "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                  feed loop "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                    start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
                 """.formatted(specificationId, specificationId, testServer.testURL("/api/events"), stopAt);
         return Worker.newBuilder()
                 .specification(SpecificationTexts.read(text))
+                .readAhead(5)
                 .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"));
     }
 

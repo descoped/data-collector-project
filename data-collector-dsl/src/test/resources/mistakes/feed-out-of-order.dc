@@ -7,14 +7,7 @@ specification MISTAKE "Mistakes" {
     issuer "me"
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    read-ahaed 5
-    call page()
-  }
-
-  get page "${baseURL}/items?page=${fromPage}" {
+  feed page "${baseURL}/items?page=${fromPage}" {
     header Authorization = "Bearer ${accessToken}"
     retry while 404 every 15s
     items jq '.items[]' key jq '.id' {
@@ -24,7 +17,8 @@ specification MISTAKE "Mistakes" {
       }
       call detail(id = jq '.id')
     }
-    next nextPage = jq '.page' as p | ${cast.toLong(p) + 1}
+    next fromPage = jq '.page' as p | ${cast.toLong(p) + 1}
+    start fromPage = 1
   }
 
   get detail "${baseURL}/items/${id}" {

@@ -1,1 +1,0 @@
-12:23 [231-234] syntax.expected: expected 'null' after 'is', found 'nil'

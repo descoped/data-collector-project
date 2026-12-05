@@ -4,7 +4,6 @@ specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
   var baseURL    = ${ENV.'moveIt.server.url'}
   var rootFolder = "/Home/moveitapi"
   var pageSize   = "5"
-  var nextPage   = ${cast.toLong(contentStream.lastOrInitialPagePosition(1))}
 
   post authorize "${baseURL}/api/v1/token" {
     body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
@@ -13,27 +12,18 @@ specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
 
   get find-root-folder "${baseURL}/api/v1/folders" {
     header Authorization = "Bearer ${accessToken}"
-    call loop(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder }) require accessToken
+    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder }) require accessToken
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until ${totalPages == 0}
-    read-ahead 8
-    keep-pages
-    call page() require accessToken, folderId
-  }
-
-  get page "${baseURL}/api/v1/folders/${folderId}/files?page=1&perPage=${pageSize}&sortDirection=desc&sortField=uploadStamp" {
+  feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=desc&sortField=uploadStamp" {
     header Authorization = "Bearer ${accessToken}"
+    start page = 1
     items jq '.items[]' key jq '.id' {
       store entry
       call delete-file()
     }
-    next nextPage = jq '.paging.page' as lastPage | ${cast.toLong(lastPage) + 1}
-    next page = jq '.paging.page' as testPage | ${empty testPage ? 1 : testPage}
-    next totalItems = jq '.paging.totalItems'
-    next totalPages = jq '.paging.totalPages'
+    next page = ${page}
+    stop when jq '.paging.totalPages' = ${0}
   }
 
   delete delete-file "${baseURL}/api/v1/files/${position}" {

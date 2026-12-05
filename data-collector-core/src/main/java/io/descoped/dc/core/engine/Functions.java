@@ -2,19 +2,21 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Console;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.CommittedPositions;
 import org.slf4j.Logger;
@@ -22,6 +24,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -34,21 +37,28 @@ import java.util.stream.Collectors;
  * gives nothing back. A request function fetches its response, and its steps read that response: so a call nested to
  * any depth reads what its own function fetched. A step after a call reads its own function's response.
  * <p>
+ * A feed runs its pages ({@link FeedLoop}): each page is a {@code get} of the feed's URL with the page's paging value,
+ * with the feed's headers, login, retry and accepts, and runs the feed's steps on its answer; its next value is read
+ * once its items are counted, or after its steps when it has no items, and its stop after its steps. A page without
+ * items reads neither: it ends the stream.
+ * <p>
  * A {@code store} directly in an item stores the item, with its state, under the item's slot; anywhere else under the
- * item (in an {@code each}, or in a called function) it stores the response of its function. The {@code next} values
- * of a function are read after its items are counted, or where the first {@code next} is when it has no items. A
- * {@code process} step sets variables of the later steps of its function ({@link Processes}).
+ * item (in an {@code each}, or in a called function) it stores the response of its function. A {@code process} step
+ * sets variables of the later steps of its function ({@link Processes}). The temporary file of an item stream is
+ * deleted when the steps of its function have ended, however they end.
  * <p>
- * The temporary file of an item stream is deleted when the steps of its function have ended, however they end.
- * <p>
- * In a dry run ({@link Rehearsal}) a call is told, with the request its function would send first, and not followed,
- * and a {@code console} logs nothing; every other step runs as in a run.
+ * A run that debugs logs each response once it is fetched: its status and URL (masked), the variables (secret values
+ * masked) and the body. In a dry run ({@link Rehearsal}) a call is told, with the request its function would send
+ * first, and not followed, and nothing is logged; every other step runs as in a run.
  */
 final class Functions {
 
     private static final Logger LOG = LoggerFactory.getLogger(Functions.class);
 
     private final Map<String, Function> functions;
+    // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
+    private final Map<String, Request> pages = new LinkedHashMap<>();
+    private final Map<String, Request> starts = new LinkedHashMap<>();
     private final RequestSender sender;
     private final QueryRunner queries;
     private final Expressions expressions;
@@ -59,12 +69,15 @@ final class Functions {
     private final Masking masking;
     private final EngineEvents events;
     private final RunControl control;
+    private final int readAhead;
+    private final boolean debug;
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Expressions expressions,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
-              Masking masking, EngineEvents events, RunControl control, Rehearsal rehearsal) {
+              Masking masking, EngineEvents events, RunControl control, int readAhead, boolean debug,
+              Rehearsal rehearsal) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -76,7 +89,17 @@ final class Functions {
         this.masking = masking;
         this.events = events;
         this.control = control;
+        this.readAhead = readAhead;
+        this.debug = debug;
         this.rehearsal = rehearsal;
+        functions.values().forEach(function -> {
+            if (function instanceof Feed feed) {
+                pages.put(feed.id(), feed.page());
+                if (feed.start().isRequest()) {
+                    starts.put(feed.id(), feed.startRequest());
+                }
+            }
+        });
     }
 
     /**
@@ -90,53 +113,78 @@ final class Functions {
     }
 
     /**
-     * Runs a request function on its own, under a page that no paginate reads: the one page of a dry run.
+     * Runs a request function on its own, under a page that no feed reads: the one page of a dry run.
      *
      * @param id        the function's id
      * @param variables its variables
      * @param page      the page
      */
     void alone(String id, Map<String, Object> variables, Page page) {
-        request((Request) functions.get(id), variables, Frame.start(variables), page);
+        request((Request) functions.get(id), variables, Frame.start(variables), page, null);
     }
 
     /**
-     * Runs the call of a paginate's page.
+     * Runs one page of a feed.
      *
-     * @param call      the call
-     * @param variables the page's variables, with its cursor
-     * @param document  the document the call's arguments read, or {@code null}
-     * @param body      the body {@code body} reads, or {@code null}
-     * @param caller    the frame the paginate was called in
+     * @param feed      the feed
+     * @param variables the page's variables, with its paging value
+     * @param caller    the frame the feed was called in
      * @param page      the page
      */
-    void page(Call call, Map<String, Object> variables, Doc document, byte[] body, Frame caller, Page page) {
+    void page(Feed feed, Map<String, Object> variables, Frame caller, Page page) {
         control.check();
-        Map<String, Object> arguments = arguments(call, variables, document, body);
-        if (functions.get(call.target()) instanceof Request request) {
-            request(request, arguments, caller, page);
-        } else {
-            run(functions.get(call.target()), arguments, caller);
+        request(pages.get(feed.id()), variables, caller, page, feed);
+    }
+
+    /**
+     * The paging value of the first page of a feed that does not resume: its start's value, or what its start's query
+     * reads from the answer to the start's request. A literal is its number or boolean, an expression its value with
+     * its type, and a template its text.
+     *
+     * @param feed      the feed
+     * @param variables the feed's variables
+     * @param caller    the frame the feed was called in
+     * @return the value, or {@code null} when the start gives nothing
+     */
+    Object start(Feed feed, Map<String, Object> variables, Frame caller) {
+        Start start = feed.start();
+        if (!start.isRequest()) {
+            return switch (start.value()) {
+                case Literal literal -> literal.value();
+                case Expression expression -> expressions.expression(Expressions.text(expression))
+                        .value(expressions.scope(variables));
+                case Template template -> expressions.fill(template, variables, "start");
+            };
+        }
+        control.check();
+        Request request = starts.get(feed.id());
+        Retry retry = request.retry() != null ? request.retry() : caller.retry();
+        Fetched fetched = sender.send(request, variables, retry, false);
+        try {
+            debug(caller.function(variables, fetched, retry));
+            return queries.value(start.query(), Doc.of(fetched.body()), fetched.body(), variables);
+        } finally {
+            fetched.deleteFile();
         }
     }
 
     private void run(Function function, Map<String, Object> variables, Frame caller) {
         switch (function) {
-            case Request request -> request(request, variables, caller, null);
-            case Paginate paginate -> paginate(paginate, variables, caller);
+            case Request request -> request(request, variables, caller, null, null);
+            case Feed feed -> feed(feed, variables, caller);
         }
     }
 
-    private void paginate(Paginate paginate, Map<String, Object> variables, Frame caller) {
-        control.paginateStarted();
-        events.paginateStarted(paginate.id(), paginate.readAhead());
+    private void feed(Feed feed, Map<String, Object> variables, Frame caller) {
+        control.feedStarted();
+        events.feedStarted(feed.id(), readAhead);
         try {
-            new PageLoop(paginate, caller, this, writer, committed, expressions, events).run(variables);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead).run(variables, expressions);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
         } finally {
-            control.paginateEnded();
+            control.feedEnded();
         }
     }
 
@@ -154,12 +202,15 @@ final class Functions {
         return variables;
     }
 
-    // a request function: its request, then its steps on its response; then the file of an item stream is deleted
-    private void request(Request request, Map<String, Object> variables, Frame caller, Page page) {
+    // a request function, or the page of a feed: its request, then its steps on its response; then the file of an
+    // item stream is deleted
+    private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, variables, retry, streamsItems(request));
         try {
-            steps(request, caller.function(variables, fetched, retry), page);
+            Frame frame = caller.function(variables, fetched, retry);
+            debug(frame);
+            steps(request, frame, page, feed);
         } finally {
             fetched.deleteFile();
         }
@@ -170,11 +221,10 @@ final class Functions {
     }
 
     // the steps of a request function; its items run in a group of their own, which ends with the function
-    private void steps(Request request, Frame frame, Page page) {
+    private void steps(Request request, Frame frame, Page page, Feed feed) {
         boolean hasItems = request.steps().stream().anyMatch(Items.class::isInstance);
-        Map<String, Object> next = new LinkedHashMap<>();
         try (TaskGroup group = hasItems ? TaskGroup.failFast() : null) {
-            ownSteps(request, frame, group, page, next);
+            ownSteps(request, frame, group, page, feed);
             if (group != null) {
                 group.join();
             }
@@ -186,18 +236,21 @@ final class Functions {
 
     // the steps that run on the function's thread, which are a page's when it has one; a failure of one of them is the
     // failure of a get, and one of an item is not
-    private void ownSteps(Request request, Frame frame, TaskGroup group, Page page, Map<String, Object> next) {
+    private void ownSteps(Request request, Frame frame, TaskGroup group, Page page, Feed feed) {
         try {
             if (page != null) {
-                if (page.isKept() && page.cursor() == null) {
-                    throw new ExecutionException(String.format(
-                            "Unable to resolve position for function %s.addPageContent(%s)!", request.id(), "cursor"));
-                }
                 page.fetched(frame.response());
             }
+            Next next = new Next(feed, frame);
             runSteps(request, frame, group, page, next);
             if (page != null) {
-                page.stepsDone(next);
+                boolean stop = false;
+                if (!page.isEndOfStream()) {
+                    next.run();
+                    stop = feed != null && feed.stop() != null
+                            && Stops.holds(feed.stop(), queries, frame.document(), frame.body(), frame.variables());
+                }
+                page.stepsDone(next.value, stop);
             }
         } catch (RuntimeException e) {
             if (request.method() == Method.GET) {
@@ -207,33 +260,36 @@ final class Functions {
         }
     }
 
-    // the steps in order: the next values are read once, at the items or at the first next; a response without items
-    // ends the steps
-    private void runSteps(Request request, Frame frame, TaskGroup group, Page page, Map<String, Object> next) {
-        boolean nextRead = false;
-        for (Step step : request.steps()) {
-            if (step instanceof Items itemsStep) {
-                nextRead = true;
-                if (!items.run(itemsStep, request.id(), frame, group, page, () -> next(request, frame, next),
-                        item -> item(itemsStep, item))) {
-                    return;
-                }
-            } else if (!(step instanceof Next)) {
-                step(step, frame);
-            } else if (!nextRead) {
-                nextRead = true;
-                next(request, frame, next);
+    // the next value of the page of a feed, read once, from its response
+    private final class Next implements Runnable {
+        private final Feed feed;
+        private final Frame frame;
+        private boolean read;
+        private Object value;
+
+        Next(Feed feed, Frame frame) {
+            this.feed = feed;
+            this.frame = frame;
+        }
+
+        @Override
+        public void run() {
+            if (feed != null && !read) {
+                read = true;
+                value = queries.value(feed.next().query(), Doc.of(frame.body()), frame.body(), frame.variables());
             }
         }
     }
 
-    // every next of the function, read from its response, in order; each is a variable of its later steps
-    private void next(Request request, Frame frame, Map<String, Object> next) {
+    // the steps in order; the next value is read at the items; a response without items ends the steps
+    private void runSteps(Request request, Frame frame, TaskGroup group, Page page, Runnable next) {
         for (Step step : request.steps()) {
-            if (step instanceof Next(String name, io.descoped.dc.api.model.Query query)) {
-                Object value = queries.value(query, Doc.of(frame.body()), frame.body(), frame.variables());
-                frame.variables().put(name, value);
-                next.put(name, value);
+            if (step instanceof Items itemsStep) {
+                if (!items.run(itemsStep, request.id(), frame, group, page, next, item -> item(itemsStep, item))) {
+                    return;
+                }
+            } else {
+                step(step, frame);
             }
         }
     }
@@ -251,9 +307,8 @@ final class Functions {
             case Call call -> call(call, frame);
             case Store store -> store(store, frame);
             case Each each -> each(each, frame);
-            case Console _ -> console(frame);
             case ProcessStep process -> processes.run(process, frame);
-            case Items _, Next _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
+            case Items _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
         }
     }
 
@@ -264,21 +319,18 @@ final class Functions {
         if (rehearsal == null) {
             run(functions.get(call.target()), arguments, frame);
         } else {
-            rehearsal.called(call, arguments, firstRequest(call, arguments, frame), frame.slot());
+            rehearsal.called(call, arguments, firstRequest(call, arguments), frame.slot());
         }
     }
 
-    // the request a called function sends first: a request function's own, or that of a paginate's first page, whose
-    // call reads its arguments from the document of the frame the paginate is called in
-    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments, Frame frame) {
+    // the request a called function sends first: a request function's own, a feed's start request, or the request of
+    // a feed's first page from its start's value
+    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments) {
         return switch (functions.get(call.target())) {
             case Request request -> sender.request(request, arguments);
-            case Paginate paginate -> {
-                Map<String, Object> page = new LinkedHashMap<>(arguments);
-                page.put(paginate.cursor().alias(), PageLoop.cursor(paginate, arguments));
-                yield firstRequest(paginate.page(), arguments(paginate.page(), page, frame.document(), frame.body()),
-                        frame);
-            }
+            case Feed feed -> feed.start().isRequest() ? sender.request(starts.get(feed.id()), arguments)
+                    : sender.request(pages.get(feed.id()), FeedLoop.pageVariables(feed, arguments,
+                    start(feed, arguments, Frame.start(arguments))));
         };
     }
 
@@ -309,18 +361,18 @@ final class Functions {
         }
     }
 
-    // the state at a step, at DEBUG: the URL masked, the variables masked, the document; nothing in a dry run, whose
-    // response and variables its caller sent
-    private void console(Frame frame) {
-        if (rehearsal != null || !LOG.isDebugEnabled()) {
+    // a response of a run that debugs, at INFO: the URL masked, the variables masked, the body; nothing in a dry run,
+    // whose response and variables its caller sent
+    private void debug(Frame frame) {
+        if (!debug || rehearsal != null || !LOG.isInfoEnabled()) {
             return;
         }
         String variables = masking.variables(frame.variables()).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
-        String url = frame.response() == null ? "N/A" : Masking.url(frame.response().response().url());
-        int status = frame.response() == null ? -1 : frame.response().response().statusCode();
-        byte[] body = frame.document() == null ? new byte[0] : frame.document().bytes();
-        LOG.debug("\nState:\n\tURL [{}]: {}\n\tVariables: {}\n\tBody: {}", status, url, variables,
+        String url = Masking.url(frame.response().response().url());
+        int status = frame.response().response().statusCode();
+        byte[] body = frame.body();
+        LOG.info("\nState:\n\tURL [{}]: {}\n\tVariables: {}\n\tBody: {}", status, url, variables,
                 body == null ? "" : new String(body, StandardCharsets.UTF_8));
     }
 }

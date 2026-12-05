@@ -59,12 +59,14 @@ public final class DryRunPrinter {
             calls(text, "  ", item.calls());
         }
         calls(text, "", result.calls());
-        result.next().forEach((name, value) -> text.append("next ").append(name).append(" = ").append(value).append('\n'));
+        if (result.next() != null) {
+            text.append("next ").append(result.next()).append('\n');
+        }
         if (result.endOfStream()) {
             text.append("end of stream\n");
         }
-        if (result.until() != null) {
-            text.append("until ").append(result.until()).append('\n');
+        if (result.ends() != null) {
+            text.append("ends ").append(result.ends()).append('\n');
         }
         if (result.keptPage() != null) {
             text.append("keep page ").append(result.keptPage()).append('\n');

@@ -2,7 +2,6 @@ Specification
   id "TOLL-TVINN-TEST"
   name "Collect Tvinn Test"
   topic "tvinn-test"
-  entryLimit null
   headers {}
   variables
     "TestURL"
@@ -11,8 +10,6 @@ Specification
       Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
     "jwtGrantTimeToLiveInSeconds"
       Literal 30
-    "nextMarker"
-      Expression "contentStream.hasLastPosition() ? contentStream.lastPosition() : \"last\""
   certificate null
   identities
     JwtIdentity
@@ -65,34 +62,23 @@ Specification
         "Authorization"
           Template "Bearer ${accessToken}"
   functions
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromMarker"
-          variable "nextMarker"
-      until
-        IsNull
-          variable "nextMarker"
-      readAhead 150
-      keepPages true
-      page
-        Call
-          target "event-list"
-          arguments {}
-          require []
-    Request
-      id "event-list"
-      method GET
+    Feed
+      id "declarations"
       url
-        Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=10&direction=forward"
+        Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=10&direction=forward"
       login "maskinporten"
       headers
         "Content-Type"
           Template "application/xml"
-      body null
       retry null
       accept []
+      start
+        Start
+          name "marker"
+          value
+            Template "last"
+          url null
+          query null
       steps
         Items
           split
@@ -113,8 +99,9 @@ Specification
               key
                 Template "entry"
               state {}
+      next
         Next
-          name "nextMarker"
+          name "marker"
           query
             LanguageQuery
               language "regex"
@@ -126,4 +113,5 @@ Specification
                   input null
                   bindings {}
               bindings {}
-  start "loop"
+      stop null
+  start "declarations"

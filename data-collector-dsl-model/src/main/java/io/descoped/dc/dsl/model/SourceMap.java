@@ -5,10 +5,12 @@ import io.descoped.dc.api.plan.StepAddress;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Where the parts of a model are in the text it was read from. It is plain data and cannot be changed.
@@ -20,15 +22,15 @@ import java.util.Optional;
  * int...)}):
  * <ul>
  *   <li>a function is {@code StepAddress.of(id)}, its whole text;</li>
- *   <li>a step is {@code .step("steps", i)} in a request, an {@code Items} or an {@code Each}, and
- *       {@code .step("page", 0)}, the call, in a paginate; the text of the step, from its first word;</li>
+ *   <li>a step is {@code .step("steps", i)} in a request, a feed, an {@code Items} or an {@code Each}; the text of
+ *       the step, from its first word;</li>
  *   <li>a field of a function or a step is {@code .part(field)}, with the name of the model record's component, an
  *       element of a list field {@code .part(field).index(i)} and an entry of a map field
  *       {@code .part(field).key(name)}; the headers of a request are {@code .part("headers").key(name).index(i)}. A
  *       field that holds a value, a query or a name is the text of that value, query or name; a field that holds a
  *       record the author writes as a line of its own ({@code body}, {@code retry}, an element of {@code accept}, a
- *       part of a multipart body, {@code cursor}, {@code until}, {@code readAhead}, {@code keepPages}) is that
- *       line;</li>
+ *       part of a multipart body, and the {@code start}, {@code next} and {@code stop} of a feed) is that line, with
+ *       its own fields under it ({@code .part("start").part("url")});</li>
  *   <li>the parts of a query are found under the query's own address: {@code .part("input")} for its input (the text
  *       from its first term to the input's last term), {@code .part("text")} for the raw literal of a language query,
  *       {@code .part("bindings").key(name)}, {@code .part("expression")} and {@code .part("bind")} for the name after
@@ -39,23 +41,22 @@ import java.util.Optional;
  *       <code>expires</code> {@code .part("expires")}; its headers {@code .part("headers").key(name).index(i)}. The
  *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login.</li>
  * </ul>
- * A field that the model has and the text left out (a request without a body, a paginate without
- * <code>read-ahead</code>) has no place.
+ * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
+ * no place.
  */
 public final class SourceMap {
 
-    // the field of a function that holds its steps, by the function's id
+    // the field of a function, of an items step and of an each step that holds its steps
     static final String STEPS = "steps";
-    static final String PAGE = "page";
 
     private final String file;
     private final Map<Object, SourcePlace> places;
-    private final Map<String, String> stepFields;
+    private final Set<String> functions;
 
-    SourceMap(String file, Map<Object, SourcePlace> places, Map<String, String> stepFields) {
+    SourceMap(String file, Map<Object, SourcePlace> places, Set<String> functions) {
         this.file = file;
         this.places = Collections.unmodifiableMap(new LinkedHashMap<>(places));
-        this.stepFields = Collections.unmodifiableMap(new LinkedHashMap<>(stepFields));
+        this.functions = Collections.unmodifiableSet(new LinkedHashSet<>(functions));
     }
 
     /**
@@ -83,15 +84,6 @@ public final class SourceMap {
      */
     public Optional<SourcePlace> topic() {
         return get(Key.of(Key.TOPIC));
-    }
-
-    /**
-     * The <code>limit</code> line.
-     *
-     * @return the place, or empty when the text has none
-     */
-    public Optional<SourcePlace> limit() {
-        return get(Key.of(Key.LIMIT));
     }
 
     /**
@@ -189,7 +181,7 @@ public final class SourceMap {
 
     /**
      * A step of a function, by its index path: the index of the step in the function's steps, then, for a step
-     * under an {@code Items} or an {@code Each}, its index there. The step of a paginate is its call, index 0.
+     * under an {@code Items} or an {@code Each}, its index there.
      *
      * @param functionId the function's id
      * @param index      the step's index in the function
@@ -197,11 +189,10 @@ public final class SourceMap {
      * @return the place, or empty when there is no such step
      */
     public Optional<SourcePlace> step(String functionId, int index, int... nested) {
-        String field = stepFields.get(functionId);
-        if (field == null) {
+        if (!functions.contains(functionId)) {
             return Optional.empty();
         }
-        StepAddress address = StepAddress.of(functionId).step(field, index);
+        StepAddress address = StepAddress.of(functionId).step(STEPS, index);
         for (int each : nested) {
             address = address.step(STEPS, each);
         }
@@ -245,7 +236,6 @@ public final class SourceMap {
 
         static final String SPECIFICATION = "specification";
         static final String TOPIC = "topic";
-        static final String LIMIT = "limit";
         static final String CERTIFICATE = "certificate";
         static final String HEADER = "header";
         static final String VARIABLE = "variable";

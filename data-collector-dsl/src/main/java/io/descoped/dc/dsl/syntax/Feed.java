@@ -1,0 +1,39 @@
+package io.descoped.dc.dsl.syntax;
+
+import java.util.List;
+
+/**
+ * <code>feed name url { line... start step... next stop }</code>: a function that pages through a source, one
+ * request for each page, and runs its steps on each answer.
+ *
+ * @param span   where it is in the text
+ * @param trivia the comments and blank lines around it
+ * @param name   the name of the function
+ * @param url    the URL of a page, or {@code null} after a mistake
+ * @param lines  the request lines, in order
+ * @param paging the <code>start</code>, <code>next</code> and <code>stop</code> lines, in the order written
+ * @param steps  the steps, in order
+ * @param close  the comments and blank lines before its closing <code>}</code>
+ */
+public record Feed(Span span, Trivia trivia, Name name, Value url, List<RequestLine> lines, List<FeedLine> paging,
+        List<Step> steps, Leading close)
+        implements Function {
+
+    /**
+     * Creates the node; the lists are copied.
+     *
+     * @param span   where it is in the text
+     * @param trivia the comments and blank lines around it
+     * @param name   the name of the function
+     * @param url    the URL of a page, or {@code null} after a mistake
+     * @param lines  the request lines, in order
+     * @param paging the <code>start</code>, <code>next</code> and <code>stop</code> lines, in the order written
+     * @param steps  the steps, in order
+     * @param close  the comments and blank lines before its closing <code>}</code>
+     */
+    public Feed {
+        lines = List.copyOf(lines);
+        paging = List.copyOf(paging);
+        steps = List.copyOf(steps);
+    }
+}

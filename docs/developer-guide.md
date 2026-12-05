@@ -328,15 +328,15 @@ Pins hold behaviour the golden runs do not reach, on the code as it is, odd beha
 [Architecture](architecture.md#odd-behaviours-the-engine-keeps)); a change to the engine that moves one changes its
 pin on purpose. `ExpressionPinsTest` (core) and `ExpressionCallSitePinsTest` pin the expression language and where
 each call site uses it. `EngineShapePinsTest` pins shapes as text against the scripted source: a request under a
-request with `retry while` follows the rule too, an answer with no items ends the steps, a `store` under a paginate
-stores the item, and a worker topic that differs from the specification's.
+request with `retry while` follows the rule too, an answer with no items ends the steps, a `store` in a feed stores
+the item, and a worker topic that differs from the specification's.
 `WorkerHealthPinTest` pins the worker's health JSON (`golden/health/worker.txt`: every property, with the values of
 time and of the machine masked), `WorkerHealthEventsTest` that it is built from the engine's events alone,
 `EngineEventsPinTest` the events an observer hears (`golden/events`) and `EngineObserverMetricsTest` the Prometheus
 metrics of a run, all from text.
 
 Defects found by reading are pinned the same way, each reproduced first, so the change that fixes one changes its
-test: `DefectPinsTest` (now holding the fixes: a paginate without read-ahead reads one page at a time; a position
+test: `DefectPinsTest` (now holding the fixes: a feed without read-ahead reads one page at a time; a position
 without content holds nothing back), and in
 data-collector-server `DisagreeingMarksPinTest` (a lost buffer folder of the entry topic loses a page of entries, on
 the filesystem provider) and `SharedTopicPinTest` (two specifications on one topic: the first to end discards what
@@ -345,7 +345,7 @@ the other has buffered).
 `RefusingContentStore` (`io.descoped.dc.test.content`) wraps a store so that it fails at a named position: the publish
 that holds it writes the positions before it, then it and every later publish to the topic are refused.
 `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish` uses it with a feed the test scripts, which answers any
-cursor.
+position.
 
 ### Simulated sources
 
@@ -514,16 +514,17 @@ per position, in order, no position twice, nothing at or after a refused publish
 in order, and only when every entry of it is in the stream; and the resume completes the stream.
 
 A case is the text of a specification and the script of its source, made from a seed and a number (`CaseGenerator`;
-the same seed and number give the same case on every machine): one `get` of a list or a paginate of up to 8 pages of
-up to 12 entries (an empty page, a short last page, a page without its items field), JSON or XML, split by jq, XPath,
+the same seed and number give the same case on every machine): one `get` of a list or a feed of up to 8 pages of
+up to 12 entries (an empty page, a short last page, a page without its items field), paged by position or by page
+number, ending at a page whose `next` is `null` or at its `stop when`, read ahead 0 to 5, JSON or XML, split by jq, XPath,
 `json-items` or `xml-items`, keys read by a query, a regular expression or an expression, items that store at once or
 call their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
-bodies), `each`, variables, headers, `retry while`, `accept`, entry limits and 1, 2, 4 or the default number of
-threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
+bodies), `each`, variables, headers, `retry while`, `accept`, the task's entry limit and 1, 2, 4 or the default
+number of threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
 `accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without
 its items field, an entry without its key, every document of a page refused, a refused publish, a stop at the n-th
 request, or an entry limit that cuts the run. After the fault, the case runs again on the same topic and store with
-no fault, and the stream must then be the stream of the case without the fault. What a case leaves out, and why, is
+no fault, resuming from its page mark, and the stream must then be the stream of the case without the fault. What a case leaves out, and why, is
 in the comment of `CaseGenerator`. The default run is 400 cases of seed 1, and checks that they cover every shape and
 every kind of fault (`CaseCoverage`). A case that breaks a guarantee is made as small as it can be (`CaseShrinker`),
 and the failure shows its seed, number, text, script and outcome.
@@ -636,22 +637,14 @@ public class Collect {
                   topic "events"
                   header accept = "application/xml"
 
-                  var baseURL      = "https://api.example.com"
-                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+                  var baseURL = "https://api.example.com"
 
-                  paginate page-loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 5
-                    keep-pages
-                    call page()
-                  }
-
-                  get page "${baseURL}/events?position=${fromPosition}&pageSize=10" {
+                  feed events "${baseURL}/events?position=${position}&pageSize=10" {
+                    start position = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next position = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
                 """);
@@ -670,6 +663,7 @@ public class Collect {
                     .specification(read.specification())
                     .configuration(configuration)
                     .contentStore(contentStore)
+                    .readAhead(5)
                     .build()
                     .run();
         }
@@ -684,13 +678,15 @@ public class Collect {
 | `specification(Specification)` | The model of the specification (`io.descoped.dc.api.model.Specification`), as `SpecificationReader.read(file, text)` reads it from the [specification language](specification-language.md). It is immutable, so one model can be given to many workers, also running at once. `build()` checks the model and compiles its texts and queries. |
 | `header(name, value)` | A request header sent with every request, unless the specification has headers of its own; then only those are sent. The value is sent as written, never evaluated. |
 | `variable(name, value)` | A variable of the run. It is a value: used as it is and never evaluated, also a text that holds `${...}`, and it wins over the specification's variable of the same name for the whole run, which is then not evaluated. |
-| `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the resume marks it reads, and what it publishes. |
+| `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the page marks it reads, and what it publishes. |
 | `contentStore(ContentStore)` | The content store to use; the worker never closes it. Without it, each `build()` creates one, logs a warning, and the worker closes that store when the run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
 | `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
-| `stopAtNumberOfIterations(Integer)` | End the stream early, as `limit n entries` does, and wins over it: the count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. Meant for tests. |
+| `stopAtNumberOfIterations(Integer)` | The task's entry limit (`PUT /tasks?limit=`): the stream ends early. The count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. `null`, or not called: the configuration's `data.collector.task.limit`, or no limit. |
+| `readAhead(Integer)` | The task's read-ahead (`PUT /tasks?read-ahead=`): how many positions a feed reads ahead of what is published. `null`, or not called: the configuration's `data.collector.task.read-ahead`, or 0. |
+| `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
 | `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
 | `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
 
@@ -718,7 +714,8 @@ if (check.hasErrors()) {
 To try one page against a saved response, with nothing sent and nothing stored, call `DryRun.run`, as the server's
 `POST /specifications/dry-run` does. It runs the same check first and throws its `PlanException`, refuses what it
 cannot try with a `DryRunRefusedException`, and gives back what the page would do: the request, the items with their
-positions and what each would store, the calls, the `next` values and the paginate's `until`
+positions and what each would store, the calls, and for a feed its next paging value, whether it ends at the page
+and the page mark
 ([Specification language](specification-language.md#a-dry-run-of-one-page)). The tests of data-collector-core print a
 result as text with `DryRunPrinter`.
 
@@ -802,7 +799,7 @@ the deployment's `module-info.java`, and its name in `META-INF/services/io.desco
 the class path. On the module path, the package of the functions' class must be exported, or opened, to
 `org.apache.commons.jexl3`, which calls the methods. The engine in data-collector-core (`uses` the service) loads the
 providers once, when the first expression is compiled, and shares the object among every expression of every worker.
-A name that is not an identifier, is taken, or is `ENV`, `cast`, `convert` or `contentStream` makes every evaluation
+A name that is not an identifier, is taken, or is `ENV`, `cast` or `convert` makes every evaluation
 fail with an error that names it, and the name hides a context variable of the same name. A test of a provider runs
 on the class path (`ExpressionFunctionsTest` in the enhetsregisteret sample): the service loader skips a provider that
 `META-INF/services` names when its class is in a named module, and a module's tests are patched into the module.
@@ -975,10 +972,10 @@ stream (`StreamWriter`). What it calls and when:
 | `contentKeys(topic, position)` | the contract suite (`ContentStoreContract`); the engine does not call it | The content keys buffered for the position. |
 | `lock(topic)`, `unlock(topic)` | the writer, around each release | Serialize publishing per topic. |
 | `publish(topic, positions...)` | the writer, with the positions released together, in source order | Write each position's buffers as one message, then drop the buffers. |
-| `addPaginationDocument(topic, position, contentKey, content, httpRequestInfo)` | a `paginate` with `keep-pages`, when the page is complete | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
+| `addPaginationDocument(topic, position, contentKey, content, httpRequestInfo)` | a feed, when a page is complete; the position is the page mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
 | `discard(topic, positions...)` | the writer, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
-| `lastPosition(topic)` | `contentStream.lastPosition()` and related expressions | The last published position, or null. |
+| `lastPosition(topic)` | the worker, when a run starts, for the topic and `<topic>-pages` (`CommittedPositions`) | The last published position, or null. |
 | `limits()` | a caller that wants to know them, and the contract suite | The limits the store was built with: the longest position and the most one write carries. The store's producers check each write against the same limits. |
 | `contentStream()` | the server (integrity check, recovery, raw data dump) | Producers and consumers per topic. |
 | `monitor()` | the worker's health monitor | A `HealthContentStreamMonitor`. |

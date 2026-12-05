@@ -1,1 +1,1 @@
-31:10 [680-686] syntax.expected: expected 'form' or 'text' after 'body', found a string
+25:10 [590-596] syntax.expected: expected 'form' or 'text' after 'body', found a string

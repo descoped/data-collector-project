@@ -3,6 +3,7 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Items;
@@ -95,23 +96,25 @@ class CommentsTest {
                 request.close().comments().getFirst().text());
         assertEquals("// after the closing brace of a request of a login", request.trivia().lineEnd().text());
         assertEquals(1, specification.close().blankLines());
-        Request page = assertInstanceOf(Request.class, specification.functions().get(2));
-        Items items = assertInstanceOf(Items.class, page.steps().get(1));
+        Feed page = assertInstanceOf(Feed.class, specification.functions().get(1));
+        Items items = assertInstanceOf(Items.class, page.steps().getFirst());
         assertEquals("// before the closing brace of items", items.close().comments().getFirst().text());
+        assertEquals("// before the closing brace of a feed", page.close().comments().getFirst().text());
         assertEquals("// after the closing brace of items", items.trivia().lineEnd().text());
     }
 
     @Test
     void aCommentBetweenTheTokensOfAStatementIsAnchoredToTheTokenItFollows() {
         Specification specification = Texts.valid(Texts.read(EVERY_PLACE)).tree().specification();
-        Request page = assertInstanceOf(Request.class, specification.functions().get(2));
-        Items items = assertInstanceOf(Items.class, page.steps().get(1));
+        Feed page = assertInstanceOf(Feed.class, specification.functions().get(1));
+        Items items = assertInstanceOf(Items.class, page.steps().getFirst());
         // items jq '.items[]' // ... key jq '.id' with { id , other = name } { // ...
         var inner = items.trivia().inner();
         assertEquals(2, inner.size());
         assertEquals(2, inner.getFirst().afterToken());
         assertEquals(14, inner.getLast().afterToken());
         assertTrue(inner.getLast().comment().text().contains("after the opening brace of items"));
-        assertNull(page.trivia().lineEnd());
+        Request token = assertInstanceOf(Request.class, specification.functions().getFirst());
+        assertNull(token.trivia().lineEnd());
     }
 }

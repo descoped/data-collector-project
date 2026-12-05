@@ -1,1 +1,1 @@
-30:3 [633-636] syntax.expected: expected a function (get, post, put, delete, paginate) or '}', found 'gte'
+24:3 [543-546] syntax.expected: expected a function (get, post, put, delete, feed) or '}', found 'gte'

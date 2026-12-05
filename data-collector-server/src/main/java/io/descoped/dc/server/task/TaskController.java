@@ -9,6 +9,7 @@ import io.descoped.dc.server.specification.CheckedSpecification;
 import io.descoped.dc.server.specification.DiagnosticsAnswer;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.specification.SpecificationBody;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 import org.slf4j.Logger;
@@ -20,7 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Serves {@code /tasks}: starts a specification, lists the running ones and cancels one.
+ * Serves {@code /tasks}: starts a specification, with the settings of its task as query parameters
+ * ({@link TaskSettings}), lists the running ones and cancels one.
  */
 public class TaskController implements Controller {
 
@@ -72,19 +74,31 @@ public class TaskController implements Controller {
     }
 
 
+    // settings that are refused create no task, and the body is not read: the answer says why
     private void createWorkerTask(HttpServerExchange exchange) {
-        SpecificationBody.receive(exchange, maxBodyBytes, this::createWorkerTask);
+        TaskSettings settings;
+        try {
+            settings = TaskSettings.of(exchange.getQueryParameters());
+        } catch (IllegalArgumentException e) {
+            ObjectNode answer = JsonParser.createJsonParser().createObjectNode();
+            answer.put("message", e.getMessage());
+            exchange.setStatusCode(400);
+            exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
+            exchange.getResponseSender().send(JsonParser.createJsonParser().toPrettyJSON(answer));
+            return;
+        }
+        SpecificationBody.receive(exchange, maxBodyBytes, (received, body) -> createWorkerTask(received, body, settings));
     }
 
     // a specification that is refused creates no task: the answer lists why, with the warnings of the check
-    private void createWorkerTask(HttpServerExchange exchange, String body) {
+    private void createWorkerTask(HttpServerExchange exchange, String body, TaskSettings settings) {
         CheckedSpecification checked = SpecificationBody.check(SpecificationBody.BODY, body);
         if (checked.hasErrors()) {
             refuse(exchange, new RefusedSpecificationException(checked.diagnostics()));
             return;
         }
         try {
-            String workerId = workerService.createOrRejectTask(checked.model());
+            String workerId = workerService.createOrRejectTask(checked.model(), settings);
             int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
             exchange.setStatusCode(statusCode);
         } catch (RefusedSpecificationException e) {

@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - every other event, counted: the threads of the pages and items send them, so their order is not pinned here. The end of each
  *   request (its status), which the HTTP client's threads report, is counted too.
  *
- * The kind of a function (Paginate, Get) is pinned; the kind of the step an entry fans out from (Items) is not.
+ * The kind of a function (Feed, Get) is pinned; the kind of the step an entry fans out from (Items) is not.
  *
  * The events are in golden files: run with -Dgolden.update=true to rewrite them after a deliberate change, and read
  * their diff.
@@ -80,19 +80,12 @@ class EngineEventsPinTest {
               header Authorization = "Bearer synthetic-token"
               var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test%s?page=${fromPage}" {
+              feed loop "https://source.test%s?page=${fromPage}" {
+                start fromPage = ${nextPage}
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
             }
             """;
@@ -198,33 +191,33 @@ class EngineEventsPinTest {
         }
 
         @Override
-        public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
-            note("paginateStarted " + function(paginate) + " " + prefetchThreshold);
+        public void feedStarted(NodeEvent feed, int readAhead) {
+            note("feedStarted " + function(feed) + " " + readAhead);
         }
 
         @Override
-        public void pageStarted(NodeEvent paginate) {
-            note("pageStarted " + function(paginate));
+        public void pageStarted(NodeEvent feed) {
+            note("pageStarted " + function(feed));
         }
 
         @Override
-        public void pageCompleted(NodeEvent paginate) {
-            note("pageCompleted " + function(paginate));
+        public void pageCompleted(NodeEvent feed) {
+            note("pageCompleted " + function(feed));
         }
 
         @Override
-        public void pageEntriesCompleted(NodeEvent paginate) {
-            note("pageEntriesCompleted " + function(paginate));
+        public void pageEntriesCompleted(NodeEvent feed) {
+            note("pageEntriesCompleted " + function(feed));
         }
 
         @Override
-        public void positionsExpected(NodeEvent paginate, int count) {
-            note("positionsExpected " + function(paginate) + " " + count);
+        public void positionsExpected(NodeEvent feed, int count) {
+            note("positionsExpected " + function(feed) + " " + count);
         }
 
         @Override
-        public void positionsCompleted(NodeEvent paginate, int count) {
-            note("positionsCompleted " + function(paginate) + " " + count);
+        public void positionsCompleted(NodeEvent feed, int count) {
+            note("positionsCompleted " + function(feed) + " " + count);
         }
 
         // the kind of the step an entry fans out from: left out
@@ -259,11 +252,6 @@ class EngineEventsPinTest {
         public void positionsReleased(PositionEvent first, PositionEvent last) {
             note(RELEASED + " " + first.topic() + " " + first.position() + " " + last.position());
         }
-
-        @Override
-        public void positionRead(PositionEvent position) {
-            note("positionRead " + position.topic() + " " + position.position());
-        }
     }
 
     static String name(String line) {
@@ -277,7 +265,7 @@ class EngineEventsPinTest {
             engineCase.source().script(EngineEventsPinTest::pages);
             // one place; what is pinned here does not depend on it: the events of pages and items are counted, not
             // ordered
-            engineCase.settings().configure("data.collector.worker.threads", "1");
+            engineCase.settings().configure("data.collector.worker.threads", "1").readAhead(1);
             engineCase.settings().observer(new Observer(() -> recorder.note("worker observer start"),
                     status -> recorder.note("worker observer finish " + status)));
             engineCase.listen(recorder);

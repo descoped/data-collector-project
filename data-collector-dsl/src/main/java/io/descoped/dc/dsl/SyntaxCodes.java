@@ -68,7 +68,8 @@ public final class SyntaxCodes {
 
     /**
      * A line in the wrong order: a header after the first function, a request line after a step, a <code>var</code>
-     * after a step of an items block, or a paginate line after the call. The line is read all the same.
+     * after a step of an items block, or a line of a feed out of the order request lines, start, steps, next, stop.
+     * The line is read all the same.
      */
     public static final String OUT_OF_ORDER = "syntax.out-of-order";
 

@@ -27,7 +27,7 @@ class ModelSecretsTest {
     private static final Expression EXPRESSION = new Expression(MARKER);
     private static final LanguageQuery QUERY = new LanguageQuery(Models.JQ, MARKER, null, Map.of());
     private static final String REQUEST = "request";
-    private static final String PAGINATE = "paginate";
+    private static final String FEED = "feed";
     private static final String BOUND = "bound";
     private static final Sign SIGN = new Sign("signer", "GRANT");
 
@@ -54,13 +54,13 @@ class ModelSecretsTest {
     private static List<Object> records() {
         Specification specification = specification();
         Request request = (Request) specification.functions().get(REQUEST);
-        Paginate paginate = (Paginate) specification.functions().get(PAGINATE);
+        Feed feed = (Feed) specification.functions().get(FEED);
         Accept accept = request.accept().getFirst();
         Multipart multipart = new Multipart(List.of(new Part("part", TEMPLATE, TEMPLATE, "UTF-8")));
         Login login = specification.logins().getFirst();
         List<Object> records = new ArrayList<>(List.of(specification, specification.identities().getFirst(), login,
                 login.requests().getFirst(),
-                request, paginate, paginate.cursor(), paginate.until(), new IsNull("variable"), accept, accept.when(),
+                request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, EXPRESSION, QUERY, new Eval(QUERY, BOUND, EXPRESSION),
                 new ResponseBody(), new StreamItems(StreamFormat.XML)));
@@ -83,18 +83,19 @@ class ModelSecretsTest {
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
-                        new Call(PAGINATE, ordered(entry("argument", QUERY)), List.of("required")),
+                        new Call(FEED, ordered(entry("argument", QUERY)), List.of("required")),
                         new Items(QUERY, QUERY, ordered(entry("variable", QUERY)), List.of(
                                 new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", EXPRESSION))))),
-                        new Next("next", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
-                        new Each(QUERY, List.of(new Console())),
+                        new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
-                        new Store(EXPRESSION, Map.of()),
-                        new Console()));
-        Paginate paginate = new Paginate(PAGINATE, new Cursor("from", "next"), new IsTrue(EXPRESSION), 1, true,
-                new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))), List.of()));
-        return new Specification("secrets", "Secrets", "secrets", 10L,
+                        new Store(EXPRESSION, Map.of())));
+        Feed feed = new Feed(FEED, TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))),
+                new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
+                List.of(new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))), List.of())),
+                new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
+                new Stop(QUERY, Comparison.LESS, new Eval(QUERY, BOUND, EXPRESSION)));
+        return new Specification("secrets", "Secrets", "secrets",
                 ordered(entry("Authorization", List.of(TEMPLATE))), variables, "certificates", List.of(identity), List.of(login),
-                Models.functions(request, paginate), REQUEST);
+                Models.functions(request, feed), REQUEST);
     }
 }

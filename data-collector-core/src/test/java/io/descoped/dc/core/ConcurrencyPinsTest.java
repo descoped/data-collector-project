@@ -47,9 +47,9 @@ class ConcurrencyPinsTest {
 
     static final String TOPIC = "concurrency";
     static final String JQ_ITEMS = "jq '.items[]'";
-    static final String NEXT = "next next = jq '.next'";
-    // the next of a page whose body json-items reads alone: null, so the paging ends after the first page
-    static final String NO_NEXT = "next next = ${null}";
+    static final String NEXT = "jq '.next'";
+    // the next of a page whose body json-items reads alone: null, so the feed ends after the first page
+    static final String NO_NEXT = "${null}";
     static final String PAGE_REQUEST = "GET /items?page=";
     static final String JSON_ITEMS = "json-items";
     static final String DOC = "GET /doc/";
@@ -74,26 +74,20 @@ class ConcurrencyPinsTest {
             }
             """;
 
-    // a paginate of pages of items that each ask for their document, reading ahead as the first blank says; the
-    // second blank is the split, the third the next step
+    // a feed of pages of items that each ask for their document, read ahead as the test's setting says; the first
+    // blank is the split, the second the query of the next page
     static final String PAGES = """
             specification concurrency "pages" {
               topic "concurrency"
               var next = "0"
 
-              paginate loop {
-                cursor p = next
-                until next is null
-                read-ahead %d
-                call page()
-              }
-
-              get page "https://source.test/items?page=${p}" {
+              feed loop "https://source.test/items?page=${p}" {
+                start p = ${next}
                 items %s key jq '.id' {
                   call doc(id = jq '.id')
                   store item
                 }
-                %s
+                next p = %s
               }
 
               get doc "https://source.test/doc/${id}" {
@@ -224,9 +218,9 @@ class ConcurrencyPinsTest {
                 int pages = readAhead == 1 ? 1 : 3;
                 // sixteen threads: more than the six held documents and the pages beside them, so only the read-ahead
                 // holds the pages back
-                engineCase.settings().configure(THREADS, "16");
+                engineCase.settings().configure(THREADS, "16").readAhead(readAhead);
                 ScriptedSource.Hold hold = holdDocuments(engineCase);
-                EngineCase.Run run = engineCase.start(PAGES.formatted(readAhead, JQ_ITEMS, NEXT));
+                EngineCase.Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
                 List<String> whileHeld;
                 try {
                     EngineCase.await(() -> engineCase.source().inFlight() >= pages * 2, "the documents of the pages read ahead are in flight");
@@ -254,10 +248,10 @@ class ConcurrencyPinsTest {
     @Timeout(60)
     void thatALargeReadAheadIsHeldBackByTheLimitOfPlacesAlone() throws Exception {
         try (EngineCase engineCase = quietCase()) {
-            engineCase.settings().configure(THREADS, "8");
+            engineCase.settings().configure(THREADS, "8").readAhead(1000);
             engineCase.source().script(ConcurrencyPinsTest::pagesOfTwo);
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(PAGES.formatted(1000, JQ_ITEMS, NEXT));
+            EngineCase.Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 8, "the places are taken");
                 window();
@@ -273,7 +267,7 @@ class ConcurrencyPinsTest {
     }
 
     // F21, W9, X22: with json-items each item takes one place, and a page none: four places give four requests at
-    // once, and two places under a paginate two
+    // once, and two places in a feed two
     @Test
     @Timeout(60)
     void thatJsonItemsTakesOnePlaceForEachItem() throws Exception {
@@ -293,14 +287,14 @@ class ConcurrencyPinsTest {
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
         try (EngineCase engineCase = quietCase()) {
-            engineCase.settings().configure(THREADS, "2");
+            engineCase.settings().configure(THREADS, "2").readAhead(1);
             engineCase.source().script(request -> items(request, ids(0, 20), true));
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(PAGES.formatted(1, JSON_ITEMS, NO_NEXT));
+            EngineCase.Run run = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 1, "a document is in flight");
                 window();
-                assertEquals(2, engineCase.source().maxInFlight(), "two places under a paginate, two items at once");
+                assertEquals(2, engineCase.source().maxInFlight(), "two places in a feed, two items at once");
             } finally {
                 hold.release();
             }
@@ -309,15 +303,15 @@ class ConcurrencyPinsTest {
         }
     }
 
-    // F21, X22, question 5: with one place under a paginate, json-items runs its items one at a time: the page takes
+    // F21, X22, question 5: with one place in a feed, json-items runs its items one at a time: the page takes
     // no place, so its items have the one place, and the run completes
     @Test
     @Timeout(60)
-    void thatJsonItemsWithOnePlaceUnderAPaginateCompletes() throws Exception {
+    void thatJsonItemsWithOnePlaceInAFeedCompletes() throws Exception {
         try (EngineCase engineCase = quietCase()) {
-            engineCase.settings().configure(THREADS, "1");
+            engineCase.settings().configure(THREADS, "1").readAhead(1);
             engineCase.source().script(request -> items(request, ids(0, 2), true));
-            Ending ending = engineCase.start(PAGES.formatted(1, JSON_ITEMS, NO_NEXT)).awaitEnd();
+            Ending ending = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT)).awaitEnd();
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST + 0, DOC + 0, DOC + 1), engineCase.source().lines());

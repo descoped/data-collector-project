@@ -13,7 +13,6 @@ import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
@@ -27,10 +26,9 @@ import java.util.Set;
 
 /**
  * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
- * {@link IdentityReader}, in the order <code>topic</code>, <code>limit</code>, <code>header</code>,
- * <code>certificate</code>, <code>var</code>, <code>identity</code>, <code>auth</code> ({@link LoginWriter}): a
- * specification without an entry limit has no
- * <code>limit</code> line, a variable without a value is <code>var name</code>, and an identity has its lines in the
+ * {@link IdentityReader}, in the order <code>topic</code>, <code>header</code>, <code>certificate</code>,
+ * <code>var</code>, <code>identity</code>, <code>auth</code> ({@link LoginWriter}): a variable without a value is
+ * <code>var name</code>, and an identity has its lines in the
  * order of the model's fields, its claims last. A field of the specification or of an identity has no address in a
  * diagnostic, only its field.
  */
@@ -50,9 +48,6 @@ final class HeaderWriter {
         List<Header> lines = new ArrayList<>();
         lines.add(new Topic(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 ValueWriter.plain(printing, specification.topic(), null, "topic", "the topic")));
-        if (specification.entryLimit() != null) {
-            lines.add(new Limit(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(specification.entryLimit())));
-        }
         RequestLineWriter.headers(printing, specification.headers(), null, "headers", lines);
         if (specification.certificate() != null) {
             lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,

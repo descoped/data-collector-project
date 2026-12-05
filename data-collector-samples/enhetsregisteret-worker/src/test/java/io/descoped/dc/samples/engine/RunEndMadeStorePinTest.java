@@ -37,25 +37,17 @@ class RunEndMadeStorePinTest {
     static final String PAGES_TOPIC = TOPIC + "-pages";
 
     // pages under the path: each entry is stored and published, each complete page committed, and the next page read
-    // once every entry of a page is published. The blank is the path
+    // once every entry of a page is published (the worker reads ahead 1). The blank is the path
     static final String PAGES = """
             specification EVENTS "events" {
               topic "events"
-              var nextPage = "0"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                keep-pages
-                call page()
-              }
-
-              get page "https://api.example.test%s?page=${fromPage}" {
+              feed loop "https://api.example.test%s?page=${fromPage}" {
+                start fromPage = 0
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
             }
             """;
@@ -79,6 +71,7 @@ class RunEndMadeStorePinTest {
         return Worker.newBuilder()
                 .specification(ExampleSpecifications.read("events.dc", PAGES.formatted(path)))
                 .configuration(configuration(source))
+                .readAhead(1)
                 .keepContentStoreOpenOnWorkerCompletion(keepContentStoreOpen)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, status) -> RecordingContentStoreInitializer.CALLS.add("finish " + status)))

@@ -1,1 +1,1 @@
-28:3 [588-589] syntax.expected: expected a query after '=' (jq '...', xpath '...', regex '...', body, json-items, xml-items or ${...}), found '}'
+22:3 [498-499] syntax.expected: expected a query after '=' (jq '...', xpath '...', regex '...', body, json-items, xml-items or ${...}), found '}'

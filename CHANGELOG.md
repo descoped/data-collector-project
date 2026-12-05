@@ -153,6 +153,13 @@ may change. Every such change is listed here.
   Toll and the two SKE BRSV examples declare their logins: their crawls start where the data is, and no request
   repeats a token header or a `require` for it; their golden runs are unchanged. See
   [Specification language](docs/specification-language.md#logins).
+- **A task has settings.** `PUT /tasks?limit=…&read-ahead=…&debug=…` gives a task its entry limit, how many
+  positions its feeds read ahead, and whether it logs each response it fetches; each is optional, and one the request
+  does not give is the server's default, `data.collector.task.limit` (none), `data.collector.task.read-ahead` (0) and
+  `data.collector.task.debug` (`false`). A setting that is not one, given twice or with a value it does not take is
+  answered `400` with a message, and the body is not read. `WorkerBuilder` has `readAhead(Integer)` and
+  `debug(Boolean)` beside `stopAtNumberOfIterations(Integer)`, which now takes `null` for the configuration's
+  default. See [REST API](docs/rest-api.md#put-tasks).
 
 ### Changed
 
@@ -375,6 +382,39 @@ may change. Every such change is listed here.
   change. `start-function` is the kind of the start function (`Paginate`), where it was the name of a Java class
   (`io.descoped.dc.api.node.Paginate`). A worker's start position is the first position it published: when the
   first publish fails, it stays empty instead of naming the position that was not published.
+- **A feed replaces `paginate` and the request it called.** `feed name "url" { request lines; start name = value;
+  steps; next name = query; stop when value op value }` asks for a source page by page: the URL reads the paging
+  value, `start` gives the first one (or `start name = get "url" query` asks for it), `next` reads the next one from
+  the page, and the optional `stop when` compares two values of the page with `=`, `!=`, `<`, `<=`, `>` or `>=`, two
+  numbers as numbers. A feed ends where its `next` gives `null`, where a page has no items, or where its `stop when`
+  holds, and nowhere else. A feed's variables are those of the call of it, the same on every page. The model has
+  `Feed`, `Start`, `Stop` and `Comparison` (`io.descoped.dc.api.model`); the syntax tree `Feed`, `Start`, `Next`,
+  `Stop` and `Comparison`; the reader, the printer, the formatter, the source map (`loop:start`, `loop:next:query`,
+  `loop:stop:left`) and the random models carry feeds. New checks: `check.next-name`, a `next` of another name than
+  the `start`; `variable.paging-unread`, a feed whose URL does not read its paging value; and `variable.unset` for a
+  `start`, `next` or `stop` that reads a value no call path sets. Every example in `examples/specs` and `page-test.dc`
+  is a feed now; the fresh golden runs are unchanged. See
+  [Specification language](docs/specification-language.md#feeds).
+- **Resuming is dc's.** Each complete page of a feed is kept in `<topic>-pages` under its page mark, a JSON object of
+  the feed's id, a hash of the values its request reads besides its paging value, the page's paging value and the
+  next one (`{"feed":"enheter","values":"…","page":4,"next":5}`); the content key stays `page`. A later run of the same
+  feed with the same values starts from the mark's next paging value, or from the page itself when the feed ended
+  there, and writes nothing twice. Before, a specification computed where to resume with `contentStream` in a
+  variable, and the page topic's positions were the cursor's values. A feed always keeps its pages. The golden files
+  of the pages have the new positions, and the resumed golden runs of FREG and Sirius give the stream of a fresh run;
+  those of the HTML list and MoveIt resume at the page after the last one kept, not on it.
+- **The entry limit, the read-ahead and the logging of responses are settings of the task**, not lines of the text:
+  see *A task has settings* above. A feed reads no page ahead unless the task says so.
+- **Events and health name feeds.** The event `paginateStarted` is `feedStarted(NodeEvent, int readAhead)`, a
+  function's kind is `Feed` (`start-function` in the health output, the `runStarted` event), and the request of a
+  feed's page is told as `Get` with the feed's id. A resumed run that writes nothing has no `last-position` in its
+  health: the page mark it resumes from is not a position of the stream.
+- **The dry run of a feed** tries one page of it (`function=<feed id>`): its paging value is the variable of its name,
+  when given, or its start's value; a feed whose start is a request needs it given. The answer has `next`, the next
+  paging value, and `ends`, whether the feed ends at the page, in place of the `next` values by name and `until`;
+  `keptPage` is the page mark.
+- **A start of `null` asks for no page.** Before, a paginate whose cursor was `null` asked for its first page all the
+  same, and failed there, since a `null` cannot be written into a URL.
 
 ### Removed
 
@@ -410,6 +450,18 @@ may change. Every such change is listed here.
 - **The diagnostic `plan.too-large`.** A model whose functions call each other very often is compiled, each function
   once, and runs; before, it was refused when the plan, which repeated a function at every place that called it, had
   more than 100 000 steps.
+- **`paginate`**, with its `cursor`, `until`, `read-ahead` and `keep-pages` lines and the `call` of its page, and the
+  model's `Paginate`, `Cursor`, `Condition`, `IsNull` and `IsTrue`: a feed says it (see *Changed*). `next` is no longer
+  a step of a request function: a feed's `next` gives its paging value, and a login's `next` lines are as they were;
+  `check.nested-next` is gone with it.
+- **`limit n entries`** in a specification, and the model's entry limit: the limit is a setting of the task.
+- **`console`**, the step that logged a response, and the model's `Console`: the task's `debug` setting logs each
+  response.
+- **`contentStream`**, the expression functions that read a topic's last position and last page position: where a
+  run resumes is dc's. The event `positionRead`, which told that an expression read a last position, is gone with it.
+- **Two odd behaviours of the engine.** A failure of the expression of an `until`, and an `until` that was not a
+  boolean, which failed the run (there is no `until`); and the call of a page after the first reading its arguments
+  from the response of the page before it (a feed's variables are those of the call of it, the same on every page).
 
 ### Fixed
 

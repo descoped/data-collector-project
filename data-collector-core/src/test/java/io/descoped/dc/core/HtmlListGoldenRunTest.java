@@ -53,9 +53,7 @@ class HtmlListGoldenRunTest {
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
+        ExampleSettings.apply(builder, "html-list", stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 
@@ -86,7 +84,7 @@ class HtmlListGoldenRunTest {
     }
 
     // the limit counts each page and each entry: 4 publishes the first page and cuts the second before its first book.
-    // The second run starts at the last page kept, whose books are published already, and follows its next link
+    // The second run resumes the feed at the next page of the last page kept
     @Test
     void htmlListStopAndContinue() throws Exception {
         RecordedSource.reset(RECORDING);
@@ -95,7 +93,7 @@ class HtmlListGoldenRunTest {
             run(contentStore, null);
             assertNoMiss();
             assertEquals(List.of("GET /books?page=1", "GET /books?page=2",
-                    "GET /books?page=1", "GET /books?page=2", "GET /books?page=3"), RecordedSource.requests(RECORDING));
+                    "GET /books?page=2", "GET /books?page=3"), RecordedSource.requests(RECORDING));
             assertGolden(contentStore);
         }
     }

@@ -74,9 +74,7 @@ class BrregGoldenRunTest {
                 .configuration(configuration(recording))
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
+        ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 
@@ -155,7 +153,7 @@ class BrregGoldenRunTest {
         }
     }
 
-    // without a paginate there is no resume mark: the second run asks for the whole file again, and the positions the
+    // without a feed there is no page mark: the second run asks for the whole file again, and the positions the
     // first run committed are not written twice
     @Test
     void enhetsregisteretDownloadStopAndContinue() throws Exception {

@@ -4,7 +4,6 @@ specification MOVEIT-TEST "MoveIt Test" {
   var baseURL    = "https://moveitapitest.ssb.no"
   var rootFolder = "/Home/moveitapi"
   var pageSize   = 5
-  var nextPage   = ${cast.toLong(contentStream.lastOrInitialPagePosition(1))}
 
   auth moveit {
     post "${baseURL}/api/v1/token" {
@@ -17,19 +16,12 @@ specification MOVEIT-TEST "MoveIt Test" {
 
   get find-root-folder "${baseURL}/api/v1/folders" {
     auth moveit
-    call loop(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until ${nextPage > totalPages}
-    read-ahead 8
-    keep-pages
-    call page() require folderId
-  }
-
-  get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp" {
+  feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp" {
     auth moveit
+    start page = 1
     items jq '.items[]' key jq '.id' {
       store entry
       call download-file(
@@ -38,8 +30,8 @@ specification MOVEIT-TEST "MoveIt Test" {
         uploadStamp = jq '.uploadStamp'
       ) require folderId
     }
-    next nextPage = jq '.paging.page' as lastPage | ${lastPage + 1}
-    next totalPages = jq '.paging.totalPages'
+    next page = jq '.paging.page' as lastPage | ${lastPage + 1}
+    stop when jq '.paging.page' >= jq '.paging.totalPages'
   }
 
   get download-file "${baseURL}/api/v1/folders/${folderId}/files/${position}/download" {

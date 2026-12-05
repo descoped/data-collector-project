@@ -89,14 +89,14 @@ class DryRunEndpointTest {
         String pageTest = Files.readString(SpecificationTexts.REPOSITORY
                 .resolve("data-collector-server/src/main/resources/worker.config/page-test.dc"));
 
-        JsonNode answer = tried("page", body(pageTest, 200,
+        JsonNode answer = tried("events", body(pageTest, 200,
                 feed.response().headers().firstValue("Content-Type").orElseThrow(), feed.body(),
                 Map.of("baseURL", "http://page-test.example")));
 
-        assertEquals("page", answer.get("function").textValue());
+        assertEquals("events", answer.get("function").textValue());
         assertEquals("GET", answer.get("request").get("method").textValue());
         assertEquals("http://page-test.example/api/events?position=1&pageSize=10",
-                answer.get("request").get("url").textValue(), "the cursor of the first page");
+                answer.get("request").get("url").textValue(), "the start of the feed");
         assertTrue(answer.get("request").get("auth").isNull(), "the page uses no login");
         assertTrue(answer.get("failure").isNull(), answer.get("failure")::toString);
         assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), positions(answer));
@@ -109,15 +109,17 @@ class DryRunEndpointTest {
         assertEquals("event-doc", call.get("function").textValue());
         assertEquals("1001", call.get("arguments").get("eventId").textValue());
         assertEquals("http://page-test.example/api/events/1001?type=event", call.get("request").get("url").textValue());
-        assertEquals("11", answer.get("next").get("nextPosition").textValue());
-        assertFalse(answer.get("until").booleanValue());
-        assertEquals("1", answer.get("keptPage").textValue());
+        assertEquals("11", answer.get("next").textValue());
+        assertFalse(answer.get("ends").booleanValue());
+        String mark = answer.get("keptPage").textValue();
+        assertTrue(mark.startsWith("{\"feed\":\"events\",\"values\":\"") && mark.endsWith("\",\"page\":1,\"next\":\"11\"}"),
+                "the page mark: " + mark);
         assertTrue(answer.get("failure").isNull());
         assertEquals(0, answer.get("diagnostics").size());
     }
 
-    // a jq example, enhetsregisteret-test, against a saved JSON page: its items, its next value, and the until that
-    // holds when the source has no next page
+    // a jq example, enhetsregisteret-test, against a saved JSON page, the paging value given: its items, its next
+    // value, and that the feed goes on
     @Test
     @Timeout(60)
     void thatAJqPageIsTriedAgainstSavedJson() throws IOException {
@@ -127,8 +129,8 @@ class DryRunEndpointTest {
                                            {"organisasjonsnummer": "910000002", "navn": "B"}]},
                  "page": {"number": 4}}""";
 
-        JsonNode answer = tried("enheter-page", body(specification, 200, "application/json", page,
-                Map.of("nextPage", 4)));
+        JsonNode answer = tried("enheter", body(specification, 200, "application/json", page,
+                Map.of("page", 4)));
 
         assertEquals("https://data.brreg.no/enhetsregisteret/api/enheter/?page=4&size=20",
                 answer.get("request").get("url").textValue());
@@ -136,10 +138,10 @@ class DryRunEndpointTest {
         assertEquals("{\"organisasjonsnummer\":\"910000001\",\"navn\":\"A\"}",
                 answer.get("items").get(0).get("stored").get(0).get("text").textValue());
         assertEquals("application/json", answer.get("items").get(0).get("stored").get(0).get("contentType").textValue());
-        assertTrue(answer.get("next").get("nextPage").isIntegralNumber(), "the next page is a JSON number");
-        assertEquals(5, answer.get("next").get("nextPage").longValue());
-        assertFalse(answer.get("until").booleanValue());
-        assertEquals("4", answer.get("keptPage").textValue());
+        assertTrue(answer.get("next").isIntegralNumber(), "the next page is a JSON number");
+        assertEquals(5, answer.get("next").longValue());
+        assertFalse(answer.get("ends").booleanValue());
+        assertTrue(answer.get("keptPage").textValue().contains("\"page\":4,\"next\":5"), answer.get("keptPage")::toString);
     }
 
     // a text the check refuses: 400 and its diagnostics, as PUT /tasks gives them, at their place in the text
@@ -193,30 +195,23 @@ class DryRunEndpointTest {
     @Timeout(60)
     void thatWhatCannotBeTriedIsAnsweredWithAMessage() {
         String specification = SpecificationAnswerTest.specification("paging", """
-                var more = "1"
-
-                paginate loop {
-                  cursor from = more
-                  until more is null
-                  call page()
-                }
-
-                get page "http://localhost/list?from=${from}" {
+                feed loop "http://localhost/list?from=${from}" {
+                  start from = get "http://localhost/first" jq '.first'
                   items jq '.items[]' key jq '.id' {
                     store item
                   }
-                  next more = jq '.next'
+                  next from = jq '.next'
                 }
                 """);
         String body = body(specification, 200, "application/json", "{}", Map.of());
 
         assertEquals("Give the id of the function to try, once, as the query parameter 'function'",
                 message(client.post(DRY_RUN, body)));
-        assertEquals("'loop' is a paginate, and a dry run tries one page: give the id of the function it calls, 'page'",
-                message(client.post(DRY_RUN + "?function=loop", body)));
-        assertEquals("The body is not JSON", message(client.post(DRY_RUN + "?function=page", "{\"" + SECRET)));
+        assertEquals("The start of the feed 'loop' is a request, and a dry run has one answer, the page's: give the"
+                + " paging value as the variable from", message(client.post(DRY_RUN + "?function=loop", body)));
+        assertEquals("The body is not JSON", message(client.post(DRY_RUN + "?function=loop", "{\"" + SECRET)));
         assertEquals("'response' is missing, or is not an object",
-                message(client.post(DRY_RUN + "?function=page", "{\"specification\": \"" + SECRET + "\"}")));
+                message(client.post(DRY_RUN + "?function=loop", "{\"specification\": \"" + SECRET + "\"}")));
     }
 
     static String message(ResponseHelper<String> response) {

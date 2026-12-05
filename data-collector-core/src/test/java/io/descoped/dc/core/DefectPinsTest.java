@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * changes the test on purpose. C4 is in EngineShapePinsTest; N7 and K2 need the server module
  * (DisagreeingMarksPinTest, SharedTopicPinTest). C9 and C10 are fixed (plan row 0.6): their tests now hold the fix.
  *
- * - C3 (X1, C14): a paginate without read-ahead (the default, 0) never reads ahead, so it stops after a first page
+ * - C3 (X1, C14): a feed without read-ahead (the default, 0) never reads ahead, so it stops after a first page
  *   that is not the last, and waits for ever. C6 (X2, E8) shows too: a stop does not end the wait; an interrupt does.
  * - C5 (X3): a position that stores no content is never completed. The positions after it stay buffered and are
  *   dropped at the end, and the run still reports COMPLETED.
@@ -83,20 +83,13 @@ class DefectPinsTest {
     static final String WITHOUT_READ_AHEAD = """
             specification C3 "no read-ahead" {
               topic "c3"
-              var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
-                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = 0
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
             }
             """;
@@ -104,13 +97,13 @@ class DefectPinsTest {
     // read-ahead 0 reads one page at a time, and the run completes
     @Test
     @Timeout(120)
-    void thatAPaginateWithoutReadAheadReadsOnePageAtATime() throws Exception {
+    void thatAFeedWithoutReadAheadReadsOnePageAtATime() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(DefectPinsTest::pages);
             assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
             assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
             assertEquals(List.of("1001", "1002", "1003"), engineCase.positions("c3"));
-            assertEquals(List.of("0", "1"), engineCase.positions("c3-pages"));
+            assertEquals(List.of("0", "1"), engineCase.pages("c3"));
         }
     }
 

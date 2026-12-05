@@ -1,15 +1,16 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.SpecificationDump;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
@@ -52,7 +53,7 @@ final class MaskedModel {
     private Specification specification(Specification model) {
         Map<String, Function> functions = new LinkedHashMap<>();
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
-        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), headers(model.headers()),
+        return new Specification(model.id(), model.name(), model.topic(), headers(model.headers()),
                 values(model.variables()), model.certificate(),
                 model.identities().stream().map(this::identity).toList(),
                 model.logins().stream().map(this::login).toList(), functions, model.start());
@@ -63,8 +64,13 @@ final class MaskedModel {
             case Request request -> new Request(request.id(), request.method(), url(request.url()), request.login(),
                     headers(request.headers()), request.body(), request.retry(), request.accept(),
                     steps(request.steps()));
-            case Paginate paginate -> paginate;
+            case Feed feed -> new Feed(feed.id(), url(feed.url()), feed.login(), headers(feed.headers()),
+                    feed.retry(), feed.accept(), start(feed.start()), steps(feed.steps()), feed.next(), feed.stop());
         };
+    }
+
+    private Start start(Start start) {
+        return start.isRequest() ? Start.get(start.name(), url(start.url()), start.query()) : start;
     }
 
     // a login's headers are its secrets: every value masked

@@ -80,7 +80,7 @@ public final class SpecificationReader {
         }
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
-        return new Specification(syntax.id().text(), name, topic == null ? "-" : topic, headers.entryLimit(),
+        return new Specification(syntax.id().text(), name, topic == null ? "-" : topic,
                 headers.headers(), headers.variables(), headers.certificate(), headers.identities(),
                 headers.logins(), byId, start);
     }
@@ -88,7 +88,7 @@ public final class SpecificationReader {
     private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {
         return switch (function) {
             case io.descoped.dc.dsl.syntax.Request request -> request.name();
-            case io.descoped.dc.dsl.syntax.Paginate paginate -> paginate.name();
+            case io.descoped.dc.dsl.syntax.Feed feed -> feed.name();
         };
     }
 }

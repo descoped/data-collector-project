@@ -15,12 +15,12 @@ import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
-import io.descoped.dc.dsl.syntax.Console;
-import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.Feed;
+import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -32,36 +32,31 @@ import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
-import io.descoped.dc.dsl.syntax.KeepPages;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Paginate;
-import io.descoped.dc.dsl.syntax.PaginateLine;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
-import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
-import io.descoped.dc.dsl.syntax.UntilExpression;
-import io.descoped.dc.dsl.syntax.UntilNull;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
@@ -340,7 +335,7 @@ final class Printer {
                     .query(expires.seconds()).word("seconds"));
             case Function function -> function(function);
             case RequestLine line -> requestLine(line);
-            case PaginateLine line -> paginateLine(line);
+            case FeedLine line -> feedLine(line);
             case Step step -> step(step);
             case ItemVariable variable -> line(variable.trivia(),
                     new Line().word("var").name(variable.name()).word(EQUALS).query(variable.query()));
@@ -362,8 +357,6 @@ final class Printer {
     private void header(Header header, int width) {
         switch (header) {
             case Topic topic -> line(topic.trivia(), new Line().word("topic").word(topic.topic().written()));
-            case Limit limit -> line(limit.trivia(), new Line().word("limit").word(limit.entries().written())
-                    .word("entries"));
             case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
                     .word(certificate.bundle().written()));
             case HeaderLine line -> headerLine(line);
@@ -429,12 +422,15 @@ final class Printer {
                 statements.addAll(request.steps());
                 block(request.trivia(), statements, request.close());
             }
-            case Paginate paginate -> {
-                Call call = required(paginate.call(), "the call of a paginate");
-                open(paginate.trivia(), new Line().word("paginate").name(paginate.name()).word(OPEN));
-                List<Statement> statements = new ArrayList<>(paginate.lines());
-                statements.add(call);
-                block(paginate.trivia(), statements, paginate.close());
+            case Feed feed -> {
+                Value url = required(feed.url(), "the URL of a feed");
+                open(feed.trivia(), new Line().word("feed").name(feed.name()).value(url).word(OPEN));
+                // the request lines, the start, the steps, then the next and the stop
+                List<Statement> statements = new ArrayList<>(feed.lines());
+                feed.paging().stream().filter(Start.class::isInstance).forEach(statements::add);
+                statements.addAll(feed.steps());
+                feed.paging().stream().filter(line -> !(line instanceof Start)).forEach(statements::add);
+                block(feed.trivia(), statements, feed.close());
             }
         }
     }
@@ -492,17 +488,22 @@ final class Printer {
         line(accept.trivia(), text);
     }
 
-    private void paginateLine(PaginateLine line) {
+    private void feedLine(FeedLine line) {
         switch (line) {
-            case Cursor cursor -> line(cursor.trivia(), new Line().word("cursor").name(cursor.name()).word(EQUALS)
-                    .name(cursor.variable()));
-            case UntilNull until -> line(until.trivia(), new Line().word("until").name(until.variable()).word("is")
-                    .word("null"));
-            case UntilExpression until -> line(until.trivia(), new Line().word("until")
-                    .word(until.condition().written()));
-            case ReadAhead readAhead -> line(readAhead.trivia(), new Line().word("read-ahead")
-                    .word(readAhead.positions().written()));
-            case KeepPages keepPages -> line(keepPages.trivia(), new Line().word("keep-pages"));
+            case Start start -> {
+                Line text = new Line().word("start").name(start.name()).word(EQUALS);
+                if (start.value() != null) {
+                    text.value(start.value());
+                } else {
+                    text.word("get").value(required(start.url(), "the URL of a start"))
+                            .query(required(start.query(), "the query of a start"));
+                }
+                line(start.trivia(), text);
+            }
+            case Next next -> line(next.trivia(), new Line().word("next").name(next.name()).word(EQUALS)
+                    .query(next.query()));
+            case Stop stop -> line(stop.trivia(), new Line().word("stop").word("when").query(stop.left())
+                    .word(stop.comparison().sign()).query(stop.right()));
         }
     }
 
@@ -526,9 +527,6 @@ final class Printer {
                 nesting--;
             }
             case Store store -> store(store);
-            case Next next -> line(next.trivia(), new Line().word("next").name(next.name()).word(EQUALS)
-                    .query(next.query()));
-            case Console console -> line(console.trivia(), new Line().word("console"));
             case Process process -> line(process.trivia(), new Line().word("process")
                     .word(process.processor().written()).names("yields", process.yields()));
         }
