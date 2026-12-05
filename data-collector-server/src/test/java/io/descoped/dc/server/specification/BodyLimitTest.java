@@ -95,7 +95,7 @@ class BodyLimitTest {
         assertEquals(SpecificationBody.DEFAULT_MAX_BODY_BYTES,
                 SpecificationBody.maxBodyBytes(DynamicConfiguration.builder().values(Map.of()).build()));
         assertEquals(2048, SpecificationBody.maxBodyBytes(configured("2048")));
-        for (String wrong : new String[]{"0", "-1", "ten", "4294967296"}) {
+        for (String wrong : new String[]{"0", "-1", "ten", "4294967296", " 2048"}) {
             IllegalStateException e = assertThrows(IllegalStateException.class,
                     () -> SpecificationBody.maxBodyBytes(configured(wrong)));
             assertEquals("http.max-body-bytes is not a whole number from 1 to 2147483647", e.getMessage());

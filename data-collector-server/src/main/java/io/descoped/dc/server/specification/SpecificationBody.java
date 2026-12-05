@@ -5,11 +5,14 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
+import io.undertow.io.Receiver;
 import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
-import io.undertow.io.Receiver;
 import io.undertow.util.Headers;
 import io.undertow.util.StatusCodes;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +25,8 @@ import java.util.function.BiConsumer;
  * received off the I/O thread, read into the model and checked.
  */
 public final class SpecificationBody {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SpecificationBody.class);
 
     /**
      * The name a body is read under: the file of the origin of its diagnostics.
@@ -61,7 +66,7 @@ public final class SpecificationBody {
             return DEFAULT_MAX_BODY_BYTES;
         }
         try {
-            int bytes = Integer.parseInt(value.strip());
+            int bytes = Integer.parseInt(value);
             if (bytes > 0) {
                 return bytes;
             }
@@ -94,14 +99,17 @@ public final class SpecificationBody {
         }, SpecificationBody::notRead, StandardCharsets.UTF_8);
     }
 
-    // a body too large is 413; any other failure to read it ends the exchange with 500, as Undertow's own callback does
+    // a body too large is 413, and the connection is closed so that the rest of the body is not read; any other
+    // failure to read it ends the exchange with 500, as Undertow's own callback does, and logs the failure's class only
     private static void notRead(HttpServerExchange exchange, IOException e) {
         if (e instanceof Receiver.RequestToLargeException) {
+            exchange.setPersistent(false);
             exchange.setStatusCode(StatusCodes.REQUEST_ENTITY_TOO_LARGE);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
             exchange.getResponseSender().send("{\"message\":\"The body is larger than the server reads for a specification\"}");
             return;
         }
+        LOG.debug("The body of a specification was not read: {}", e.getClass().getName());
         exchange.setStatusCode(StatusCodes.INTERNAL_SERVER_ERROR);
         exchange.endExchange();
     }
