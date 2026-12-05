@@ -37,6 +37,7 @@ import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.util.OwnThread;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -430,13 +431,14 @@ public class Worker {
     }
 
     /**
-     * Runs the worker in the common fork-join pool.
+     * Runs the worker on a thread of its own, named {@code dc-worker-<worker id>}: never in the JVM's common pool,
+     * whose one thread on a machine with one or two processors a run would hold for as long as it lasts.
      *
      * @return the future output context of the start node
      */
     public CompletableFuture<ExecutionContext> runAsync() {
         return CompletableFuture
-                .supplyAsync(this::run)
+                .supplyAsync(this::run, OwnThread.named("dc-worker-" + workerId))
                 .exceptionally(throwable -> {
                     if (throwable instanceof RuntimeException runtimeException) {
                         throw runtimeException;

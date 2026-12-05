@@ -4,12 +4,15 @@ import io.descoped.dc.server.db.SequenceDbHelper;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.integrity.IntegrityCheckService;
+import io.descoped.dc.test.server.BusyCommonPool;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +62,53 @@ class RecoveryServiceTest {
         } finally {
             recoveryStore.close();
             store.close();
+        }
+    }
+
+    // An integrity check and a recovery each run on a thread of their own. They once ran in the JVM's common pool,
+    // which has one thread on a machine with one or two processors: behind a task or the export of a topic, which held
+    // that thread, a check and a recovery were accepted and never started. Here the pool is held by other work, on any
+    // machine, and both still run and end (the topic is empty: the check waits 1 s for a first message, and the
+    // recovery has no index to read)
+    @Test
+    @Timeout(60)
+    void thatACheckAndARecoveryDoNotNeedTheCommonPool() throws Exception {
+        Path location = Path.of("target", "recovery-service-own-threads-test");
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("content.stream.connector", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
+                .value("data.collector.integrityCheck.dbSizeInMb", "10")
+                .value("data.collector.integrityCheck.database.location", "./" + location)
+                .build();
+        Files.createDirectories(SequenceDbHelper.getSequenceDatabaseLocation(configuration));
+        ContentStoreComponent store = ContentStoreComponent.create(configuration);
+        RecoveryContentStoreComponent recoveryStore = RecoveryContentStoreComponent.create(configuration);
+        IntegrityCheckService integrity = new IntegrityCheckService(configuration, store);
+        RecoveryService recovery = new RecoveryService(configuration, store, recoveryStore);
+        try {
+            // the pool is let go before the services are stopped: a stop waits for a job, also for one that is
+            // queued on the pool
+            try (BusyCommonPool _ = BusyCommonPool.hold()) {
+                assertTrue(integrity.createJob("checked"));
+                await(() -> !integrity.isJobRunning("checked"), "the check has run and ended");
+
+                assertTrue(recovery.createRecoveryWorker("source", "target"));
+                await(() -> !recovery.isActive("source"), "the recovery has run and ended");
+            }
+        } finally {
+            integrity.stop();
+            recovery.stop();
+            recoveryStore.close();
+            store.close();
+        }
+    }
+
+    private static void await(BooleanSupplier condition, String what) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < deadline, "not within 30 s: " + what);
+            Thread.sleep(50);
         }
     }
 }
