@@ -90,11 +90,6 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.secrets</groupId>
-            <artifactId>secrets-provider-dynamic-configuration</artifactId>
-            <version>${secrets-provider.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.descoped.secrets</groupId>
             <artifactId>secrets-provider-google-secret-manager</artifactId>
             <version>${secrets-provider.version}</version>
         </dependency>
@@ -170,6 +165,8 @@
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
         <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!-- the samples run on the class path, where the secrets client is in the unnamed module -->
+        <native-access.argLine>--enable-native-access=ALL-UNNAMED</native-access.argLine>
     </properties>
 
     <modules>
@@ -188,7 +185,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
                         <argLine>
-                            @{argLine} ${preview.argLine}
+                            @{argLine} ${preview.argLine} ${native-access.argLine}
                             -Xmx1500m
                         </argLine>
                     </configuration>

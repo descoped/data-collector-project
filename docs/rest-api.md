@@ -227,7 +227,7 @@ A specification is refused for:
 | `lower.*` | The engine cannot run what the model says, for example a query language other than `jq`, `xpath` and `regex` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
 | `expression.*`, `query.*` | A text or a query a run evaluates does not compile: a wrong expression, a query that does not compile, a `${` in a query ([the check of a specification](architecture.md#the-check-of-a-specification)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
-| `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
+| `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.secrets.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
 `specification.empty`, `process.unknown-processor` and `security.unknown-bundle` have no address, no field and no
 place. The log of a refusal names the codes only. The answer goes to the caller who sent the text, and a message
@@ -347,7 +347,7 @@ Content-Type: application/json
 
 Every task gets the whole server configuration, its own limit of items worked on at once (`data.collector.worker.threads`) and an HTTP
 client configured from the `data.collector.http.*` keys. Certificates come from `data.collector.certs.directory`, or
-from Google Secret Manager when `data.collector.sslBundle.provider` is set. See
+from the secrets provider in `data.collector.sslBundle.secrets.provider` when it is set. See
 [Administration](administration.md#configuration-reference).
 
 ### GET /tasks

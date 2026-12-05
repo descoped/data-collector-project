@@ -36,17 +36,15 @@ class AltinnProdWorkerTest {
             .value("avro-file.sync.interval", Long.toString(200))
             .value("listing.min-interval-seconds", "0")
 
-            .value("data.collector.sslBundle.provider", "google-secret-manager")
-            .value("data.collector.sslBundle.gcp.projectId", "descoped-team")
-            .value("data.collector.sslBundle.gcp.serviceAccountKeyPath", "/Users/oranheim/bin/descoped-team-rawdata-altinn3-8bc551b20687.json")
+            .value("data.collector.sslBundle.secrets.provider", "google-secret-manager")
+            .value("data.collector.sslBundle.secrets.project-id", "descoped-team")
             .value("data.collector.sslBundle.type", "p12")
             .value("data.collector.sslBundle.name", "ssb-test-certs")
             .value("data.collector.sslBundle.archiveCertificate", "ssb-prod-p12-certificate")
             .value("data.collector.sslBundle.passphrase", "ssb-prod-p12-passphrase")
 
-            .value("rawdata.encryption.provider", "google-secret-manager")
-            .value("rawdata.encryption.gcp.serviceAccountKeyPath", "/Users/oranheim/bin/descoped-team-rawdata-altinn3-8bc551b20687.json")
-            .value("rawdata.encryption.gcp.projectId", "descoped-team")
+            .value("rawdata.encryption.secrets.provider", "google-secret-manager")
+            .value("rawdata.encryption.secrets.project-id", "descoped-team")
             .value("rawdata.encryption.key", "rawdata-staging-altinn3-encryption-key")
             .value("rawdata.encryption.salt", "rawdata-staging-altinn3-encryption-salt")
             .build();

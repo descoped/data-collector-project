@@ -55,15 +55,13 @@ public class Server {
         DynamicConfiguration configuration = configurationBuilder.build();
 
         /*
-         * Delegated certificate loader from Google Secret Manager is placed here, because we don't won't a
-         * dependency in the data collector to any host aware libraries such as the Google Secret Manager.
-         * The supplier is wrapped by the BusinessSSLResourceSupplier and passes an implementing instance of
-         * BusinessSSLBundle to Worker.useBusinessSSLResourceSupplier() in the Core module.
-         *
-         * Please note: only Google Secret Manager is supported!
+         * The certificate bundle from a secrets provider (data.collector.sslBundle.secrets.provider: any provider of
+         * secrets-client the image ships) is read here, so the core does not depend on a secret store. The supplier is
+         * wrapped by the BusinessSSLResourceSupplier and passes a BusinessSSLResource to
+         * Worker.useBusinessSSLResourceSupplier() in the core module.
          */
 
-        String businessSslResourceProvider = configuration.find("data.collector.sslBundle.provider").orElse(null);
+        String businessSslResourceProvider = configuration.find(SecretManagerSSLResource.PROVIDER_KEY).orElse(null);
         Supplier<SecretManagerSSLResource> sslResourceSupplier = () -> new SecretManagerSSLResource(configuration);
 
         UndertowApplication application = UndertowApplication.initializeUndertowApplication(configuration,

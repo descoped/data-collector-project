@@ -1,5 +1,6 @@
 package io.descoped.dc.core.security;
 
+import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import org.slf4j.Logger;
@@ -12,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -100,12 +100,11 @@ class CertificateScanner {
             return FileVisitResult.TERMINATE;
         }
 
-        // secrets-client 2 read a missing passphrase as empty; 3 throws
-        builder.passphrase(hasSecret(secretsClient, SECRET_PASSPHRASE) ? secretsClient.readChars(SECRET_PASSPHRASE) : new char[0]);
+        builder.passphrase(passphrase(secretsClient));
 
         // optional: the bundle's trust anchors, a PEM file of CA certificates, for servers whose chain is not in cacerts
         if (hasSecret(secretsClient, TRUST_CERTIFICATES)) {
-            Path trustCertificatesFile = file.getParent().resolve(secretsClient.readString(TRUST_CERTIFICATES));
+            Path trustCertificatesFile = file.getParent().resolve(fileName(secretsClient, TRUST_CERTIFICATES));
             if (!trustCertificatesFile.toFile().exists()) {
                 // as for the bundle's other files: an incomplete bundle ends the scan
                 LOG.warn("Skipping bundle '{}'. Could not find the file named by {}", bundleName, TRUST_CERTIFICATES);
@@ -124,14 +123,14 @@ class CertificateScanner {
             return false;
         }
 
-        Path privateKeyFile = file.getParent().resolve(secretsClient.readString(PRIVATE_KEY));
+        Path privateKeyFile = file.getParent().resolve(fileName(secretsClient, PRIVATE_KEY));
         if (!privateKeyFile.toFile().exists()) {
             LOG.warn("Skipping bundle '{}'. Could not find privateKeyFile: {}", bundleName, privateKeyFile.toAbsolutePath());
             return false;
         }
         builder.privateKey(readFileToCharArray(privateKeyFile));
 
-        Path publicCertFile = file.getParent().resolve(secretsClient.readString(PUBLIC_CERTIFICATE));
+        Path publicCertFile = file.getParent().resolve(fileName(secretsClient, PUBLIC_CERTIFICATE));
         if (!publicCertFile.toFile().exists()) {
             LOG.warn("Skipping bundle '{}'. Could not find publicCertFile: {}", bundleName, publicCertFile.toAbsolutePath());
             return false;
@@ -146,7 +145,7 @@ class CertificateScanner {
             return false;
         }
 
-        Path archiveCertFile = file.getParent().resolve(secretsClient.readString(ARCHIVE_CERTIFICATE));
+        Path archiveCertFile = file.getParent().resolve(fileName(secretsClient, ARCHIVE_CERTIFICATE));
         if (!archiveCertFile.toFile().exists()) {
             LOG.warn("Skipping bundle '{}'. Could not find archiveCertFile: {}", bundleName, archiveCertFile.toAbsolutePath());
             return false;
@@ -200,13 +199,31 @@ class CertificateScanner {
     }
 
 
+    // whether secret.properties has the key; the value stays in guarded memory and is wiped when it is closed
     private static boolean hasSecret(SecretManagerClient secretsClient, String name) {
-        try {
-            byte[] value = secretsClient.readBytes(name);
-            Arrays.fill(value, (byte) 0);
+        try (Secret _ = secretsClient.read(name)) {
             return true;
-        } catch (SecretNotFoundException e) {
+        } catch (SecretNotFoundException _) {
             return false;
+        }
+    }
+
+    // the name of one of the bundle's files, which is not a secret: a path relative to the bundle's directory
+    private static String fileName(SecretManagerClient secretsClient, String name) {
+        try (Secret value = secretsClient.read(name)) {
+            return value.withChars(String::new);
+        }
+    }
+
+    // A copy of the passphrase, which the bundle owns: the JDK's KeyStore and KeyManagerFactory and BouncyCastle's PEM
+    // decryptor take it as a char[], so it leaves the callback, and the certificate factory wipes it once the bundle's
+    // SSLContext is built (CertificateBundle.dispose). The library wipes its own copy when the callback returns. A
+    // bundle without one has an empty passphrase.
+    private static char[] passphrase(SecretManagerClient secretsClient) {
+        try (Secret passphrase = secretsClient.read(SECRET_PASSPHRASE)) {
+            return passphrase.withChars(char[]::clone);
+        } catch (SecretNotFoundException _) {
+            return new char[0];
         }
     }
 }

@@ -14,9 +14,12 @@ import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,11 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ContentStreamTest {
 
     @Test
-    void thatContentStoreInitializer() {
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of(
-                        "rawdata.client.provider", "memory",
-                        "rawdata.encryption.key", "password",
-                        "rawdata.encryption.salt", "salt"));
+    void thatContentStoreInitializer(@TempDir Path secrets) {
+        Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets, "password", "salt"));
+        configuration.put("rawdata.client.provider", "memory");
+        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
         assertNotNull(contentStore);
         HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
         contentStore.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(), httpRequestInfo);

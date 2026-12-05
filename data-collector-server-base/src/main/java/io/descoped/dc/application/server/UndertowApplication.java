@@ -17,6 +17,7 @@ import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
+import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import io.prometheus.metrics.instrumentation.jvm.JvmMetrics;
 import io.undertow.Handlers;
 import io.undertow.Undertow;
@@ -151,7 +152,7 @@ public class UndertowApplication {
         }
         LOG.info("Initializing Data Collector server ...");
         if (businessSSLResourceSupplier != null && LOG.isInfoEnabled()) {
-            LOG.info("Use delegated certificate provider: {}", configuration.find("data.collector.sslBundle.provider").orElse(null));
+            LOG.info("Use delegated certificate provider: {}", configuration.find(SecretManagerSSLResource.PROVIDER_KEY).orElse(null));
         }
 
         MetricsApplicationResource.started();

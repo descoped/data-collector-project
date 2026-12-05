@@ -2,116 +2,115 @@ package io.descoped.dc.application.ssl;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.security.BusinessSSLResource;
+import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
+import io.descoped.service.provider.api.ProviderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * The business certificate bundle read from the secret provider named in {@code data.collector.sslBundle.provider}.
+ * The business certificate bundle read from the secrets provider named in {@value #PROVIDER_KEY}, configured with the
+ * {@code data.collector.sslBundle.secrets.*} keys, which it is given as {@code secrets.*}.
  */
 public class SecretManagerSSLResource implements BusinessSSLResource {
 
+    /**
+     * The configuration key of the secrets provider that holds the bundle. When it is set, the server reads its one
+     * bundle from that provider instead of scanning a directory.
+     */
+    public static final String PROVIDER_KEY = "data.collector.sslBundle.secrets.provider";
+
     private static final Logger LOG = LoggerFactory.getLogger(SecretManagerSSLResource.class);
 
+    private static final String BUNDLE = "data.collector.sslBundle.";
+    private static final String SECRETS = BUNDLE + "secrets.";
+
     private final DynamicConfiguration configuration;
-    private final boolean hasBusinessSslResourceProvider;
-    private final String businessSslResourceProvider;
     private final SecretManagerClient secretManagerClient;
 
     /**
-     * Creates the resource from the configuration.
+     * Creates the resource from the configuration, with a secrets client of the provider in {@value #PROVIDER_KEY}.
      *
      * @param configuration the configuration
+     * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set
      */
     public SecretManagerSSLResource(DynamicConfiguration configuration) {
         this.configuration = configuration;
-        this.businessSslResourceProvider = configuration.find("data.collector.sslBundle.provider").orElse(null);
-        if (businessSslResourceProvider == null) {
-            throw new IllegalStateException("SSL Bundle Provider is NOT defined! Please check your config!");
+        Map<String, String> secretsConfiguration = secretsConfiguration(configuration.asMap());
+        String provider = secretsConfiguration.get("secrets.provider");
+        if (provider == null) {
+            throw new IllegalStateException("The certificate bundle has no secrets provider: " + PROVIDER_KEY + " is not set");
         }
-        this.hasBusinessSslResourceProvider = "google-secret-manager".equals(businessSslResourceProvider);
-        LOG.info("Create BusinessSSL resource provider: {}", businessSslResourceProvider);
+        LOG.info("Create BusinessSSL resource provider: {}", provider);
+        this.secretManagerClient = client(secretsConfiguration);
+    }
 
-        Map<String, String> providerConfiguration = new LinkedHashMap<>();
-        providerConfiguration.put("secrets.provider", businessSslResourceProvider);
-        providerConfiguration.put("secrets.project-id", configuration.find("data.collector.sslBundle.gcp.projectId").orElse(null));
-        String gcsServiceAccountKeyPath = configuration.find("data.collector.sslBundle.gcp.serviceAccountKeyPath").orElse(null);
-        if (gcsServiceAccountKeyPath != null) {
-            providerConfiguration.put("secrets.service-account-key-path", gcsServiceAccountKeyPath);
+    // a provider name no secrets provider has is refused with the setting's name, never the provider's own message
+    private static SecretManagerClient client(Map<String, String> secretsConfiguration) {
+        try {
+            return SecretManagerClient.create(secretsConfiguration);
+        } catch (ProviderException _) {
+            throw new IllegalStateException("The certificate bundle's secrets provider cannot be made: no secrets "
+                    + "provider has the name in " + PROVIDER_KEY);
         }
-
-        this.secretManagerClient = SecretManagerClient.create(providerConfiguration);
     }
 
-    /**
-     * The secret provider's name.
-     *
-     * @return the name, or {@code null}
-     */
-    public String getResourceProvider() {
-        return businessSslResourceProvider;
+    // the configuration of the secrets client: every data.collector.sslBundle.secrets.* key, as secrets.*
+    static Map<String, String> secretsConfiguration(Map<String, String> configuration) {
+        Map<String, String> secrets = new LinkedHashMap<>();
+        configuration.forEach((key, value) -> {
+            if (key.startsWith(SECRETS)) {
+                secrets.put(key.substring(BUNDLE.length()), value);
+            }
+        });
+        return secrets;
     }
-
-    /**
-     * Whether a secret provider is configured.
-     *
-     * @return true if one is
-     */
-    public boolean hasResourceProvider() {
-        return hasBusinessSslResourceProvider;
-    }
-
 
     @Override
     public String getType() {
-        return configuration.find("data.collector.sslBundle.type").orElse(null);
+        return configuration.find(BUNDLE + "type").orElse(null);
     }
 
     @Override
     public String bundleName() {
-        return configuration.find("data.collector.sslBundle.name").orElse(null);
+        return configuration.find(BUNDLE + "name").orElse(null);
     }
 
     @Override
     public char[] publicCertificate() {
-        return isPEM() ? asUTF8Chars(readBytesOrNull(configuration.find("data.collector.sslBundle.publicCertificate").orElse(null))) : new char[0];
+        return isPEM() ? chars(BUNDLE + "publicCertificate") : new char[0];
     }
 
     @Override
     public char[] privateCertificate() {
-        return isPEM() ? asUTF8Chars(readBytesOrNull(configuration.find("data.collector.sslBundle.privateCertificate").orElse(null))) : new char[0];
+        return isPEM() ? chars(BUNDLE + "privateCertificate") : new char[0];
     }
 
     @Override
     public byte[] archiveCertificate() {
-        return isPEM() ? new byte[0] : readBytesOrNull(configuration.find("data.collector.sslBundle.archiveCertificate").orElse(null));
+        return isPEM() ? new byte[0] : bytes(BUNDLE + "archiveCertificate");
     }
 
     @Override
     public char[] trustCertificates() {
         // once configured, the trust anchors must be there: a handshake that fails later would hide the cause
-        return configuration.find("data.collector.sslBundle.trustCertificates")
-                .map(secretName -> {
-                    char[] certificates = asUTF8Chars(readBytesOrNull(secretName));
-                    if (certificates.length == 0) {
-                        throw new IllegalStateException("The secret named by data.collector.sslBundle.trustCertificates is missing or empty");
-                    }
-                    return certificates;
-                })
-                .orElse(new char[0]);
+        if (configuration.find(BUNDLE + "trustCertificates").isEmpty()) {
+            return new char[0];
+        }
+        char[] certificates = chars(BUNDLE + "trustCertificates");
+        if (certificates.length == 0) {
+            throw new IllegalStateException("The secret named by data.collector.sslBundle.trustCertificates is missing or empty");
+        }
+        return certificates;
     }
 
     @Override
     public char[] passphrase() {
-        return asUTF8Chars(readBytesOrNull(configuration.find("data.collector.sslBundle.passphrase").orElse(null)));
+        return chars(BUNDLE + "passphrase");
     }
 
     @Override
@@ -119,25 +118,35 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
         secretManagerClient.close();
     }
 
-    // secrets-client 2 returned null for a missing secret; 3 throws
-    private byte[] readBytesOrNull(String secretName) {
-        try {
-            return secretManagerClient.readBytes(secretName);
-        } catch (SecretNotFoundException e) {
-            return null;
+    /*
+     * The secret named by the key, as a copy that the caller owns: the JDK's KeyStore and KeyManagerFactory and
+     * BouncyCastle's PEM parser take the bundle as char[] and byte[], so the copy leaves the callback, and the
+     * certificate factory wipes it once the bundle's SSLContext is built (CertificateBundle.dispose). The value is
+     * decoded from strict UTF-8 in guarded memory, and the library wipes its own copy when the callback returns. A key
+     * that is not set, or a secret that is not found, is empty.
+     */
+    private char[] chars(String key) {
+        String name = configuration.find(key).orElse(null);
+        if (name == null) {
+            return new char[0];
+        }
+        try (Secret secret = secretManagerClient.read(name)) {
+            return secret.withChars(char[]::clone);
+        } catch (SecretNotFoundException _) {
+            return new char[0];
         }
     }
 
-    // secrets-client 2's safeCharArrayAsUTF8: a missing or empty secret is an empty array
-    private static char[] asUTF8Chars(byte[] bytes) {
-        if (bytes == null || bytes.length == 0) {
-            return new char[0];
+    // as bytes, for the archive; a key that is not set, or a secret that is not found, is null
+    private byte[] bytes(String key) {
+        String name = configuration.find(key).orElse(null);
+        if (name == null) {
+            return null;
         }
-        CharBuffer charBuffer = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(bytes));
-        char[] chars = new char[charBuffer.remaining()];
-        charBuffer.get(chars);
-        Arrays.fill(bytes, (byte) 0);
-        charBuffer.clear();
-        return chars;
+        try (Secret secret = secretManagerClient.read(name)) {
+            return secret.withBytes(byte[]::clone);
+        } catch (SecretNotFoundException _) {
+            return null;
+        }
     }
 }

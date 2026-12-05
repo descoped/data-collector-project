@@ -44,10 +44,6 @@ class FregBrsvKomplettUttrekkTest {
     @Disabled("Needs SKE's production certificate bundle (ske-prod-certs) and Google Secret Manager or the business certificate volume, and Maskinporten")
     @Test
     void fregUttrekkBatchWithSecretManager() {
-        DynamicConfiguration securityConfiguration = DynamicConfiguration.builder()
-                .classpath("application-override.properties")
-                .build();
-
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.worker.threads", "20")
                 .value("content.stream.connector", "rawdata")
@@ -61,16 +57,14 @@ class FregBrsvKomplettUttrekkTest {
                 .value("gcs.bucket-name", "")
                 .value("gcs.listing.min-interval-seconds", "30")
                 .value("gcs.service-account.key-file", "")
-                .value("data.collector.sslBundle.provider", "google-secret-manager")
-                .value("data.collector.sslBundle.gcp.projectId", "descoped-team")
-                .value("data.collector.sslBundle.gcp.serviceAccountKeyPath", GoogleSecretManagerIntegrationTest.getServiceAccountFile(securityConfiguration))
+                .value("data.collector.sslBundle.secrets.provider", "google-secret-manager")
+                .value("data.collector.sslBundle.secrets.project-id", "descoped-team")
                 .value("data.collector.sslBundle.type", "p12")
                 .value("data.collector.sslBundle.name", "ske-prod-certs")
                 .value("data.collector.sslBundle.archiveCertificate", "ssb-prod-p12-certificate")
                 .value("data.collector.sslBundle.passphrase", "ssb-prod-p12-passphrase")
-                .value("rawdata.encryption.provider", "google-secret-manager")
-                .value("rawdata.encryption.gcp.serviceAccountKeyPath", GoogleSecretManagerIntegrationTest.getServiceAccountFile(securityConfiguration))
-                .value("rawdata.encryption.gcp.projectId", "descoped-team")
+                .value("rawdata.encryption.secrets.provider", "google-secret-manager")
+                .value("rawdata.encryption.secrets.project-id", "descoped-team")
                 .value("rawdata.encryption.key", "rawdata-prod-freg-encryption-key")
                 .value("rawdata.encryption.salt", "rawdata-prod-freg-encryption-salt")
                 .environment("DC_")

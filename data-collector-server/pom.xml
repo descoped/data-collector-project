@@ -94,9 +94,30 @@
             <artifactId>secrets-client-api</artifactId>
             <version>${secrets-client-api.version}</version>
         </dependency>
+        <!-- The secret stores an operator can pick for the encryption key and salt and for a certificate bundle, by
+             provider name (rawdata.encryption.secrets.provider, data.collector.sslBundle.secrets.provider). The API
+             module declares uses; dc requires none of them. -->
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-safe-configuration</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-mounted</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.secrets</groupId>
             <artifactId>secrets-provider-google-secret-manager</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-aws-secrets-manager</artifactId>
             <version>${secrets-provider.version}</version>
             <scope>runtime</scope>
         </dependency>
@@ -202,7 +223,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine} ${preview.argLine}
+                        @{argLine} ${preview.argLine} ${native-access.argLine}
                         --add-opens=java.base/java.nio=lmdbjava
                         --add-exports=java.base/sun.nio.ch=lmdbjava
                         --add-opens=io.descoped.dc.server/io.descoped.dc.server.task=ALL-UNNAMED

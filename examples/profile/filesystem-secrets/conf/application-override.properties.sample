@@ -6,21 +6,25 @@ spec.maskinporten.jwtGrant.expiration=30
 spec.ssb.altinn.appId=
 
 #
-# BusinessSSL Google Secret Configuration
+# A business certificate bundle from Google Secret Manager. The credentials are your own login, the file
+# `gcloud auth application-default login` writes, mounted from profile/filesystem-secrets/certs; on Google Cloud, the
+# metadata server instead (data.collector.sslBundle.secrets.credentials=metadata, and no credentials-path). A
+# service-account key file is refused. The image has OpenSSL 3, which the provider needs for TLS.
 #
-data.collector.sslBundle.provider=google-secret-manager
-data.collector.sslBundle.gcp.serviceAccountKeyPath=/certs/SA_KEY.json
-data.collector.sslBundle.gcp.projectId=descoped-team
+data.collector.sslBundle.secrets.provider=google-secret-manager
+data.collector.sslBundle.secrets.project-id=
+data.collector.sslBundle.secrets.credentials-path=/certs/application_default_credentials.json
 data.collector.sslBundle.type=p12
 data.collector.sslBundle.name=ssb-test-certs
 data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
 data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
 
 #
-# Rawdata Encryption Google Secret Credentials
+# The content encryption key and salt from Google Secret Manager instead of the files in /secrets: the names of the
+# two secrets, read with the same credentials.
 #
-rawdata.encryption.provider=google-secret-manager
-rawdata.encryption.gcp.serviceAccountKeyPath=/certs/SA_KEY.json
-rawdata.encryption.gcp.projectId=descoped-team
-rawdata.encryption.key=
-rawdata.encryption.salt=
+#rawdata.encryption.secrets.provider=google-secret-manager
+#rawdata.encryption.secrets.project-id=
+#rawdata.encryption.secrets.credentials-path=/certs/application_default_credentials.json
+#rawdata.encryption.key=
+#rawdata.encryption.salt=
