@@ -136,6 +136,23 @@ may change. Every such change is listed here.
   query that gives an attribute, `body`, an expression) is refused before the run at the step's field `split`, with
   `query.not-a-split`; before, it failed in the middle of the run. See [Architecture](docs/architecture.md#query-languages) and
   [Developer guide](docs/developer-guide.md#adding-a-query-language).
+- **A specification declares its login.** An `auth name { ... }` block, beside the identities, holds the requests
+  that get a token (each a method and a URL with the lines a request has, its `next` lines and an optional
+  `expires after query seconds`) and the headers the token gives; a request that needs it says `auth name`, and
+  carries no token header or `require` of its own. A login runs before the first request that uses it, once for the
+  run, one at a time: requests that need it at once wait for one login. A `401` that a request's `accept` and
+  `retry while` do not take runs the login again, once for all the requests refused with the same headers, and the
+  request is sent again once; a second `401` is its failure. After its `expires` the login runs again before the next
+  request. A login that fails fails the run. A login sees only the run's variables and the `next` values of its
+  requests before; the check of a specification checks its reads in that scope, and a request that names a login the
+  specification does not have is `check.unknown-auth`. Its values are secret: every header a login gives is masked
+  wherever a secret header is, whatever its name, and its `next` values reach no function, log or answer. A dry run
+  runs no login: it shows the headers of the request's login as `****` and names the login in the request
+  (`"auth"`). The text reads and prints logins (`model.duplicate-auth`, `print.duplicate-auth`), the formatter lays
+  them out, and the source map places a diagnostic of a login (`auth name:requests[0]:...`). The MoveIt, Altinn,
+  Toll and the two SKE BRSV examples declare their logins: their crawls start where the data is, and no request
+  repeats a token header or a `require` for it; their golden runs are unchanged. See
+  [Specification language](docs/specification-language.md#logins).
 
 ### Changed
 

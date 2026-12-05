@@ -17,12 +17,14 @@ Specification
       Literal 20
   certificate null
   identities []
+  logins []
   functions
     Request
       id "find-first-position"
       method GET
       url
         Template "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+      login null
       headers {}
       body null
       retry null
@@ -71,6 +73,7 @@ Specification
       method GET
       url
         Template "${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}"
+      login null
       headers {}
       body null
       retry null
@@ -123,6 +126,7 @@ Specification
       method GET
       url
         Expression "eventURL"
+      login null
       headers {}
       body null
       retry null

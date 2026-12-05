@@ -10,10 +10,13 @@ import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
@@ -32,10 +35,13 @@ import java.util.Set;
 /**
  * Compiles the texts and queries of a checked model that a run evaluates, as the engine asks for them, into a
  * {@link TextTable}. The functions are those the start function reaches, each compiled once, in the order a walk from
- * the start function first reaches them; then the specification's headers and variables. What each part gives:
+ * the start function first reaches them; then the logins those functions use, in the order of the model; then the
+ * specification's headers and variables. What each part gives:
  * <ul>
  *   <li>a request: its URL and its headers as templates, the value of a text or form body as a template, and for a
  *       signed body the issuer and the time to live of the identity as templates; the when query of each accept;</li>
+ *   <li>a login: each request as a request function's (its URL, its headers, its body and its accepts), the query of
+ *       each <code>next</code> and of its <code>expires</code>; then its headers as templates;</li>
  *   <li>a paginate: the cursor's variable as an expression, and its until: an expression as an expression and a
  *       template, a variable's name as a template;</li>
  *   <li>a step: the queries of items, a next step, a call and an each, and the split of items and each one that
@@ -67,6 +73,7 @@ final class ModelTexts {
     private final Specification model;
     private final TextTable table;
     private final Set<String> reached = new LinkedHashSet<>();
+    private final Set<String> logins = new LinkedHashSet<>();
 
     private ModelTexts(Specification model, QueryLanguages languages) {
         this.model = model;
@@ -83,6 +90,11 @@ final class ModelTexts {
     static TextTable compile(Specification model, QueryLanguages languages) {
         ModelTexts texts = new ModelTexts(model, languages);
         texts.reach(model.start());
+        for (Login login : model.logins()) {
+            if (texts.logins.contains(login.id())) {
+                texts.login(login);
+            }
+        }
         texts.specificationHeaders();
         model.variables().forEach((name, value) ->
                 texts.table.expression(null, "variables[" + name + "]", TextTable.text(value)));
@@ -103,22 +115,46 @@ final class ModelTexts {
     }
 
     private void request(Request request, StepAddress at) {
-        table.template(at, "url", TextTable.text(request.url()));
-        headers(request.headers(), at.part(HEADERS));
-        switch (request.body()) {
+        if (request.login() != null) {
+            logins.add(request.login());
+        }
+        sending(request.url(), request.headers(), request.body(), request.accept(), at);
+        steps(request.steps(), at);
+    }
+
+    // what a request sends, and the when queries of its accepts
+    private void sending(Value url, Map<String, List<Value>> headers, RequestBody body,
+                         List<io.descoped.dc.api.model.Accept> accept, StepAddress at) {
+        table.template(at, "url", TextTable.text(url));
+        headers(headers, at.part(HEADERS));
+        switch (body) {
             case Text text -> body(text.value(), text.sign(), at.part(BODY));
             case Form form -> body(form.value(), form.sign(), at.part(BODY));
             case null, default -> {
                 // no body, or parts sent as written
             }
         }
-        for (int i = 0; i < request.accept().size(); i++) {
-            if (request.accept().get(i).when() != null) {
-                query(request.accept().get(i).when().query(), at.part("accept").index(i).part("when").part("query"),
-                        false);
+        for (int i = 0; i < accept.size(); i++) {
+            if (accept.get(i).when() != null) {
+                query(accept.get(i).when().query(), at.part("accept").index(i).part("when").part("query"), false);
             }
         }
-        steps(request.steps(), at);
+    }
+
+    private void login(Login login) {
+        StepAddress at = StepAddress.login(login.id());
+        for (int i = 0; i < login.requests().size(); i++) {
+            LoginRequest request = login.requests().get(i);
+            StepAddress requestAt = at.part("requests").index(i);
+            sending(request.url(), request.headers(), request.body(), request.accept(), requestAt);
+            for (int j = 0; j < request.next().size(); j++) {
+                query(request.next().get(j).query(), requestAt.part("next").index(j).part("query"), false);
+            }
+            if (request.expires() != null) {
+                query(request.expires(), requestAt.part("expires"), false);
+            }
+        }
+        headers(login.headers(), at.part(HEADERS));
     }
 
     private void headers(Map<String, List<Value>> headers, StepAddress at) {

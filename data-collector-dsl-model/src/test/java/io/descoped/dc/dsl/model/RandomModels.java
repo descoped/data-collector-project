@@ -17,6 +17,8 @@ import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
@@ -107,8 +109,12 @@ final class RandomModels {
         for (String id : distinctNames(random.nextInt(3))) {
             identities.add(identity(id));
         }
+        List<Login> logins = new ArrayList<>();
+        for (String id : distinctNames(random.nextInt(3))) {
+            logins.add(login(id));
+        }
         return new Specification(name(), plain(true), plain(true), optional(this::entryLimit), headers(), variables,
-                optional(() -> plain(true)), identities, functions, ids.get(random.nextInt(ids.size())));
+                optional(() -> plain(true)), identities, logins, functions, ids.get(random.nextInt(ids.size())));
     }
 
     private Long entryLimit() {
@@ -123,6 +129,31 @@ final class RandomModels {
         return new JwtIdentity(id, plain(true), value(), value(), value(), value(), claims);
     }
 
+    // a login: one or two requests, the names of its next values its own, and at least one header
+    private Login login(String id) {
+        nextNames = new HashSet<>();
+        List<LoginRequest> requests = new ArrayList<>();
+        for (int i = 1 + random.nextInt(2); i > 0; i--) {
+            List<Accept> accept = new ArrayList<>();
+            for (int j = random.nextInt(2); j > 0; j--) {
+                accept.add(accept());
+            }
+            List<Next> next = new ArrayList<>();
+            for (int j = random.nextInt(3); j > 0; j--) {
+                if (next() instanceof Next value) {
+                    next.add(value);
+                }
+            }
+            requests.add(new LoginRequest(Method.values()[random.nextInt(Method.values().length)], value(),
+                    headers(), optional(this::body), optional(this::retry), accept, next, optional(this::query)));
+        }
+        Map<String, List<Value>> headers = headers();
+        if (headers.isEmpty()) {
+            headers.put(stringName(), List.of(value()));
+        }
+        return new Login(id, requests, headers);
+    }
+
     // ---- functions
 
     private Request request(String id) {
@@ -131,7 +162,8 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             accept.add(accept());
         }
-        return new Request(id, Method.values()[random.nextInt(Method.values().length)], value(), headers(),
+        return new Request(id, Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
+                headers(),
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
 

@@ -3,6 +3,15 @@ specification S "s" {
   topic "u"
   var nextPage = "0"
 
+  auth api {
+    post "https://example.org/token" {
+      next token = jq '.access_token'
+      expires after jq '.expires_in' seconds
+      expires after jq '.ttl' seconds
+    }
+    header Authorization = "Bearer ${token}"
+  }
+
   paginate loop {
     cursor fromPage = nextPage
     until nextPage is null
@@ -12,6 +21,8 @@ specification S "s" {
   }
 
   post page "https://example.org/items?page=${fromPage}" {
+    auth api
+    auth api
     body text "a"
     body form "b"
     retry while 404 every 15s

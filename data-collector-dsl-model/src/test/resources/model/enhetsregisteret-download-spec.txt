@@ -7,12 +7,14 @@ Specification
   variables {}
   certificate null
   identities []
+  logins []
   functions
     Request
       id "enheter-download"
       method GET
       url
         Template "https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
+      login null
       headers {}
       body null
       retry null

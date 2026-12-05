@@ -15,6 +15,7 @@ Specification
       Literal 20
   certificate null
   identities []
+  logins []
   functions
     Paginate
       id "loop-pages-until-done"
@@ -37,6 +38,7 @@ Specification
       method GET
       url
         Template "${baseURL}/enheter/?page=${fromPage}&size=${pageSize}"
+      login null
       headers {}
       body null
       retry null

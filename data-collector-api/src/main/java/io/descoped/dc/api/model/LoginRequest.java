@@ -1,0 +1,58 @@
+package io.descoped.dc.api.model;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * A request of a {@link Login}: sent as a {@link Request} is, and read for the values of the login.
+ *
+ * @param method  the request's method
+ * @param url     the request's URL
+ * @param headers the request's own headers, the values by header name, in the order written: a name written twice
+ *                has two values
+ * @param body    the request's body, or {@code null} for none
+ * @param retry   when the request is sent again, or {@code null} for never
+ * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
+ * @param next    the values read from the answer, in order: each is a value of the login, which the later requests
+ *                of the login and its headers read
+ * @param expires the query that reads from the answer in how many seconds the values of the login expire, counted
+ *                from the start of the login, or {@code null} when this request does not say
+ */
+public record LoginRequest(Method method, Value url, Map<String, List<Value>> headers, RequestBody body, Retry retry,
+                           List<Accept> accept, List<Next> next, Query expires) {
+
+    /**
+     * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
+     *
+     * @param method  the method
+     * @param url     the URL
+     * @param headers the request's own headers
+     * @param body    the body, or {@code null}
+     * @param retry   when the request is sent again, or {@code null}
+     * @param accept  the answers the request accepts
+     * @param next    the values read from the answer
+     * @param expires the query of the seconds the values live, or {@code null}
+     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
+     * @throws IllegalArgumentException if a header's name is blank, or a header has no value
+     */
+    public LoginRequest {
+        Objects.requireNonNull(method, "method");
+        Objects.requireNonNull(url, "url");
+        headers = ModelCollections.mapOfLists(headers, "headers");
+        accept = ModelCollections.list(accept, "accept");
+        next = ModelCollections.list(next, "next");
+    }
+
+    /**
+     * The method and the names of the headers and of the values, without the URL, a header's value or the body: each
+     * may hold a secret.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "LoginRequest[method=" + method + ", headers=" + headers.keySet() + ", next="
+                + next.stream().map(Next::name).toList() + "]";
+    }
+}

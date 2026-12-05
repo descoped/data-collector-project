@@ -61,6 +61,19 @@ class SourceMapTest {
                 claim resource = "r"
               }
 
+              auth api {
+                post "${baseURL}/token" {
+                  body form "a=b"
+                  next grantToken = jq '.t'
+                  expires after jq '.e' seconds
+                }
+                get "${baseURL}/exchange" {
+                  header Authorization = "Bearer ${grantToken}"
+                  next apiToken = body
+                }
+                header Authorization = "Bearer ${apiToken}"
+              }
+
               paginate loop {
                 cursor fromPage = nextPage
                 until nextPage is null
@@ -90,6 +103,7 @@ class SourceMapTest {
               }
 
               get detail "${baseURL}/${id}" {
+                auth api
                 body text "t"
                 store detail
               }
@@ -139,6 +153,27 @@ class SourceMapTest {
         assertEquals("claim resource = \"r\"", text(MAP.claim(GRANT, "resource")));
         assertTrue(MAP.identityField(GRANT, "ttl").isEmpty());
         assertTrue(MAP.identity("other").isEmpty());
+    }
+
+    @Test
+    void aLoginItsRequestsAndTheRequestThatUsesIt() {
+        StepAddress login = StepAddress.login("api");
+        assertTrue(text(MAP.login("api")).startsWith("auth api {"));
+        assertTrue(text(MAP.login("api")).endsWith("header Authorization = \"Bearer ${apiToken}\"\n  }"));
+        assertEquals(MAP.login("api"), MAP.find(login));
+        StepAddress first = login.part("requests").index(0);
+        assertTrue(find(first).startsWith("post \"${baseURL}/token\" {"));
+        assertEquals("\"${baseURL}/token\"", find(first.part("url")));
+        assertEquals("body form \"a=b\"", find(first.part(BODY)));
+        assertEquals("next grantToken = jq '.t'", find(first.part("next").index(0)));
+        assertEquals("grantToken", find(first.part("next").index(0).part(NAME)));
+        assertEquals("jq '.t'", find(first.part("next").index(0).part("query")));
+        assertEquals("jq '.e'", find(first.part("expires")));
+        StepAddress second = login.part("requests").index(1);
+        assertEquals("\"Bearer ${grantToken}\"", find(second.part("headers").key("Authorization").index(0)));
+        assertEquals("\"Bearer ${apiToken}\"", find(login.part("headers").key("Authorization").index(0)));
+        assertEquals("api", find(StepAddress.of(DETAIL).part("login")));
+        assertTrue(MAP.login(MISSING).isEmpty());
     }
 
     @Test

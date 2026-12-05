@@ -1,0 +1,22 @@
+specification S "s" {
+  topic "t"
+
+  auth api {
+    post "https://example.org/token" {
+      next token = jq '.access_token'
+    }
+    header Authorization = "Bearer ${token}"
+  }
+
+  auth api {
+    post "https://example.org/other-token" {
+      next token = jq '.token'
+    }
+    header Authorization = "Bearer ${token}"
+  }
+
+  get page "https://example.org/a" {
+    auth api
+    store a
+  }
+}

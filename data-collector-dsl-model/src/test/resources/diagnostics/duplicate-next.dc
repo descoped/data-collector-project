@@ -2,6 +2,17 @@ specification S "s" {
   topic "t"
   var nextPage = "0"
 
+  auth api {
+    post "https://example.org/token" {
+      next token = jq '.access_token'
+    }
+    get "https://example.org/exchange" {
+      header Authorization = "Bearer ${token}"
+      next token = body
+    }
+    header Authorization = "Bearer ${token}"
+  }
+
   paginate loop {
     cursor fromPage = nextPage
     until nextPage is null

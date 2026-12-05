@@ -2,6 +2,7 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 
 import java.util.List;
@@ -18,7 +19,8 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
  *       functions call each other in a cycle; a body is signed by an identity the specification does not have; a
- *       function has more than one items step directly in it; an items step is inside items or each, directly or
+ *       request names a login the specification does not have; a function has more than one items step directly in
+ *       it; an items step is inside items or each, directly or
  *       through calls; a next step is not directly in its function; a call path reaches a store step outside any
  *       items step; json-items or xml-items is not the split of an items step directly in a request; a header has a
  *       name that is not a token of HTTP; the model is larger than the checks follow;</li>
@@ -31,7 +33,9 @@ import java.util.stream.Collectors;
  * step inside items through a call) has the address from the start function, through each call on the path; each
  * other finding has the address in its function alone, and is found in every function, reached or not. The field is
  * the model record's component at fault, or {@code null} for the whole step. A finding about the whole specification
- * has no address. A message names ids and names only, never the text of a template, an expression or a query.
+ * has no address. The parts of a login are addressed from the login ({@link StepAddress#login(String)}), and its
+ * requests are checked as a request is: their headers, the identity of a signed body, and where json-items and
+ * xml-items stand. A message names ids and names only, never the text of a template, an expression or a query.
  * <p>
  * The checks are a pure function of the model and never throw for a model the records allow. They are bounded: a
  * cycle is reported once and not followed, a step that a call path reaches wrongly is reported once, at the first
@@ -70,8 +74,10 @@ public final class ModelChecks {
         Objects.requireNonNull(model, "model");
         CheckFindings findings = new CheckFindings();
         Set<String> identityIds = model.identities().stream().map(JwtIdentity::id).collect(Collectors.toSet());
-        FunctionShape shape = new FunctionShape(model.functions().keySet(), identityIds, findings);
+        Set<String> loginIds = model.logins().stream().map(Login::id).collect(Collectors.toSet());
+        FunctionShape shape = new FunctionShape(model.functions().keySet(), identityIds, loginIds, findings);
         shape.headers(model.headers(), null, "the specification");
+        model.logins().forEach(shape::check);
         model.functions().values().forEach(shape::check);
         Function start = model.functions().get(model.start());
         if (start == null) {

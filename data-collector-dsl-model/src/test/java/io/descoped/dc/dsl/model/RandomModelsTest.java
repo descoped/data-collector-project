@@ -42,8 +42,9 @@ class RandomModelsTest {
 
     // the fields a model may leave out: null, empty, false or 0
     private static final Set<String> OPTIONAL = Set.of("Specification.entryLimit", "Specification.headers",
-            "Specification.variables", "Specification.certificate", "Specification.identities", "JwtIdentity.claims",
-            "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
+            "Specification.variables", "Specification.certificate", "Specification.identities", "Specification.logins",
+            "JwtIdentity.claims", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
+            "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
             "Form.sign", "Part.file", "Part.charset", "Accept.when", "Paginate.readAhead", "Paginate.keepPages",
             "Call.arguments", "Call.require", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "Eval.input", "Eval.bind");

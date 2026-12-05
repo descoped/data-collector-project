@@ -92,7 +92,8 @@ final class CheckFindings {
         return diagnostics.stream().sorted(ORDER).toList();
     }
 
-    // segment by segment: a function before a step before a part, an index or a key; a shorter address first
+    // segment by segment: a function before a login before a step before a part, an index or a key; a shorter address
+    // first
     private static int compare(StepAddress left, StepAddress right) {
         List<StepAddress.Segment> a = left.segments();
         List<StepAddress.Segment> b = right.segments();
@@ -112,6 +113,7 @@ final class CheckFindings {
         }
         return switch (left) {
             case StepAddress.Function(String id) -> id.compareTo(((StepAddress.Function) right).id());
+            case StepAddress.Login(String id) -> id.compareTo(((StepAddress.Login) right).id());
             case StepAddress.Step(String field, int index) -> {
                 StepAddress.Step step = (StepAddress.Step) right;
                 int byField = field.compareTo(step.field());
@@ -126,10 +128,11 @@ final class CheckFindings {
     private static int rank(StepAddress.Segment segment) {
         return switch (segment) {
             case StepAddress.Function _ -> 0;
-            case StepAddress.Step _ -> 1;
-            case StepAddress.Part _ -> 2;
-            case StepAddress.Index _ -> 3;
-            case StepAddress.Key _ -> 4;
+            case StepAddress.Login _ -> 1;
+            case StepAddress.Step _ -> 2;
+            case StepAddress.Part _ -> 3;
+            case StepAddress.Index _ -> 4;
+            case StepAddress.Key _ -> 5;
         };
     }
 }

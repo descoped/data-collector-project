@@ -65,7 +65,7 @@ final class Printed {
         functions.put(model.start(), model.functions().get(model.start()));
         functions.putAll(model.functions());
         return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
-                model.variables(), model.certificate(), model.identities(), functions, model.start());
+                model.variables(), model.certificate(), model.identities(), model.logins(), functions, model.start());
     }
 
     /** The diagnostics of a printing, one per line: code address (field): message. */

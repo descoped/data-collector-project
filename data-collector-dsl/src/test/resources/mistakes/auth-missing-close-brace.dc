@@ -1,0 +1,19 @@
+specification MISTAKE "Mistakes" {
+  topic "mistakes"
+  var baseURL = "https://example.org/api"
+
+  auth login {
+    post "${baseURL}/token" {
+      next token = jq '.access_token'
+    get "${baseURL}/exchange" {
+      next other = body
+    }
+    header Authorization = "Bearer ${token}"
+
+  get page "${baseURL}/items" {
+    auth login
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

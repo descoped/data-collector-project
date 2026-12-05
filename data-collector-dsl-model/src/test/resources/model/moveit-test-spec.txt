@@ -15,39 +15,48 @@ Specification
       Expression "cast.toLong(contentStream.lastOrInitialPagePosition(1))"
   certificate null
   identities []
+  logins
+    Login
+      id "moveit"
+      requests
+        LoginRequest
+          method POST
+          url
+            Template "${baseURL}/api/v1/token"
+          headers {}
+          body
+            Text
+              value
+                Template "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+              sign null
+          retry null
+          accept []
+          next
+            Next
+              name "token"
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".access_token"
+                  input null
+                  bindings {}
+          expires
+            LanguageQuery
+              language "jq"
+              text ".expires_in"
+              input null
+              bindings {}
+      headers
+        "Authorization"
+          Template "Bearer ${token}"
   functions
-    Request
-      id "authorize"
-      method POST
-      url
-        Template "${baseURL}/api/v1/token"
-      headers {}
-      body
-        Text
-          value
-            Template "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
-          sign null
-      retry null
-      accept []
-      steps
-        Call
-          target "find-root-folder"
-          arguments
-            "accessToken"
-              LanguageQuery
-                language "jq"
-                text ".access_token"
-                input null
-                bindings {}
-          require []
     Request
       id "find-root-folder"
       method GET
       url
         Template "${baseURL}/api/v1/folders"
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
+      login "moveit"
+      headers {}
       body null
       retry null
       accept []
@@ -62,7 +71,7 @@ Specification
                 input null
                 bindings
                   "rootFolder" "rootFolder"
-          require ["accessToken"]
+          require []
     Paginate
       id "loop"
       cursor
@@ -79,15 +88,14 @@ Specification
         Call
           target "page"
           arguments {}
-          require ["accessToken", "folderId"]
+          require ["folderId"]
     Request
       id "page"
       method GET
       url
         Template "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
+      login "moveit"
+      headers {}
       body null
       retry null
       accept []
@@ -159,9 +167,8 @@ Specification
       method GET
       url
         Template "${baseURL}/api/v1/folders/${folderId}/files/${position}/download"
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
+      login "moveit"
+      headers {}
       body null
       retry null
       accept []
@@ -170,4 +177,4 @@ Specification
           key
             Template "file"
           state {}
-  start "authorize"
+  start "find-root-folder"

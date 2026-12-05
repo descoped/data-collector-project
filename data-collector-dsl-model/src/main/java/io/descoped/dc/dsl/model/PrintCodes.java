@@ -69,9 +69,14 @@ public final class PrintCodes {
     public static final String DUPLICATE_IDENTITY = "print.duplicate-identity";
 
     /**
-     * Two <code>Next</code> steps of one function with the same name.
+     * Two <code>Next</code> steps of one function, or of one login, with the same name.
      */
     public static final String DUPLICATE_NEXT = "print.duplicate-next";
+
+    /**
+     * Two logins with the same id.
+     */
+    public static final String DUPLICATE_AUTH = "print.duplicate-auth";
 
     /**
      * <code>Items</code> and <code>Each</code> steps nested in one another deeper than the parser reads, 64.
@@ -82,7 +87,8 @@ public final class PrintCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, UNBALANCED_EXPRESSION, NOT_WRITABLE,
-            INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, TOO_DEEP);
+            INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, DUPLICATE_AUTH,
+            TOO_DEEP);
 
     private PrintCodes() {
     }

@@ -4,6 +4,9 @@ import io.descoped.dc.dsl.Token.Kind;
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
 import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
@@ -21,6 +24,7 @@ import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -47,6 +51,7 @@ import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -102,26 +107,32 @@ final class Parser {
     private static final String SPECIFICATION = "specification";
     private static final String HEADER = "header";
     private static final String IDENTITY = "identity";
+    private static final String AUTH = "auth";
     private static final String PAGINATE = "paginate";
     private static final String CURSOR = "cursor";
     private static final String FOUND = ", found ";
 
-    private static final Set<String> HEADERS = Set.of("topic", "limit", "certificate", HEADER, "var", IDENTITY);
+    private static final Set<String> HEADERS = Set.of("topic", "limit", "certificate", HEADER, "var", IDENTITY, AUTH);
+    private static final Set<String> METHODS = Set.of("get", "post", "put", "delete");
     private static final Set<String> FUNCTIONS = Set.of("get", "post", "put", "delete", PAGINATE);
     private static final Set<String> JWT_LINES = Set.of("bundle", "issuer", "audience", "scope", "ttl", "claim");
-    private static final Set<String> REQUEST_LINES = Set.of(HEADER, "body", "part", "retry", "accept");
+    private static final Set<String> REQUEST_LINES = Set.of(HEADER, AUTH, "body", "part", "retry", "accept");
+    private static final Set<String> AUTH_REQUEST_LINES = Set.of(HEADER, "body", "part", "retry", "accept");
+    private static final Set<String> AUTH_STEPS = Set.of("next", "expires");
     private static final Set<String> STEPS = Set.of("call", "items", "each", "store", "next", "console", "process");
     private static final Set<String> PAGINATE_LINES = Set.of(CURSOR, "until", "read-ahead", "keep-pages");
     private static final Set<String> KEYWORD_TERMS = Set.of("body", "json-items", "xml-items");
-    private static final Set<String> LATER = Set.of("fetch", "auth", "delay", "backoff", "if", "else", "poll",
-            "param", "fragment", "use", "crawl");
+    private static final Set<String> LATER = Set.of("fetch", "delay", "backoff", "if", "else", "poll", "param",
+            "fragment", "use", "crawl");
 
     private static final Set<String> SPECIFICATION_STARTS = union(HEADERS, FUNCTIONS);
     private static final Set<String> REQUEST_STARTS = union(REQUEST_LINES, STEPS);
     private static final Set<String> PAGINATE_STARTS = union(PAGINATE_LINES, Set.of("call"));
     private static final Set<String> ITEMS_STARTS = union(STEPS, Set.of("var"));
+    private static final Set<String> AUTH_STARTS = Set.of(HEADER);
+    private static final Set<String> AUTH_REQUEST_STARTS = union(AUTH_REQUEST_LINES, AUTH_STEPS);
     private static final Set<String> ALL_STARTS = Stream.of(HEADERS, FUNCTIONS, JWT_LINES, REQUEST_LINES, STEPS,
-            PAGINATE_LINES, LATER).flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
+            PAGINATE_LINES, AUTH_STEPS, LATER).flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
 
     private static final String A_FUNCTION = "a function (get, post, put, delete, paginate)";
     private static final String A_STEP = "a step (call, items, each, store, next, console, process)";
@@ -135,6 +146,7 @@ final class Parser {
     private static final String TO_OPEN = "'{' to open the ";
     private static final String A_VARIABLE_AFTER = "a variable after '";
     private static final String THE_SPECIFICATION = "the specification";
+    private static final String THE_LOGIN_REQUEST = "the request of the login";
 
     /** Thrown after a mistake is reported; the block loop that catches it skips the statement. */
     private static final class Failure extends RuntimeException {
@@ -208,6 +220,8 @@ final class Parser {
     // make the recovery take the '}' of the block around it
     private int unclosed;
     private int nesting;
+    // the blocks of logins open around the parser: in one, a method word that a URL follows starts a request
+    private int logins;
     private int lastReported = -1;
 
     Parser(Lexer lexer, Reporter reporter, int length) {
@@ -424,7 +438,8 @@ final class Parser {
     /**
      * At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. A
      * function starts with a function word first on its line that '=' does not follow: <code>get = ...</code> is an
-     * entry of a store's state.
+     * entry of a store's state. In a login, a method word that a value follows starts a request of
+     * the login, which has no name, and closes a request of the login before it that misses its '}'.
      */
     private boolean blockEnds(Token open, String what) {
         Token token = peek();
@@ -432,7 +447,8 @@ final class Parser {
             return true;
         }
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && FUNCTIONS.contains(token.text())
-                && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS);
+                && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS)
+                && !(startsAuthRequest(token) && !THE_LOGIN_REQUEST.equals(what));
         if (token.is(Kind.END) || function) {
             report(SyntaxCodes.UNCLOSED_BLOCK, token, "expected '}' to close " + what + " opened at " + open.line()
                     + ":" + open.column() + FOUND + describe(token));
@@ -450,6 +466,16 @@ final class Parser {
         Leading leading = current.leading();
         advance(false);
         return leading;
+    }
+
+    // in a login: a method word that a value, its URL, follows; a function has a name there
+    private boolean startsAuthRequest(Token token) {
+        if (logins == 0 || !METHODS.contains(token.text())) {
+            return false;
+        }
+        Token second = peekSecond();
+        return second.is(Kind.STRING) || second.is(Kind.EXPRESSION) || second.is(Kind.NUMBER)
+                || second.isWord(TRUE) || second.isWord(FALSE);
     }
 
     private static String named(String kind, Name name) {
@@ -521,7 +547,7 @@ final class Parser {
         } else if (isWordIn(FUNCTIONS)) {
             functions.add(isWord(PAGINATE) ? paginate() : request());
         } else if (functions.isEmpty()) {
-            throw fail("a header (topic, limit, certificate, header, var, identity) or " + A_FUNCTION);
+            throw fail("a header (topic, limit, certificate, header, var, identity, auth) or " + A_FUNCTION);
         } else {
             throw fail(A_FUNCTION + OR_CLOSE);
         }
@@ -545,6 +571,7 @@ final class Parser {
                 return new Certificate(span(first), sink.trivia(), bundle);
             });
             case HEADER -> headerLine();
+            case AUTH -> auth();
             case "var" -> statement((sink, first) -> {
                 Name name = name("the name of the variable after 'var'");
                 Value value = null;
@@ -621,6 +648,96 @@ final class Parser {
         });
     }
 
+    // ---- logins
+
+    private Auth auth() {
+        return statement((sink, first) -> {
+            Name name = null;
+            Token open;
+            try {
+                name = name("the name of the login after 'auth'");
+                open = openBlock(TO_OPEN + "login");
+            } catch (Failure failure) {
+                open = skipToOpen(failure);
+            }
+            List<AuthRequest> requests = new ArrayList<>();
+            List<HeaderLine> headers = new ArrayList<>();
+            logins++;
+            try {
+                lines(open, named("login", name), startsWith(AUTH_STARTS), true, () -> authLine(requests, headers));
+            } finally {
+                logins--;
+            }
+            if (requests.isEmpty()) {
+                report(SyntaxCodes.EXPECTED, peek(), "expected a request (get, post, put, delete) and its URL" + FOUND
+                        + describe(peek()) + ": a login has at least one request");
+            }
+            Leading close = closeBlock(sink);
+            return new Auth(span(first), sink.trivia(), name, requests, headers, close);
+        });
+    }
+
+    private void authLine(List<AuthRequest> requests, List<HeaderLine> headers) {
+        if (isWordIn(METHODS)) {
+            if (!headers.isEmpty()) {
+                outOfOrder("before the headers of the login");
+            }
+            requests.add(authRequest());
+        } else if (isWord(HEADER)) {
+            headers.add(headerLine());
+        } else if (requests.isEmpty()) {
+            throw fail("a request (get, post, put, delete) and its URL");
+        } else {
+            throw fail("a request (get, post, put, delete), header" + OR_CLOSE);
+        }
+    }
+
+    private AuthRequest authRequest() {
+        return statement((sink, first) -> {
+            Method method = Method.valueOf(first.text().toUpperCase(Locale.ROOT));
+            Value url = null;
+            Token open;
+            try {
+                url = value("the URL (a string, ${...}, a whole number, true or false) after '" + first.text() + "'");
+                open = openBlock(TO_OPEN + "request");
+            } catch (Failure failure) {
+                open = skipToOpen(failure);
+            }
+            List<RequestLine> lines = new ArrayList<>();
+            List<AuthStep> steps = new ArrayList<>();
+            lines(open, THE_LOGIN_REQUEST, startsWith(AUTH_REQUEST_STARTS), true,
+                    () -> authRequestLine(lines, steps));
+            Leading close = closeBlock(sink);
+            return new AuthRequest(span(first), sink.trivia(), method, url, lines, steps, close);
+        });
+    }
+
+    private void authRequestLine(List<RequestLine> lines, List<AuthStep> steps) {
+        if (isWordIn(AUTH_REQUEST_LINES)) {
+            if (!steps.isEmpty()) {
+                outOfOrder("before the next and expires lines of the request");
+            }
+            lines.add(requestLine());
+        } else if (isWord("next")) {
+            steps.add(next());
+        } else if (isWord("expires")) {
+            steps.add(expires());
+        } else if (steps.isEmpty()) {
+            throw fail("a request line (header, body, part, retry, accept), next, expires" + OR_CLOSE);
+        } else {
+            throw fail("next, expires" + OR_CLOSE);
+        }
+    }
+
+    private Expires expires() {
+        return statement((sink, first) -> {
+            expectWord("after", "after 'expires'");
+            Query seconds = query("'after'");
+            expectWord("seconds", "after the query of 'expires'");
+            return new Expires(span(first), sink.trivia(), seconds);
+        });
+    }
+
     // ---- functions
 
     private Request request() {
@@ -654,7 +771,7 @@ final class Parser {
         } else if (isWordIn(STEPS)) {
             steps.add(step());
         } else if (steps.isEmpty()) {
-            throw fail("a request line (header, body, part, retry, accept), " + A_STEP + OR_CLOSE);
+            throw fail("a request line (header, auth, body, part, retry, accept), " + A_STEP + OR_CLOSE);
         } else {
             throw fail(A_STEP + OR_CLOSE);
         }
@@ -663,6 +780,10 @@ final class Parser {
     private RequestLine requestLine() {
         return switch (peek().text()) {
             case HEADER -> headerLine();
+            case AUTH -> statement((sink, first) -> {
+                Name name = name("the name of a login after 'auth'");
+                return new RequestAuth(span(first), sink.trivia(), name);
+            });
             case "body" -> body();
             case "part" -> part();
             case "retry" -> retry();

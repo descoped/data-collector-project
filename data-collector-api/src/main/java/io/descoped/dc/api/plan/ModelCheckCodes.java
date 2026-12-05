@@ -27,6 +27,11 @@ public final class ModelCheckCodes {
     public static final String UNKNOWN_IDENTITY = "check.unknown-identity";
 
     /**
+     * A request names a login the specification does not have.
+     */
+    public static final String UNKNOWN_AUTH = "check.unknown-auth";
+
+    /**
      * A function has more than one items step directly in it.
      */
     public static final String MORE_THAN_ONE_ITEMS = "check.more-than-one-items";
@@ -57,13 +62,14 @@ public final class ModelCheckCodes {
     public static final String UNREACHABLE_FUNCTION = "check.unreachable-function";
 
     /**
-     * Two headers of one request, or of the specification, have names that differ only in upper and lower case.
+     * Two headers of one request, of a login, or of the specification, have names that differ only in upper and lower
+     * case.
      */
     public static final String HEADER_CASE = "check.header-case";
 
     /**
-     * A header of a request, or of the specification, has a name that is not a token of HTTP, so no request can be
-     * sent with it.
+     * A header of a request, of a login, or of the specification, has a name that is not a token of HTTP, so no request
+     * can be sent with it.
      */
     public static final String HEADER_NAME = "check.header-name";
 

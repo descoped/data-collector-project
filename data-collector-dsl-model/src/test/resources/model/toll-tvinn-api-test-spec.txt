@@ -15,6 +15,7 @@ Specification
       Expression "contentStream.lastOrInitialPosition(\"last\")"
   certificate "toll-test-certs"
   identities []
+  logins []
   functions
     Paginate
       id "loop"
@@ -37,6 +38,7 @@ Specification
       method GET
       url
         Template "${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${fromMarker}&limit=25&direction=forward"
+      login null
       headers {}
       body null
       retry null

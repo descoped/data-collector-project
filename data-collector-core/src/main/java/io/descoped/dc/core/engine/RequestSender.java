@@ -27,12 +27,17 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Sends one request of a function: the headers (the specification's, filled in, or else
- * the worker's as given, then the request's own, filled in), the URL filled in, the body made once. An attempt that
+ * the worker's as given, then those of the request's login ({@link Logins}), then the request's own, filled in), the
+ * URL filled in, the body made once. An attempt that
  * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
  * up to the configured count; then the request fails with "No response received", the last failure its cause. With
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
  * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
  * and an interrupted attempt is not tried again.
+ * <p>
+ * A request with a login that is answered {@code 401}, which neither its {@code accept} nor its {@code retry while}
+ * takes, renews the login and is sent again once with the new headers, which is not an attempt of its own; a second
+ * {@code 401} is the request's failure, at once, as is a login that fails.
  * <p>
  * A {@code put} sends its body as a {@code post} does; a {@code delete} sends none. The body of a {@code get} that
  * splits an item stream goes to a temporary file, which is deleted when the request fails; otherwise the function
@@ -43,6 +48,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class RequestSender {
 
     private static final Logger LOG = LoggerFactory.getLogger(RequestSender.class);
+    private static final int UNAUTHORIZED = 401;
 
     private final Client client;
     private final Settings settings;
@@ -51,11 +57,12 @@ final class RequestSender {
     private final Expressions expressions;
     private final RequestBodies bodies;
     private final QueryRunner queries;
+    private final Logins logins;
     private final EngineEvents events;
 
     RequestSender(Client client, Settings settings, Map<String, List<Value>> specificationHeaders,
                   Map<String, List<String>> workerHeaders, Expressions expressions, RequestBodies bodies,
-                  QueryRunner queries, EngineEvents events) {
+                  QueryRunner queries, Logins logins, EngineEvents events) {
         this.client = client;
         this.settings = settings;
         this.specificationHeaders = specificationHeaders;
@@ -63,6 +70,7 @@ final class RequestSender {
         this.expressions = expressions;
         this.bodies = bodies;
         this.queries = queries;
+        this.logins = logins;
         this.events = events;
     }
 
@@ -79,8 +87,9 @@ final class RequestSender {
                  boolean toFile) {
         Request request = null;
         try {
-            request = request(function, variables);
-            return fetch(function, request, variables, retry,
+            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            request = request(function, variables, session);
+            return fetch(function, request, session, variables, retry,
                     toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
@@ -102,14 +111,20 @@ final class RequestSender {
     }
 
     /**
-     * The request of a function, as it is sent: its method and body, its headers, its URL filled in. A run sends it
-     * ({@link #send}); a dry run tells it, unsent.
+     * The request of a function, as it is sent: its method and body, its headers, its URL filled in. A dry run tells
+     * it, unsent, with the headers of its login masked.
      *
      * @param function  the function
      * @param variables its variables
      * @return the request
      */
     Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
+        return request(function, variables, function.login() == null ? null : logins.session(function.login(), this));
+    }
+
+    // the request with the headers of a session of its login, or without
+    private Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
+                            Logins.Session session) {
         Request.Builder builder = Request.newRequestBuilder();
         switch (function.method()) {
             case GET -> builder.GET();
@@ -117,20 +132,20 @@ final class RequestSender {
             case PUT -> builder.PUT(bodies.body(function.body(), variables, builder));
             case DELETE -> builder.DELETE();
         }
-        headers(builder, variables, function.headers());
+        headers(builder, variables, session, function.headers());
         builder.url(expressions.fill(function.url(), variables, "url"));
         return builder.build();
     }
 
     // the attempts of the request; the file of an item stream is deleted when the request fails
-    private Fetched fetch(io.descoped.dc.api.model.Request function, Request request, Map<String, Object> variables,
-                          Retry retry, FileBodyHandler file) {
+    private Fetched fetch(io.descoped.dc.api.model.Request function, Request request, Logins.Session session,
+                          Map<String, Object> variables, Retry retry, FileBodyHandler file) {
         Attempts attempts = null;
         long started = System.currentTimeMillis();
         Response response;
         try {
             Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-            attempts = new Attempts(function, request, acceptance, variables, retry, file);
+            attempts = new Attempts(function, request, session, acceptance, variables, retry, file);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
             Fetched.delete(attempts == null ? file : attempts.file);
@@ -142,19 +157,25 @@ final class RequestSender {
             Fetched.delete(attempts.file);
             // the failure of the last attempt is the cause, so the run's failure says why
             throw new IllegalStateException("No response received. An unhandled error occurred: "
-                    + Masking.url(request.url()), attempts.lastFailure);
+                    + Masking.url(attempts.request.url()), attempts.lastFailure);
         }
         Masking masking = settings.masking();
-        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), request.url(), response.statusCode(),
-                masking.headers(request.headers()), masking.headers(response.headers()), duration), attempts.file);
+        Request sent = attempts.request;
+        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), sent.url(), response.statusCode(),
+                masking.headers(sent.headers()), masking.headers(response.headers()), duration), attempts.file);
     }
 
-    // the specification's headers, each a template, or else the worker's, as given; then the request's own
-    private void headers(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> own) {
+    // the specification's headers, each a template, or else the worker's, as given; then the login's, filled in
+    // already; then the request's own
+    private void headers(Request.Builder builder, Map<String, Object> variables, Logins.Session session,
+                         Map<String, List<Value>> own) {
         if (!specificationHeaders.isEmpty()) {
             fill(builder, variables, specificationHeaders, "the specification's headers");
         } else {
             workerHeaders.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+        }
+        if (session != null) {
+            session.headers().forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
         }
         fill(builder, variables, own, "headers");
     }
@@ -168,17 +189,23 @@ final class RequestSender {
     // the attempts of one request
     private final class Attempts {
         private final io.descoped.dc.api.model.Request function;
-        private final Request request;
         private final Acceptance acceptance;
         private final Map<String, Object> variables;
         private final Retry retry;
+        // the request as last sent, and the session of its login it was sent with
+        private Request request;
+        private Logins.Session session;
+        private boolean renewed;
+        // a second 401, or a login that failed: no attempt is tried again
+        private boolean noMoreAttempts;
         private FileBodyHandler file;
         private Exception lastFailure;
 
-        Attempts(io.descoped.dc.api.model.Request function, Request request, Acceptance acceptance,
-                 Map<String, Object> variables, Retry retry, FileBodyHandler file) {
+        Attempts(io.descoped.dc.api.model.Request function, Request request, Logins.Session session,
+                 Acceptance acceptance, Map<String, Object> variables, Retry retry, FileBodyHandler file) {
             this.function = function;
             this.request = request;
+            this.session = session;
             this.acceptance = acceptance;
             this.variables = variables;
             this.retry = retry;
@@ -192,8 +219,9 @@ final class RequestSender {
                 try {
                     return retry == null ? attempt(true) : whileTheRuleMatches();
                 } catch (RuntimeException e) {
-                    // an interrupted thread (the run is stopped or failed) does not try again
-                    if (Thread.currentThread().isInterrupted()) {
+                    // an interrupted thread (the run is stopped or failed) does not try again, nor a request its
+                    // login could not make good
+                    if (Thread.currentThread().isInterrupted() || noMoreAttempts) {
                         throw e;
                     }
                     lastFailure = e;
@@ -231,9 +259,43 @@ final class RequestSender {
             return response;
         }
 
-        // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
-        // wait's, or the refusal of the answer
+        // an answer, sent again once with the login renewed when it is a 401 the request does not take; checked
         private Response attempt(boolean check) {
+            Response response = answer();
+            if (isUnauthorized(response)) {
+                if (renewed) {
+                    noMoreAttempts = true;
+                    acceptance.check(request, response, variables);
+                }
+                renewed = true;
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("The login '{}' runs again after a 401 from {}", function.login(),
+                            Masking.url(request.url()));
+                }
+                try {
+                    session = logins.renew(function.login(), session, RequestSender.this);
+                } catch (RuntimeException e) {
+                    noMoreAttempts = true;
+                    throw e;
+                }
+                request = request(function, variables, session);
+                return attempt(check);
+            }
+            if (check) {
+                acceptance.check(request, response, variables);
+            }
+            return response;
+        }
+
+        // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
+        private boolean isUnauthorized(Response response) {
+            return response.statusCode() == UNAUTHORIZED && session != null && logins.renews()
+                    && !acceptance.takes(UNAUTHORIZED) && (retry == null || retry.status() != UNAUTHORIZED);
+        }
+
+        // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
+        // wait's
+        private Response answer() {
             AtomicReference<Throwable> failure = new AtomicReference<>();
             CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
@@ -241,11 +303,7 @@ final class RequestSender {
                 throw unchecked(throwable);
             });
             try {
-                Response response = answer.get(settings.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
-                if (check) {
-                    acceptance.check(request, response, variables);
-                }
-                return response;
+                return answer.get(settings.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
             } catch (Exception e) {
                 failure.compareAndSet(null, e);
                 if (e instanceof InterruptedException || e instanceof TimeoutException) {

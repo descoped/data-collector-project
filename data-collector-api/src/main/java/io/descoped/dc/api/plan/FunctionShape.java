@@ -8,10 +8,13 @@ import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
@@ -29,9 +32,10 @@ import java.util.Set;
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
  * on every function, reached or not: a call of a function the specification does not have, a body signed by an
- * identity it does not have, more than one items step in the function, an items step or a next step inside items or
- * each, json-items or xml-items elsewhere than as the split of items directly in the request, and headers whose names
- * differ only in case. Its addresses start at the function: they do not depend on the call path.
+ * identity it does not have, a login the specification does not have, more than one items step in the function, an
+ * items step or a next step inside items or each, json-items or xml-items elsewhere than as the split of items
+ * directly in the request, and headers whose names differ only in case. Its addresses start at the function: they do
+ * not depend on the call path. The same checks are made on every login, its addresses starting at the login.
  */
 final class FunctionShape {
 
@@ -44,12 +48,38 @@ final class FunctionShape {
 
     private final Set<String> functionIds;
     private final Set<String> identityIds;
+    private final Set<String> loginIds;
     private final CheckFindings findings;
 
-    FunctionShape(Set<String> functionIds, Set<String> identityIds, CheckFindings findings) {
+    FunctionShape(Set<String> functionIds, Set<String> identityIds, Set<String> loginIds, CheckFindings findings) {
         this.functionIds = functionIds;
         this.identityIds = identityIds;
+        this.loginIds = loginIds;
         this.findings = findings;
+    }
+
+    /**
+     * Checks one login: the headers it gives, and each of its requests as a request is checked.
+     *
+     * @param login the login
+     */
+    void check(Login login) {
+        StepAddress at = StepAddress.login(login.id());
+        String of = " of the login " + login.id();
+        headers(login.headers(), at, "the login " + login.id());
+        for (int i = 0; i < login.requests().size(); i++) {
+            LoginRequest request = login.requests().get(i);
+            StepAddress requestAt = at.part("requests").index(i);
+            headers(request.headers(), requestAt, "the request " + (i + 1) + of);
+            sign(request.body(), requestAt);
+            accepts(request.accept(), requestAt);
+            for (int j = 0; j < request.next().size(); j++) {
+                query(request.next().get(j).query(), false, requestAt.part("next").index(j), "query");
+            }
+            if (request.expires() != null) {
+                query(request.expires(), false, requestAt, "expires");
+            }
+        }
     }
 
     /**
@@ -103,8 +133,19 @@ final class FunctionShape {
     }
 
     private void request(Request request, StepAddress at) {
+        if (request.login() != null && !loginIds.contains(request.login())) {
+            findings.error(ModelCheckCodes.UNKNOWN_AUTH, at, "login", "The request names the login "
+                    + request.login() + ", which the specification does not have");
+        }
         headers(request.headers(), at, "the request " + request.id());
-        Sign sign = switch (request.body()) {
+        sign(request.body(), at);
+        accepts(request.accept(), at);
+        steps(request.steps(), at);
+    }
+
+    // a body signed by an identity the specification does not have
+    private void sign(RequestBody body, StepAddress at) {
+        Sign sign = switch (body) {
             case Text text -> text.sign();
             case Form form -> form.sign();
             case null, default -> null;
@@ -114,12 +155,14 @@ final class FunctionShape {
                     "The body is signed by the identity " + sign.identity()
                             + ", which the specification does not have");
         }
-        for (Accept accept : request.accept()) {
+    }
+
+    private void accepts(List<Accept> accepts, StepAddress at) {
+        for (Accept accept : accepts) {
             if (accept.when() != null) {
                 query(accept.when().query(), false, at, "accept");
             }
         }
-        steps(request.steps(), at);
     }
 
     // the steps of the request, and under its items and each steps, without recursion: a model may nest deeply

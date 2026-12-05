@@ -50,7 +50,7 @@ class SecretsTest {
     void aTokenIsNamedByItsKind() {
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
                 "specification S \"s\" {\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n  get f \"u\" {}\n}").diagnostics();
-        assertEquals("expected a header (topic, limit, certificate, header, var, identity) or a function (get, post,"
-                + " put, delete, paginate), found a string", diagnostics.getFirst().message());
+        assertEquals("expected a header (topic, limit, certificate, header, var, identity, auth) or a function (get,"
+                + " post, put, delete, paginate), found a string", diagnostics.getFirst().message());
     }
 }

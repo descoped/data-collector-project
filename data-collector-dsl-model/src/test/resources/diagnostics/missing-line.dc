@@ -7,6 +7,12 @@ specification S "s" {
     ttl    "30"
   }
 
+  auth api {
+    post "https://example.org/token" {
+      next token = jq '.access_token'
+    }
+  }
+
   paginate loop {
     read-ahead 5
     call page()

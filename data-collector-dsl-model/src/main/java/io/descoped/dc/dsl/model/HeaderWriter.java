@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.syntax.Audience;
@@ -27,7 +28,8 @@ import java.util.Set;
 /**
  * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
  * {@link IdentityReader}, in the order <code>topic</code>, <code>limit</code>, <code>header</code>,
- * <code>certificate</code>, <code>var</code>, <code>identity</code>: a specification without an entry limit has no
+ * <code>certificate</code>, <code>var</code>, <code>identity</code>, <code>auth</code> ({@link LoginWriter}): a
+ * specification without an entry limit has no
  * <code>limit</code> line, a variable without a value is <code>var name</code>, and an identity has its lines in the
  * order of the model's fields, its claims last. A field of the specification or of an identity has no address in a
  * diagnostic, only its field.
@@ -70,6 +72,15 @@ final class HeaderWriter {
                         identity.id()) + " is there twice; the text names each identity once, by its id");
             }
             lines.add(identity(identity));
+        }
+        Set<String> loginIds = new HashSet<>();
+        LoginWriter logins = new LoginWriter(printing);
+        for (Login login : specification.logins()) {
+            if (!loginIds.add(login.id())) {
+                printing.report(PrintCodes.DUPLICATE_AUTH, null, "logins", Printing.named("login", login.id())
+                        + " is there twice; the text names each login once, by its id");
+            }
+            lines.add(logins.login(login));
         }
         return lines;
     }

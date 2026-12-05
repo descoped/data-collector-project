@@ -9,12 +9,15 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StatusRange;
@@ -47,9 +50,10 @@ import java.util.Set;
  *   <li>a variable of items is named {@code position}, which is the key; a claim of an identity is named as one of
  *       the identity's fields.</li>
  * </ul>
- * Every function is looked at, reached from the start function or not. The order of the findings: the identities
- * first, then each function in the order of the model; in a request its accepts, its next steps, its steps in order,
- * its body and its retry. An address is in the model's terms, as {@link io.descoped.dc.api.plan.ModelChecks} gives
+ * Every function and every login is looked at, reached from the start function or not; a request of a login as a
+ * request function is. The order of the findings: the identities first, then each login, its requests in order,
+ * each with its accepts, its next lines, its expires, its body and its retry; then each function in the order of the
+ * model; in a request its accepts, its next steps, its steps in order, its body and its retry. An address is in the model's terms, as {@link io.descoped.dc.api.plan.ModelChecks} gives
  * it; a finding about an identity has none. No message shows the text of a template, an expression or a query.
  * <p>
  * The limits rely on a checked model: every next step is directly in its function. They are a pure function of the
@@ -85,6 +89,7 @@ final class ModelLimits {
     static List<Diagnostic> check(Specification model, QueryLanguages languages) {
         ModelLimits limits = new ModelLimits(languages);
         model.identities().forEach(limits::identity);
+        model.logins().forEach(limits::login);
         for (Function function : model.functions().values()) {
             switch (function) {
                 case Request request -> limits.request(request);
@@ -109,16 +114,36 @@ final class ModelLimits {
         StepAddress at = StepAddress.of(request.id());
         accepts(request.accept(), at);
         function(request.steps(), at);
-        Method method = request.method();
-        if ((method == Method.GET || method == Method.DELETE) && request.body() != null) {
+        sending(request.method(), request.body(), request.retry(), at);
+    }
+
+    // each request of a login as a request function: its accepts, its next lines, its expires, what it sends
+    private void login(Login login) {
+        for (int i = 0; i < login.requests().size(); i++) {
+            LoginRequest request = login.requests().get(i);
+            StepAddress at = StepAddress.login(login.id()).part("requests").index(i);
+            accepts(request.accept(), at);
+            for (int j = 0; j < request.next().size(); j++) {
+                query(request.next().get(j).query(), at.part("next").index(j).part("query"));
+            }
+            if (request.expires() != null) {
+                query(request.expires(), at.part("expires"));
+            }
+            sending(request.method(), request.body(), request.retry(), at);
+        }
+    }
+
+    // the body and the retry of a request
+    private void sending(Method method, RequestBody body, Retry retry, StepAddress at) {
+        if ((method == Method.GET || method == Method.DELETE) && body != null) {
             error(LimitCodes.BODY_NOT_SENT, at, BODY, "A " + method + " sends no body");
         }
-        if (method != Method.GET && request.retry() != null) {
+        if (method != Method.GET && retry != null) {
             error(LimitCodes.RETRY_NOT_TAKEN, at, "retry", "Only a get retries while a status lasts");
         }
         if (method == Method.GET) {
-            retry(request.retry(), at);
-        } else if (method != Method.DELETE && request.body() instanceof Multipart multipart) {
+            retry(retry, at);
+        } else if (method != Method.DELETE && body instanceof Multipart multipart) {
             charsets(multipart, at.part(BODY).part("parts"));
         }
     }

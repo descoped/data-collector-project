@@ -76,7 +76,7 @@ class ModelChecksSecretsTest {
         Eval eval = new Eval(QUERY, "bound", EXPRESSION);
         Call call = new Call(DOCUMENT, Map.of(ARGUMENT, eval), List.of("required"));
         Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
-        Request list = new Request(LIST, Method.POST, TEMPLATE, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
+        Request list = new Request(LIST, Method.POST, TEMPLATE, null, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
                         new Store(TEMPLATE, Map.of("state", EXPRESSION)),
                         new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", eval), List.of(
@@ -86,16 +86,16 @@ class ModelChecksSecretsTest {
                         new Items(QUERY, QUERY, Map.of(), List.of()),
                         new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY), List.of()))),
                         new Call(LOOP, Map.of(), List.of())));
-        Request document = new Request(DOCUMENT, Method.GET, EXPRESSION, Map.of(), null, null, List.of(),
+        Request document = new Request(DOCUMENT, Method.GET, EXPRESSION, null, Map.of(), null, null, List.of(),
                 List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of(), List.of())))));
         Paginate loop = new Paginate(LOOP, new Cursor("from", "next"), new IsTrue(EXPRESSION), 0, false,
                 new Call(LIST, Map.of(ARGUMENT, QUERY), List.of()));
-        Request unused = new Request("unused", Method.GET, TEMPLATE, Map.of(), null, null, List.of(), List.of());
+        Request unused = new Request("unused", Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);
         }
         return new Specification("test", "test", "topic", null, headers, Map.of("variable", EXPRESSION), null,
-                List.of(), functions, start);
+                List.of(), List.of(), functions, start);
     }
 }

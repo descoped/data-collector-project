@@ -57,7 +57,9 @@ class ModelSecretsTest {
         Paginate paginate = (Paginate) specification.functions().get(PAGINATE);
         Accept accept = request.accept().getFirst();
         Multipart multipart = new Multipart(List.of(new Part("part", TEMPLATE, TEMPLATE, "UTF-8")));
-        List<Object> records = new ArrayList<>(List.of(specification, specification.identities().getFirst(),
+        Login login = specification.logins().getFirst();
+        List<Object> records = new ArrayList<>(List.of(specification, specification.identities().getFirst(), login,
+                login.requests().getFirst(),
                 request, paginate, paginate.cursor(), paginate.until(), new IsNull("variable"), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, EXPRESSION, QUERY, new Eval(QUERY, BOUND, EXPRESSION),
@@ -73,7 +75,10 @@ class ModelSecretsTest {
         variables.put("unset", null);
         JwtIdentity identity = new JwtIdentity("signer", MARKER, EXPRESSION, TEMPLATE, TEMPLATE, TEMPLATE,
                 ordered(entry("claim", TEMPLATE)));
-        Request request = new Request(REQUEST, Method.POST, TEMPLATE,
+        Login login = new Login("login", List.of(new LoginRequest(Method.POST, TEMPLATE,
+                ordered(entry("Authorization", List.of(TEMPLATE))), new Text(TEMPLATE, SIGN), null, List.of(),
+                List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(EXPRESSION))));
+        Request request = new Request(REQUEST, Method.POST, TEMPLATE, "login",
                 ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))), new Text(TEMPLATE, SIGN),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
@@ -89,7 +94,7 @@ class ModelSecretsTest {
         Paginate paginate = new Paginate(PAGINATE, new Cursor("from", "next"), new IsTrue(EXPRESSION), 1, true,
                 new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))), List.of()));
         return new Specification("secrets", "Secrets", "secrets", 10L,
-                ordered(entry("Authorization", List.of(TEMPLATE))), variables, "certificates", List.of(identity),
+                ordered(entry("Authorization", List.of(TEMPLATE))), variables, "certificates", List.of(identity), List.of(login),
                 Models.functions(request, paginate), REQUEST);
     }
 }

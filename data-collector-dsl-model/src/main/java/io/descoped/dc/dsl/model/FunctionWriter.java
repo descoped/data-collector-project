@@ -71,8 +71,9 @@ final class FunctionWriter {
         Name name = printing.name(request.id(), at, "id", "the function");
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, request.url(), at, "url",
                 "the URL of " + Printing.named("function", request.id()));
-        return new io.descoped.dc.dsl.syntax.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request),
-                name, url, new RequestLineWriter(printing, at, request.id()).lines(request),
+        return new io.descoped.dc.dsl.syntax.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request.method()),
+                name, url, new RequestLineWriter(printing, at, Printing.named("function", request.id()))
+                        .lines(request.login(), request.headers(), request.body(), request.retry(), request.accept()),
                 new StepWriter(printing, request.id()).steps(request.steps(), at, 0), Leading.NONE);
     }
 
@@ -102,8 +103,8 @@ final class FunctionWriter {
                 Leading.NONE);
     }
 
-    private static Method method(Request request) {
-        return switch (request.method()) {
+    static Method method(io.descoped.dc.api.model.Method method) {
+        return switch (method) {
             case GET -> Method.GET;
             case POST -> Method.POST;
             case PUT -> Method.PUT;

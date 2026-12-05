@@ -85,11 +85,11 @@ class PrintedGoldenTest {
                 Map.of("Accept", List.of(new Template("application/json"), new Expression("accept"))), variables,
                 "client-certs", List.of(new JwtIdentity(GRANT, "jwt-certs", new Expression("clientId"),
                 new Template("https://example.org/"), new Template("read write"), new Literal(30L),
-                Map.of("resource", new Template("https://example.org/resource")))), functions, GRANT);
+                Map.of("resource", new Template("https://example.org/resource")))), List.of(), functions, GRANT);
     }
 
     private static Request grant() {
-        return new Request(GRANT, Method.POST, new Template("${baseURL}/token"), Map.of(),
+        return new Request(GRANT, Method.POST, new Template("${baseURL}/token"), null, Map.of(),
                 new Form(new Template("grant_type=jwt&assertion=${JWT}"), new Sign(GRANT, "JWT")), null,
                 List.of(), List.of(new Call("loop", Map.of("accessToken", jq(".access_token")), List.of())));
     }
@@ -119,7 +119,7 @@ class PrintedGoldenTest {
                 new Each(jq(".parts[]"), List.of(new Call("part", arguments, List.of(TOKEN, ID)))),
                 new ProcessStep("processor", List.of("one", "two")),
                 new Console()));
-        return new Request(PAGE, Method.GET, new Template("${baseURL}/items?page=${fromPage}"),
+        return new Request(PAGE, Method.GET, new Template("${baseURL}/items?page=${fromPage}"), null,
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))), null, null,
                 List.of(new Accept(List.of(new StatusRange(200, 206)), null),
                         new Accept(List.of(new StatusRange(404, 404), new StatusRange(410, 410)),
@@ -136,7 +136,7 @@ class PrintedGoldenTest {
     }
 
     private static Request download() {
-        return new Request("download", Method.GET, new Expression("downloadURL"), Map.of(), null,
+        return new Request("download", Method.GET, new Expression("downloadURL"), null, Map.of(), null,
                 new Retry(503, Duration.ofSeconds(15)), List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(
                         new Store(new Expression("'file-' + position"), Map.of()))),
@@ -145,14 +145,14 @@ class PrintedGoldenTest {
     }
 
     private static Request upload() {
-        return new Request("upload", Method.PUT, new Template("${baseURL}/upload"), Map.of(),
+        return new Request("upload", Method.PUT, new Template("${baseURL}/upload"), null, Map.of(),
                 new Multipart(List.of(new Part("file", new Template("a.txt"), new Template("content"), "UTF-8"),
                         new Part("note", null, new Expression("note"), null))),
                 new Retry(429, Duration.ofMillis(1500)), List.of(), List.of());
     }
 
     private static Request remove() {
-        return new Request("remove", Method.DELETE, new Template("${baseURL}/items"), Map.of(),
+        return new Request("remove", Method.DELETE, new Template("${baseURL}/items"), null, Map.of(),
                 new Text(new Template("{\"all\": true}"), null), new Retry(503, Duration.ofHours(2)), List.of(),
                 List.of());
     }

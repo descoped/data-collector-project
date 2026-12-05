@@ -7,7 +7,6 @@ specification MISTAKE "Mistakes" {
   identity grant jwt {
     bundle "certs"
     issuer "me"
-    auth bearer
   }
 
   paginate loop {

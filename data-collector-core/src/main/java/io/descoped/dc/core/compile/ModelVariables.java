@@ -12,11 +12,14 @@ import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
@@ -57,7 +60,11 @@ import java.util.Set;
  *       variables and gives nothing back;</li>
  *   <li>a request function: its {@code next} values, read at its items or at its first {@code next}, for the steps
  *       after that; an item: its {@code position} and its {@code var} lines;</li>
- *   <li>a {@code process} step: anything, so no read after it on its path is a finding.</li>
+ *   <li>a {@code process} step: anything, so no read after it on its path is a finding;</li>
+ *   <li>a login, which runs apart from the request that uses it: it sees only the run's variables; a request of a
+ *       login sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of a
+ *       request those of its request before it too, and the login's headers all of them. Each login a request
+ *       reached from the start function uses is checked once, the specification's headers it sends too.</li>
  * </ul>
  * What a text reads is its JEXL variables ({@link CompiledTemplate#variables()}), less the bound names
  * ({@link ExpressionScope#boundNames(boolean)}); a binding, a {@code require} name and a cursor read their variable
@@ -65,7 +72,8 @@ import java.util.Set;
  * <p>
  * A finding is reported once for its place and its variable, at the address of the part that holds what reads it,
  * with its field, as the compile of the texts gives them: in its function alone when one call path reaches the
- * function, else with the call path of the first path that does not set the variable. A finding about a header or a
+ * function, else with the call path of the first path that does not set the variable; in a login at the login's
+ * address. A finding about a header or a
  * variable of the specification has no address. A message names the variable and where it is read, never a value or
  * a text.
  */
@@ -73,6 +81,9 @@ final class ModelVariables {
 
     private static final String STEPS = "steps";
     private static final String POSITION = "position";
+    private static final String ON_A_PATH = ", and a call path from the start function to it does not set it";
+    private static final String IN_A_LOGIN = ", and a login sees only the run's variables (the specification's, the"
+            + " worker's and ENV) and the next values of its requests before it";
 
     private final Specification model;
     private final TextTable table;
@@ -84,6 +95,10 @@ final class ModelVariables {
     private final Map<String, Integer> paths = new HashMap<>();
     // the first finding of each place and variable
     private final Map<List<Object>, Finding> findings = new LinkedHashMap<>();
+    // the logins the requests reached use
+    private final Set<String> logins = new LinkedHashSet<>();
+    // why a variable a text reads is not set: on a call path, or in a login
+    private String notSet = ON_A_PATH;
 
     private ModelVariables(Specification model, TextTable table, Set<String> given) {
         this.model = model;
@@ -107,6 +122,12 @@ final class ModelVariables {
         Function start = model.functions().get(model.start());
         variables.pending.push(new Enter(start, StepAddress.of(start.id()), new Scope(run, false, false)));
         variables.run();
+        variables.notSet = IN_A_LOGIN;
+        for (Login login : model.logins()) {
+            if (variables.logins.contains(login.id())) {
+                variables.login(login, new Scope(run, false, false));
+            }
+        }
         return variables.diagnostics();
     }
 
@@ -159,8 +180,21 @@ final class ModelVariables {
 
     // a request reads its variables, the specification's headers among them; its steps then read its response
     private void request(Request request, StepAddress at, Scope scope) {
-        template(request.url(), at, "url", scope, "the URL of the request " + request.id());
-        request.headers().forEach((name, values) -> {
+        if (request.login() != null) {
+            logins.add(request.login());
+        }
+        sending(request.url(), request.headers(), request.body(), request.accept(), at, scope,
+                "the request " + request.id());
+        List<Work> later = new ArrayList<>();
+        steps(request.steps(), at, scope.withDocument(), request, later);
+        pushAll(later);
+    }
+
+    // what a request sends, the specification's headers among them, and the when queries of its accepts
+    private void sending(Value url, Map<String, List<Value>> headers, RequestBody body,
+                         List<io.descoped.dc.api.model.Accept> accept, StepAddress at, Scope scope, String request) {
+        template(url, at, "url", scope, "the URL of " + request);
+        headers.forEach((name, values) -> {
             for (int i = 0; i < values.size(); i++) {
                 template(values.get(i), at.part("headers").key(name).index(i), null, scope, "the header " + name);
             }
@@ -169,25 +203,51 @@ final class ModelVariables {
             String field = "headers[" + name + "]";
             for (int i = 0; i < values.size(); i++) {
                 template(values.get(i), null, values.size() == 1 ? field : field + "[" + i + "]", scope,
-                        "the specification's header " + name + ", sent with the request " + request.id());
+                        "the specification's header " + name + ", sent with " + request);
             }
         });
-        switch (request.body()) {
+        switch (body) {
             case Text text -> body(text.value(), text.sign(), at.part("body"), scope);
             case Form form -> body(form.value(), form.sign(), at.part("body"), scope);
             case null, default -> {
                 // no body, or parts sent as written
             }
         }
-        for (int i = 0; i < request.accept().size(); i++) {
-            if (request.accept().get(i).when() != null) {
-                query(request.accept().get(i).when().query(),
-                        at.part("accept").index(i).part("when").part("query"), scope, "the when of an accept");
+        for (int i = 0; i < accept.size(); i++) {
+            if (accept.get(i).when() != null) {
+                query(accept.get(i).when().query(), at.part("accept").index(i).part("when").part("query"), scope,
+                        "the when of an accept");
             }
         }
-        List<Work> later = new ArrayList<>();
-        steps(request.steps(), at, scope.withDocument(), request, later);
-        pushAll(later);
+    }
+
+    // a login in the run's scope: each request with the next values of those before it, then the headers
+    private void login(Login login, Scope run) {
+        StepAddress at = StepAddress.login(login.id());
+        String of = " of the login " + login.id();
+        Scope scope = run;
+        for (int i = 0; i < login.requests().size(); i++) {
+            LoginRequest request = login.requests().get(i);
+            StepAddress requestAt = at.part("requests").index(i);
+            sending(request.url(), request.headers(), request.body(), request.accept(), requestAt, scope,
+                    "the request " + (i + 1) + of);
+            for (int j = 0; j < request.next().size(); j++) {
+                Next next = request.next().get(j);
+                query(next.query(), requestAt.part("next").index(j).part("query"), scope, "the next " + next.name()
+                        + of);
+                scope = scope.with(next.name());
+            }
+            if (request.expires() != null) {
+                query(request.expires(), requestAt.part("expires"), scope, "the expires" + of);
+            }
+        }
+        Scope filled = scope;
+        login.headers().forEach((name, values) -> {
+            for (int i = 0; i < values.size(); i++) {
+                template(values.get(i), at.part("headers").key(name).index(i), null, filled, "the header " + name
+                        + of);
+            }
+        });
     }
 
     // a signed body: the identity's issuer and time to live over the request's variables, then the value with the
@@ -354,7 +414,7 @@ final class ModelVariables {
                 language.bindings().forEach((name, variable) -> {
                     if (!scope.has(variable)) {
                         unset(at, "bindings", variable, "The variable " + variable + " is read by the binding $" + name
-                                + " of " + where + ", and a call path from the start function to it does not set it");
+                                + " of " + where + notSet);
                     }
                 });
                 if (language.input() != null) {
@@ -388,8 +448,7 @@ final class ModelVariables {
     private void reads(Collection<String> variables, StepAddress at, String field, Scope scope, String where) {
         for (String variable : variables) {
             if (!bound.contains(variable) && !scope.has(variable)) {
-                unset(at, field, variable, "The variable " + variable + " is read by " + where + ", and a call path"
-                        + " from the start function to it does not set it");
+                unset(at, field, variable, "The variable " + variable + " is read by " + where + notSet);
             }
         }
     }
@@ -415,7 +474,7 @@ final class ModelVariables {
             if (at != null) {
                 List<StepAddress.Segment> segments = at.segments();
                 StepAddress.Segment function = segments.get(segments.size() - at.inFunction().size() - 1);
-                if (paths.getOrDefault(((StepAddress.Function) function).id(), 0) == 1) {
+                if (function instanceof StepAddress.Function(String id) && paths.getOrDefault(id, 0) == 1) {
                     List<StepAddress.Segment> own = new ArrayList<>();
                     own.add(function);
                     own.addAll(at.inFunction());

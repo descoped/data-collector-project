@@ -29,6 +29,20 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     // before the closing brace of an identity
   } // after the closing brace of an identity
 
+  auth login { // after the opening brace of a login
+    // before the request of a login
+    post "${url}/token" { // after the opening brace of a request of a login
+      body form sign grant as JWT
+        "assertion=${JWT}"
+      next token = jq '.access_token' // after a next of a login
+      expires after jq '.expires_in' // after the query of expires
+        seconds // after seconds
+      // before the closing brace of a request of a login
+    } // after the closing brace of a request of a login
+    header Authorization = "Bearer ${token}" // after a header of a login
+    // before the closing brace of a login
+  }
+
   post token "${url}/token" {
     body form sign grant as JWT // after the sign, before the value on the next line
       "assertion=${JWT}"
@@ -54,6 +68,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
   }
 
   get page "${url}/page?from=${fromPage}" {
+    auth login // after the auth of a request
     header Authorization = "Bearer ${accessToken}" // after a header of a request
     console // after console
     items jq '.items[]' // after the query of items, before key

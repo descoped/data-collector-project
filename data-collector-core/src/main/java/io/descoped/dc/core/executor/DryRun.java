@@ -57,6 +57,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
  *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
  *     <li>The entry limit is not applied, and a {@code console} step logs nothing.</li>
+ *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK}, and
+ *     the request names its login. A {@code 401} does not renew it.</li>
  * </ul>
  * It refuses ({@link DryRunRefusedException}) a function that is not a request function, a function with a
  * {@code process} step (a processor is code dc does not see into, which could send or store), a function that signs
@@ -64,8 +66,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * with its body), and a saved response whose status the function's {@code retry while} answers by sending the
  * request again (a dry run has one answer).
  * <p>
- * Every value the result shows under a name that is secret ({@link Masking}) is masked: a header of a request, an
- * argument of a call, a {@code next} value and a value of an item's state. The URL is shown as it was filled in.
+ * Every value the result shows under a name that is secret ({@link Masking}, and every header a login gives) is
+ * masked: a header of a request, an argument of a call, a {@code next} value and a value of an item's state. The URL
+ * is shown as it was filled in.
  */
 public final class DryRun {
 
@@ -117,9 +120,10 @@ public final class DryRun {
      *
      * @param method  the method
      * @param url     the URL, filled in
-     * @param headers the headers, the values of secret ones masked
+     * @param headers the headers, the values of secret ones masked, those of its login among them
+     * @param auth    the id of the login the request uses, which the dry run did not run, or {@code null}
      */
-    public record SentRequest(String method, String url, Map<String, List<String>> headers) {
+    public record SentRequest(String method, String url, Map<String, List<String>> headers, String auth) {
     }
 
     /**
@@ -215,7 +219,7 @@ public final class DryRun {
         settings.put(RETRY_COUNT, "1");
         settings.put(NAP, "0");
         ConfigurationMap configurationMap = new ConfigurationMap(settings);
-        Masking masking = Masking.of(configurationMap);
+        Masking masking = ModelEngine.masking(configurationMap, model);
         CompiledModel compiled = check.compiledModel();
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
@@ -224,7 +228,7 @@ public final class DryRun {
                 compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), Long.MAX_VALUE,
                 new AtomicLong(-1), new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function);
-        return result(function, outcome, client, store, masking);
+        return result(model, function, outcome, client, store, masking);
     }
 
     private static Processor noProcessor(String name) {
@@ -305,14 +309,14 @@ public final class DryRun {
         };
     }
 
-    private static Result result(String function, Rehearsal.Outcome outcome, DryRunClient client, DryRunStore store,
-                                 Masking masking) {
+    private static Result result(Specification model, String function, Rehearsal.Outcome outcome,
+                                 DryRunClient client, DryRunStore store, Masking masking) {
         Map<String, List<DryRunStore.Buffered>> buffered = store.buffered();
         Map<String, List<ReportedCall>> callsByPosition = new LinkedHashMap<>();
         List<ReportedCall> calls = new ArrayList<>();
         for (Rehearsal.Called called : outcome.calls()) {
             ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(), masking),
-                    sent(called.request(), masking));
+                    sent(called.request(), firstRequest(model, called.function()).login(), masking));
             if (called.position() == null) {
                 calls.add(call);
             } else {
@@ -330,17 +334,18 @@ public final class DryRun {
             List<ReportedCall> itemCalls = callsByPosition.remove(position);
             items.add(new Item(position, List.copyOf(stored), itemCalls == null ? List.of() : List.copyOf(itemCalls)));
         }
-        return new Result(function, sent(client.answered(), masking), List.copyOf(items), List.copyOf(calls),
+        return new Result(function, sent(client.answered(), ((Request) model.functions().get(function)).login(),
+                masking), List.copyOf(items), List.copyOf(calls),
                 masked(outcome.next(), masking), outcome.endOfStream(), outcome.until(), outcome.keptPage(),
                 failure(outcome.failure()));
     }
 
-    private static SentRequest sent(io.descoped.dc.api.http.Request request, Masking masking) {
+    private static SentRequest sent(io.descoped.dc.api.http.Request request, String auth, Masking masking) {
         if (request == null) {
             return null;
         }
         Map<String, List<String>> headers = new LinkedHashMap<>(masking.headers(request.headers().asMap()));
-        return new SentRequest(request.method().name(), request.url(), Collections.unmodifiableMap(headers));
+        return new SentRequest(request.method().name(), request.url(), Collections.unmodifiableMap(headers), auth);
     }
 
     private static Stored stored(DryRunStore.Buffered document, Masking masking) {

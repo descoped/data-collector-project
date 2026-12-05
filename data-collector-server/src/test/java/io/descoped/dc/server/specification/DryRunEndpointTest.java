@@ -97,6 +97,7 @@ class DryRunEndpointTest {
         assertEquals("GET", answer.get("request").get("method").textValue());
         assertEquals("http://page-test.example/api/events?position=1&pageSize=10",
                 answer.get("request").get("url").textValue(), "the cursor of the first page");
+        assertTrue(answer.get("request").get("auth").isNull(), "the page uses no login");
         assertTrue(answer.get("failure").isNull(), answer.get("failure")::toString);
         assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), positions(answer));
         JsonNode first = answer.get("items").get(0);

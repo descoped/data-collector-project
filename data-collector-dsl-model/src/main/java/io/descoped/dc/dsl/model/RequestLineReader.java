@@ -17,6 +17,7 @@ import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Part;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Span;
@@ -30,7 +31,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The lines of one request: the header lines of the same name collect into that name's list, in order; all
+ * The lines of one request: <code>auth</code> once, the login the request uses; the header lines of the same name
+ * collect into that name's list, in order; all
  * <code>part</code> lines make one multipart body; one <code>accept</code> line is one accept, and a single code is a
  * range of one.
  */
@@ -59,6 +61,7 @@ final class RequestLineReader {
     private Span firstPart;
     private Span lastPart;
     private io.descoped.dc.api.model.Retry retry;
+    private String login;
 
     // at: the address of the request; block: the request, for a message ("the request 'page'")
     RequestLineReader(Reading reading, StepAddress at, String block) {
@@ -71,6 +74,7 @@ final class RequestLineReader {
         for (RequestLine line : lines) {
             switch (line) {
                 case HeaderLine header -> header(header);
+                case RequestAuth auth -> auth(auth);
                 case Body body -> body(body);
                 case Part part -> part(part);
                 case Retry retry -> retry(retry);
@@ -85,6 +89,10 @@ final class RequestLineReader {
         if (bodySpan == null && firstPart != null) {
             reading.put(at.part(BODY), firstPart, lastPart);
         }
+    }
+
+    String login() {
+        return login;
     }
 
     Map<String, List<Value>> headers() {
@@ -104,6 +112,13 @@ final class RequestLineReader {
 
     List<io.descoped.dc.api.model.Accept> accept() {
         return accept;
+    }
+
+    private void auth(RequestAuth auth) {
+        if (reading.once(seen, "auth", auth.span(), block)) {
+            reading.put(at.part("login"), auth.name().span());
+            login = auth.name().text();
+        }
     }
 
     private void header(HeaderLine header) {

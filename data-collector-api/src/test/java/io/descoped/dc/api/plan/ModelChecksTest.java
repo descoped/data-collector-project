@@ -7,6 +7,10 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
@@ -104,6 +108,44 @@ class ModelChecksTest {
                 new Template("s"), new Template("30"), Map.of());
         Request signed = request(PAGE, Map.of(), new Text(new Template("t"), new Sign(GRANT, "GRANT")), new Step[0]);
         assertEquals(List.of(), ModelChecks.check(specification(Map.of(), List.of(identity), PAGE, signed)));
+    }
+
+    @Test
+    void aRequestThatNamesALoginTheSpecificationDoesNotHave() {
+        Request page = new Request(PAGE, Method.GET, new Template("https://example.test/page"), "nobody", Map.of(),
+                null, null, List.of(), List.of(items(store())));
+        assertError(ModelCheckCodes.UNKNOWN_AUTH, StepAddress.of(PAGE), "login", only(specification(page)));
+        Specification withLogin = withLogins(List.of(login(GRANT, Map.of(), null, jq(".token"))),
+                new Request(PAGE, Method.GET, new Template("https://example.test/page"), GRANT, Map.of(), null, null,
+                        List.of(), List.of(items(store()))));
+        assertEquals(List.of(), ModelChecks.check(withLogin));
+    }
+
+    @Test
+    void aLoginIsCheckedAsARequestIs() {
+        StepAddress request = StepAddress.login(GRANT).part("requests").index(0);
+        Login signedByNobody = login(GRANT, Map.of(), new Form(new Template("assertion=${G}"), new Sign("nobody", "G")),
+                jq(".token"));
+        assertError(ModelCheckCodes.UNKNOWN_IDENTITY, request.part("body"), "sign",
+                only(withLogins(List.of(signedByNobody), get(PAGE, items(store())))));
+        Login badHeader = login(GRANT, Map.of("Bad Name", List.of(new Template("v"))), null, jq(".token"));
+        assertError(ModelCheckCodes.HEADER_NAME, request, "headers",
+                only(withLogins(List.of(badHeader), get(PAGE, items(store())))));
+        Login streamed = login(GRANT, Map.of(), null, new StreamItems(StreamFormat.JSON));
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, request.part("next").index(0), "query",
+                only(withLogins(List.of(streamed), get(PAGE, items(store())))));
+        assertEquals("auth grant:requests[0]:next[0]", request.part("next").index(0).toString());
+    }
+
+    private static Login login(String id, Map<String, List<Value>> headers, Form body, io.descoped.dc.api.model.Query next) {
+        return new Login(id, List.of(new LoginRequest(Method.POST, new Template("https://example.test/token"), headers,
+                body, null, List.of(), List.of(new Next("token", next)), null)),
+                Map.of("Authorization", List.of(new Template("Bearer ${token}"))));
+    }
+
+    private static Specification withLogins(List<Login> logins, Request start) {
+        return new Specification("test", "test", "topic", null, Map.of(), Map.of(), null, List.of(), logins,
+                Map.of(start.id(), start), start.id());
     }
 
     @Test

@@ -3,6 +3,9 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
 import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
@@ -17,6 +20,7 @@ import io.descoped.dc.dsl.syntax.Console;
 import io.descoped.dc.dsl.syntax.Cursor;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -41,6 +45,7 @@ import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -172,7 +177,31 @@ final class TokenWalk {
                 identity.lines().forEach(this::jwtLine);
                 close(own, identity.close());
             }
+            case Auth auth -> {
+                Own own = new Own(auth.trivia()).token("auth").name(auth.name()).token("{");
+                auth.requests().forEach(this::authRequest);
+                auth.headers().forEach(this::headerLine);
+                close(own, auth.close());
+            }
         }
+    }
+
+    private void authRequest(AuthRequest request) {
+        Own own = new Own(request.trivia()).token(request.method().name().toLowerCase(Locale.ROOT));
+        value(own, request.url());
+        own.token("{");
+        request.lines().forEach(this::requestLine);
+        for (AuthStep step : request.steps()) {
+            switch (step) {
+                case Next next -> step(next);
+                case Expires expires -> {
+                    Own line = new Own(expires.trivia()).token("expires").token("after");
+                    query(line, expires.seconds());
+                    line.token("seconds").end();
+                }
+            }
+        }
+        close(own, request.close());
     }
 
     private void headerLine(HeaderLine line) {
@@ -225,6 +254,7 @@ final class TokenWalk {
     private void requestLine(RequestLine line) {
         switch (line) {
             case HeaderLine header -> headerLine(header);
+            case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
             case Body body -> {
                 Own own = new Own(body.trivia()).token("body").token(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {

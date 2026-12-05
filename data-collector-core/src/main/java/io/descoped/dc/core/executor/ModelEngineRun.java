@@ -19,7 +19,6 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.observer.EngineObservers;
 
@@ -207,7 +206,7 @@ final class ModelEngineRun {
         RunEvent.Settings settings = new RunEvent.Settings(
                 Integer.parseInt(configuration.get(HTTP_CLIENT_TIMEOUT_SECONDS)),
                 Integer.parseInt(configuration.get(HTTP_REQUEST_TIMEOUT_SECONDS)),
-                Masking.of(configuration).headers(headers),
+                ModelEngine.masking(configuration, setup.model()).headers(headers),
                 setup.model().certificate(),
                 threads,
                 threads);
