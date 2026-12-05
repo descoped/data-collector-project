@@ -2,8 +2,9 @@ name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
 # run: build, tests and Javadoc of every module, and the three server images, each built and started without being
-# pushed; beside it, every test of every module again on the engine that runs the model (job model-engine). Pushes to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has
-# neither: its findings cost a round on every pull request, and master's analysis shows the same code after the merge.
+# pushed; beside it, every test of every module again on the engine that runs the model (job model-engine). Pushes
+# to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has neither: its
+# findings cost a round on every pull request, and master's analysis shows the same code after the merge.
 # Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After a green build, a push to
 # master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io (job snapshot), never a release;
 # images are released only by release.yml.

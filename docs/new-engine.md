@@ -32,8 +32,8 @@ gives it an adapter (`EngineObserverEvents` in `io.descoped.dc.core.executor`) t
 the worker's id, so a run on the new engine gives the same health output, the same run and request events and the
 same metrics as one on today's engine, but for what names a node of today's engine (L10, L11 in the table below): a
 paginate started with its read-ahead, a page started, its steps done and it complete, the positions expected and
-released, an item started, an attempt failed, a request tried again and done (its function by kind and id, as the model has them: `Get page`, `Paginate loop`), a `get` failed, and a resume
-mark read. The worker tells the run's start and end itself on both engines, and the HTTP client and the content store
+released, an item started, an attempt failed, a request tried again and done (its function by kind and id, as the
+model has them: `Get page`, `Paginate loop`), a `get` failed, and a resume mark read. The worker tells the run's start and end itself on both engines, and the HTTP client and the content store
 tell what they do by themselves (`ObservedClient`, `ObservedContentStore`): the engine is given the worker's observed
 client and store. An event never carries a secret: a URL is masked (`Masking.url`) before it leaves the engine, and
 the observers are told its location only.
@@ -80,14 +80,15 @@ positions) and the builder's variables and state; the new engine never reads it.
 | `Worker.runAsync()` | the server's `WorkManager.run` | only the failure, in `whenComplete`; `WorkManagerTest` asserts the future's value is not `null` |
 | `Worker.context()` | `CompiledTextsTest`, `CompiledRun` (core's tests) | the `CompiledTexts` and `CompiledQueries` services |
 | `Worker.context()` | `ProcessorRegistryTest` | the `ProcessorRegistry` service |
-| `Worker.context()` | `CertificateScannerTest`, `WorkerTest` | the `CertificateFactory` and `Client` services; `WorkerTest` also the global state of a worker built from nodes |
+| `Worker.context()` | `CertificateScannerTest`, `WorkerTest`, `ModelWorkerBuildTest` | the `CertificateFactory` and `Client` services |
+| `Worker.context()` | `WorkerOldEngineTest`, `ModelWorkerShellTest` (they go with today's engine) | the global state of a worker built from nodes; which services a worker of each engine has |
 | `Worker.topic()` | the server (`WorkManager`), tests | the topic in the context's global state |
 | `WorkerObservable.context()` | none | |
 
 The classes of the new path that today's path does not share (`CompiledModel`, `ModelLimits`, `LimitCodes`,
-`ModelTexts`, `TextTable`, `ModelEngineRun`, `EngineObserverEvents` and `MaskedModel`) name no node, builder, lowering, handler, `Plans`,
-`CompiledPlan`, `Executor`, `WorkerTasks` or `FixedThreadPool`; `ModelPathBoundaryTest` reads their sources and fails
-if one does. `CompiledModelEqualityTest` proves that the compile of the model gives today's diagnostics, but for the
+`ModelTexts`, `TextTable`, `ModelEngineRun`, `EngineObserverEvents` and `MaskedModel`) name no node, builder,
+lowering, handler, `Plans`, `CompiledPlan`, `Executor`, `WorkerTasks` or `FixedThreadPool`; `ModelPathBoundaryTest`
+reads their sources and fails if one does. `CompiledModelEqualityTest` proves that the compile of the model gives today's diagnostics, but for the
 differences of the table below, over every example, the faulty texts the tests hold and 400 models a seeded generator
 breaks in one place each. A run on the new engine finds every text and query it evaluates in the tables: a text or a
 query the tables do not hold is compiled when it is asked for and counted (`CompiledTexts.misses()`,
