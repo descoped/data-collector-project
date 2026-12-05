@@ -114,6 +114,40 @@ or `model` fails every worker's build, which is how to see that it arrives. `Eng
 test which engine it runs on. CI runs every test of every module on the new engine too, in a job of its own beside
 the build (`ci.yml`, the job `model-engine`, "Build on the new engine (JDK 27)").
 
+## The comparison of the engines
+
+`EngineComparisonTest` (data-collector-core) runs made-up cases on both engines, one engine after the other in one
+JVM, and requires what a caller sees to be the same. A case is the text of a specification and the script of its
+source, made from a seed and a number (`CaseGenerator`): one `get` of a list or a paginate of up to 8 pages of up to
+12 entries (an empty page, a short last page, a page without its items field), JSON or XML, split by jq, XPath,
+`json-items` or `xml-items`, keys read by a query, a regular expression or `eval`, items that store at once or call
+their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
+bodies), `each`, variables, headers, `retry while`, `accept`, entry limits and 1, 2, 4 or the default number of
+threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
+`accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without
+its items field, an entry without its key, every document of a page refused, a refused publish, a stop at the n-th
+request, or an entry limit that cuts the run. After the fault, the case runs again on the same topic and store with
+no fault, and the stream must then be the stream of the case without the fault. What a case leaves out, and why, is
+in the comment of `CaseGenerator`.
+
+Compared are the stream (positions, contents, manifests without their ids, times and durations), the pages, how the
+run ended (its status and the chain of its causes, without the `CompletionException` around it: D6, E10) and the
+requests (method, path and query, the headers the specification sets, the body). Which of these must be equal after
+each kind of fault, and which only keep the guarantees of the stream (`StreamGuarantees`: one message per position,
+in order, nothing after a refused publish, a page kept only when complete, and the resume completing the stream), is
+in the comment of `EngineComparisonTest`, with the evidence. A case that differs is made as small as it can be, and
+the failure shows its seed, number, text, script and both outcomes. `GeneratedCasesTest` runs the same cases on the
+engine the switch picks and asserts the guarantees only; it stays when today's engine goes.
+
+```sh
+# one case again, alone
+./mvnw test -pl data-collector-core -am -Dtest=EngineComparisonTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=1 -Dcomparison.case=13
+# another seed, and more cases
+./mvnw test -pl data-collector-core -am -Dtest=EngineComparisonTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=7 -Dcomparison.cases=2000
+```
+
 ## Differences a caller can see
 
 Every difference between the engines that a caller can see (the stream and its pages, the requests a source gets,
@@ -138,6 +172,7 @@ engine inventory.
 | X22 | With `json-items` each item takes two threads of the pool; with one thread under a paginate, the run deadlocks. | Each item takes one place, a page none: four places, four items at once. | A hang. | `ConcurrencyPinsTest.thatJsonItemsTakesTwoThreadsForEachItem` |
 | F20, C16 | Pages and items share the pool: held documents hold back the pages read ahead, and on one thread a page read ahead waits behind the items queued before it. | The limit of places (`data.collector.worker.threads`) counts items only: a page read ahead can be asked for beside the items of the page before it. The documents are still asked for in order on one place, and the points where pages are read ahead are those of today's engine. | The places are for items (one place for each item, and none for a page, so nothing waits for a place it cannot get). The entry limit is another thing (X9 below). | `ConcurrencyPinsTest.thatALargeReadAheadIsHeldBackByThePoolAlone`, `PaginationPinsTest.thatOnOneThreadAReadAheadPageWaitsBehindTheQueuedItems` |
 | X26 | An `each` split with XPath fails with a `ClassCastException`. | It walks the XPath nodes. | A crash. | `ErrorPinsTest.thatAnEachSplitWithXPathFails` |
+| N3a | A page without items ends the stream, but the paginate's `until` is evaluated first, on the page's `next` values: on the last page of a feed, which has no items and no `next`, an `until` expression that reads the `next` value (`${cast.toLong(nextPage) > 5}`) fails the run on the null when the cursor's start value is an expression (`JexlException`, null operand). The resume of a run whose last page was all that was left fails this way. | The page without items ends the paging, as it does under an `until ... is null`; the `until` is not evaluated. | A crash; "a page that has no entries is the last one" (docs/specification-dsl.md). Found by the comparison of the engines. | `PaginationPinsTest.thatAnUntilExpressionFailsOnAPageWithoutItems` |
 | K2 | A run starts the threads of its pool (`pool-N-thread-N`). | A run starts no platform thread of its own: its pages and items run on virtual threads. | No pool. | `LeftBehindPinsTest.thatARunLeavesNoThreadAndNothingBufferedHoweverItEnds` |
 | X15 | A request that timed out is not cancelled; the next attempt runs beside it, and the source can still answer it. | A request that is not waited for any more (a timeout, a stop, a failure) is aborted: its connection is closed, and the source sees that the client gave it up (`ScriptedSource.abandoned()`). The source gets the same requests. | A leak. | `RequestStatusPinsTest.thatARequestThatTimesOutIsNotCancelledAndTheNextAttemptIsSentBesideIt` |
 | X4 | The temporary file of an item stream (`json-items`, `xml-items`) is never deleted: it stays after a run that completed, retried the request, failed or was stopped. | The file is deleted when the steps of its function have ended, however they end, and when its request fails. | A leak: a server fills its disk with every feed it downloads. | `LeftBehindPinsTest.thatAStreamedXmlBodyIsLeftInTheTemporaryDirectory`, `LeftBehindPinsTest.thatAStreamedJsonBodyIsLeftInTheTemporaryDirectoryAfterAStop`, `RunEndPinsTest.thatAStreamedBodyIsLeftInTheTemporaryDirectoryAfterARunARetryAndAFailure` |
