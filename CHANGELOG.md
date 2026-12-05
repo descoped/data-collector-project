@@ -128,6 +128,9 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **The Descoped libraries are at their latest releases**, and no dependency is a SNAPSHOT: rawdata-client 3.2.1
+  (was 3.2.0-SNAPSHOT), service-provider-api 3.1.1 (was 3.0.1) and dynamic-configuration 3.2.0 (was 3.1.0).
+  secrets-client stays at 3.0.0 and encryption-util at 3.0.1.
 - **The server runs with JDK 27's preview features on.** `java` starts the server and the check of the image with
   `--enable-preview` (`docker/java.args` and `docker/check.args`, so all three images), and `build-and-run.sh` does
   too. Whoever starts the server's jars with a `java` of their own must give it `--enable-preview`. The build turns

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * A worker that is stopped can close its topic on a thread whose interrupt flag is set, as Worker.run's finally does
  * when the wait for its pool was interrupted: the topic's producer is closed and uploads what it holds, and the flag is
- * kept (rawdata-client 3.2.0-SNAPSHOT build 3 calls the store on an interrupted thread like on any other).
+ * kept (rawdata-client 3.2 calls the store on an interrupted thread like on any other).
  */
 class InterruptedThreadTest {
 
