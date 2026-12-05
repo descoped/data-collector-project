@@ -155,6 +155,14 @@ owner's notes; the work goes PR by PR.
   the tests are in `TestProcessors` (core) and `TestProviders` (testutils), on the test's second list: they implement
   `process(ExecutionContext)` beside `process(Processor.Input)` until today's engine goes, and name nothing else of
   it. Nothing is added to either list.
+- The comparison of the engines: `EngineComparisonTest` (data-collector-core, goes with today's engine) runs 400
+  made-up specifications (seed 1, about half with a fault, each resumed after its fault) on both engines in one JVM
+  and requires what a caller sees to be the same, by the rules and the evidence in its comment; `GeneratedCasesTest`
+  (stays) runs the same cases on the engine the switch picks and asserts the guarantees of the stream
+  (`StreamGuarantees`). A case that differs is made smaller and printed with its seed and number:
+  `-Dcomparison.seed=… -Dcomparison.case=…` runs it again, `-Dcomparison.cases=…` runs more. A difference is a
+  defect of the new engine or a row of `docs/new-engine.md`; the comparison is never weakened to hide one. CI runs
+  both classes on one processor too, in the job `model-engine`.
 - An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine
   does not fix (two requests that two threads send at the same time: assert them sorted, or as a set and a count), and
   a test whose outcome depends on how many threads are free sets `data.collector.worker.threads` itself, because the

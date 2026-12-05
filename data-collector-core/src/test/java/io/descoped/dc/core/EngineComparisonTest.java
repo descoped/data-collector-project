@@ -73,7 +73,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * before the failure ends the run. That is a race on both engines: a feed walked by position, two pages of one entry
  * each, the publish of position 2 refused, kept the page at 1 on neither engine in a run of each, and on both when
  * the second page was answered half a second later; case 309 of seed 4 kept the page at 5 on the engine that runs
- * the model and not on today's, every time in 30 runs each. The pages are not compared.</li>
+ * the model and not on today's, every time in 30 runs each, and in a later run today's engine kept it too. The pages
+ * are not compared.</li>
  * </ul>
  * The requests of a failed run are not compared: today's engine still sends the requests of what is queued (X23,
  * D8), and the engine that runs the model aborts the attempts in flight (X15).</li>

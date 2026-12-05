@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Pattern;
 
 /**
@@ -66,6 +67,8 @@ final class CaseRunner {
     private static final List<String> COMPARED_HEADERS = List.of(CaseText.CASE_HEADER, CaseText.FUNCTION_HEADER);
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     private static final long AFTER_STOP_SECONDS = 5;
+    // how many looks in a row, 2 ms apart, must show a quiet source
+    private static final int SETTLED_CHECKS = 5;
 
     private final Map<String, String> configuration = new LinkedHashMap<>();
 
@@ -104,7 +107,8 @@ final class CaseRunner {
         ContentStore store = open();
         try {
             first = once(store, generated, generated.text(), generated.workerLimit(), generated.fault());
-            resume = once(store, generated, generated.plainText(), generated.shape().workerLimit(), CaseFault.NONE);
+            resume = once(store, generated, generated.plainText(), generated.shape().workerLimit(), CaseFault.NONE,
+                    true);
         } finally {
             store.close();
         }
@@ -141,6 +145,12 @@ final class CaseRunner {
     // one run of a text on a store, with the fault given
     private CaseRun once(ContentStore store, GeneratedCase generated, String text, int workerLimit, CaseFault fault)
             throws InterruptedException {
+        return once(store, generated, text, workerLimit, fault, false);
+    }
+
+    // one run of a text on a store, with the fault given; afterAFault: the run before it on this store ended early
+    private CaseRun once(ContentStore store, GeneratedCase generated, String text, int workerLimit, CaseFault fault,
+                         boolean afterAFault) throws InterruptedException {
         ScriptedSource source = Simulator.scripted();
         source.reset();
         AtomicReference<Worker> worker = new AtomicReference<>();
@@ -159,13 +169,38 @@ final class CaseRunner {
         }
         AtomicReference<Throwable> failure = new AtomicReference<>();
         String end = await(worker.get(), status, failure);
-        List<String> requests = source.requests().stream().map(CaseRunner::request).sorted().toList();
+        if (!CaseRun.COMPLETED.equals(end)) {
+            settle(source);
+        }
+        // in the run after one that ended early, a request the client had given up on when the source answered it
+        // is one the earlier run left on its way, should it come later still: the resume waits for every answer
+        List<Received> givenUp = afterAFault ? source.abandoned() : List.of();
+        List<String> requests = source.requests().stream()
+                .filter(request -> givenUp.stream().noneMatch(abandoned -> abandoned == request))
+                .map(CaseRunner::request).sorted().toList();
         source.reset();
         if (streams) {
             // today's engine leaves the file of an item stream in the temporary directory (X4)
             answers.streamed().forEach(body -> LeftBehindFiles.deleteHolding(before, body));
         }
         return new CaseRun(end, causes(failure.get()), read(store, CaseText.TOPIC), read(store, CaseText.PAGES), requests);
+    }
+
+    // A run that failed or was stopped can have sent a request that the source has not got yet when the run returns:
+    // the request is on its way, and the source's thread has not read it (seen as a request of the resume, case 34 of
+    // seed 404 with one processor: GET /refs/r4 of the failed run counted in the run after it). It is that run's
+    // request, so the source is left to get it before its requests are read and the next run starts: nothing in
+    // flight, and no new request for a moment
+    private static void settle(ScriptedSource source) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AFTER_STOP_SECONDS);
+        int seen = -1;
+        int quiet = 0;
+        while (quiet < SETTLED_CHECKS && System.nanoTime() < deadline) {
+            int got = source.requests().size();
+            quiet = source.inFlight() == 0 && got == seen ? quiet + 1 : 0;
+            seen = got;
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(2));
+        }
     }
 
     private Worker build(String text, ContentStore store, int workerLimit, int threads, AtomicReference<String> status) {
