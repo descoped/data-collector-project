@@ -88,6 +88,8 @@ may change. Every such change is listed here.
   targets of a `Paginate`, and the function an `Execute` names. Each function is visited once, known by its id.
 - **`WorkerBuilder.processor(Class)`** registers a processor's class for a specification built in Java with
   `process(Class)`.
+- **`Worker.services()`** gives the worker's services (the configuration, the content store, the HTTP client, the
+  certificates, the processors) without an execution context.
 - **`Value`, `Template` and `Expression`** (`io.descoped.dc.api.node`) mark text that the engine evaluates. A
   `Template` is text with `${...}` in it and gives text; an `Expression` gives a value. `Eval.expression()` and the
   expression of `WhenExpressionIsTrue` and the position of `AddContent` and `Publish` are an `Expression`; the URL of

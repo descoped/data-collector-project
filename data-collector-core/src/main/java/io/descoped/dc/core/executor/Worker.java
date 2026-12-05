@@ -180,7 +180,8 @@ public class Worker {
      * The worker's execution context: on today's engine the context the run's nodes run with; for a worker on the
      * engine that runs the model, a context with the services both engines have (the configuration, the content
      * store, the HTTP client, the certificates, the processors, the compiled texts and queries and the committed
-     * positions) and the builder's variables and state, which the engine does not read.
+     * positions) and the builder's variables and state, which the engine does not read. The worker's services are
+     * read through {@link #services()}, on both engines.
      *
      * @return the context
      */
