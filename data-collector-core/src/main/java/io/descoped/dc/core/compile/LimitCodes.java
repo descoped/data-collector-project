@@ -2,27 +2,23 @@ package io.descoped.dc.core.compile;
 
 /**
  * The codes of the limits of dc that a model can go past ({@code ModelLimits}): what the engine cannot run. Each names
- * the kind of finding; the diagnostic's address and field say where it is.
+ * the kind of finding; the diagnostic's address and field say where it is. A query whose language no provider has is
+ * {@code query.unknown-language}, a code of the queries.
  */
 public final class LimitCodes {
 
     /**
-     * A query names a language dc does not have: it has {@code jq}, {@code xpath} and {@code regex}.
-     */
-    public static final String UNKNOWN_LANGUAGE = "lower.unknown-language";
-
-    /**
-     * A jq or XPath query has an input: it reads the current document only.
+     * A query of a language that reads the current document, such as jq or XPath, has an input.
      */
     public static final String INPUT_NOT_TAKEN = "lower.input-not-taken";
 
     /**
-     * A regular expression has no input: it reads the result of a query before it.
+     * A query of a language that reads the result of a query before it, such as a regular expression, has no input.
      */
     public static final String INPUT_MISSING = "lower.input-missing";
 
     /**
-     * A regular expression has bindings: it takes none.
+     * A query of a language that takes no bindings, such as a regular expression, has bindings.
      */
     public static final String BINDINGS_NOT_TAKEN = "lower.bindings-not-taken";
 

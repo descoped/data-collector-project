@@ -1,84 +1,113 @@
 package io.descoped.dc.core.query;
 
-import net.thisptr.jackson.jq.JsonQuery;
+import io.descoped.dc.api.handler.QueryException;
+import io.descoped.dc.api.query.CompiledQuery;
+import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.api.query.QuerySyntaxException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.regex.Pattern;
 
 /**
- * The compiled queries of one run: every jq query and every regular expression of the model that the run evaluates,
- * each compiled once by {@link QueryCompiler} when the worker is built ({@link io.descoped.dc.core.compile.CompiledModel}),
- * and shared by the threads of the run. A text is kept once for its language, whatever step it is in. An XPath
- * expression is not kept: it is compiled each time it is evaluated.
+ * The compiled queries of one run: every query of the model that the run evaluates, each compiled once by its language
+ * when the worker is built ({@link io.descoped.dc.core.compile.CompiledModel}), and shared by the threads of the run,
+ * and the languages that compiled them. A text is kept once for its language, whatever step it is in.
  * <p>
  * A text the table does not hold is compiled when it is asked for and is not kept, and counted ({@link #misses()}).
  */
 public final class CompiledQueries {
 
-    private final Map<String, JsonQuery> jq;
-    private final Map<String, Pattern> regex;
+    private final QueryLanguages languages;
+    private final Map<String, Map<String, CompiledQuery>> queries;
     private final AtomicLong misses = new AtomicLong();
 
-    private CompiledQueries(Map<String, JsonQuery> jq, Map<String, Pattern> regex) {
-        this.jq = Map.copyOf(jq);
-        this.regex = Map.copyOf(regex);
+    private CompiledQueries(QueryLanguages languages, Map<String, Map<String, CompiledQuery>> queries) {
+        this.languages = languages;
+        Map<String, Map<String, CompiledQuery>> copy = new LinkedHashMap<>();
+        queries.forEach((language, texts) -> copy.put(language, Map.copyOf(texts)));
+        this.queries = Map.copyOf(copy);
     }
 
     /**
      * The table of compiled queries.
      *
-     * @param jq    the jq queries, by their text
-     * @param regex the regular expressions, by their text
+     * @param languages the languages
+     * @param queries   the compiled queries, by the name of their language and their text
      * @return the table
      */
-    public static CompiledQueries of(Map<String, JsonQuery> jq, Map<String, Pattern> regex) {
-        return new CompiledQueries(jq, regex);
+    public static CompiledQueries of(QueryLanguages languages, Map<String, Map<String, CompiledQuery>> queries) {
+        return new CompiledQueries(Objects.requireNonNull(languages, "languages"), queries);
     }
 
     /**
-     * A jq query: the table's, or else compiled now and not kept.
+     * The language of a name.
      *
-     * @param text the query
-     * @return the compiled query
-     * @throws QuerySyntaxException if the query is compiled now and does not compile
+     * @param name the name
+     * @return the language
+     * @throws QueryException if no provider has the name
      */
-    public JsonQuery jq(String text) {
-        JsonQuery query = text == null ? null : jq.get(text);
+    public QueryLanguage language(String name) {
+        QueryLanguage language = languages.find(name);
+        if (language == null) {
+            throw new QueryException("No query language " + name);
+        }
+        return language;
+    }
+
+    /**
+     * A query: the table's, or else compiled now and not kept.
+     *
+     * @param language the name of its language
+     * @param text     its text
+     * @return the compiled query
+     * @throws QueryException if no provider has the language, or the query is compiled now and does not compile
+     */
+    public CompiledQuery query(String language, String text) {
+        CompiledQuery query = queries.getOrDefault(language, Map.of()).get(text);
         if (query != null) {
             return query;
         }
-        missed(text);
-        return QueryCompiler.jq(text);
+        QueryLanguage provider = language(language);
+        misses.incrementAndGet();
+        return compile(provider, text);
     }
 
     /**
-     * A regular expression: the table's, or else compiled now and not kept.
+     * Compiles a query.
      *
-     * @param text the regular expression
-     * @return the pattern
-     * @throws QuerySyntaxException if the regular expression is compiled now and does not compile
+     * @param language its language
+     * @param text     its text
+     * @return the compiled query
+     * @throws QuerySyntaxException if the text does not compile, with the message that names the language and shows
+     *                              the text
      */
-    public Pattern regex(String text) {
-        Pattern pattern = text == null ? null : regex.get(text);
-        if (pattern != null) {
-            return pattern;
-        }
-        missed(text);
-        return QueryCompiler.regex(text);
-    }
-
-    // a query the table does not hold is counted; null is no query
-    private void missed(String text) {
-        if (text != null) {
-            misses.incrementAndGet();
+    static CompiledQuery compile(QueryLanguage language, String text) {
+        try {
+            return Objects.requireNonNull(language.compile(text), "compiled query");
+        } catch (QuerySyntaxException e) {
+            throw new QuerySyntaxException(describe(language, text, e), e.range(), e);
         }
     }
 
     /**
-     * How many times a jq query or a regular expression was asked for that the table does not hold, so that it was
-     * compiled then, since the table was made. A test reads it to see that a run found every query it ran in its table.
+     * What a query that does not compile is reported as: the language's title, the query's text, which is the
+     * specification's, and the problem the language gave.
+     *
+     * @param language the language
+     * @param text     the query's text
+     * @param failure  what the language threw
+     * @return the message
+     */
+    static String describe(QueryLanguage language, String text, QuerySyntaxException failure) {
+        return "The " + language.title() + " \"" + text + "\" does not compile: " + failure.problem();
+    }
+
+    /**
+     * How many times a query was asked for that the table does not hold, so that it was compiled then, since the table
+     * was made. A test reads it to see that a run found every query it ran in its table.
      *
      * @return the count
      */
@@ -87,20 +116,12 @@ public final class CompiledQueries {
     }
 
     /**
-     * The jq queries the table holds.
+     * The texts the table holds of a language.
      *
+     * @param language the name of the language
      * @return the texts
      */
-    public Set<String> jqTexts() {
-        return jq.keySet();
-    }
-
-    /**
-     * The regular expressions the table holds.
-     *
-     * @return the texts
-     */
-    public Set<String> regexTexts() {
-        return regex.keySet();
+    public Set<String> texts(String language) {
+        return queries.getOrDefault(language, Map.of()).keySet();
     }
 }

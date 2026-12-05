@@ -21,6 +21,7 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.core.query.QueryCodes;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -106,7 +107,7 @@ class ModelLimitsTest {
     @Test
     void aQueryLanguageDcDoesNotHave() {
         LanguageQuery key = new LanguageQuery("jsonpath", SECRET, null, Map.of());
-        assertDiagnostic(LimitCodes.UNKNOWN_LANGUAGE, FIRST_STEP.part(KEY), "language",
+        assertDiagnostic(QueryCodes.UNKNOWN_LANGUAGE, FIRST_STEP.part(KEY), "language",
                 only(specification(get(items(key, store())))));
     }
 

@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The tree keeps every comment and the blank lines between statements: walking it in order ({@link TokenWalk}) gives
- * back every token and every comment of the file, in order, for each of the 15 documents and for a file with a
+ * back every token and every comment of the file, in order, for each of the 16 documents and for a file with a
  * comment in every kind of place ({@code src/test/resources/comments/every-place.dc}, whose tree is also a golden
  * file).
  */

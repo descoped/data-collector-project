@@ -1,0 +1,3 @@
+io.descoped.dc.core.query.JqLanguage
+io.descoped.dc.core.query.XPathLanguage
+io.descoped.dc.core.query.RegexLanguage

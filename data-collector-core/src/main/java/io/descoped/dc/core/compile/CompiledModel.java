@@ -5,6 +5,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.query.QueryLanguages;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,16 +20,19 @@ import java.util.Set;
  * find; the warnings of an earlier step come first:
  * <ol>
  *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*});</li>
- *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes});</li>
+ *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes}, and {@code query.unknown-language} for a
+ *       query whose language no provider has);</li>
  *   <li>the texts and queries a run evaluates ({@code ModelTexts}, codes {@code expression.*} and
  *       {@code query.*}): the table of texts ({@link CompiledTexts}) and the table of queries
- *       ({@link CompiledQueries});</li>
+ *       ({@link CompiledQueries}), each query compiled by its language;</li>
  *   <li>the variables the texts, the bindings, the {@code require} names, the cursors and the {@code until}s read,
  *       each set where it is read on every call path from the start function ({@code ModelVariables}, codes of
  *       {@link VariableCodes}).</li>
  * </ol>
  * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
- * model: it looks at each record of the model a bounded number of times, and loads nothing by name.
+ * model and the query languages dc has ({@link QueryLanguages#installed()}): it looks at each record of the model a
+ * bounded number of times, and loads nothing by a name of the model; a query's language is looked up among the
+ * providers only.
  *
  * @param texts       the compiled texts; empty when a step before the texts found an error, and without the texts
  *                    that do not compile
@@ -69,20 +73,23 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
      * @param variables the names of the variables given to the worker, which the run's variables hold beside the
      *                  specification's
      * @return the tables and the diagnostics
-     * @throws NullPointerException if the model or the names are {@code null}
+     * @throws NullPointerException  if the model or the names are {@code null}
+     * @throws IllegalStateException if two providers of a query language give one name, or one gives a name that is
+     *                               not one
      */
     public static CompiledModel compile(Specification model, Set<String> variables) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(variables, "variables");
+        QueryLanguages languages = QueryLanguages.installed();
         List<Diagnostic> diagnostics = new ArrayList<>(ModelChecks.check(model));
         if (hasErrors(diagnostics)) {
-            return failed(diagnostics);
+            return failed(languages, diagnostics);
         }
-        diagnostics.addAll(ModelLimits.check(model));
+        diagnostics.addAll(ModelLimits.check(model, languages));
         if (hasErrors(diagnostics)) {
-            return failed(diagnostics);
+            return failed(languages, diagnostics);
         }
-        TextTable table = ModelTexts.compile(model);
+        TextTable table = ModelTexts.compile(model, languages);
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, table, Set.copyOf(variables)));
@@ -90,8 +97,8 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
         return new CompiledModel(table.texts(), table.queries(), diagnostics);
     }
 
-    private static CompiledModel failed(List<Diagnostic> diagnostics) {
-        return new CompiledModel(CompiledTexts.of(Map.of(), Map.of()), CompiledQueries.of(Map.of(), Map.of()),
+    private static CompiledModel failed(QueryLanguages languages, List<Diagnostic> diagnostics) {
+        return new CompiledModel(CompiledTexts.of(Map.of(), Map.of()), CompiledQueries.of(languages, Map.of()),
                 diagnostics);
     }
 
