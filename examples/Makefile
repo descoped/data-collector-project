@@ -127,8 +127,19 @@ start-filesystem: ## Start filesystem
 start-filesystem-with-console: ## Start filesystem
 	@WORKDIR=$(PWD) PROFILE=filesystem DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-filesystem.yml up
 
+# The content encryption key and salt of the filesystem-secrets setup, made once with random values: files without a
+# final line break, which the container (uid 10001) reads from the read-only mount /secrets.
+SECRETS_DIR=profile/filesystem-secrets/secrets
+
+.PHONY: filesystem-secrets-files
+filesystem-secrets-files:
+	@mkdir -p $(SECRETS_DIR) profile/filesystem-secrets/certs
+	@[ -s $(SECRETS_DIR)/key ] || printf '%s' "$$(openssl rand -hex 32)" > $(SECRETS_DIR)/key
+	@[ -s $(SECRETS_DIR)/salt ] || printf '%s' "$$(openssl rand -hex 16)" > $(SECRETS_DIR)/salt
+	@chmod 755 $(SECRETS_DIR) && chmod 644 $(SECRETS_DIR)/key $(SECRETS_DIR)/salt
+
 .PHONY: start-filesystem-using-secrets-with-console
-start-filesystem-using-secrets-with-console: ## Start filesystem using secret manager
+start-filesystem-using-secrets-with-console: filesystem-secrets-files ## Start filesystem with encryption, its key and salt from mounted files
 	@WORKDIR=$(PWD) PROFILE=filesystem-secrets DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-filesystem-secrets.yml up
 
 .PHONY: tail-filesystem
@@ -249,7 +260,7 @@ start-filesystem-with-console-dev: ## Start filesystem
 	@WORKDIR=$(PWD) PROFILE=filesystem DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-filesystem.yml up
 
 .PHONY: start-filesystem-using-secrets-with-console-dev
-start-filesystem-using-secrets-with-console-dev: ## Start filesystem using secret manager dev
+start-filesystem-using-secrets-with-console-dev: filesystem-secrets-files ## Start filesystem with encryption, its key and salt from mounted files, dev
 	@WORKDIR=$(PWD) PROFILE=filesystem-secrets DC_IMAGE=${DC_LOCAL_IMAGE} docker compose -f docker-compose-filesystem-secrets.yml up
 
 .PHONY: tail-filesystem-dev

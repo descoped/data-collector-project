@@ -18,6 +18,12 @@ in the [specification language](specification-language.md).
 - JDK 27. The build compiles with `release 27`, and the enforcer plugin fails the build on a Java older than 27.
   JDK 27's preview features are on: the build gives `--enable-preview` to javac, Javadoc and every test JVM
   (`preview.argLine` in the root POM). dc uses them only for structured concurrency (`StructuredTaskScope`).
+- The secrets client (secrets-client 3.1) keeps secret values in guarded native memory and needs native access: every
+  test JVM of a module whose tests read secrets gets `--enable-native-access=io.descoped.secrets.api`
+  (`native-access.argLine` in the root POM; the modules whose tests create no secrets client set it empty). The tests
+  run with guarded memory on, as the server does, on macOS and on Linux: their key, salt and bundles are files under
+  a JUnit `@TempDir`, read with the `mounted` and `safe-configuration` providers; none sets
+  `secrets.memory.guard=off`, and none reaches a cloud.
 - Maven comes with the Maven Wrapper, `./mvnw`. The enforcer plugin requires Maven 3.6.3 or later and below 4.
 - Docker with Compose v2, only to build and run the server image. See [Getting started](getting-started.md).
 
@@ -595,7 +601,10 @@ does not declare `uses` for `ContentStoreInitializer`, so a connector module is 
 or it is added with `--add-modules`. The server's start script uses `--add-modules ALL-MODULE-PATH`.
 
 dc is compiled with JDK 27's preview features on (structured concurrency): start the JVM that runs it with
-`--enable-preview`, as the server's `java.args` does.
+`--enable-preview`, as the server's `java.args` does. A worker whose content store encrypts, or that reads a
+certificate bundle (a directory of `secret.properties` or a secrets provider), reads secrets with secrets-client: give
+the JVM `--enable-native-access=io.descoped.secrets.api` too (`ALL-UNNAMED` on the class path), or the secrets client
+refuses to start.
 
 ### Running a specification
 
@@ -728,7 +737,8 @@ The content store decides where published positions go:
   positions; see [architecture](architecture.md)). Use it for tests and dry runs.
 - `rawdata` with `rawdata.client.provider` set to a rawdata-client provider (`memory`, `discard`, `filesystem`,
   `postgres`, `gcs`, `s3`, if on the path) and that provider's configuration. Add `rawdata.encryption.*` keys to encrypt
-  content; see [Administration](administration.md).
+  content, with the key and salt from a secrets provider (a secrets-client provider on the path); see
+  [Administration](administration.md#encryption-of-rawdata-content).
 
 Create the store once with `ProviderConfigurator.configure(ContentStoreInitializer.class, name, configuration)`, pass
 it to each worker with `contentStore(...)`, and close it when you are done. `ContentStore` is `AutoCloseable`.
@@ -820,7 +830,7 @@ Bundles come from one of two sources.
 
 From a directory, with `WorkerBuilder.buildCertificateFactory(Path)`: the worker walks the directory for files named
 `secret.properties`. Each such file defines one bundle, named after its directory. It is read with the secrets-client
-provider `safe-configuration`, and holds these keys:
+provider `safe-configuration` (`key=value` lines, values as written, no escapes), and holds these keys:
 
 | Key | Bundle type | Value |
 |---|---|---|
@@ -835,11 +845,13 @@ bundle name occurs twice, or a bundle has a missing key or file, the walk stops:
 loaded. The server uses the directory `data.collector.certs.directory`; when the key is not set it scans nothing,
 and refuses a specification that names a bundle. See [`examples/README.md`](../examples/README.md) for the layout used with Docker Compose.
 
-From Google Secret Manager, with `WorkerBuilder.useBusinessSSLResourceSupplier(Supplier)`: the supplier returns a
+From a secret store, with `WorkerBuilder.useBusinessSSLResourceSupplier(Supplier)`: the supplier returns a
 `io.descoped.dc.api.security.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key, archive,
-passphrase, and optional trust anchors, `trustCertificates()`). The server's implementation is `io.descoped.dc.application.ssl.SecretManagerSSLResource`, used when
-`data.collector.sslBundle.provider` is set; it reads the `data.collector.sslBundle.*` keys. See
-[Administration](administration.md).
+passphrase, and optional trust anchors, `trustCertificates()`). The server's implementation is
+`io.descoped.dc.application.ssl.SecretManagerSSLResource`, used when `data.collector.sslBundle.secrets.provider` is
+set; it reads the `data.collector.sslBundle.*` keys and gives the provider the `data.collector.sslBundle.secrets.*`
+keys as `secrets.*`. Each value it returns is a copy that the certificate factory wipes once the bundle's
+`SSLContext` is built. See [Administration](administration.md#from-a-secrets-provider).
 
 A specification selects a bundle in two places:
 

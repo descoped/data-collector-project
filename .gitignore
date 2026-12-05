@@ -26,6 +26,7 @@ hs_err_pid*
 **/*certs.tgz
 **/certs/
 **/secret/
+examples/profile/filesystem-secrets/secrets/
 **/application-override.properties
 **/application-ignore.properties
 

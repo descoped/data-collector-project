@@ -222,5 +222,5 @@ container (`/opt/dc/lmdb`, the default location) and is removed with it.
 - Configuration keys, the Docker image, logging, metrics, PostgreSQL, encryption and client certificates:
   [Administration](administration.md).
 - How the engine, the content streams and the server fit together: [Architecture](architecture.md).
-- The other Compose setups (PostgreSQL, Google Cloud Storage, Google Secret Manager) and specifications:
+- The other Compose setups (PostgreSQL, Google Cloud Storage, Amazon S3, encryption with mounted secrets) and specifications:
   [Examples](../examples/README.md).

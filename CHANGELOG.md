@@ -94,8 +94,38 @@ may change. Every such change is listed here.
 ### Changed
 
 - **The Descoped libraries are at their latest releases**, and no dependency is a SNAPSHOT: rawdata-client 3.2.1
-  (was 3.2.0-SNAPSHOT), service-provider-api 3.1.1 (was 3.0.1) and dynamic-configuration 3.2.0 (was 3.1.0).
-  secrets-client stays at 3.0.0 and encryption-util at 3.0.1.
+  (was 3.2.0-SNAPSHOT), service-provider-api 3.1.1 (was 3.0.1), dynamic-configuration 3.2.0 (was 3.1.0) and
+  secrets-client 3.1.0 (was 3.0.0). encryption-util stays at 3.0.1, so the content key is derived as before and
+  content encrypted before is read the same.
+- **Secrets stay off the Java heap.** dc reads the encryption key and salt and the secrets of a certificate bundle with
+  secrets-client 3.1, which keeps them, and the credentials that reach them, in guarded native memory (`Secret`, read
+  inside its callback and closed). The encryption key and salt reach the heap only as the arrays the JDK derives the
+  content key from, wiped as soon as it is derived; a bundle's secrets as the copies the JDK's `KeyStore` and
+  BouncyCastle read, wiped once its `SSLContext` is built.
+- **The encryption key and salt come from a secret store.** `rawdata.encryption.secrets.provider` names a
+  secrets-client provider (`mounted`, `google-secret-manager`, `aws-secrets-manager`, `safe-configuration`), every
+  other `rawdata.encryption.secrets.*` key is given to it as its own `secrets.*` key, and `rawdata.encryption.key` and
+  `rawdata.encryption.salt` are always the names of the two secrets, never their values. Encryption still fails
+  closed: no provider or an unknown one, a provider that cannot start, or a key or salt that is not named, not found
+  or empty stops the store from being created.
+- **A certificate bundle comes from any secret store.** `data.collector.sslBundle.secrets.provider` names the
+  secrets-client provider the server reads its one bundle from, instead of `data.collector.sslBundle.provider`, and
+  every other `data.collector.sslBundle.secrets.*` key is given to it as its own `secrets.*` key. Google Secret Manager
+  is reached with the metadata server's credentials or an `authorized_user` file (Application Default Credentials).
+- **The server image ships four secret stores**: the secrets-client providers `mounted`, `google-secret-manager`,
+  `aws-secrets-manager` and `safe-configuration`, as run-time dependencies (was `google-secret-manager` only, and
+  core's `safe-configuration`).
+- **The images have OpenSSL 3.** The regular, distroless and debug images are built on Google's distroless `base`
+  images of Debian 13 instead of `base-nossl`, so `libssl.so.3` and `libcrypto.so.3` are there for the Google and AWS
+  providers, which speak TLS and sign through OpenSSL.
+- **`java` gives the secrets client native access.** `--enable-native-access=io.descoped.secrets.api` is in
+  `docker/java.args` and `docker/check.args` (all three images), in `build-and-run.sh` and in every test JVM that
+  reads secrets: without it a secrets client refuses to start. A container needs a locked-memory limit that holds
+  the secrets (`--ulimit memlock`), or `secrets.memory.lock=preferred` for the provider; the Compose setup with
+  encryption raises the limit. See [Administration](docs/administration.md#secret-stores).
+- **The Compose setup `filesystem-secrets` encrypts with mounted files.** Its key and salt are the files `key` and
+  `salt` that the `mounted` provider reads from `/secrets`, which its start targets create; a certificate bundle from
+  Google Secret Manager is optional, in `application-override.properties`.
 - **The server runs with JDK 27's preview features on.** `java` starts the server and the check of the image with
   `--enable-preview` (`docker/java.args` and `docker/check.args`, so all three images), and `build-and-run.sh` does
   too. Whoever starts the server's jars with a `java` of their own must give it `--enable-preview`. The build turns
@@ -271,6 +301,14 @@ may change. Every such change is listed here.
 
 ### Removed
 
+- **A key or salt in dc's configuration.** `rawdata.encryption.key` and `rawdata.encryption.salt` no longer hold the
+  password and the salt themselves, and the keys `rawdata.encryption.provider`, `rawdata.encryption.gcp.projectId` and
+  `rawdata.encryption.gcp.serviceAccountKeyPath` are gone.
+- **The secrets provider `dynamic-configuration`**, which secrets-client 3.1 no longer has, from every module.
+- **Service-account key files for Google Secret Manager**, which secrets-client 3.1 refuses:
+  `data.collector.sslBundle.gcp.serviceAccountKeyPath` and `rawdata.encryption.gcp.serviceAccountKeyPath` are gone,
+  as are `data.collector.sslBundle.provider` and `data.collector.sslBundle.gcp.projectId`.
+- `SecretManagerSSLResource.getResourceProvider()` and `hasResourceProvider()`, which nothing called.
 - `HealthResourceUtils.updateMonitorLastPosition`, which reached the core module's health monitor by reflection.
 - `HealthResourceFactory.createAndAdddHealthResource(UUID, Class)`, which made a resource by reflection. The setters
   of `HealthWorkerMonitor` are gone: it is told by events only.

@@ -23,10 +23,12 @@ through an API, and publishes each entry as a position on a content stream. A co
 Prerequisites:
 
 - JDK 27. Every class file targets Java 27 (`maven.compiler.release` 27), and CI builds and tests on JDK 27.
-  JDK 27's preview features are on (`--enable-preview`), for structured concurrency.
+  JDK 27's preview features are on (`--enable-preview`), for structured concurrency. A JVM that reads secrets (the
+  encryption key and salt, a certificate bundle) gives the secrets client native access
+  (`--enable-native-access=io.descoped.secrets.api`), which keeps them in guarded native memory.
 - Docker with Compose v2, to build and run the server image and the setups in [`examples/`](../examples/README.md).
-  The image (`data-collector-server/Dockerfile`) is a `jlink` runtime of Eclipse Temurin 27 on distroless Debian 13,
-  for amd64 and arm64.
+  The image (`data-collector-server/Dockerfile`) is a `jlink` runtime of Eclipse Temurin 27 on distroless Debian 13
+  with OpenSSL 3, for amd64 and arm64.
 
 ## Modules
 
@@ -103,11 +105,11 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.api` | `io.descoped.service.provider.api` (transitive) | |
 | `io.descoped.dc.dsl` | none | |
 | `io.descoped.dc.dsl.model` | none | |
-| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config`, `io.descoped.rawdata.api`, `io.descoped.secrets.api` | secrets `safe-configuration`, `dynamic-configuration` |
+| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config`, `io.descoped.rawdata.api`, `io.descoped.secrets.api` | secrets `safe-configuration` |
 | `io.descoped.dc.content.discarding` | `io.descoped.service.provider.api` | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
 | `io.descoped.dc.application` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.secrets.api` | |
-| `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `google-secret-manager` |
+| `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 
 The providers are never `requires`d. They are found with `ServiceLoader`, through the `uses` their API modules declare.
 
@@ -498,12 +500,14 @@ The `rawdata` connector:
 - Writes a page document to `<topic>-pages` and publishes it at once when the engine commits the page (when the page
   is complete).
 - `discard(topic, positions...)` and `discard(topic)` drop buffered content without writing it.
-- Encrypts content and manifest with AES-256 (encryption-util) when it finds both an encryption key and salt that are
-  not empty. They are read through secrets-client, from the configuration (`rawdata.encryption.key`,
-  `rawdata.encryption.salt`), from a properties file, or from Google Secret Manager, depending on
-  `rawdata.encryption.provider`. Without any `rawdata.encryption.*` key, content is not encrypted; once one is set,
-  encryption fails closed: a missing or empty key or salt, or an unknown provider, stops the store from being created.
-  See [Administration](administration.md) for the keys.
+- Encrypts content and manifest with AES-256 (encryption-util) when encryption is configured. The password and the
+  salt are two secrets, named by `rawdata.encryption.key` and `rawdata.encryption.salt`, that secrets-client reads
+  into guarded memory from the provider named by `rawdata.encryption.secrets.provider` (`mounted`,
+  `google-secret-manager`, `aws-secrets-manager`, `safe-configuration`), configured with the
+  `rawdata.encryption.secrets.*` keys; they are never in dc's configuration. Without any `rawdata.encryption.*` key,
+  content is not encrypted; once one is set, encryption fails closed: no provider or an unknown one, a provider that
+  cannot start, or a key or salt that is not named, not found or empty stops the store from being created. See
+  [Administration](administration.md#encryption-of-rawdata-content).
 - Keeps a lock per topic, so concurrent publishes to a topic are serialized.
 
 The server's defaults select the `rawdata` connector with the rawdata-client `memory` provider. The rawdata providers
@@ -570,8 +574,8 @@ The endpoints are described in [REST API](rest-api.md).
 `io.descoped.dc.server.Server.main` builds the configuration (in order:
 `application-defaults.properties` from the class path, `/conf/application-defaults.properties`,
 `/conf/application.properties`, `/conf/application-override.properties`, environment variables with the prefix `DC_`,
-system properties) and starts the `UndertowApplication`. When `data.collector.sslBundle.provider` is set, it passes a
-`BusinessSSLResourceSupplier` that reads the certificate bundle from Google Secret Manager.
+system properties) and starts the `UndertowApplication`. When `data.collector.sslBundle.secrets.provider` is set, it
+passes a `BusinessSSLResourceSupplier` that reads the certificate bundle from that secrets provider.
 
 The server registers these classes in `META-INF/services`:
 
