@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.core.el.CompiledExpression;
@@ -19,7 +20,7 @@ import java.util.Map;
  * sandbox of {@code io.descoped.dc.core.el}.
  * <p>
  * A value of the model is held as text, as the compiled texts hold it: a template as written, an expression between
- * <code>${</code> and <code>}</code>.
+ * <code>${</code> and <code>}</code>, a literal as its text.
  */
 final class Expressions {
 
@@ -39,7 +40,8 @@ final class Expressions {
     }
 
     /**
-     * A value as text: a template as written, an expression between <code>${</code> and <code>}</code>.
+     * A value as text: a template as written, an expression between <code>${</code> and <code>}</code>, a literal
+     * as its text, which a template gives as it is.
      *
      * @param value the value, or {@code null}
      * @return the text, or {@code null}
@@ -49,6 +51,7 @@ final class Expressions {
             case null -> null;
             case Template template -> template.text();
             case Expression expression -> "${" + expression.text() + "}";
+            case Literal literal -> literal.text();
         };
     }
 

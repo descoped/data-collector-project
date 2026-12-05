@@ -1,1 +1,1 @@
-14:5 [275-280] syntax.expected: expected a value (a string or ${...}) after '=', found 'items'
+14:5 [275-280] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'items'

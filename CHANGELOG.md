@@ -120,6 +120,20 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **Values have types.** A value of a specification (a `var`, a header, a line of an identity, a body, a state value)
+  can be a whole number (`var pageSize = 20`, `-1`) or `true` or `false`, besides a string and an expression; the
+  model holds it as a `Literal` (`io.descoped.dc.api.model`), and the printer writes it back as written. A query
+  result keeps its type: jq gives a whole number as a `Long` (also one written `2.0`) and any other number as a
+  `BigDecimal`, a boolean as a `Boolean` (before, `null`), a string as a `String` and `null` as `null`, and an object
+  or an array `null` as before; XPath, regex and `body` give text; an expression in a query (`as n | ${...}`) gives
+  its value with its type. `next` values, call arguments, an item's `var` lines, the cursor and bindings keep the
+  type, so the cursor is a number on every page (before, a number on the first page and text after) and an `until`
+  compares numbers: moveit's `until ${nextPage > totalPages}` compared two texts, and `"10" > "9"` is false. Written
+  into a text (a URL, a header, a body, a content key, a state value, the position of a page) a number is its decimal
+  text, a whole number without a fraction (`5`, never `5.0`), and a boolean `true` or `false`, so the examples send
+  the same requests and write the same stream. `cast.toLong`, `toInteger`, `toFloat` and `toDouble` read a number as
+  well as a text. The examples drop each `cast.toLong(...)` the types make needless. A dry run gives a number as a
+  JSON number. See [Specification language](docs/specification-language.md#queries).
 - **The Descoped libraries are at their latest releases**, and no dependency is a SNAPSHOT: rawdata-client 3.2.1
   (was 3.2.0-SNAPSHOT), service-provider-api 3.1.1 (was 3.0.1), dynamic-configuration 3.2.0 (was 3.1.0) and
   secrets-client 3.1.0 (was 3.0.0). encryption-util stays at 3.0.1, so the content key is derived as before and

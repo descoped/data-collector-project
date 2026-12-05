@@ -31,8 +31,8 @@ public final class CompiledTemplate {
     }
 
     /**
-     * The text with each expression replaced by its value, and the text around it kept: a text dc uses, such as a
-     * request's URL, a header's value, a body or a content key. A text that holds no expression
+     * The text with each expression replaced by the text of its value ({@link ValueText}), and the text around it
+     * kept: a text dc uses, such as a request's URL, a header's value, a body or a content key. A text that holds no expression
      * ({@link #isExpression()}) is given as it is, also {@code null}. An expression whose value is {@code null}
      * fails: a {@code null} is never written into the text.
      *
@@ -56,7 +56,7 @@ public final class CompiledTemplate {
                 throw new EvaluationException("The expression ${" + expression.expression() + "} in " + field
                         + " is null: a null cannot be written into a text");
             }
-            filled.append(literals.get(i)).append(value);
+            filled.append(literals.get(i)).append(ValueText.of(value));
         }
         return filled.append(literals.getLast()).toString();
     }

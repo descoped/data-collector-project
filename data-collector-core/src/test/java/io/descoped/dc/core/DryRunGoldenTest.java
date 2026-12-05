@@ -95,7 +95,7 @@ class DryRunGoldenTest {
         Map<String, List<String>> firstPage = new LinkedHashMap<>();
         golden.entrySet().stream().limit(20).forEach(entry -> firstPage.put(entry.getKey(), entry.getValue()));
         assertEquals(firstPage, dryRunContents(result));
-        assertEquals(Map.of("nextPage", "1"), result.next());
+        assertEquals(Map.of("nextPage", 1L), result.next(), "the next page, a number");
         assertEquals(Boolean.FALSE, result.until());
 
         assertEquals("0", result.keptPage());

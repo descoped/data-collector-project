@@ -228,6 +228,11 @@ final class RequestLineReader {
                     + " is too long");
             return STAND_IN_DURATION;
         }
+        if (amount < 0) {
+            reading.report(ModelCodes.OUT_OF_RANGE, every.span(), "the duration " + Reading.shown(every.written())
+                    + " is negative; a retry waits longer than zero");
+            return STAND_IN_DURATION;
+        }
         if (amount == 0) {
             reading.report(ModelCodes.OUT_OF_RANGE, every.span(), "the duration " + Reading.shown(every.written())
                     + " is zero; a retry waits longer than zero");

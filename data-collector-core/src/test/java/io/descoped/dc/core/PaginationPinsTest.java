@@ -9,10 +9,11 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.inject.Inject;
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -567,22 +569,24 @@ class PaginationPinsTest {
         }
     }
 
-    // C7, X10, question 1: the MoveIt shape, 12 pages, until ${nextPage > totalPages} with both as next values. They
-    // are text, and two texts compare as text: after page 1, "2" > "12" holds, so the run ends after its first page
-    @Test
-    @Tag("odd")
+    // C7, X10, question 1: the MoveIt shape, until ${nextPage > totalPages} with both as next values, read by jq as
+    // numbers. Two numbers compare as numbers: with 9 pages and with 10 the run asks for every page and no more. As
+    // texts, "10" > "9" does not hold and "2" > "10" does
+    @ParameterizedTest
+    @ValueSource(ints = {9, 10})
     @Timeout(120)
-    void thatAnUntilComparesTwoNextValues() throws Exception {
+    void thatAnUntilComparesTwoNextValuesAsNumbers(int totalPages) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> {
                 int page = Integer.parseInt(request.query(PAGE));
                 return Answer.json("""
-                        {"items": [{"id": "%d"}], "paging": {"page": %d, "totalPages": 12}}""".formatted(page, page));
+                        {"items": [{"id": "%d"}], "paging": {"page": %d, "totalPages": %d}}"""
+                        .formatted(page, page, totalPages));
             });
             Ending ending = engineCase.run("""
                     specification PAGINATION "moveit" {
                       topic "pagination"
-                      var nextPage = "1"
+                      var nextPage = 1
 
                       paginate loop {
                         cursor fromPage = nextPage
@@ -596,16 +600,18 @@ class PaginationPinsTest {
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.paging.page' as lastPage | ${cast.toLong(lastPage) + 1}
+                        next nextPage = jq '.paging.page' as lastPage | ${lastPage + 1}
                         next totalPages = jq '.paging.totalPages'
                       }
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(PAGE_1), engineCase.source().lines(), "pages 2 to 12 are never asked for");
-            assertEquals(List.of("1"), engineCase.positions(TOPIC));
-            assertEquals(List.of("1"), engineCase.positions(PAGES_TOPIC));
+            List<String> pages = IntStream.rangeClosed(1, totalPages).mapToObj(Integer::toString).toList();
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(get(pages.stream().map(page -> "/items?page=" + page).toArray(String[]::new)),
+                    engineCase.source().lines());
+            assertEquals(pages, engineCase.positions(TOPIC));
+            assertEquals(pages, engineCase.positions(PAGES_TOPIC));
         }
     }
 
@@ -666,15 +672,16 @@ class PaginationPinsTest {
         }
     }
 
-    // C3, question 2: the cursor of the first page is the start value as evaluated, a number; later cursors are the
-    // next values, text. The URL adds one to the cursor: 0 + 1 is 1, and "1" + 1 is "11"
+    // C3, question 2: the cursor is a number on every page: on the first page the start value as evaluated, on the
+    // next the next value, a number read by jq. The URL adds one to the cursor: 0 + 1 is 1, and 1 + 1 is 2; the page
+    // topic writes each cursor as its decimal text
     @Test
     @Timeout(120)
-    void thatTheCursorIsANumberOnTheFirstPageAndTextAfter() throws Exception {
+    void thatTheCursorIsANumberOnEveryPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> "1".equals(request.query(PAGE))
                     ? Answer.json("""
-                    {"items": [{"id": "1"}], "next": "1"}""")
+                    {"items": [{"id": "1"}], "next": 1}""")
                     : Answer.json("""
                     {"items": []}"""));
             Ending ending = engineCase.run("""
@@ -686,6 +693,7 @@ class PaginationPinsTest {
                         cursor fromPage = nextPage
                         until nextPage is null
                         read-ahead 1
+                        keep-pages
                         call page()
                       }
 
@@ -699,7 +707,8 @@ class PaginationPinsTest {
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(PAGE_1, "/items?page=11"), engineCase.source().lines());
+            assertEquals(get(PAGE_1, "/items?page=2"), engineCase.source().lines());
+            assertEquals(List.of("0"), engineCase.positions(PAGES_TOPIC), "the page with items, at its cursor 0");
         }
     }
 

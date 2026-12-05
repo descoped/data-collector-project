@@ -3,7 +3,7 @@ specification MOVEIT-TEST "MoveIt Test" {
 
   var baseURL    = "https://moveitapitest.ssb.no"
   var rootFolder = "/Home/moveitapi"
-  var pageSize   = "5"
+  var pageSize   = 5
   var nextPage   = ${cast.toLong(contentStream.lastOrInitialPagePosition(1))}
 
   post authorize "${baseURL}/api/v1/token" {
@@ -34,7 +34,7 @@ specification MOVEIT-TEST "MoveIt Test" {
         uploadStamp = jq '.uploadStamp'
       ) require folderId
     }
-    next nextPage = jq '.paging.page' as lastPage | ${cast.toLong(lastPage) + 1}
+    next nextPage = jq '.paging.page' as lastPage | ${lastPage + 1}
     next totalPages = jq '.paging.totalPages'
   }
 

@@ -23,4 +23,16 @@ specification S "s" {
     retry while 429 every 9999999999999999h
     store detail
   }
+
+  paginate behind {
+    cursor fromPage = nextPage
+    until nextPage is null
+    read-ahead -1
+    call page()
+  }
+
+  get wait "https://example.org/wait" {
+    retry while 503 every -5s
+    store wait
+  }
 }

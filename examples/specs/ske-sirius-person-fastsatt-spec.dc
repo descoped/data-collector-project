@@ -5,7 +5,7 @@ specification SKE-SIRIUS-FASTSATT "Collect Sirius" {
 
   var baseURL                     = "https://api-at.sits.no"
   var rettighetspakke             = "ssb"
-  var hentAntallMeldingerOmGangen = "100"
+  var hentAntallMeldingerOmGangen = 100
   var hendelse                    = "fastsatt"
   var nextSequence                = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
 

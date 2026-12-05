@@ -12,7 +12,7 @@ Specification
     "nextPage"
       Expression "cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"
     "pageSize"
-      Template "20"
+      Literal 20
   certificate null
   identities []
   functions
@@ -73,5 +73,5 @@ Specification
                   bindings {}
               bind "currentPageNumber"
               expression
-                Expression "cast.toLong(currentPageNumber) + 1"
+                Expression "currentPageNumber + 1"
   start "loop-pages-until-done"

@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Part;
@@ -142,6 +143,34 @@ class ReaderTest {
         assertTrue(variables.containsKey("none"));
         assertNull(variables.get("none"));
         assertEquals(new Expression("url"), ((Request) specification.functions().get("f")).url());
+    }
+
+    // a whole number and true or false are a Literal, wherever a value is taken
+    @Test
+    void aNumberAndABooleanAreLiterals() {
+        Specification specification = read("""
+                specification S "s" {
+                  topic "t"
+                  header X-Size = 20
+                  var size = 5
+                  var below = -9223372036854775808
+                  var flag = true
+
+                  get f "u" {
+                    items jq '.[]' key jq '.id' {
+                      store false with {
+                        done = true
+                      }
+                    }
+                  }
+                }
+                """);
+        assertEquals(List.of(new Literal(20L)), specification.headers().get("X-Size"));
+        assertEquals(new Literal(5L), specification.variables().get("size"));
+        assertEquals(new Literal(Long.MIN_VALUE), specification.variables().get("below"));
+        assertEquals(new Literal(true), specification.variables().get("flag"));
+        Items items = (Items) ((Request) specification.functions().get("f")).steps().getFirst();
+        assertEquals(new Store(new Literal(false), Map.of("done", new Literal(true))), items.steps().getFirst());
     }
 
     @Test

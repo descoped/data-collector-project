@@ -6,6 +6,7 @@ import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
@@ -21,6 +22,7 @@ import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.InnerComment;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
@@ -375,6 +377,8 @@ final class TokenWalk {
         own.token(switch (value) {
             case StringLiteral string -> string.written();
             case io.descoped.dc.dsl.syntax.Expression expression -> expression.written();
+            case IntegerLiteral number -> number.written();
+            case BooleanLiteral bool -> bool.written();
         });
     }
 

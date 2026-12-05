@@ -10,7 +10,7 @@ Specification
     "clientId"
       Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
     "jwtGrantTimeToLiveInSeconds"
-      Template "30"
+      Literal 30
     "nextMarker"
       Expression "contentStream.hasLastPosition() ? contentStream.lastPosition() : \"last\""
   certificate null
@@ -25,7 +25,7 @@ Specification
       scope
         Template "toll:declaration/clearance/feed.read"
       timeToLive
-        Template "30"
+        Literal 30
       claims {}
   functions
     Request

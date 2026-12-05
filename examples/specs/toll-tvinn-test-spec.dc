@@ -3,7 +3,7 @@ specification TOLL-TVINN-TEST "Collect Tvinn Test" {
 
   var TestURL                     = "https://api-test.toll.no"
   var clientId                    = "30ccfd37-84dd-4448-9c48-23d58432a6b1"
-  var jwtGrantTimeToLiveInSeconds = "30"
+  var jwtGrantTimeToLiveInSeconds = 30
   var nextMarker                  = ${contentStream.hasLastPosition() ? contentStream.lastPosition() : "last"}
 
   identity maskinporten jwt {
@@ -11,7 +11,7 @@ specification TOLL-TVINN-TEST "Collect Tvinn Test" {
     issuer   "30ccfd37-84dd-4448-9c48-23d58432a6b1"
     audience "https://ver2.maskinporten.no/"
     scope    "toll:declaration/clearance/feed.read"
-    ttl      "30"
+    ttl      30
   }
 
   post maskinporten-jwt-grant "https://ver2.maskinporten.no/token/v1/token" {

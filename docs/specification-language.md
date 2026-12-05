@@ -40,7 +40,7 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 
   var baseURL  = "https://data.brreg.no/enhetsregisteret/api"
   var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
-  var pageSize = "20"
+  var pageSize = 20
 
   paginate loop-pages-until-done {
     cursor fromPage = nextPage
@@ -54,7 +54,7 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet
     }
-    next nextPage = jq '.page.number' as currentPageNumber | ${cast.toLong(currentPageNumber) + 1}
+    next nextPage = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
   }
 }
 ```
@@ -73,8 +73,11 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
   within `${...}` belongs to the expression.
 - **Raw literals** `'...'` hold a query. Nothing in them is an escape or a template; a `'` is written `''`. A raw
   literal and an expression have no escape for a line break: a query or an expression says one in its own language.
-- **Numbers** are whole. A **duration** is a number and a unit, `ms`, `s`, `m` or `h`: `15s`, `2m`, `500ms`.
-  `200..206` is a number, `..` and a number.
+- **Numbers** are whole, from the smallest to the largest `long`, and may start with `-`: `20`, `-1`. A `-` is a
+  number's only when a digit follows it: in a name it is part of the name (`a-1` is a name), and alone it starts no
+  token. A **duration** is a number and a unit, `ms`, `s`, `m` or `h`: `15s`, `2m`, `500ms`. `200..206` is a number,
+  `..` and a number.
+- **Booleans:** where a value is expected, the words `true` and `false` are the booleans, also after `store`.
 - White space and line ends mean nothing between tokens. A line ends at `\n` or `\r\n`.
 - **No token spans a line end:** a string, raw literal or expression that is not closed on its line is reported at
   its start and ends at the line end, so it does not swallow the rest of the file.
@@ -130,14 +133,15 @@ term       = ( name raw [ "with" "{" binding { "," binding } "}" ]
              | "body" | "json-items" | "xml-items" | expression ) [ "as" name ] ;
 binding    = name [ "=" name ] ;
 
-value      = string | expression ;
+value      = string | expression | integer | "true" | "false" ;
 data-name  = name | string ;
 ```
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
 The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines
 of an items block before its steps, the call last in a paginate. A line out of order is reported and read all the same. A file holds one specification.
-The grammar does not make a block unique: two `items` in one request parse.
+The grammar does not make a block unique: two `items` in one request parse. In a `store`, `true` and `false` are
+values, not names: `store true` has the boolean `true` as its key, which is the key `true`.
 
 **Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
 store's state: dc sends it to another system or that system reads it, so it need not be a name of the language. It is
@@ -187,14 +191,16 @@ and column of its start, from 1).
 | `var` in items | `ItemVariable` |
 | `with` of store | `State`, `StateEntry` |
 | query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `ExpressionTerm`; `Binding` |
-| value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Expression`), `Expression` |
-| leaves | `Name`, `IntegerLiteral`, `DurationLiteral`, `RawLiteral` |
+| value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Expression`), `Expression`, `IntegerLiteral`, `BooleanLiteral` |
+| leaves | `Name`, `DurationLiteral`, `RawLiteral` |
 
 A value keeps what the author wrote and gives its cooked form too: a `StringLiteral` has its text as written, with
 its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; an `Expression` has its
 text as written and its source, without `${` and `}`; a `RawLiteral` has its text as written, with `''`, and the
-query. A `Name` has its text and how it is written: the word, or, for a `data-name` written as a string, the string
-with its quotes and escapes (`isString()`), its text the string's text unescaped.
+query; an `IntegerLiteral` has its text as written and its number, which is also the number of a `limit`, a
+`read-ahead`, a status code and a `retry`; a `BooleanLiteral` has its boolean. A `Name` has its text and how it is
+written: the word, or, for a `data-name` written as a string, the string with its quotes and escapes (`isString()`),
+its text the string's text unescaped.
 
 ## Comments and blank lines
 
@@ -230,8 +236,8 @@ come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan
 | `syntax.unclosed-literal` | A raw literal whose closing `'` is missing before the end of its line. |
 | `syntax.unknown-escape` | A backslash in a string that is not `\"`, `\\`, `\$`, `\n`, `\r` or `\t`. |
 | `syntax.unknown-unit` | A duration whose unit is not `ms`, `s`, `m` or `h`. |
-| `syntax.number-too-large` | A whole number larger than a `long` holds. |
-| `syntax.expected` | Something else stands where the grammar expects a word, a name, a value or a sign. |
+| `syntax.number-too-large` | A whole number larger or smaller than a `long` holds. |
+| `syntax.expected` | Something else stands where the grammar expects a word, a name, a value or a sign. A value is a string, an expression, a whole number, `true` or `false`. |
 | `syntax.expression-in-name` | A name written as a string (a `data-name`) that holds an expression. |
 | `syntax.invalid-name` | A name written as a string that is empty or holds a control character, also one written as an escape. |
 | `syntax.unclosed-block` | A block whose closing `}` is missing. It is reported where the next function (a function word first on its line, not followed by `=`) or the end of the file starts, since nothing else ends a statement. |
@@ -339,7 +345,7 @@ Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 ```
 specification EXAMPLE "Example" { topic "example"
 var baseURL="https://example.org/api"
-var pageSize = "20" // per page
+var pageSize = 20 // per page
     get page "${baseURL}/items?size=${pageSize}" { items jq '.items[]' key jq '.id' {
   call item(id=jq '.id', name = jq '.name') }
 next nextPage = // the next page
@@ -350,7 +356,7 @@ next nextPage = // the next page
 specification EXAMPLE "Example" {
   topic "example"
   var baseURL  = "https://example.org/api"
-  var pageSize = "20" // per page
+  var pageSize = 20 // per page
 
   get page "${baseURL}/items?size=${pageSize}" {
     items jq '.items[]' key jq '.id' {
@@ -399,6 +405,8 @@ Most lines map to one record each, as their names say. Where the text alone does
 - **A string is a `Template`**: its text, with each expression in it written `${...}`. A value that is one
   expression alone, `${...}` outside a string, is an `Expression`. A string that would hold a `${` the author escaped
   (`\${`) is refused, since a template cannot hold it yet.
+- **A whole number and `true` or `false`** are a `Literal`: a `Long` or a `Boolean`. `store true` stores under the
+  key `true`, a `Literal` too.
 - **A pipeline nests.** In `a | b | c` each later term takes the one before as its input: the model holds `c`, whose
   input is `b`, whose input is `a`. `t as n | ${e}` is `Eval` with the input `t`, the name `n` and the expression `e`;
   a lone `${e}` is an `Eval` without input. An expression after `|` reads the result before it by the name after
@@ -438,7 +446,7 @@ twice, the second one.
 | `model.body-with-parts` | A request with both a `body` and `part` lines. |
 | `model.missing-topic` | A specification without a `topic`. |
 | `model.missing-line` | A paginate without `cursor` or `until`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`. |
-| `model.out-of-range` | A status code that is not from 100 to 599, a `limit` below 1, a `read-ahead` above 2147483647, or a duration of zero or one too long to hold. |
+| `model.out-of-range` | A status code that is not from 100 to 599, a `limit` below 1, a `read-ahead` below 0 or above 2147483647, or a duration of zero, below zero or too long to hold. |
 | `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
 | `model.as-without-expression` | `as` on a term that no expression term follows after `\|`. |
 | `model.expression-without-as` | An expression term after `\|` whose term before has no `as`. |
@@ -504,13 +512,13 @@ Each writing is the mirror of a reading in [What the text means in the model](#w
   carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. An
   `Expression` is `${...}`. Plain text (the name of the specification, the topic, the certificate, a bundle, a
   charset, a processor, a value of `accept ... when`) is a string escaped the same way, and with a `$` before `{`
-  escaped too, so that it holds no expression.
+  escaped too, so that it holds no expression. A `Literal` is its number, or `true` or `false`.
 - The name of a header, a claim, a part or a state entry is a name when it is a name of the language, the function
   words too, and else a string escaped as plain text is.
 - A query with inputs is a pipeline, the innermost input first: `Eval(input, bind, e)` is `input as bind | ${e}`, and
   a binding of a variable to its own name is `with { a }`.
-- A store whose key is a template that is a name is `store name`; any other key is a string or `${...}`. An empty
-  state is no `with`.
+- A store whose key is a template that is a name, but `true` and `false`, is `store name`; any other key is a string,
+  `${...}`, a number, `true` or `false`, and a template `true` is the string `"true"`. An empty state is no `with`.
 - A multipart body is its `part` lines; one `Accept` is one `accept` line, and a range of one code is the code
   alone; a duration is written in the largest of `h`, `m`, `s` and `ms` that gives it in a whole number.
 - A paginate with `readAhead` 0 has no `read-ahead` line, and one that keeps no pages no `keep-pages` line.
@@ -606,10 +614,11 @@ runs the start function, the first function of the text. How the engine is built
 - **`topic`** is the topic the run publishes to; a topic given to the worker (`WorkerBuilder.topic`) replaces it for
   the whole run: the run reads its resume marks from it and publishes to it.
 - **`var`** lines are evaluated once, when the run starts, before the start function, in the written order. A value
-  that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); any
-  other value is kept as it is, and a `var` without a value is `null`. An expression reads the variables written
-  before it with their evaluated values, a variable written after it as its text as written (not evaluated), the
-  variables given to the worker, `ENV`, the functions and `contentStream` on the run's topic; a name that is none of
+  that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); a whole
+  number is a `Long` and `true` or `false` a `Boolean` (`var pageSize = 20`); any other value is kept as it is, and a
+  `var` without a value is `null`. An expression reads the variables written before it with their evaluated values,
+  a variable written after it as written (not evaluated: its text, or its number or boolean), the variables given to
+  the worker, `ENV`, the functions and `contentStream` on the run's topic; a name that is none of
   these refuses the specification (`variable.unset`). A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
   never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
   evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
@@ -661,15 +670,16 @@ that fails ends the function there, and the steps after it do not run.
 A `paginate` calls its page function once for each page, reading pages ahead, until a page ends the stream or its
 `until` holds.
 
-- **`cursor alias = variable`**: each page starts with the value of `variable` as `alias`. The first page takes it
-  from the variables the paginate is called with; each later page from the `next` values of the page before it, or
-  else as the first page had it. A call path to the paginate that does not set `variable` refuses the specification
-  (`variable.unset`); after a `process` step, which the check cannot see through, a `variable` the processor did not
-  set gives the cursor `null`.
+- **`cursor alias = variable`**: each page starts with the value of `variable` as `alias`, with its type: a number
+  stays a number on every page. The first page takes it from the variables the paginate is called with; each later
+  page from the `next` values of the page before it, or else as the first page had it. A call path to the paginate
+  that does not set `variable` refuses the specification (`variable.unset`); after a `process` step, which the check
+  cannot see through, a `variable` the processor did not set gives the cursor `null`.
 - **`until variable is null`** holds when the page's `next` value of that name is `null`. **`until ${...}`** is an
-  expression over that page's `next` values only, as text, without `ENV`; a failure of the expression fails the run,
-  and a value that is not a boolean fails it inside a `CompletionException`. An `until` that reads a name that is not
-  a `next` of its page function refuses the specification (`variable.unset`).
+  expression over that page's `next` values only, with their types, without `ENV`: in moveit's example
+  `${nextPage > totalPages}` compares two numbers, read by jq. A failure of the expression fails the run, and a value
+  that is not a boolean fails it inside a `CompletionException`. An `until` that reads a name that is not a `next` of
+  its page function refuses the specification (`variable.unset`).
 - A page whose items step finds no items ends the stream: the paging ends at it, and its `until` is not evaluated. A
   page whose function has no items pages on.
 - **`read-ahead n`**: the next page is asked for once the last page's steps are done, its `until` does not hold and it
@@ -696,8 +706,8 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   Directly in `items` it stores the item itself, with the state of its `with` block (each value a template); in an
   `each`, or in a function called from the item, it stores the response of its function, without state. An item that stores nothing is no message and holds nothing back. A `store` must be inside `items` on every
   call path ([Checks on the model](#checks-on-the-model)).
-- **`next name = query`** reads a value for the next page from the function's response, after its items are counted,
-  or where the first `next` is when the function has no items.
+- **`next name = query`** reads a value for the next page from the function's response, with its type (see
+  [Queries](#queries)), after its items are counted, or where the first `next` is when the function has no items.
 - **`call function(name = query, ...) require names`** runs another function. Each argument is read, in order, from the
   document of the step the call is in (its function's response, the item, or the element of an `each`), each seeing
   those before it; then every `require` name must be set: a call path on which one is not refuses the specification
@@ -729,8 +739,9 @@ A query reads a value or a list of parts from a document. A pipeline `a | b` giv
   As a value an element gives its text, an attribute or a text node its value, and a query that finds nothing fails.
 - **regex** (`regex '...'`, a Java regular expression) reads the text of its input and gives the whole first match,
   or `null` when nothing matches. It needs an input and takes no binding.
-- **An expression** after `as`: `jq '.page.number' as n | ${cast.toLong(n) + 1}` evaluates the expression with the
-  result before it as `n`, and gives its value as text. A lone `${...}` is evaluated without input.
+- **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
+  before it as `n`, with its type, and gives its value with its type: the next page's number. A lone `${...}` is
+  evaluated without input.
 - **`body`** gives the body of the function's response as text, for example to pass a token on: `call
   next(accessToken = body)`.
 - **`json-items`** and **`xml-items`** split a large body without holding it in memory, only as the split of `items`
@@ -739,8 +750,15 @@ A query reads a value or a list of parts from a document. A pipeline `a | b` giv
   a body, with the namespace declarations of the root: `<hendelser><hendelse>...</hendelse></hendelser>` gives each
   `hendelse`, queried as `/hendelse/sekvensnummer`.
 
-Every value a query gives is text: a number gives its text, and anything that is neither a number nor a text gives
-`null`. A query's text is never a template: a `${` in the text of a jq or an XPath query refuses the specification
+**A value keeps its type.** jq gives a whole number as a `Long` (also one written `2.0`) and any other number as a
+`BigDecimal`, a boolean as a `Boolean`, a string as a `String` and JSON's `null` as `null`; an object or an array
+gives `null`. XPath, regex and `body` give text, and an expression its value with its type. A `next` value, a call's
+argument, an item's `var` line, the cursor and a binding hold a value with its type, so `cast.toLong` is needed only
+for a number read as text (XPath, regex, `contentStream`). An item's key, its position, is the text of its value, and
+so are the input of a regex and the value an `accept ... when` compares. A value is written into a text as
+[How a value is evaluated](#how-a-value-is-evaluated) says.
+
+A query's text is never a template: a `${` in the text of a jq or an XPath query refuses the specification
 (`query.template`). A value of the run reaches a query through a **binding**, `with { name }` or `with { name =
 variable }`, which the query reads as `$name`. A bound value keeps its type: in jq a text is a string, a number a
 number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a number
@@ -841,8 +859,10 @@ ${nextPage > totalPages}
 
 Each value is evaluated in one of these ways:
 
-- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept. A string without
-  an expression is used as written. An expression whose value is `null` fails the step with an
+- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept: a text as it
+  is, a number in decimal, without an exponent and, when it is whole, without a fraction (`5`, never `5.0`), and a
+  boolean `true` or `false`. A string without an expression is used as written, and a number or a boolean written as
+  the value (`header X-Size = 20`) is its text. An expression whose value is `null` fails the step with an
   `EvaluationException` that names the field and shows the expression, never a value
   (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
   URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
@@ -851,15 +871,15 @@ Each value is evaluated in one of these ways:
 
 | Part | Evaluation | When |
 |---|---|---|
-| `var` of the specification | value, for a value that holds an expression; any other value is kept as it is; not for a name a variable given to the worker has | once, when the run starts, in the written order |
+| `var` of the specification | value, for a value that holds an expression; a number or a boolean is itself; any other value is kept as it is; not for a name a variable given to the worker has | once, when the run starts, in the written order |
 | `header` of the specification | template, in the scope of the request | each request, once before its attempts |
 | URL and `header` of a request | template | each request, once before its attempts |
 | `body text`, `body form` | template | each request, once before its attempts |
 | `issuer`, `ttl` of an identity | template, over the run's variables as they are | each grant |
 | other lines of an identity, `part` lines | not evaluated | |
-| `until ${...}` | condition, over the page's `next` values, as text | each page, when its steps are done |
+| `until ${...}` | condition, over the page's `next` values, with their types | each page, when its steps are done |
 | `store` key, values of its `with` block | template | each `store` |
-| an expression in a query (`as n \| ${...}`) | value, given as text | each evaluation of the query |
+| an expression in a query (`as n \| ${...}`) | value, with its type | each evaluation of the query |
 
 Each text is compiled once per run: `WorkerBuilder.build()` compiles every expression of every text the run
 evaluates, in the functions the start function reaches and in the specification's headers and variables, into a
@@ -943,7 +963,7 @@ What it looks at:
   to live of an identity, a header of the specification at each request), the expression of a query (`as n | ${...}`)
   and of a `var` of the specification;
 - every binding of a query, every `require` name, the variable of a `cursor`;
-- an `until`, which sees only the `next` values of its page function, as text, without `ENV`.
+- an `until`, which sees only the `next` values of its page function, without `ENV`.
 
 Who sets a variable, as the engine does it:
 
@@ -989,7 +1009,7 @@ is refused with
 
 ```text
 ERROR variable.unset loop:cursor (variable): The variable never is the cursor of the paginate loop, and a call path from the start function to it does not set it
-ERROR variable.unset loop:until (expression): The until of the paginate loop reads max, which is not a next value of its page function page: an until sees only the next values of its page, as text, without ENV
+ERROR variable.unset loop:until (expression): The until of the paginate loop reads max, which is not a next value of its page function page: an until sees only the next values of its page, without ENV
 ```
 
 ### Variables
@@ -1009,7 +1029,7 @@ under its name:
 | Name | Class | Members |
 |---|---|---|
 | `ENV` | `Map` | The keys of the worker's configuration that start with `spec.`, without that prefix: `spec.maskinporten.clientId` is read as `ENV.'maskinporten.clientId'` (keys with dots are quoted). No other configuration value is visible. In the server the configuration is the server's: configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties. |
-| `cast` | `ELCast` | `toInteger(String)`, `toLong(String)`, `toFloat(String)`, `toDouble(String)`. A `null` argument gives `null`. |
+| `cast` | `ELCast` | `toInteger(value)`, `toLong(value)`, `toFloat(value)`, `toDouble(value)`: the text of the value, a text or a number written as a template writes it, read as a number of that type (`toLong("5")` and `toLong(5)` are `5`). A `null` argument gives `null`. |
 | `convert` | `ELConvert` | `utcDateToEpoc(String)`: the epoch second of an ISO date-time. A date with an offset or zone is read with it; one without is read as UTC. |
 | `contentStream` | `ELContentStream` | See below. |
 

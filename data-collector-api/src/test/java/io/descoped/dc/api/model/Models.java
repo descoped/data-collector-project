@@ -35,7 +35,7 @@ final class Models {
         Map<String, Value> variables = new LinkedHashMap<>();
         variables.put(BASE_URL, new Template("https://data.brreg.no/enhetsregisteret/api"));
         variables.put(NEXT_PAGE, new Expression("cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"));
-        variables.put("pageSize", new Template("20"));
+        variables.put("pageSize", new Literal(20L));
 
         Paginate loop = new Paginate("loop-pages-until-done", new Cursor("fromPage", NEXT_PAGE), new IsNull(NEXT_PAGE),
                 30, true, call("enheter-page"));
@@ -45,7 +45,7 @@ final class Models {
                         new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
                                 List.of(store("enhet"))),
                         new Next(NEXT_PAGE, new Eval(jq(".page.number"), "currentPageNumber",
-                                new Expression("cast.toLong(currentPageNumber) + 1")))));
+                                new Expression("currentPageNumber + 1")))));
 
         return new Specification("Enhetsregisteret", "Collect enhetsregiseret", "enhetsregister", 499L,
                 ordered(entry("accept", List.of(new Template("application/json")))), variables, null, List.of(),
@@ -114,6 +114,8 @@ final class Models {
         variables.put(BASE_URL, new Template("http://localhost/api"));
         variables.put(TOKEN, null);
         variables.put("start", new Expression("contentStream.lastOrInitialPosition(0)"));
+        variables.put("pageSize", new Literal(-25L));
+        variables.put("verbose", new Literal(true));
 
         JwtIdentity signer = new JwtIdentity("signer", "signer-certs", new Expression("clientId"),
                 new Template("https://auth.example/"), new Template("read write"), new Template("30"),

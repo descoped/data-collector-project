@@ -13,6 +13,6 @@
  * <p>
  * The lists and maps of a record are unmodifiable copies and keep the order they were given in. The
  * {@code toString} of a record never shows text that may be a secret: the text of a template, an expression or a
- * query, and what holds such text. {@link io.descoped.dc.api.model.SpecificationDump} prints a model with its texts.
+ * query, the value of a literal, and what holds such text. {@link io.descoped.dc.api.model.SpecificationDump} prints a model with its texts.
  */
 package io.descoped.dc.api.model;

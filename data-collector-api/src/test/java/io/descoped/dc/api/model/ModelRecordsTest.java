@@ -105,6 +105,7 @@ class ModelRecordsTest {
     void theValuesAnswersAndBodiesRefuseAMissingPart() {
         assertThrows(NullPointerException.class, () -> new Template(null));
         assertThrows(NullPointerException.class, () -> new Expression(null));
+        assertThrows(NullPointerException.class, () -> new Literal(null));
         assertThrows(NullPointerException.class, () -> new Accept(null, null));
         assertThrows(NullPointerException.class, () -> new Accept(listOfNull(), null));
         assertThrows(NullPointerException.class, () -> new AcceptWhen(null, List.of("v")));
@@ -166,6 +167,17 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new AcceptWhen(QUERY, List.of()));
         assertEquals(new StatusRange(100, 599), new StatusRange(100, 599));
         assertEquals(1L, new Specification(ID, NAME, "t", 1L, Map.of(), Map.of(), null, List.of(), Map.of(), ID).entryLimit());
+    }
+
+    // a literal is a whole number or a boolean, and its text is the value as written
+    @Test
+    void aLiteralIsALongOrABoolean() {
+        assertThrows(IllegalArgumentException.class, () -> new Literal("5"));
+        assertThrows(IllegalArgumentException.class, () -> new Literal(5));
+        assertThrows(IllegalArgumentException.class, () -> new Literal(5.0));
+        assertEquals("-5", new Literal(-5L).text());
+        assertEquals("true", new Literal(true).text());
+        assertEquals(new Literal(5L), new Literal(5L));
     }
 
     @Test

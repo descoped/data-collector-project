@@ -1,7 +1,9 @@
 package io.descoped.dc.core.el;
 
 /**
- * The built-in expression functions {@code cast}: string to number conversions.
+ * The built-in expression functions {@code cast}: a value to a number. Each reads the text of its value, as
+ * {@link ValueText} writes it, so a text and a number are cast the same way: {@code toLong("5")} and {@code toLong(5)}
+ * are both {@code 5}.
  */
 public class ELCast {
 
@@ -17,72 +19,76 @@ public class ELCast {
     }
 
     /**
-     * Parses a string as {@code Float}.
+     * Reads a value as {@code Float}.
      *
-     * @param value the string
-     * @return the value, or {@code null} if the string is {@code null}
-     * @throws NumberFormatException if the string is not a number of the type; its message does not hold the string
+     * @param value the value: a text, or a number
+     * @return the value, or {@code null} if the value is {@code null}
+     * @throws NumberFormatException if the text of the value is not a number of the type; its message does not hold
+     *                               the text
      */
-    public Float toFloat(String value) {
+    public Float toFloat(Object value) {
         if (value == null) {
             return null;
         }
         try {
-            return Float.valueOf(value);
+            return Float.valueOf(ValueText.of(value));
         } catch (NumberFormatException _) {
             throw new NumberFormatException(NOT + "Float");
         }
     }
 
     /**
-     * Parses a string as {@code Double}.
+     * Reads a value as {@code Double}.
      *
-     * @param value the string
-     * @return the value, or {@code null} if the string is {@code null}
-     * @throws NumberFormatException if the string is not a number of the type; its message does not hold the string
+     * @param value the value: a text, or a number
+     * @return the value, or {@code null} if the value is {@code null}
+     * @throws NumberFormatException if the text of the value is not a number of the type; its message does not hold
+     *                               the text
      */
-    public Double toDouble(String value) {
+    public Double toDouble(Object value) {
         if (value == null) {
             return null;
         }
         try {
-            return Double.valueOf(value);
+            return Double.valueOf(ValueText.of(value));
         } catch (NumberFormatException _) {
             throw new NumberFormatException(NOT + "Double");
         }
     }
 
     /**
-     * Parses a string as {@code Integer}.
+     * Reads a value as {@code Integer}.
      *
-     * @param value the string
-     * @return the value, or {@code null} if the string is {@code null}
-     * @throws NumberFormatException if the string is not a number of the type; its message does not hold the string
+     * @param value the value: a text, or a number
+     * @return the value, or {@code null} if the value is {@code null}
+     * @throws NumberFormatException if the text of the value is not a number of the type; its message does not hold
+     *                               the text
      */
-    public Integer toInteger(String value) {
+    public Integer toInteger(Object value) {
         if (value == null) {
             return null;
         }
         try {
-            return Integer.valueOf(value);
+            return Integer.valueOf(ValueText.of(value));
         } catch (NumberFormatException _) {
             throw new NumberFormatException(NOT + "Integer");
         }
     }
 
     /**
-     * Parses a string as {@code Long}.
+     * Reads a value as {@code Long}.
      *
-     * @param value the string
-     * @return the value, or {@code null} if the string is {@code null}
-     * @throws NumberFormatException if the string is not a number of the type; its message does not hold the string
+     * @param value the value: a text, or a number
+     * @return the value, or {@code null} if the value is {@code null}
+     * @throws NumberFormatException if the text of the value is not a number of the type; its message does not hold
+     *                               the text
      */
-    public Long toLong(String value) {
+    public Long toLong(Object value) {
         if (value == null) {
             return null;
         }
         try {
-            return Long.valueOf(value);
+            return Long.valueOf(ValueText.of(value));
         } catch (NumberFormatException _) {
             throw new NumberFormatException(NOT + "Long");
         }

@@ -3,6 +3,7 @@ package io.descoped.dc.core.el;
 import io.descoped.dc.api.model.Cursor;
 import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.SpecificationSource;
@@ -78,8 +79,8 @@ class ExampleExpressionsTest {
         assertEquals(Set.of("position"), variables(expressions.get("position")));
         assertEquals(Set.of("cast", "contentStream"),
                 variables(expressions.get("cast.toLong(contentStream.lastOrInitialPosition(0)) + 1")));
-        assertEquals(Set.of("cast", "fromStartPosition", "updateId"),
-                variables(expressions.get("fromStartPosition == 1L ? (cast.toLong(updateId)) : fromStartPosition")));
+        assertEquals(Set.of("fromStartPosition", "updateId"),
+                variables(expressions.get("fromStartPosition == 1 ? updateId : fromStartPosition")));
         assertEquals(Set.of("nextPage", "totalPages"), variables(expressions.get("nextPage > totalPages")));
         assertEquals(Set.of("ENV.ssb.altinn.appId"), variables(expressions.get("ENV.'ssb.altinn.appId'")));
     }
@@ -142,6 +143,10 @@ class ExampleExpressionsTest {
                 case Template(String text) -> templates.add(text);
                 // an expression of the model is the source of a ${...}, as the compile reads it
                 case Expression(String text) -> expressions.add("${" + text + "}");
+                // a literal is a number or a boolean: it holds no expression
+                case Literal _ -> {
+                    // nothing to read
+                }
                 // the cursor's variable is read as an expression, as the compile reads it
                 case Cursor(String _, String variable) -> expressions.add("${" + variable + "}");
                 case LanguageQuery query -> {

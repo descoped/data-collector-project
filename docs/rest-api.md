@@ -508,7 +508,7 @@ The answer of a page:
 | `request` | the function's request, which the saved response answered: `method`, `url` (filled in) and `headers` (secret values `****`); `null` when it was not made, as when a variable it reads is not set |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a paginate's first page) |
-| `next` | the `next` values, by name |
+| `next` | the `next` values, by name, each with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text. The `arguments` of a call are written the same way |
 | `endOfStream` | `true` when the page found no items, which ends the stream |
 | `until` | whether the `until` of the paginate that calls the function holds for the page; `null` when no paginate calls it, or the page ended the stream or failed |
 | `keptPage` | the position the page's document would be kept at in `<topic>-pages`, or `null` |
@@ -550,7 +550,7 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
   } ],
   "calls" : [ ],
   "next" : {
-    "nextPage" : "1"
+    "nextPage" : 1
   },
   "endOfStream" : false,
   "until" : false,

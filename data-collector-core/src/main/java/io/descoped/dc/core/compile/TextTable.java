@@ -1,6 +1,7 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -46,7 +47,7 @@ final class TextTable {
 
     /**
      * A value as the engine asks for its text: a template as written, an expression between <code>${</code> and
-     * <code>}</code>.
+     * <code>}</code>, a literal as its text.
      *
      * @param value the value, or {@code null}
      * @return the text, or {@code null}
@@ -56,6 +57,7 @@ final class TextTable {
             case null -> null;
             case Template template -> template.text();
             case Expression expression -> "${" + expression.text() + "}";
+            case Literal literal -> literal.text();
         };
     }
 

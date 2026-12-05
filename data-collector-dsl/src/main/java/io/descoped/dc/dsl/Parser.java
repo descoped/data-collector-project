@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
@@ -124,7 +125,9 @@ final class Parser {
 
     private static final String A_FUNCTION = "a function (get, post, put, delete, paginate)";
     private static final String A_STEP = "a step (call, items, each, store, next, console, process)";
-    private static final String A_VALUE = "a value (a string or ${...})";
+    private static final String A_VALUE = "a value (a string, ${...}, a whole number, true or false)";
+    private static final String TRUE = "true";
+    private static final String FALSE = "false";
     private static final String OR_CLOSE = " or '}'";
     private static final String AFTER_EQUALS = " after '='";
     private static final String EQUALS_SIGN = "'='";
@@ -955,7 +958,7 @@ final class Parser {
         return statement((sink, first) -> {
             Name name = null;
             Value value = null;
-            if (is(Kind.WORD)) {
+            if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE)) {
                 name = name("a content key");
             } else {
                 value = value("a content key (a name, a string or ${...}) after 'store'");
@@ -1140,9 +1143,14 @@ final class Parser {
         return (StringLiteral) expect(Kind.STRING, expected).value();
     }
 
+    // a string, an expression, a whole number, or true or false
     private Value value(String expected) {
-        if (is(Kind.STRING) || is(Kind.EXPRESSION)) {
+        if (is(Kind.STRING) || is(Kind.EXPRESSION) || is(Kind.NUMBER)) {
             return (Value) advance().value();
+        }
+        if (isWord(TRUE) || isWord(FALSE)) {
+            Token word = advance();
+            return new BooleanLiteral(word.span(), TRUE.equals(word.text()));
         }
         throw fail(expected);
     }

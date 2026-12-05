@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StreamFormat;
@@ -73,9 +74,9 @@ class RandomModelsTest {
                 "part \"file[]\"", "\"a b\" = ", "\"æøå\"", "\"q\\\"\\\\\\${x}\"")) {
             assertTrue(texts.contains(written), written);
         }
-        // an entry of a with block is the one line that starts with a name and a string value after its '='
+        // an entry of a with block is the one line that starts with a name and a value after its '='
         for (String entry : List.of("get", "post", "put", "delete", "paginate")) {
-            assertTrue(Pattern.compile("(?m)^ +" + entry + " = \"").matcher(texts).find(), entry);
+            assertTrue(Pattern.compile("(?m)^ +" + entry + " = ").matcher(texts).find(), entry);
         }
         for (String escape : List.of("\\n", "\\r", "\\t")) {
             assertTrue(texts.contains(escape), escape);
@@ -181,7 +182,8 @@ class RandomModelsTest {
             for (RecordComponent component : record.getClass().getRecordComponents()) {
                 Object field = read(record, component);
                 String name = record.getClass().getSimpleName() + "." + component.getName();
-                (filled(field) ? present : absent).add(name);
+                // the value of a literal is always there, also when it is false or 0
+                (record instanceof Literal || filled(field) ? present : absent).add(name);
                 if (field != null) {
                     values.push(field);
                 }

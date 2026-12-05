@@ -3,8 +3,8 @@ specification SKE-FREG-UTTREKK-BATCH "Collect FREG Bulk Uttrekk" {
   certificate "ske-p12-certs"
 
   var ProduksjonURL    = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel"
-  var fromFeedSequence = "0"
-  var nextBatch        = "0"
+  var fromFeedSequence = 0
+  var nextBatch        = 0
 
   get create-job "${ProduksjonURL}/api/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
     call loop(jobId = jq '.jobbId') require jobId
@@ -23,7 +23,7 @@ specification SKE-FREG-UTTREKK-BATCH "Collect FREG Bulk Uttrekk" {
       store entry
       call person-document(personDocumentId = jq '.')
     }
-    next nextBatch = ${cast.toLong(fromBatch) + 1}
+    next nextBatch = ${fromBatch + 1}
   }
 
   get person-document "${ProduksjonURL}/api/v1/personer/arkiv/${personDocumentId}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" {

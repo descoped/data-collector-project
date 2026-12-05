@@ -124,7 +124,9 @@ final class StepWriter {
     private io.descoped.dc.dsl.syntax.Store store(Store store, StepAddress at) {
         Name name = null;
         io.descoped.dc.dsl.syntax.Value value = null;
-        if (store.key() instanceof Template template && Tokens.isName(template.text())) {
+        // a key that is a name is written as one, but true and false, which the text reads as booleans
+        if (store.key() instanceof Template template && Tokens.isName(template.text())
+                && !"true".equals(template.text()) && !"false".equals(template.text())) {
             name = new Name(Printing.NO_SPAN, template.text());
         } else {
             value = ValueWriter.value(printing, store.key(), at, "key", "the key of the store");

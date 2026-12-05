@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ModelSecretsTest {
 
     private static final String MARKER = "s3cr3t-marker";
+    private static final long MARKER_NUMBER = 5_318_008_271L;
     private static final Template TEMPLATE = new Template(MARKER);
     private static final Expression EXPRESSION = new Expression(MARKER);
     private static final LanguageQuery QUERY = new LanguageQuery(Models.JQ, MARKER, null, Map.of());
@@ -35,7 +37,10 @@ class ModelSecretsTest {
         for (Object model : records) {
             assertFalse(model.toString().contains(MARKER), () -> model.getClass().getSimpleName() + ": " + model);
         }
-        Set<Class<?>> built = records.stream().map(Object::getClass).collect(Collectors.toSet());
+        Literal literal = new Literal(MARKER_NUMBER);
+        assertFalse(literal.toString().contains(Long.toString(MARKER_NUMBER)), literal::toString);
+        Set<Class<?>> built = records.stream().map(Object::getClass).collect(Collectors.toCollection(HashSet::new));
+        built.add(Literal.class);
         Set<Class<?>> all = Models.types().stream().filter(Class::isRecord).collect(Collectors.toSet());
         assertEquals(all, built, "every record of the package is built here");
     }

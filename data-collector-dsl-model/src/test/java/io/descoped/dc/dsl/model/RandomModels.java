@@ -16,6 +16,7 @@ import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
@@ -247,9 +248,12 @@ final class RandomModels {
     }
 
     private Store store() {
-        Value key = switch (random.nextInt(3)) {
+        Value key = switch (random.nextInt(5)) {
             case 0 -> new Template(name());
-            case 1 -> template();
+            // a name the text reads as a boolean: written as a string
+            case 1 -> new Template(random.nextBoolean() ? "true" : "false");
+            case 2 -> template();
+            case 3 -> literal();
             default -> expression();
         };
         Map<String, Value> state = new LinkedHashMap<>();
@@ -297,7 +301,21 @@ final class RandomModels {
     // ---- values and texts
 
     private Value value() {
-        return random.nextBoolean() ? template() : expression();
+        return switch (random.nextInt(5)) {
+            case 0, 1 -> template();
+            case 2, 3 -> expression();
+            default -> literal();
+        };
+    }
+
+    // a whole number, the largest and the smallest too, or a boolean
+    private Literal literal() {
+        return new Literal(switch (random.nextInt(5)) {
+            case 0 -> random.nextBoolean();
+            case 1 -> random.nextBoolean() ? Long.MAX_VALUE : Long.MIN_VALUE;
+            case 2 -> random.nextLong();
+            default -> (long) random.nextInt(201) - 100;
+        });
     }
 
     private Template template() {
