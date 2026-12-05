@@ -12,7 +12,7 @@ public final class ModelCheckCodes {
     public static final String NO_START_FUNCTION = "check.no-start-function";
 
     /**
-     * A call, a step or the page of a paginate, names a function the specification does not have.
+     * A call names a function the specification does not have.
      */
     public static final String UNKNOWN_FUNCTION = "check.unknown-function";
 
@@ -42,9 +42,9 @@ public final class ModelCheckCodes {
     public static final String NESTED_ITEMS = "check.nested-items";
 
     /**
-     * A next step is inside an items step or an each step, and not directly in its function.
+     * The next value of a feed has another name than its paging value, which its start names.
      */
-    public static final String NESTED_NEXT = "check.nested-next";
+    public static final String NEXT_NAME = "check.next-name";
 
     /**
      * A call path from the start function reaches a store step without passing through an items step.

@@ -1,10 +1,8 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Console;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Step;
@@ -23,18 +21,15 @@ import io.descoped.dc.dsl.syntax.State;
 import io.descoped.dc.dsl.syntax.StateEntry;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Steps, the mirror of {@link StepReader}, each at its address as the source map names it: a step is
- * {@code parent.step("steps", i)}, and the call of a paginate {@code .step("page", 0)}. A store whose key is a
- * template that is a name is <code>store name</code>, which reads back to the same template; an empty state is no
- * <code>with</code>, and an entry of a state is named with a word, or with a string when its name is not a name of
- * the language. The names of the <code>next</code> steps of one function are its own, as the reader takes them,
- * and items and each blocks nest at most as deep as the parser reads.
+ * {@code parent.step("steps", i)}. A store whose key is a template that is a name is <code>store name</code>, which
+ * reads back to the same template; an empty state is no <code>with</code>, and an entry of a state is named with a
+ * word, or with a string when its name is not a name of the language. Items and each blocks nest at most as deep as
+ * the parser reads.
  */
 final class StepWriter {
 
@@ -44,13 +39,9 @@ final class StepWriter {
     private static final String STATE = "state";
 
     private final Printing printing;
-    private final Set<String> nextNames = new HashSet<>();
-    private final String function;
 
-    // function: the id of the function whose steps these are, for the messages
-    StepWriter(Printing printing, String function) {
+    StepWriter(Printing printing) {
         this.printing = printing;
-        this.function = function;
     }
 
     /**
@@ -73,8 +64,6 @@ final class StepWriter {
             case Items items -> items(items, at, depth);
             case Each each -> each(each, at, depth);
             case Store store -> store(store, at);
-            case Next next -> next(next, at);
-            case Console _ -> new io.descoped.dc.dsl.syntax.Console(Printing.NO_SPAN, Printing.NO_TRIVIA);
             case ProcessStep process -> new Process(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     ValueWriter.plain(printing, process.processor(), at, "processor", "the processor"),
                     printing.names(process.yields(), at, "yields", "the variable the processor yields"));
@@ -145,14 +134,4 @@ final class StepWriter {
         return new io.descoped.dc.dsl.syntax.Store(Printing.NO_SPAN, Printing.NO_TRIVIA, name, value, state);
     }
 
-    private io.descoped.dc.dsl.syntax.Next next(Next next, StepAddress at) {
-        Name name = printing.name(next.name(), at, NAME, "the next value");
-        if (!nextNames.add(next.name())) {
-            printing.report(PrintCodes.DUPLICATE_NEXT, at, NAME, Printing.named("next value", next.name())
-                    + " is given twice in " + Printing.named("function", function)
-                    + "; the text reads the next values of a function by name");
-        }
-        return new io.descoped.dc.dsl.syntax.Next(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
-                QueryWriter.query(printing, next.query(), at.part("query")));
-    }
 }

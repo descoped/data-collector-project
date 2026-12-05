@@ -148,99 +148,107 @@ class ModelVariablesTest {
                 """), "missing"));
     }
 
-    // what the engine pinned as the text ${never}: a cursor whose variable no path sets
+    // what the engine pinned as the text ${never}: a start that reads a variable no path sets
     @Test
-    void theCursorOfAPaginate() {
-        assertAt(LOOP.part("cursor"), "variable", only(specification("", """
-                paginate loop {
-                  cursor fromPage = never
-                  until never is null
-                  call page()
-                }
-
-                get page "https://source.test/items?page=${fromPage}" {
+    void theStartOfAFeed() {
+        assertAt(LOOP.part("start"), "value", only(specification("", """
+                feed loop "https://source.test/items?page=${fromPage}" {
+                  start fromPage = ${never}
                   items jq '.items[]' key jq '.id' {
                     store item
                   }
-                  next never = jq '.next'
+                  next fromPage = jq '.next'
                 }
                 """), "never"));
     }
 
-    // an until sees the next values of its page alone: a variable of the specification is not among them
+    // a start that is a request reads the feed's variables, not its paging value
     @Test
-    void anUntilExpressionThatReadsAVariableOfTheSpecification() {
-        assertAt(LOOP.part("until"), "expression", only(paged("until ${nextPage > max}", "var max = \"3\""), "max"));
+    void theStartOfAFeedThatIsARequest() {
+        assertAt(LOOP.part("start"), URL, only(specification("", """
+                feed loop "https://source.test/items?page=${fromPage}" {
+                  start fromPage = get "https://source.test/first/${fromPage}" jq '.first'
+                  next fromPage = jq '.next'
+                }
+                """), "fromPage"));
+    }
+
+    // a feed whose URL does not read its paging value would ask for the same page again and again
+    @Test
+    void aFeedWhoseUrlDoesNotReadItsPagingValue() {
+        List<Diagnostic> diagnostics = check(specification("", """
+                feed loop "https://source.test/items" {
+                  start fromPage = 0
+                  next fromPage = jq '.next'
+                }
+                """));
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        assertEquals(VariableCodes.PAGING_UNREAD, diagnostics.getFirst().code());
+        assertAt(LOOP, URL, diagnostics.getFirst());
+        assertTrue(diagnostics.getFirst().message().contains("fromPage"), diagnostics.getFirst().message());
+    }
+
+    // a next and a stop read the page: a name no page has, and no path sets, is a finding
+    @Test
+    void aNextThatReadsAValueNoPageHas() {
+        assertAt(LOOP.part("next").part("query"), "expression", only(paged("${other}", ""), "other"));
     }
 
     @Test
-    void anUntilOfANameThePageDoesNotSet() {
-        assertAt(LOOP.part("until"), "variable", only(paged("until other is null", ""), "other"));
+    void aStopThatReadsAValueNoPageHas() {
+        assertAt(LOOP.part("stop").part("right"), "expression", only(paged("jq '.next'",
+                "stop when jq '.page' >= ${pages}"), "pages"));
     }
 
+    // what a page has: its paging value, the feed's variables, and its document
     @Test
-    void anUntilOfItsPagesNextValuesPasses() {
-        assertEquals(List.of(), check(paged("until ${cast.toLong(nextPage) > 3}", "")));
-        assertEquals(List.of(), check(paged("until nextPage is null", "")));
+    void aNextAndAStopOfThePagePass() {
+        assertEquals(List.of(), check(paged("jq '.next' as next | ${cast.toLong(next) + pageSize}",
+                "stop when ${fromPage} >= jq '.pages'")));
     }
 
-    // a paginate as the start function, its page as the blank says
-    static String paged(String until, String variables) {
-        return specification("var nextPage = \"0\"\n" + variables, """
-                paginate loop {
-                  cursor fromPage = nextPage
+    // a feed as the start function, its next and its stop as the blanks say
+    static String paged(String next, String stop) {
+        return specification("var pageSize = 10", """
+                feed loop "https://source.test/items?page=${fromPage}&size=${pageSize}" {
+                  start fromPage = 0
+                  items jq '.items[]' key jq '.id' {
+                    store item
+                  }
+                  next fromPage = %s
                   %s
-                  call page()
                 }
-
-                get page "https://source.test/items?page=${fromPage}" {
-                  items jq '.items[]' key jq '.id' {
-                    store item
-                  }
-                  next nextPage = jq '.next'
-                }
-                """.formatted(until));
+                """.formatted(next, stop));
     }
 
-    // a paginate that is the start function has no response before its first page: the arguments of its page call
-    // are not set there
+    // a feed that is the start function has no caller to give it a variable: what its URL reads is not set
     @Test
-    void anArgumentOfAPageCallWithoutAResponse() {
-        assertAt(StepAddress.of("page"), URL, only(specification("var nextPage = \"0\"", """
-                paginate loop {
-                  cursor fromPage = nextPage
-                  until nextPage is null
-                  call page(x = jq '.y')
-                }
-
-                get page "https://source.test/items?page=${fromPage}&x=${x}" {
+    void aVariableOfAFeedNoCallerGives() {
+        assertAt(LOOP, URL, only(specification("var nextPage = \"0\"", """
+                feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
+                  start fromPage = ${nextPage}
                   items jq '.items[]' key jq '.id' {
                     store item
                   }
-                  next nextPage = jq '.next'
+                  next fromPage = jq '.next'
                 }
                 """), "x"));
     }
 
-    // the same paginate called from a function that fetched a response: its first page reads the arguments from it
+    // the same feed called with the variable: every page reads it
     @Test
-    void anArgumentOfAPageCallWithAResponseIsSet() {
+    void aVariableOfAFeedItsCallerGivesIsSet() {
         assertEquals(List.of(), check(specification("var nextPage = \"0\"", """
                 get start "https://source.test/start" {
-                  call loop()
+                  call loop(x = jq '.x')
                 }
 
-                paginate loop {
-                  cursor fromPage = nextPage
-                  until nextPage is null
-                  call page(x = jq '.y')
-                }
-
-                get page "https://source.test/items?page=${fromPage}&x=${x}" {
+                feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
+                  start fromPage = ${nextPage}
                   items jq '.items[]' key jq '.id' {
                     store item
                   }
-                  next nextPage = jq '.next'
+                  next fromPage = jq '.next'
                 }
                 """)));
     }
@@ -276,31 +284,17 @@ class ModelVariablesTest {
                 """), "id"));
     }
 
-    // a next value is set for the steps after the items or the first next, not before
+    // an item sees its position, its own variables and the paging value of its page
     @Test
-    void aNextValueBeforeItIsRead() {
-        assertAt(START.step("steps", 0).function("doc"), URL, only(specification("", """
-                get start "https://source.test/" {
-                  call doc()
-                  next after = jq '.next'
-                  call doc()
-                }
-
-                get doc "https://source.test/doc/${after}" {
-                }
-                """), "after"));
-    }
-
-    // an item sees its position, its own variables and the next values of its function
-    @Test
-    void anItemSeesItsPositionItsVariablesAndTheNextValues() {
+    void anItemSeesItsPositionItsVariablesAndThePagingValue() {
         assertEquals(List.of(), check(specification("", """
-                get start "https://source.test/" {
+                feed loop "https://source.test/items?page=${from}" {
+                  start from = 0
                   items jq '.items[]' key jq '.id' {
                     var name = jq '.name'
-                    store "${position}-${name}-${after}"
+                    store "${position}-${name}-${from}"
                   }
-                  next after = jq '.next'
+                  next from = jq '.next'
                 }
                 """)));
     }
@@ -392,11 +386,11 @@ class ModelVariablesTest {
                 """), "missing"));
     }
 
-    // ENV, the functions and contentStream are bound, not variables
+    // ENV and the functions are bound, not variables
     @Test
     void theBoundNamesAreNotVariables() {
         assertEquals(List.of(), check(specification("""
-                var start = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
+                var start = ${cast.toLong('0') + 1}
                 """, """
                 get start "https://source.test/${ENV.'a.b'}/${convert.utcDateToEpoc('2020-01-01T00:00:00Z')}/${start}" {
                 }

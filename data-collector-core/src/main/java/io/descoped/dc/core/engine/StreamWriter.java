@@ -19,8 +19,8 @@ import java.util.Map;
  * items finish in; the slots released together are published in one publish. A position an earlier run committed
  * ({@link CommittedPositions}) is discarded instead of published, and a slot that stored nothing is no message and
  * holds nothing back. Once a release fails, nothing more is released and every later item that is done fails; what is
- * still buffered is the worker's to discard. A page document goes to the page topic at once, when its paginate says
- * so. Each release that holds a stored position is told, in the order of the stream, with its first and last stored
+ * still buffered is the worker's to discard. A page document goes to the page topic at once, when its feed keeps it.
+ * Each release that holds a stored position is told, in the order of the stream, with its first and last stored
  * position.
  */
 final class StreamWriter {
@@ -157,9 +157,18 @@ final class StreamWriter {
     }
 
     /**
+     * The most bytes a position of the content store holds, in UTF-8.
+     *
+     * @return the limit
+     */
+    int maxPositionBytes() {
+        return contentStore.limits().maxPositionBytes();
+    }
+
+    /**
      * Writes a page document to the topic's page topic.
      *
-     * @param position the page's position
+     * @param position the page's position, its {@code PageMark}
      * @param content  the page's body
      * @param info     the page's request
      * @throws TerminationException when the run was stopped

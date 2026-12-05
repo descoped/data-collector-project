@@ -1,18 +1,17 @@
 package io.descoped.dc.core.engine;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * One page of a paginate: the variables it started with, its cursor, and what its thread tells its paginate as it
- * goes: the response, how many items it has, its {@code next} values once its steps are done, whether it ended the
- * stream, and at last that it is complete or failed.
+ * One page of a feed: the variables it started with, its paging value, and what its thread tells its feed as it goes:
+ * the response, how many items it has, its next value and whether its stop holds once its steps are done, whether it
+ * ended the stream, and at last that it is complete or failed.
  */
 final class Page implements Slot.Owner {
 
     /**
-     * What a page tells its paginate.
+     * What a page tells its feed.
      */
     interface Listener {
         /**
@@ -36,29 +35,38 @@ final class Page implements Slot.Owner {
     }
 
     private final Map<String, Object> variables;
-    private final Object cursor;
-    private final boolean kept;
+    private final Object value;
+    private final boolean committed;
     private final Listener listener;
     private volatile Fetched fetched;
     private volatile int expected;
     private volatile boolean endOfStream;
     private volatile boolean cut;
-    private volatile Map<String, Object> next = Map.of();
+    private volatile Object next;
+    private volatile boolean stops;
     private volatile boolean stepsDone;
-    // read and written by the thread of the paginate alone
+    // read and written by the thread of the feed alone
     private boolean stepsTold;
     private volatile boolean complete;
     private volatile Throwable failure;
 
-    Page(Map<String, Object> variables, Object cursor, boolean kept, Listener listener) {
+    /**
+     * A page.
+     *
+     * @param variables the variables the page started with, without its paging value
+     * @param value     its paging value
+     * @param committed whether an earlier run completed and kept the page last, so that the feed resumed at it
+     * @param listener  told what happens to the page
+     */
+    Page(Map<String, Object> variables, Object value, boolean committed, Listener listener) {
         this.variables = variables;
-        this.cursor = cursor;
-        this.kept = kept;
+        this.value = value;
+        this.committed = committed;
         this.listener = listener;
     }
 
     /**
-     * The variables the page started with, without its cursor.
+     * The variables the page started with, without its paging value.
      *
      * @return the variables
      */
@@ -66,22 +74,23 @@ final class Page implements Slot.Owner {
         return variables;
     }
 
-    Object cursor() {
-        return cursor;
+    /**
+     * The paging value of the page.
+     *
+     * @return the value
+     */
+    Object value() {
+        return value;
     }
 
     /**
-     * The position the page is kept at, which tells what an earlier run committed of it; {@code null} for a page
-     * that is not kept.
+     * Whether an earlier run completed and kept the page last: its document is not kept again, and its entries up to
+     * the last committed one are not written again.
      *
-     * @return the position, or {@code null}
+     * @return whether it is committed
      */
-    Object position() {
-        return kept ? cursor : null;
-    }
-
-    boolean isKept() {
-        return kept;
+    boolean isCommitted() {
+        return committed;
     }
 
     Fetched fetched() {
@@ -119,17 +128,39 @@ final class Page implements Slot.Owner {
         this.endOfStream = true;
     }
 
-    Map<String, Object> next() {
+    /**
+     * The paging value of the page after it, once its steps are done.
+     *
+     * @return the value, or {@code null} when there is none
+     */
+    Object next() {
         return next;
+    }
+
+    /**
+     * Whether the feed ends at the page, once its steps are done: its next value is {@code null}, or its stop holds.
+     * A page without items ends the stream instead.
+     *
+     * @return whether the feed ends at it
+     */
+    boolean ends() {
+        return next == null || stops;
     }
 
     boolean isStepsDone() {
         return stepsDone;
     }
 
-    void stepsDone(Map<String, Object> nextValues) {
+    /**
+     * The page's steps are done.
+     *
+     * @param nextValue its next value, or {@code null}
+     * @param stop      whether its stop holds
+     */
+    void stepsDone(Object nextValue, boolean stop) {
         if (!stepsDone) {
-            this.next = new LinkedHashMap<>(nextValues);
+            this.next = nextValue;
+            this.stops = stop;
             this.stepsDone = true;
             listener.changed();
         }
@@ -139,7 +170,7 @@ final class Page implements Slot.Owner {
         return stepsTold;
     }
 
-    // the paginate told that the page's steps are done
+    // the feed told that the page's steps are done
     void stepsTold() {
         this.stepsTold = true;
     }
@@ -149,7 +180,7 @@ final class Page implements Slot.Owner {
     }
 
     void complete() {
-        stepsDone(next);
+        stepsDone(next, stops);
         this.complete = true;
         listener.changed();
     }

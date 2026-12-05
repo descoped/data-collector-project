@@ -16,7 +16,7 @@ import java.util.UUID;
  */
 final class EngineObserverEvents implements EngineEvents {
 
-    private static final String PAGINATE = "Paginate";
+    private static final String FEED = "Feed";
 
     private final UUID workerId;
     private final EngineObserver observers;
@@ -31,8 +31,8 @@ final class EngineObserverEvents implements EngineEvents {
         this.observers = EngineObservers.instance();
     }
 
-    private NodeEvent paginate(String paginate) {
-        return new NodeEvent(workerId, PAGINATE, paginate);
+    private NodeEvent feed(String feed) {
+        return new NodeEvent(workerId, FEED, feed);
     }
 
     private PositionEvent position(String topic, String position) {
@@ -40,33 +40,33 @@ final class EngineObserverEvents implements EngineEvents {
     }
 
     @Override
-    public void paginateStarted(String paginate, int readAhead) {
-        observers.paginateStarted(paginate(paginate), readAhead);
+    public void feedStarted(String feed, int readAhead) {
+        observers.feedStarted(feed(feed), readAhead);
     }
 
     @Override
-    public void pageStarted(String paginate) {
-        observers.pageStarted(paginate(paginate));
+    public void pageStarted(String feed) {
+        observers.pageStarted(feed(feed));
     }
 
     @Override
-    public void pageStepsDone(String paginate) {
-        observers.pageCompleted(paginate(paginate));
+    public void pageStepsDone(String feed) {
+        observers.pageCompleted(feed(feed));
     }
 
     @Override
-    public void pageComplete(String paginate) {
-        observers.pageEntriesCompleted(paginate(paginate));
+    public void pageComplete(String feed) {
+        observers.pageEntriesCompleted(feed(feed));
     }
 
     @Override
-    public void positionsExpected(String paginate, int count) {
-        observers.positionsExpected(paginate(paginate), count);
+    public void positionsExpected(String feed, int count) {
+        observers.positionsExpected(feed(feed), count);
     }
 
     @Override
-    public void positionsCompleted(String paginate, int count) {
-        observers.positionsCompleted(paginate(paginate), count);
+    public void positionsCompleted(String feed, int count) {
+        observers.positionsCompleted(feed(feed), count);
     }
 
     @Override
@@ -97,10 +97,5 @@ final class EngineObserverEvents implements EngineEvents {
     @Override
     public void positionsReleased(String topic, String first, String last) {
         observers.positionsReleased(position(topic, first), position(topic, last));
-    }
-
-    @Override
-    public void positionRead(String topic, String position) {
-        observers.positionRead(position(topic, position));
     }
 }

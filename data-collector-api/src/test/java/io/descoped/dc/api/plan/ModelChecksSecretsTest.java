@@ -3,21 +3,22 @@ package io.descoped.dc.api.plan;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -62,7 +63,7 @@ class ModelChecksSecretsTest {
         withoutStart.forEach(diagnostic -> codes.add(diagnostic.code()));
         Set<String> expected = new TreeSet<>(Set.of(ModelCheckCodes.NO_START_FUNCTION, ModelCheckCodes.UNKNOWN_FUNCTION,
                 ModelCheckCodes.CYCLE, ModelCheckCodes.UNKNOWN_IDENTITY, ModelCheckCodes.MORE_THAN_ONE_ITEMS,
-                ModelCheckCodes.NESTED_ITEMS, ModelCheckCodes.NESTED_NEXT, ModelCheckCodes.STORE_OUTSIDE_ITEMS,
+                ModelCheckCodes.NESTED_ITEMS, ModelCheckCodes.NEXT_NAME, ModelCheckCodes.STORE_OUTSIDE_ITEMS,
                 ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.UNREACHABLE_FUNCTION,
                 ModelCheckCodes.HEADER_CASE));
         assertEquals(expected, codes, () -> diagnostics.stream().map(String::valueOf)
@@ -80,7 +81,6 @@ class ModelChecksSecretsTest {
                 List.of(
                         new Store(TEMPLATE, Map.of("state", EXPRESSION)),
                         new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", eval), List.of(
-                                new Next("next", eval),
                                 new Items(QUERY, QUERY, Map.of(), List.of()),
                                 call)),
                         new Items(QUERY, QUERY, Map.of(), List.of()),
@@ -88,14 +88,15 @@ class ModelChecksSecretsTest {
                         new Call(LOOP, Map.of(), List.of())));
         Request document = new Request(DOCUMENT, Method.GET, EXPRESSION, null, Map.of(), null, null, List.of(),
                 List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of(), List.of())))));
-        Paginate loop = new Paginate(LOOP, new Cursor("from", "next"), new IsTrue(EXPRESSION), 0, false,
-                new Call(LIST, Map.of(ARGUMENT, QUERY), List.of()));
+        Feed loop = new Feed(LOOP, TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, eval),
+                List.of(new Call(LIST, Map.of(ARGUMENT, QUERY), List.of())), new Next("next", eval),
+                new Stop(QUERY, Comparison.EQUAL, eval));
         Request unused = new Request("unused", Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", null, headers, Map.of("variable", EXPRESSION), null,
+        return new Specification("test", "test", "topic", headers, Map.of("variable", EXPRESSION), null,
                 List.of(), List.of(), functions, start);
     }
 }

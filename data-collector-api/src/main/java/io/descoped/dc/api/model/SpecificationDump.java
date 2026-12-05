@@ -39,7 +39,6 @@ public final class SpecificationDump {
     private static final String INPUT = "input";
     private static final String HEADERS = "headers";
     private static final String VARIABLES = "variables";
-    private static final String VARIABLE = "variable";
     private static final String EXPRESSION = "expression";
     private static final String SIGN = "sign";
     private static final String METHOD = "method";
@@ -72,7 +71,6 @@ public final class SpecificationDump {
         property(1, ID, specification.id());
         property(1, NAME, specification.name());
         property(1, "topic", specification.topic());
-        property(1, "entryLimit", specification.entryLimit());
         valueLists(1, HEADERS, specification.headers());
         map(1, VARIABLES, specification.variables(), this::value);
         property(1, "certificate", specification.certificate());
@@ -111,14 +109,14 @@ public final class SpecificationDump {
         node(field, BODY, request.body(), this::body);
         node(field, RETRY, request.retry(), this::retry);
         list(field, ACCEPT, request.accept(), this::accept);
-        list(field, "next", request.next(), this::step);
+        list(field, "next", request.next(), this::next);
         node(field, "expires", request.expires(), this::query);
     }
 
     private void function(Function function, int depth) {
         switch (function) {
             case Request request -> request(request, depth);
-            case Paginate paginate -> paginate(paginate, depth);
+            case Feed feed -> feed(feed, depth);
         }
     }
 
@@ -136,34 +134,41 @@ public final class SpecificationDump {
         list(field, STEPS, request.steps(), this::step);
     }
 
-    private void paginate(Paginate paginate, int depth) {
-        line(depth, "Paginate");
+    private void feed(Feed feed, int depth) {
+        line(depth, "Feed");
         int field = depth + 1;
-        property(field, ID, paginate.id());
-        node(field, "cursor", paginate.cursor(), this::cursor);
-        node(field, "until", paginate.until(), this::condition);
-        property(field, "readAhead", paginate.readAhead());
-        property(field, "keepPages", paginate.keepPages());
-        node(field, "page", paginate.page(), this::step);
+        property(field, ID, feed.id());
+        node(field, URL, feed.url(), this::value);
+        property(field, "login", feed.login());
+        valueLists(field, HEADERS, feed.headers());
+        node(field, RETRY, feed.retry(), this::retry);
+        list(field, ACCEPT, feed.accept(), this::accept);
+        node(field, "start", feed.start(), this::start);
+        list(field, STEPS, feed.steps(), this::step);
+        node(field, "next", feed.next(), this::next);
+        node(field, "stop", feed.stop(), this::stop);
     }
 
-    private void cursor(Cursor cursor, int depth) {
-        line(depth, "Cursor");
-        property(depth + 1, "alias", cursor.alias());
-        property(depth + 1, VARIABLE, cursor.variable());
+    private void start(Start start, int depth) {
+        line(depth, "Start");
+        int field = depth + 1;
+        property(field, NAME, start.name());
+        node(field, VALUE, start.value(), this::value);
+        node(field, URL, start.url(), this::value);
+        node(field, QUERY, start.query(), this::query);
     }
 
-    private void condition(Condition condition, int depth) {
-        switch (condition) {
-            case IsNull(String variable) -> {
-                line(depth, "IsNull");
-                property(depth + 1, VARIABLE, variable);
-            }
-            case IsTrue(Expression expression) -> {
-                line(depth, "IsTrue");
-                node(depth + 1, EXPRESSION, expression, this::value);
-            }
-        }
+    private void next(Next next, int depth) {
+        line(depth, "Next");
+        property(depth + 1, NAME, next.name());
+        node(depth + 1, QUERY, next.query(), this::query);
+    }
+
+    private void stop(Stop stop, int depth) {
+        line(depth, "Stop");
+        node(depth + 1, "left", stop.left(), this::query);
+        property(depth + 1, "comparison", stop.comparison());
+        node(depth + 1, "right", stop.right(), this::query);
     }
 
     private void retry(Retry retry, int depth) {
@@ -245,11 +250,6 @@ public final class SpecificationDump {
                 node(field, "key", key, this::value);
                 map(field, "state", state, this::value);
             }
-            case Next(String name, Query query) -> {
-                line(depth, "Next");
-                property(field, NAME, name);
-                node(field, QUERY, query, this::query);
-            }
             case Each(Query split, List<Step> steps) -> {
                 line(depth, "Each");
                 node(field, SPLIT, split, this::query);
@@ -260,7 +260,6 @@ public final class SpecificationDump {
                 property(field, "processor", processor);
                 property(field, "yields", yields);
             }
-            case Console() -> line(depth, "Console");
         }
     }
 

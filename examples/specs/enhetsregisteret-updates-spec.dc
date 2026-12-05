@@ -4,31 +4,15 @@ specification ENHETSREGISTERET-UPDATE "Collect Enhetsregiseret Updates" {
 
   var baseURL    = "https://data.brreg.no/enhetsregisteret/api"
   var offsetDate = "2021-03-11T00:00:00.000Z"
-  var page       = 0
   var pageSize   = 20
 
-  get find-first-position "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1" {
-    console
-    call loop-pages-until-done(
-      fromStartPosition = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1},
-      nextPosition = jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid' as updateId | ${fromStartPosition == 1 ? updateId : fromStartPosition}
-    )
-  }
-
-  paginate loop-pages-until-done {
-    cursor fromPosition = nextPosition
-    until nextPosition is null
-    read-ahead 30
-    keep-pages
-    call fetch-page() require nextPosition
-  }
-
-  get fetch-page "${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}" {
+  feed updates "${baseURL}/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=${pageSize}" {
+    start id = get "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
     items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
       store entry
       call event-document(eventURL = jq '._links.enhet.href') require position
     }
-    next nextPosition = jq '._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid' as lastUpdateId | ${lastUpdateId + 1}
+    next id = jq '._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid' as lastUpdateId | ${lastUpdateId + 1}
   }
 
   get event-document ${eventURL} {

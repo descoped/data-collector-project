@@ -8,7 +8,6 @@ import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Var;
@@ -20,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The headers of the specification: <code>topic</code>, <code>limit</code> and <code>certificate</code> once each,
+ * The headers of the specification: <code>topic</code> and <code>certificate</code> once each,
  * the <code>header</code> lines of the same name collected into that name's list, in order, the variables, the
  * identities and the logins, each by a name of its own.
  */
@@ -38,7 +37,6 @@ final class HeaderReader {
     private final List<JwtIdentity> identities = new ArrayList<>();
     private final List<Login> logins = new ArrayList<>();
     private String topic;
-    private Long entryLimit;
     private String certificate;
 
     HeaderReader(Reading reading) {
@@ -49,7 +47,6 @@ final class HeaderReader {
         for (Header line : lines) {
             switch (line) {
                 case Topic topicLine -> topic(topicLine);
-                case Limit limit -> limit(limit);
                 case Certificate certificateLine -> certificate(certificateLine);
                 case HeaderLine header -> header(header);
                 case Var variable -> variable(variable);
@@ -61,10 +58,6 @@ final class HeaderReader {
 
     String topic() {
         return topic;
-    }
-
-    Long entryLimit() {
-        return entryLimit;
     }
 
     String certificate() {
@@ -91,19 +84,6 @@ final class HeaderReader {
         if (first("topic", line.span(), SourceMap.Key.TOPIC)) {
             topic = ValueReader.name(reading, line.topic(), "the topic");
         }
-    }
-
-    private void limit(Limit line) {
-        if (!first("limit", line.span(), SourceMap.Key.LIMIT)) {
-            return;
-        }
-        long entries = line.entries().value();
-        if (entries < 1) {
-            reading.report(ModelCodes.OUT_OF_RANGE, line.entries().span(), "the limit "
-                    + Reading.shown(line.entries().written()) + " is less than 1");
-            return;
-        }
-        entryLimit = entries;
     }
 
     private void certificate(Certificate line) {

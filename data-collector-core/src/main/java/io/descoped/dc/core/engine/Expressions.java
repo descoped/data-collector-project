@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Template;
@@ -9,14 +8,13 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.core.el.CompiledExpression;
 import io.descoped.dc.core.el.CompiledTemplate;
 import io.descoped.dc.core.el.CompiledTexts;
-import io.descoped.dc.core.el.EvaluateLastContentStreamPosition;
 import io.descoped.dc.core.el.ExpressionScope;
 
 import java.util.Map;
 
 /**
  * The expressions of a run: the texts compiled when the worker was built, and the scope an expression is evaluated
- * in, with the run's configuration ({@code ENV}) and topic ({@code contentStream}). Every evaluation runs in the
+ * in, with the run's configuration ({@code ENV}). Every evaluation runs in the
  * sandbox of {@code io.descoped.dc.core.el}.
  * <p>
  * A value of the model is held as text, as the compiled texts hold it: a template as written, an expression between
@@ -26,17 +24,10 @@ final class Expressions {
 
     private final CompiledTexts texts;
     private final ConfigurationMap configuration;
-    private final String topic;
-    private final ContentStore contentStore;
-    private final EngineEvents events;
 
-    Expressions(CompiledTexts texts, ConfigurationMap configuration, String topic, ContentStore contentStore,
-                EngineEvents events) {
+    Expressions(CompiledTexts texts, ConfigurationMap configuration) {
         this.texts = texts;
         this.configuration = configuration;
-        this.topic = topic;
-        this.contentStore = contentStore;
-        this.events = events;
     }
 
     /**
@@ -62,20 +53,16 @@ final class Expressions {
      * @return the scope
      */
     ExpressionScope scope(Map<String, ?> variables) {
-        return ExpressionScope.of(configuration, variables,
-                new EvaluateLastContentStreamPosition(topic, contentStore, events::positionRead));
+        return ExpressionScope.of(configuration, variables);
     }
 
     /**
-     * A scope of variables alone: no {@code ENV}, and a {@code contentStream} without a topic, which fails when it is
-     * read.
+     * What {@code ENV} holds in the run: the configuration's keys under {@code spec.}, without the prefix.
      *
-     * @param variables the variables
-     * @return the scope
+     * @return the keys and their values
      */
-    static ExpressionScope bare(Map<String, ?> variables) {
-        return ExpressionScope.of(null, variables, new EvaluateLastContentStreamPosition(null, null, (_, _) -> {
-        }));
+    Map<String, String> environment() {
+        return ExpressionScope.environment(configuration);
     }
 
     /**

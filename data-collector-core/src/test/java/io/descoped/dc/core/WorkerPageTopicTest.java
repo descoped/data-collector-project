@@ -21,8 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The worker opens the producer of the page topic ({@code <topic>-pages}) before the run when a paginate the start
- * function reaches keeps its pages, and closes it when the run ends: also for a paginate behind a call, and for one
+ * The worker opens the producer of the page topic ({@code <topic>-pages}) before the run when the start function
+ * reaches a feed, which keeps its pages, and closes it when the run ends: also for a feed behind a call, and for one
  * reached through an {@code each}, which the worker's traversal skipped before (A4). Each test is the text of a
  * specification (EngineCase) on the case's store, wrapped to record the producers opened and the topics closed.
  */
@@ -34,7 +34,7 @@ class WorkerPageTopicTest {
     static final String CLOSE_TOPIC = "closeTopic ";
 
     // the start function is a GET whose response is not accepted, so the run ends at its first request, tried three
-    // times, after the worker opened the producers; the paginate never runs. The blank: the start function's step
+    // times, after the worker opened the producers; the feed never runs. The blank: the start function's step
     static final String SPECIFICATION = """
             specification page-topic "page topic" {
               topic "page-topic"
@@ -45,11 +45,9 @@ class WorkerPageTopicTest {
                 %s
               }
 
-              paginate loop {
-                cursor fromPosition = first
-                until ${true}
-                keep-pages
-                call page()
+              feed loop "https://source.test/events?position=${fromPosition}&pageSize=1" {
+                start fromPosition = ${first}
+                next fromPosition = jq '.next'
               }
 
               get page "https://source.test/events?position=${fromPosition}&pageSize=1" {
@@ -75,14 +73,14 @@ class WorkerPageTopicTest {
 
     @Test
     @Timeout(120)
-    void thatThePageTopicIsOpenedForAPaginateBehindACall() throws Exception {
+    void thatThePageTopicIsOpenedForAFeedBehindACall() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + TOPIC + "-pages", CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + TOPIC + "-pages"),
                 topicsOpenedAndClosed("call loop()"));
     }
 
     @Test
     @Timeout(120)
-    void thatThePageTopicIsOpenedForAPaginateReachedThroughAnEach() throws Exception {
+    void thatThePageTopicIsOpenedForAFeedReachedThroughAnEach() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + TOPIC + "-pages", CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + TOPIC + "-pages"),
                 topicsOpenedAndClosed("""
                         each jq '.[]' {
@@ -92,7 +90,7 @@ class WorkerPageTopicTest {
 
     @Test
     @Timeout(120)
-    void thatNoPageTopicIsOpenedWithoutAPaginateThatKeepsPages() throws Exception {
+    void thatNoPageTopicIsOpenedWithoutAFeed() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, CLOSE_TOPIC + TOPIC),
                 topicsOpenedAndClosed("""
                         each jq '.[]' {

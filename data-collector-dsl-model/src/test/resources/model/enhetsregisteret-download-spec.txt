@@ -2,7 +2,6 @@ Specification
   id "Enhetsregisteret"
   name "Collect enhetsregiseret"
   topic "enhetsregister"
-  entryLimit null
   headers {}
   variables {}
   certificate null

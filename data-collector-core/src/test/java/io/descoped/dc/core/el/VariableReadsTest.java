@@ -113,7 +113,7 @@ class VariableReadsTest {
 
     @Test
     void thatTheBoundNamesAreTheSandboxs() {
-        assertEquals(List.of("ENV", "cast", "convert", "contentStream"), List.copyOf(ExpressionScope.boundNames(true)));
-        assertEquals(List.of("cast", "convert", "contentStream"), List.copyOf(ExpressionScope.boundNames(false)));
+        assertEquals(List.of("ENV", "cast", "convert"), List.copyOf(ExpressionScope.boundNames(true)));
+        assertEquals(List.of("cast", "convert"), List.copyOf(ExpressionScope.boundNames(false)));
     }
 }

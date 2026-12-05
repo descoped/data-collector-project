@@ -1,1 +1,1 @@
-18:12 [334-359] syntax.expression-in-name: a name written as a string is plain text and cannot hold an expression: write a $ before { as \$
+11:12 [221-246] syntax.expression-in-name: a name written as a string is plain text and cannot hold an expression: write a $ before { as \$

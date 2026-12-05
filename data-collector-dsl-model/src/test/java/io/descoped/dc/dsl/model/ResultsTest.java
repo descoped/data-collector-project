@@ -22,7 +22,7 @@ class ResultsTest {
               topic "t"
 
               get f "u" {
-                console
+                store f
               }
             }
             """;

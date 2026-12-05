@@ -75,7 +75,7 @@ class PrintDiagnosticsTest {
                         print.not-a-name a b (headers): the header 'ContentU+0009Type'%2$s
                         print.not-a-name a b:body:parts[0] (name): the part 'U+0000'%2$s
                         print.not-a-name a b#0 (state): the state entry 'eU+000A'%2$s
-                        print.not-a-name a b#1:query (language): the query language 'body' is a term of a query in \
+                        print.not-a-name a b#1:split (language): the query language 'body' is a term of a query in \
                         the text, never the name of a language
                         print.not-a-name a b#2 (target): the function called 'fU+000Ag'%1$s""".formatted(NAME_RULE,
                         STRING_NAME_RULE)),
@@ -83,7 +83,7 @@ class PrintDiagnosticsTest {
                         print.line-break f (url): the URL of the function 'f'%1$s
                         print.line-break f (headers): the header 'h' has a value that holds a line break in an \
                         expression%2$s
-                        print.line-break f#0:query (text): the text of the query%1$s""".formatted(LINE_BREAK,
+                        print.line-break f#0:split (text): the text of the query%1$s""".formatted(LINE_BREAK,
                         WHICH_NO_TOKEN)),
                 new Case(PrintCodes.UNBALANCED_EXPRESSION, unbalanced(), """
                         print.unbalanced-expression f (url): the URL of the function 'f' cannot be written as \
@@ -100,7 +100,7 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.EMPTY_MULTIPART, Models.specification(body(new Multipart(List.of()))),
                         "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
                                 + " writes a multipart body as its part lines"),
-                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", "t", null, Map.of(), Map.of(), null,
+                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", "t", Map.of(), Map.of(), null,
                         List.of(), List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
                         + " function; the text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
@@ -109,9 +109,6 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.DUPLICATE_IDENTITY, Models.specification(List.of(identity(), identity()),
                         Models.get(F)), "print.duplicate-identity - (identities): the identity 'grant' is there"
                         + " twice; the text names each identity once, by its id"),
-                new Case(PrintCodes.DUPLICATE_NEXT, duplicateNext(), "print.duplicate-next f#1.0 (name): the next"
-                        + " value 'n' is given twice in the function 'f'; the text reads the next values of a function"
-                        + " by name"),
                 new Case(PrintCodes.DUPLICATE_AUTH, withLogins(List.of(login(NEXT), login("m"))),
                         "print.duplicate-auth - (logins): the login 'api' is there twice; the text names each login"
                         + " once, by its id"),
@@ -139,6 +136,8 @@ class PrintDiagnosticsTest {
         Set<String> codes = new TreeSet<>();
         cases().forEach(test -> codes.add(test.code()));
         codes.add(PrintCodes.NOT_WRITABLE);
+        // a next value given twice is a login's: aNextValueGivenTwiceInALoginIsADuplicateNext
+        codes.add(PrintCodes.DUPLICATE_NEXT);
         assertEquals(new TreeSet<>(PrintCodes.ALL), codes);
         assertEquals(PrintCodes.ALL.size(), Set.copyOf(PrintCodes.ALL).size());
     }
@@ -213,7 +212,7 @@ class PrintDiagnosticsTest {
     // a header, a part and a state entry may be strings, which hold no control character
     private static Specification notNames() {
         List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
-                new Next(NEXT, new LanguageQuery("body", ".", null, Map.of())),
+                new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
                 new io.descoped.dc.api.model.Call("f\ng", Map.of(), List.of()));
         return Models.specification(new Request("a b", Method.POST, Models.URL, null,
                 Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
@@ -225,18 +224,12 @@ class PrintDiagnosticsTest {
     private static Specification lineBreaks() {
         return Models.specification(new Request(F, Method.GET, new Expression("a\nb"), null, Map.of("h",
                 List.of(new Template("a\n${x\ny}"))), null, null, List.of(),
-                List.of(new Next(NEXT, Models.jq(".\n")))));
+                List.of(new Items(Models.jq(".\n"), DOT, Map.of(), List.of()))));
     }
 
     private static Specification unbalanced() {
         return Models.specification(new Request(F, Method.GET, new Expression("a}b"), null, Map.of("h",
                 List.of(new Template("x ${a"))), null, null, List.of(), List.of()));
-    }
-
-    // a next value of one name twice in one function, the second in an items block, and once in another function
-    private static Specification duplicateNext() {
-        return Models.specification(Models.get(F, new Next(NEXT, DOT), new Items(DOT, DOT, Map.of(),
-                List.of(new Next(NEXT, DOT)))), Models.get("g", new Next(NEXT, DOT)));
     }
 
     private static Request retry(Duration every) {
@@ -255,7 +248,7 @@ class PrintDiagnosticsTest {
 
     private static Specification withLogins(List<Login> logins) {
         Specification model = Models.specification(Models.get(F));
-        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
+        return new Specification(model.id(), model.name(), model.topic(), model.headers(),
                 model.variables(), model.certificate(), model.identities(), logins, model.functions(), model.start());
     }
 
@@ -263,9 +256,9 @@ class PrintDiagnosticsTest {
         return new JwtIdentity("grant", "bundle", VALUE, VALUE, VALUE, VALUE, Map.<String, Value>of());
     }
 
-    // items and each blocks nested in one another, the innermost with a console
+    // items and each blocks nested in one another, the innermost with a store
     static Step nested(int depth) {
-        Step step = new io.descoped.dc.api.model.Console();
+        Step step = new Store(new Template("k"), Map.of());
         for (int i = 0; i < depth; i++) {
             step = i % 2 == 0 ? new Each(DOT, List.of(step)) : new Items(DOT, DOT, Map.of(), List.of(step));
         }
@@ -273,7 +266,7 @@ class PrintDiagnosticsTest {
     }
 
     private static Specification withStart(Specification model, String start) {
-        return new Specification(model.id(), model.name(), model.topic(), model.entryLimit(), model.headers(),
+        return new Specification(model.id(), model.name(), model.topic(), model.headers(),
                 model.variables(), model.certificate(), model.identities(), model.logins(), model.functions(), start);
     }
 }

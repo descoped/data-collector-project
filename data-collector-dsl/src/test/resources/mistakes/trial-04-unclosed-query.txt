@@ -1,1 +1,1 @@
-14:32 [326-332] syntax.unclosed-literal: unclosed query literal: the ' that ends the literal started here is missing before the end of the line
+9:32 [253-259] syntax.unclosed-literal: unclosed query literal: the ' that ends the literal started here is missing before the end of the line

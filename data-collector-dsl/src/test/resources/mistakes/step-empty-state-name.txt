@@ -1,1 +1,1 @@
-23:9 [504-506] syntax.invalid-name: a name written as a string cannot be empty
+17:9 [414-416] syntax.invalid-name: a name written as a string cannot be empty

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the diagnostics of {@code <name>.txt}, one per line, {@code line:column [start-end] code: message}. The files are
  * the ten mistakes of the parser trial ({@code trial-*}), each lexical mistake ({@code lex-*}), the places a reader is
  * likely to get wrong at each level ({@code file-*}, {@code header-*}, {@code identity-*}, {@code function-*},
- * {@code request-*}, {@code paginate-*}, {@code step-*}), and every word kept for later ({@code later-words}), which
+ * {@code request-*}, {@code feed-*}, {@code step-*}), and every word kept for later ({@code later-words}), which
  * elsewhere are names ({@code later-words-as-names}, no mistake).
  */
 class MistakesTest {

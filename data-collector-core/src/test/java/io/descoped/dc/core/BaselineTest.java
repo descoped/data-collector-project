@@ -63,21 +63,14 @@ class BaselineTest {
                   topic "baseline-durable"
                   header accept = "application/xml"
 
-                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+                  var nextPosition = 1
 
-                  paginate loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 15
-                    keep-pages
-                    call page()
-                  }
-
-                  get page "%s" {
+                  feed loop "%s" {
+                    start fromPosition = ${nextPosition}
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
                 """.formatted(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES)));

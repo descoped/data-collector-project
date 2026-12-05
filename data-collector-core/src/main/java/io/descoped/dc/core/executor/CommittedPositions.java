@@ -1,7 +1,6 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.core.el.ValueText;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,15 +9,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The positions an earlier run of a worker's topic committed, so that a resumed run never writes them again (#71).
+ * What an earlier run of a worker's topic left: where a feed resumes, and the positions it committed, so that a
+ * resumed run never writes them again (#71).
  * <p>
- * When the worker starts, it reads two marks from the content store: the page topic's last position (the last
- * complete page) and the topic's last position (the last committed entry).
+ * When the worker starts, it reads two marks from the content store: the page topic's last position, the
+ * {@link PageMark} of the last complete page, and the topic's last position, the last committed entry.
  * <ul>
- * <li>A page at the last complete page's position is committed. Its entries are committed up to and including the
- * last committed entry, in the page's order, when that entry is in the page: entries after it are new, as when the
- * source's last page has grown since. When that entry is not in the page, it is in the next page, and every entry of
- * this page is committed.</li>
+ * <li>A feed resumes from the page mark when the mark is its own: the same feed, with the same values
+ * ({@link #resume(String, String)}). It starts from the next page, or from the page itself when the feed ended
+ * there; the page itself is then committed.</li>
+ * <li>The entries of a committed page are committed up to and including the last committed entry, in the page's
+ * order, when that entry is in the page: entries after it are new, as when the source's last page has grown since.
+ * When that entry is not in the page, every entry of the page is committed.</li>
  * <li>In the first page of the run that has not met the entry mark, the entries up to and including the last committed
  * entry, in the page's order, are committed. If that entry is not in the page, none is.</li>
  * </ul>
@@ -29,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class CommittedPositions {
 
-    private volatile String lastPage;
+    private volatile PageMark lastPage;
     private volatile String lastEntry;
     private final AtomicBoolean firstOtherPageSeen = new AtomicBoolean();
     // the committed positions of the pages seen, each taken once by the entry that would publish it
@@ -43,13 +45,14 @@ public final class CommittedPositions {
     }
 
     // marks given directly, for tests
-    CommittedPositions(String lastPage, String lastEntry) {
+    CommittedPositions(PageMark lastPage, String lastEntry) {
         this.lastPage = lastPage;
         this.lastEntry = lastEntry;
     }
 
     /**
-     * Reads the marks of a topic: the last position of its page topic and of the topic itself.
+     * Reads the marks of a topic: the last position of its page topic and of the topic itself. A last position of the
+     * page topic that is not a page mark resumes no feed.
      *
      * @param contentStore the content store
      * @param topic        the topic, or {@code null} if the worker publishes to none
@@ -58,36 +61,36 @@ public final class CommittedPositions {
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
         }
-        lastPage = contentStore.lastPosition(topic + "-pages");
+        lastPage = PageMark.parse(contentStore.lastPosition(topic + "-pages"));
         lastEntry = contentStore.lastPosition(topic);
         firstOtherPageSeen.set(false);
         committed.clear();
     }
 
     /**
-     * Whether a page is the last complete page, which is never written again.
+     * Where a feed resumes: the mark of the last complete page, when that page is the feed's, with the same values.
      *
-     * @param pagePosition the page's position, or {@code null} if it has none; a value that is not text is compared
-     *                     by its text ({@link ValueText})
-     * @return true if it is
+     * @param feed   the id of the feed
+     * @param values the hash of the values its request reads besides its paging value ({@link PageMark#hash})
+     * @return the mark, or {@code null} when the feed starts from its start
      */
-    public boolean isCommittedPage(Object pagePosition) {
-        String page = lastPage;
-        return pagePosition != null && page != null && page.equals(ValueText.of(pagePosition));
+    public PageMark resume(String feed, String values) {
+        PageMark page = lastPage;
+        return page != null && page.feed().equals(feed) && page.values().equals(values) ? page : null;
     }
 
     /**
      * The committed positions among a page's entries.
      *
-     * @param pagePosition      the page's position, or {@code null} if it has none
+     * @param committedPage     whether the page is the last complete page of an earlier run, which a feed resumed at
      * @param expectedPositions the page's entry positions, in the page's order
      * @return the committed positions, empty if none
      */
-    public Set<String> committedInPage(Object pagePosition, List<String> expectedPositions) {
+    public Set<String> committedInPage(boolean committedPage, List<String> expectedPositions) {
         Set<String> inPage;
         String entry = lastEntry;
         int index = entry == null ? -1 : expectedPositions.indexOf(entry);
-        if (isCommittedPage(pagePosition)) {
+        if (committedPage) {
             if (index < 0) {
                 // the last committed entry is in the next page
                 inPage = new LinkedHashSet<>(expectedPositions);

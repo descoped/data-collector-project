@@ -5,11 +5,11 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
@@ -37,37 +37,39 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The dry run of one page: a request function of a specification tried against a saved response, with nothing sent
- * and nothing stored, to see what a run would do with that response.
+ * The dry run of one page: a request function or a feed of a specification tried against a saved response, with
+ * nothing sent and nothing stored, to see what a run would do with that response.
  * <p>
  * The model is checked first, as a worker checks it ({@link SpecificationCheck}). Then the engine runs the function's
  * steps, the steps a run runs ({@link ModelEngine#rehearse(String)}): the specification's variables are evaluated
  * (the given variables win, and are not evaluated), the function's request is made and answered with the saved
- * response, and its steps run on that response. When a paginate calls the function as its page, it runs as that
- * page: its cursor is found as the paginate finds the cursor of its first page, unless the variables give the cursor's
- * alias, and the paginate's {@code until} is evaluated on the page's {@code next} values. What it differs in from a
- * run:
+ * response, and its steps run on that response. A feed runs its first page: its paging value is the variable of its
+ * name when the variables give one, or else its start's value; then its {@code next} is read, and its {@code stop}.
+ * What it differs in from a run:
  * <ul>
  *     <li>No request leaves: the HTTP client answers the function's own request with the saved response, once. A
  *     {@code call} is told, with its arguments and the request its function would send first, and not followed. An
  *     answer that {@code accept} refuses fails at once, without a second attempt.</li>
  *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
  *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
- *     <li>The entry limit is not applied, and a {@code console} step logs nothing.</li>
+ *     <li>The entry limit is not applied, and no response is logged.</li>
  *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK}, and
  *     the request names its login. A {@code 401} does not renew it.</li>
  * </ul>
- * It refuses ({@link DryRunRefusedException}) a function that is not a request function, a function with a
+ * It refuses ({@link DryRunRefusedException}) a feed whose start is a request and whose paging value the variables
+ * do not give (a dry run has one answer, the page's), a function with a
  * {@code process} step (a processor is code dc does not see into, which could send or store), a function that signs
  * its body or calls one that does (a dry run loads no certificate bundle, and the request a call would send is made
  * with its body), and a saved response whose status the function's {@code retry while} answers by sending the
  * request again (a dry run has one answer).
  * <p>
  * Every value the result shows under a name that is secret ({@link Masking}, and every header a login gives) is
- * masked: a header of a request, an argument of a call, a {@code next} value and a value of an item's state. The URL
+ * masked: a header of a request, an argument of a call, the next paging value of a feed and a value of an item's
+ * state. The URL
  * is shown as it was filled in.
  */
 public final class DryRun {
@@ -149,8 +151,8 @@ public final class DryRun {
      *
      * @param function  the id of the called function
      * @param arguments the call's own arguments, as they were read, values under a secret name masked
-     * @param request   the request the called function would send first: its own, or that of a paginate's first
-     *                  page
+     * @param request   the request the called function would send first: its own, a feed's start request, or that
+     *                  of a feed's first page
      */
     public record ReportedCall(String function, Map<String, Object> arguments, SentRequest request) {
     }
@@ -173,24 +175,26 @@ public final class DryRun {
      *                    not made: a variable failed, or a value of the request
      * @param items       the items, in the page's order
      * @param calls       the calls of steps outside the items, in order
-     * @param next        the {@code next} values, values under a secret name masked
+     * @param next        the paging value of the feed's next page, masked when the paging value's name is secret, or
+     *                    {@code null} when there is none or the function is no feed
      * @param endOfStream whether the page found no items, which ends the stream
-     * @param until       whether the {@code until} of the paginate that calls the function holds, or {@code null} when
-     *                    no paginate calls it, or the page ended the stream or failed
-     * @param keptPage    the position the page's document would be kept at in the page topic, or {@code null}
+     * @param ends        whether the feed ends at the page (its next value is {@code null}, or its {@code stop}
+     *                    holds), or {@code null} when the function is no feed, or the page ended the stream or failed
+     * @param keptPage    the position the page's document would be kept at in the page topic, its mark, with its
+     *                    {@code page} and {@code next} masked when the paging value's name is secret, or {@code null}
      * @param failure     the failure that ended the steps, its message and those of its causes, or {@code null}: what
      *                    the steps did before it is in the other fields
      */
     public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
-                         Map<String, Object> next, boolean endOfStream, Boolean until, String keptPage,
+                         Object next, boolean endOfStream, Boolean ends, String keptPage,
                          String failure) {
     }
 
     /**
-     * Tries a request function of a specification against a saved response.
+     * Tries a request function or a feed of a specification against a saved response.
      *
      * @param model         the model of the specification
-     * @param function      the id of the request function
+     * @param function      the id of the request function or the feed
      * @param response      the saved response
      * @param variables     the variables of the dry run: they win over the specification's, which are then not
      *                      evaluated
@@ -213,7 +217,7 @@ public final class DryRun {
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }
-        refuse(model, function, response);
+        refuse(model, function, response, variables.keySet());
 
         Map<String, String> settings = new LinkedHashMap<>(configuration);
         settings.put(RETRY_COUNT, "1");
@@ -223,10 +227,10 @@ public final class DryRun {
         CompiledModel compiled = check.compiledModel();
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
-        // no entry limit: the worker's limit, which wins over the specification's, is one the page never reaches
+        // no entry limit, no read-ahead and no log of the response
         ModelEngine.Setup setup = new ModelEngine.Setup(model, model.topic(), store, client, configurationMap,
-                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), Long.MAX_VALUE,
-                new AtomicLong(-1), new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
+                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), null,
+                new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function);
         return result(model, function, outcome, client, store, masking);
     }
@@ -236,16 +240,16 @@ public final class DryRun {
     }
 
     // what a dry run cannot do, said before anything runs
-    private static void refuse(Specification model, String id, SavedResponse response) {
+    private static void refuse(Specification model, String id, SavedResponse response, Set<String> given) {
         Function function = model.functions().get(id);
         if (function == null) {
             throw new DryRunRefusedException("The specification has no function '" + id + "'");
         }
-        if (function instanceof Paginate paginate) {
-            throw new DryRunRefusedException("'" + id + "' is a paginate, and a dry run tries one page: give the id of"
-                    + " the function it calls, '" + paginate.page().target() + "'");
+        if (function instanceof Feed feed && feed.start().isRequest() && !given.contains(feed.start().name())) {
+            throw new DryRunRefusedException("The start of the feed '" + id + "' is a request, and a dry run has one"
+                    + " answer, the page's: give the paging value as the variable " + feed.start().name());
         }
-        Request request = (Request) function;
+        Request request = firstRequest(model, id);
         List<Step> steps = new ArrayList<>();
         walk(request.steps(), steps);
         for (Step step : steps) {
@@ -293,11 +297,11 @@ public final class DryRun {
         }
     }
 
-    // the request function a call reaches first: the function, or a paginate's page, to any depth
+    // the request of a function: a request function's own, or that of a page of a feed
     private static Request firstRequest(Specification model, String id) {
         return switch (model.functions().get(id)) {
             case Request request -> request;
-            case Paginate paginate -> firstRequest(model, paginate.page().target());
+            case Feed feed -> feed.page();
         };
     }
 
@@ -334,10 +338,30 @@ public final class DryRun {
             List<ReportedCall> itemCalls = callsByPosition.remove(position);
             items.add(new Item(position, List.copyOf(stored), itemCalls == null ? List.of() : List.copyOf(itemCalls)));
         }
-        return new Result(function, sent(client.answered(), ((Request) model.functions().get(function)).login(),
-                masking), List.copyOf(items), List.copyOf(calls),
-                masked(outcome.next(), masking), outcome.endOfStream(), outcome.until(), outcome.keptPage(),
-                failure(outcome.failure()));
+        return new Result(function, sent(client.answered(), firstRequest(model, function).login(), masking),
+                List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), masking),
+                outcome.endOfStream(), outcome.ends(),
+                keptPage(model.functions().get(function), outcome.keptPage(), masking), failure(outcome.failure()));
+    }
+
+    // the next paging value of a feed, masked when its name is secret
+    private static Object next(Function function, Object next, Masking masking) {
+        if (!(function instanceof Feed feed) || next == null) {
+            return null;
+        }
+        Map<String, Object> named = new LinkedHashMap<>();
+        named.put(feed.start().name(), next);
+        return masking.variables(named).get(feed.start().name());
+    }
+
+    // the mark of the kept page, its paging values masked as the next value is when their name is secret
+    private static String keptPage(Function function, String keptPage, Masking masking) {
+        if (keptPage == null || !(function instanceof Feed feed) || !masking.isSecret(feed.start().name())) {
+            return keptPage;
+        }
+        PageMark mark = PageMark.parse(keptPage);
+        return new PageMark(mark.feed(), mark.values(), Masking.MASK, mark.next() == null ? null : Masking.MASK)
+                .position();
     }
 
     private static SentRequest sent(io.descoped.dc.api.http.Request request, String auth, Masking masking) {

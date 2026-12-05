@@ -32,14 +32,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A stop while the engine waits: a stop, as the server stops a task, while the source holds the first page, the
  *   read-ahead page, or the request of an entry. A stop while the engine waits for a read-ahead nobody asks for
  *   (no read-ahead) is pinned in DefectPinsTest (C3, C6).
- * - Shapes no example has: the same position twice in one page, and a next after the items. A position that has no
- *   content is pinned in DefectPinsTest (C5).
+ * - A shape no example has: the same position twice in one page. A position that has no content is pinned in
+ *   DefectPinsTest (C5).
  */
 @ExtendWith(TestServerExtension.class)
 class EngineEdgePinsTest {
 
     static final String TOPIC = "edges";
-    static final String PAGES_TOPIC = TOPIC + "-pages";
     static final String GET = "GET";
     static final String FIRST = "1001";
     static final String SECOND = "1002";
@@ -64,35 +63,24 @@ class EngineEdgePinsTest {
 
     // pages of 3, 1 and 0 entries; each entry asks for its document, then stores its item. A run resumes at the
     // page after the last complete page, and reads ahead only once every entry of the page is published (read-ahead
-    // 1). The next step is written before the items, or after them.
+    // 1, a setting of the case)
     static final String SPECIFICATION = """
             specification EDGES "pages" {
               topic "edges"
-              var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 1
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/items?page=${fromPage}" {
-                %s
+              feed loop "https://source.test/items?page=${fromPage}" {
+                start fromPage = 0
                 items jq '.items[]' key jq '.id' {
                   call doc(id = jq '.id')
                   store item
                 }
-                %s
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
 
               get doc "https://source.test/doc/${id}" {
               }
             }
             """;
-    static final String NEXT = "next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}";
-    static final String NEXT_BEFORE_THE_ITEMS = SPECIFICATION.formatted(NEXT, "");
 
     @Inject
     TestServer testServer;
@@ -112,6 +100,7 @@ class EngineEdgePinsTest {
     EngineCase pagesCase(int refusals) {
         EngineCase engineCase = EngineCase.of(testServer);
         engineCase.source().script(request -> pages(request, refusals));
+        engineCase.settings().readAhead(1);
         return engineCase;
     }
 
@@ -141,7 +130,7 @@ class EngineEdgePinsTest {
     void thatARefusedEntryInTheMiddleOfAPageFailsTheRunAndTheResumeFetchesTheWholePageAgain() throws Exception {
         try (EngineCase engineCase = pagesCase(3)) {
             ScriptedSource.Hold hold = engineCase.source().hold(GET, DOC_1002_TARGET);
-            EngineCase.Run run = engineCase.start(NEXT_BEFORE_THE_ITEMS);
+            EngineCase.Run run = engineCase.start(SPECIFICATION);
             try {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "1002 asks for its document");
                 EngineCase.await(() -> FIRST.equals(engineCase.store().lastPosition(TOPIC)) && requested(engineCase, "/doc/1003"),
@@ -161,12 +150,12 @@ class EngineEdgePinsTest {
             assertEquals(List.of(DOC_1001, DOC_1002, DOC_1002, DOC_1002, DOC_1003, FIRST_PAGE_REQUEST),
                     requestsFrom(engineCase, 0), "no read-ahead: the page never completed");
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES_TOPIC), "the failed page is not committed");
+            assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not committed");
 
-            assertEquals(Status.COMPLETED, engineCase.run(NEXT_BEFORE_THE_ITEMS).status());
+            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, failed), "the resume starts at the failed page's first entry");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
-            assertEquals(EVERY_PAGE, engineCase.positions(PAGES_TOPIC));
+            assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }
     }
 
@@ -178,7 +167,7 @@ class EngineEdgePinsTest {
     // or as its cause (whether it is wrapped depends on which thread sees the stop first).
     static void stopWhileHeld(EngineCase engineCase, String heldTarget, BooleanSupplier readyToStop) throws InterruptedException {
         ScriptedSource.Hold hold = engineCase.source().hold(GET, heldTarget);
-        EngineCase.Run run = engineCase.start(NEXT_BEFORE_THE_ITEMS);
+        EngineCase.Run run = engineCase.start(SPECIFICATION);
         try {
             assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);
             EngineCase.await(readyToStop, "the run is where the test stops it");
@@ -200,12 +189,12 @@ class EngineEdgePinsTest {
             List<String> stopped = engineCase.source().lines();
             assertEquals(List.of(FIRST_PAGE_REQUEST), stopped, "no entry asks for its document");
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(NEXT_BEFORE_THE_ITEMS).status());
+            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()));
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
-            assertEquals(EVERY_PAGE, engineCase.positions(PAGES_TOPIC));
+            assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }
     }
 
@@ -214,18 +203,18 @@ class EngineEdgePinsTest {
     @Timeout(120)
     void thatAStopWhileTheReadAheadIsInFlightKeepsTheCompletePagesAndTheResumeGoesOnAfterThem() throws Exception {
         try (EngineCase engineCase = pagesCase(0)) {
-            stopWhileHeld(engineCase, SECOND_PAGE, () -> "0".equals(engineCase.store().lastPosition(PAGES_TOPIC)));
+            stopWhileHeld(engineCase, SECOND_PAGE, () -> engineCase.store().lastPosition(TOPIC + "-pages") != null);
             List<String> stopped = engineCase.source().lines();
             assertEquals(List.of(DOC_1001, DOC_1002, DOC_1003, FIRST_PAGE_REQUEST, SECOND_PAGE_REQUEST),
                     requestsFrom(engineCase, 0), "1004 does not ask for its document");
             assertEquals(List.of(FIRST, SECOND, "1003"), engineCase.positions(TOPIC));
-            assertEquals(List.of("0"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0"), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(NEXT_BEFORE_THE_ITEMS).status());
+            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(List.of("GET /doc/1004", SECOND_PAGE_REQUEST, "GET /items?page=2"),
                     requestsFrom(engineCase, stopped.size()), "the resume starts at the page after the last complete page");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
-            assertEquals(EVERY_PAGE, engineCase.positions(PAGES_TOPIC));
+            assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }
     }
 
@@ -240,30 +229,16 @@ class EngineEdgePinsTest {
             assertEquals(List.of(DOC_1001, DOC_1002, DOC_1003, FIRST_PAGE_REQUEST),
                     requestsFrom(engineCase, 0), "no read-ahead: the page never completed");
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(NEXT_BEFORE_THE_ITEMS).status());
+            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()), "the resume fetches the stopped page again, 1001 too");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
-            assertEquals(EVERY_PAGE, engineCase.positions(PAGES_TOPIC));
+            assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }
     }
 
-    // ---- shapes no example has ----
-
-    // the next step written after the items gives the same run as before them: every page, every entry once, in
-    // order
-    @Test
-    @Timeout(120)
-    void thatANextAfterTheItemsPagesAsBeforeThem() throws Exception {
-        try (EngineCase engineCase = pagesCase(0)) {
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION.formatted("", NEXT)).status());
-
-            assertEquals(WHOLE_RUN, requestsFrom(engineCase, 0));
-            assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
-            assertEquals(EVERY_PAGE, engineCase.positions(PAGES_TOPIC));
-        }
-    }
+    // ---- a shape no example has ----
 
     // a page lists 1001 twice (items a and c). The third entry is held until 1001 and 1002 are published; then it
     // stores and publishes 1001 again: the stream has 1001 twice, each with its own item. A defect, I believe: a

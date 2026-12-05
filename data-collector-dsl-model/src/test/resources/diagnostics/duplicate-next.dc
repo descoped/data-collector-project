@@ -1,6 +1,5 @@
 specification S "s" {
   topic "t"
-  var nextPage = "0"
 
   auth api {
     post "https://example.org/token" {
@@ -13,17 +12,12 @@ specification S "s" {
     header Authorization = "Bearer ${token}"
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    call page()
-  }
-
-  get page "https://example.org/items?page=${fromPage}" {
+  feed loop "https://example.org/items?page=${fromPage}" {
+    auth api
+    start fromPage = 0
     items jq '.items[]' key jq '.id' {
       store entry
     }
-    next nextPage = jq '.next'
-    next nextPage = jq '.following'
+    next fromPage = jq '.next'
   }
 }

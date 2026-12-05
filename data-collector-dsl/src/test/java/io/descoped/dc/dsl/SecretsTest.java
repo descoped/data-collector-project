@@ -27,19 +27,20 @@ class SecretsTest {
                   var escaped = "s3cr3t\\q-7"
                   var open = "Bearer s3cr3t-8
                   var openExpression = ${s3cr3t.nine
-                  get f "u" {
+                  feed f "u" {
                     header Authorization = "Bearer s3cr3t-10" 's3cr3t-11'
+                    start n = ${s3cr3t} ${s3cr3t}
                     items jq 's3cr3t-12' 's3cr3t-13' key body {}
-                    next n = jq 's3cr3t-14
-                    next m = ${s3cr3t} ${s3cr3t}
                     store 's3cr3t-15'
                     call g(a = jq '.a' with { s3cr3t } 's3cr3t-16')
                     accept 200 when jq '.a' is ${s3cr3t}
+                    next n = jq 's3cr3t-14
+                    stop when jq '.a' ${s3cr3t} jq 's3cr3t-17'
                   }
                 }
                 """;
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc", text).diagnostics();
-        assertEquals(15, diagnostics.size(), () -> Texts.diagnostics(new ParseResult(null, diagnostics)));
+        assertEquals(16, diagnostics.size(), () -> Texts.diagnostics(new ParseResult(null, diagnostics)));
         for (SyntaxDiagnostic diagnostic : diagnostics) {
             assertFalse(diagnostic.message().contains(SECRET), diagnostic.message());
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
@@ -50,7 +51,7 @@ class SecretsTest {
     void aTokenIsNamedByItsKind() {
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
                 "specification S \"s\" {\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n  get f \"u\" {}\n}").diagnostics();
-        assertEquals("expected a header (topic, limit, certificate, header, var, identity, auth) or a function (get,"
-                + " post, put, delete, paginate), found a string", diagnostics.getFirst().message());
+        assertEquals("expected a header (topic, certificate, header, var, identity, auth) or a function (get,"
+                + " post, put, delete, feed), found a string", diagnostics.getFirst().message());
     }
 }

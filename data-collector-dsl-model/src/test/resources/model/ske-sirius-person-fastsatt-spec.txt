@@ -2,7 +2,6 @@ Specification
   id "SKE-SIRIUS-FASTSATT"
   name "Collect Sirius"
   topic "sirius-person-fastsatt"
-  entryLimit null
   headers
     "accept"
       Template "application/xml"
@@ -15,38 +14,25 @@ Specification
       Literal 100
     "hendelse"
       Template "fastsatt"
-    "nextSequence"
-      Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
   certificate "ske-test-certs"
   identities []
   logins []
   functions
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromSequence"
-          variable "nextSequence"
-      until
-        IsNull
-          variable "nextSequence"
-      readAhead 150
-      keepPages true
-      page
-        Call
-          target "parts"
-          arguments {}
-          require []
-    Request
-      id "parts"
-      method GET
+    Feed
+      id "events"
       url
-        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${fromSequence}&antall=${hentAntallMeldingerOmGangen}"
+        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${sequence}&antall=${hentAntallMeldingerOmGangen}"
       login null
       headers {}
-      body null
       retry null
       accept []
+      start
+        Start
+          name "sequence"
+          value
+            Literal 1
+          url null
+          query null
       steps
         Items
           split
@@ -89,8 +75,9 @@ Specification
                     input null
                     bindings {}
               require []
+      next
         Next
-          name "nextSequence"
+          name "sequence"
           query
             Eval
               input
@@ -102,6 +89,7 @@ Specification
               bind "lastSequence"
               expression
                 Expression "cast.toLong(lastSequence) + 1"
+      stop null
     Request
       id "fastsatt-melding"
       method GET
@@ -151,4 +139,4 @@ Specification
           key
             Template "skattemelding"
           state {}
-  start "loop"
+  start "events"

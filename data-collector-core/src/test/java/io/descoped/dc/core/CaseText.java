@@ -13,8 +13,8 @@ import java.util.Locale;
 /**
  * The text of the specification of a made-up case, as a file of {@code examples/specs} is written.
  * <p>
- * A {@code call} is the last step of its block, so no step after a call reads a response (X12, H3a); the page
- * function ends in its items and its {@code next} (X11); an {@code each} splits JSON only (X26). A call below an item
+ * A {@code call} is the last step of its block, so no step after a call reads a response (X12, H3a); a feed's steps
+ * are its items (X11); an {@code each} splits JSON only (X26). A call below an item
  * reads its argument from the document it is in (X13), and an {@code each} in the document's function splits the
  * document (I2): the source gives every document the fields and the parts of its item, so the item and the document
  * hold the same values.
@@ -63,31 +63,22 @@ final class CaseText {
      *
      * @param shape the shape
      * @param title the title of the specification
-     * @param limit the entry limit of the specification, or 0 for none
      * @return the text
      */
-    static String of(CaseShape shape, String title, int limit) {
-        return new CaseText(shape).write(title, limit);
+    static String of(CaseShape shape, String title) {
+        return new CaseText(shape).write(title);
     }
 
-    private String write(String title, int limit) {
+    private String write(String title) {
         line(0, "specification CASE \"" + title + "\" {");
         line(1, "topic \"" + TOPIC + "\"");
-        if (limit > 0) {
-            line(1, "limit " + limit + " entries");
-        }
         if (shape.requests().specificationHeader()) {
             line(1, "header " + CASE_HEADER + " = \"case\"");
         }
         if (shape.requests().baseVariable()) {
             line(1, "var base = \"" + EngineCase.ORIGIN + "\"");
         }
-        start();
         text.append('\n');
-        if (shape.paginates()) {
-            paginate(shape.paging());
-            text.append('\n');
-        }
         list();
         Item item = shape.item();
         String[] functions = {"doc", "ref", "ref2"};
@@ -100,59 +91,36 @@ final class CaseText {
         return text.toString();
     }
 
-    // the variable the first request starts from: the resume mark of the stream
-    private void start() {
-        if (!shape.paginates()) {
-            if (shape.mark()) {
-                line(1, "var start = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}");
-            }
-        } else if (shape.paging().byPosition()) {
-            line(1, "var nextPosition = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}");
-        } else {
-            line(1, "var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}");
-        }
-    }
-
-    private void paginate(Paging paging) {
-        String next = paging.byPosition() ? "nextPosition" : "nextPage";
-        line(1, "paginate loop {");
-        line(2, "cursor from = " + next);
-        if (paging.untilExpression()) {
-            // the expression holds when the page has no next value too; the last page, which has no entries, ends the
-            // paging before the until is evaluated (N3a)
-            line(2, paging.byPosition()
-                    ? "until ${cast.toLong(nextPosition) == null || cast.toLong(nextPosition) > " + shape.entries() + "}"
-                    : "until ${cast.toLong(nextPage) == null || cast.toLong(nextPage) >= " + shape.pages().size() + "}");
-        } else {
-            line(2, "until " + next + " is null");
-        }
-        line(2, "read-ahead " + paging.readAhead());
-        if (paging.keepPages()) {
-            line(2, "keep-pages");
-        }
-        line(2, "call page()");
-        line(1, BLOCK_END.trim());
-    }
-
-    // the function of the list: the page of a paginate, or one get
+    // the function of the list: a feed of pages, or one get
     private void list() {
         String url;
         String name;
-        if (shape.paginates()) {
+        Paging paging = shape.paging();
+        if (shape.feeds()) {
             name = "page";
-            url = base() + (shape.paging().byPosition() ? "/feed?from=${from}" : "/pages?page=${from}");
+            url = base() + (paging.byPosition() ? "/feed?from=${from}" : "/pages?page=${from}");
         } else {
             name = "list";
-            url = base() + (shape.mark() ? "/list?from=${start}" : "/list");
+            url = base() + "/list";
         }
-        line(1, "get " + name + " \"" + url + "\" {");
+        line(1, (shape.feeds() ? "feed " : "get ") + name + " \"" + url + "\" {");
         functionHeader(name);
         if (shape.requests().retry() == Retry.PAGE) {
             retry();
         }
+        if (shape.feeds()) {
+            line(2, "start from = " + (paging.byPosition() ? 1 : 0));
+        }
         items();
-        if (shape.paginates()) {
-            line(2, "next " + (shape.paging().byPosition() ? "nextPosition" : "nextPage") + " = " + next());
+        if (shape.feeds()) {
+            line(2, "next from = " + next());
+            if (paging.stopWhen()) {
+                // the source links a next page from every page; the feed stops at the page whose next is past the
+                // last entry, or past the last page. The last page, which has no entries, ends the stream before
+                // the stop is asked (N3a)
+                line(2, "stop when " + next() + " as next | ${cast.toLong(next)} "
+                        + (paging.byPosition() ? "> ${" + shape.entries() + "}" : ">= ${" + shape.pages().size() + "}"));
+            }
         }
         line(1, BLOCK_END.trim());
     }

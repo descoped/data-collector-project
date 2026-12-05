@@ -1,20 +1,20 @@
 package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Cursor;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
@@ -31,6 +31,7 @@ final class CheckModels {
 
     static final String STEPS = "steps";
     static final String NEXT = "next";
+    static final String FROM = "from";
 
     private CheckModels() {
     }
@@ -55,10 +56,6 @@ final class CheckModels {
         return new Store(new Template("entry"), Map.of());
     }
 
-    static Next next() {
-        return new Next(NEXT, jq(".next"));
-    }
-
     static Call call(String target) {
         return new Call(target, Map.of(), List.of());
     }
@@ -72,8 +69,10 @@ final class CheckModels {
                 List.of(steps));
     }
 
-    static Paginate paginate(String id, String page) {
-        return new Paginate(id, new Cursor("from", NEXT), new IsNull(NEXT), 0, false, call(page));
+    // a feed whose paging value is from
+    static Feed feed(String id, Step... steps) {
+        return new Feed(id, new Template("https://example.test/" + id + "?from=${from}"), null, Map.of(), null, List.of(),
+                Start.of(FROM, new Literal(0L)), List.of(steps), new Next(FROM, jq(".next")), null);
     }
 
     static Specification specification(String start, Function... functions) {
@@ -90,7 +89,7 @@ final class CheckModels {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", null, headers, Map.of(), null, identities, List.of(), byId, start);
+        return new Specification("test", "test", "topic", headers, Map.of(), null, identities, List.of(), byId, start);
     }
 
     // the address of a step in a function by its index path

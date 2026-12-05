@@ -3,18 +3,13 @@ specification MISTAKE "Mistakes" {
 
   var baseURL = "https://example.org/api"
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    call page()
-  }
-
-  get page "${baseURL}/items?page=${fromPage}" {
+  feed page "${baseURL}/items?page=${fromPage}" {
     header Authorization =
+    start fromPage = 1
     items jq '.items[]' key jq '.id' {
       store entry
     }
-    next nextPage = jq '.page' as p | ${cast.toLong(p) + 1}
+    next fromPage = jq '.page' as p | ${cast.toLong(p) + 1}
   }
 
   get detail "${baseURL}/items/${position}" {

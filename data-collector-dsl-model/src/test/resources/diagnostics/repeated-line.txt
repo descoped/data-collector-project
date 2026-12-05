@@ -1,6 +1,9 @@
 3:3 [36-45] model.repeated-line: the specification has a second 'topic' line; the first is at 2:3
-10:7 [209-240] model.repeated-line: the request 1 of the login 'api' has a second 'expires' line; the first is at 9:7
-19:5 [392-402] model.repeated-line: the paginate 'loop' has a second 'keep-pages' line; the first is at 18:5
-25:5 [500-508] model.repeated-line: the request 'page' has a second 'auth' line; the first is at 24:5
-27:5 [531-544] model.repeated-line: the request 'page' has a second 'body' line; the first is at 26:5
-29:5 [579-603] model.repeated-line: the request 'page' has a second 'retry' line; the first is at 28:5
+9:7 [188-219] model.repeated-line: the request 1 of the login 'api' has a second 'expires' line; the first is at 8:7
+16:5 [369-393] model.repeated-line: the feed 'loop' has a second 'retry' line; the first is at 15:5
+18:5 [421-439] model.repeated-line: the feed 'loop' has a second 'start' line; the first is at 17:5
+21:5 [491-522] model.repeated-line: the feed 'loop' has a second 'next' line; the first is at 20:5
+23:5 [562-591] model.repeated-line: the feed 'loop' has a second 'stop' line; the first is at 22:5
+28:5 [656-664] model.repeated-line: the request 'page' has a second 'auth' line; the first is at 27:5
+30:5 [687-700] model.repeated-line: the request 'page' has a second 'body' line; the first is at 29:5
+32:5 [735-759] model.repeated-line: the request 'page' has a second 'retry' line; the first is at 31:5

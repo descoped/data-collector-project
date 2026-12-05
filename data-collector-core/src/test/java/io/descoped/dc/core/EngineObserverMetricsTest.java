@@ -96,8 +96,8 @@ class EngineObserverMetricsTest {
     // L14: three pages of ten entries; the page topic keeps the two complete pages before the empty one is read
     @Test
     @Timeout(60)
-    void thatAPaginatedRunIsCounted() throws Exception {
-        String specification = "observer-paginate";
+    void thatARunOfAFeedIsCounted() throws Exception {
+        String specification = "observer-feed";
         String topic = "observer-topic";
         List<Sample> samples = List.of(
                 Sample.of("dc_worker_started_total", SPECIFICATION, specification),
@@ -121,23 +121,16 @@ class EngineObserverMetricsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(WorkerHealthEventsTest::events);
             rise = rise(samples, () -> assertEquals(Status.COMPLETED, engineCase.run("""
-                    specification observer-paginate "paginate" {
+                    specification observer-feed "feed" {
                       topic "observer-topic"
                       var nextPosition = "1"
 
-                      paginate page-loop {
-                        cursor fromPosition = nextPosition
-                        until nextPosition is null
-                        read-ahead 5
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
+                      feed page-loop "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
+                        start fromPosition = ${nextPosition}
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
-                        next nextPosition = jq '.next'
+                        next fromPosition = jq '.next'
                       }
                     }
                     """).status()));

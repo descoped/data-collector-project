@@ -3,7 +3,7 @@ package io.descoped.dc.api.model;
 /**
  * A function of a specification: it has an id, by which a {@link Call} and the specification's start name it.
  */
-public sealed interface Function permits Request, Paginate {
+public sealed interface Function permits Request, Feed {
 
     /**
      * The function's id.

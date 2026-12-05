@@ -103,9 +103,7 @@ class FregGoldenRunTest {
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
         variables.forEach(builder::variable);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
+        ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 
@@ -124,18 +122,18 @@ class FregGoldenRunTest {
         }
     }
 
-    // the first run is cut inside the feed's only page, after 11 entries; the second asks for the feed from the last
-    // position + 1. Positions and contents are those of one run; the manifests of the entries after the cut name the
-    // second page, so the stream has golden files of its own
+    // the first run is cut inside the feed's only page, after 11 entries, so no page of the feed is complete: the second
+    // starts the feed again from its start, finds the 11 entries written, and writes the rest. The stream and the pages
+    // are those of one whole run: its golden files
     @Test
     void konsumentTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-konsument-test", contentStore, 11, Map.of());
             int firstRun = Simulator.freg().requests().size();
             run("ske-freg-konsument-test", contentStore, null, Map.of());
-            assertEquals("GET " + OMH + "/hendelser/feed/?seq=12", Simulator.freg().requests().get(firstRun));
-            assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream-stop-and-continue.txt");
-            assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages-stop-and-continue.txt");
+            assertEquals("GET " + OMH + "/hendelser/feed/?seq=1", Simulator.freg().requests().get(firstRun));
+            assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream.txt");
+            assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages.txt");
         }
     }
 
@@ -188,7 +186,7 @@ class FregGoldenRunTest {
     }
 
     // as written, the example asks for the extract from sequence number 0: every person document valid then (none)
-    // and every later change, so all 25 documents in batches of 4, then {} ends the run (the paginate's next batch is
+    // and every later change, so all 25 documents in batches of 4, then {} ends the run (the feed's next batch is
     // never null; the batch with no documents ends it). The order of the requests varies, as the next batch is asked
     // for while the documents of the last are still fetched
     @Test

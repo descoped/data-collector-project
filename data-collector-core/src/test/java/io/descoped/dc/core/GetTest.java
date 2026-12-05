@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Runs of a GET: a process step, a page of entries each with its own document, an empty feed, a request timeout of
- * zero, a 404 accepted by its body, retry while, a paginate cut by its entry limit and resumed, and a paginate whose
+ * zero, a 404 accepted by its body, retry while, a feed cut by its entry limit and resumed, and a feed whose
  * entries fan out in batches. Each run is the text of a specification (EngineCase) against a feed the test scripts
  * (feed below), as the test server's mock feed answers. The processor of the process step is
  * TestProcessors$ReturnNextPagePosition.
@@ -36,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GetTest {
 
     static final String TOPIC = "get";
-    static final String PAGES = TOPIC + "-pages";
     static final String XML = "application/xml";
     static final String ACCEPT = "Accept";
     static final String FROM_POSITION = "fromPosition";
@@ -49,32 +48,20 @@ class GetTest {
     static final String XML_DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>";
     static final String NOT_FOUND = "<feil><kode>SM-002</kode></feil>";
 
-    // a paginate over the feed from the last position the topic holds, read ahead 5, its pages kept, each entry
-    // stored with its event document. The blanks: the entry limit, the page size and the configuration of the feed
+    // a feed from position 1, its pages kept, each entry stored with its event document. The blank: the page size
     static final String PAGES_SPECIFICATION = """
             specification test "getPage" {
               topic "get"
-              %s
               header accept = "application/xml"
 
-              var nextPosition = ${contentStream.lastOrInitialPosition(1)}
-
-              paginate page-loop {
-                cursor fromPosition = nextPosition
-                until nextPosition is null
-                read-ahead %s
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/events?position=${fromPosition}&pageSize=%s" {
+              feed page-loop "https://source.test/events?position=${fromPosition}&pageSize=%s" {
                 accept 200..299
-                console
+                start fromPosition = 1
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                   call event-doc(eventId = xpath '/entry/event-id')
                 }
-                next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
               }
 
               get event-doc "https://source.test/events/${eventId}?type=event" {
@@ -224,32 +211,25 @@ class GetTest {
         }
     }
 
-    // the paginate of an empty feed: its cursor's variable is not set, so the worker's fromPosition is the cursor; the
-    // page has no entry, so its next is not read and the paginate ends after it: nothing is published, no page kept
+    // a feed of an empty source, from the worker's nextPosition: the page has no entry, so its next is not read and the
+    // feed ends after it: nothing is published, no page kept
     static final String EMPTY_FEED = """
             specification test "getPage" {
               topic "get"
 
-              paginate loop {
-                cursor fromPosition = nextPosition
-                until nextPosition is null
-                read-ahead 150
-                keep-pages
-                call feed()
-              }
-
-              get feed "https://source.test/events?position=${fromPosition}&pageSize=0" {
+              feed loop "https://source.test/events?position=${fromPosition}&pageSize=0" {
+                start fromPosition = ${nextPosition}
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }
-                next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
               }
             }
             """;
 
     @Test
     @Timeout(120)
-    void thatAnEmptyFeedEndsThePaginateAfterItsFirstPage() throws Exception {
+    void thatAnEmptyFeedEndsAfterItsFirstPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).variable(NEXT_POSITION, 1);
@@ -257,12 +237,12 @@ class GetTest {
             assertEquals(Status.COMPLETED, engineCase.run(EMPTY_FEED).status());
             assertEquals(List.of("GET /events?position=1&pageSize=0"), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES));
+            assertEquals(List.of(), engineCase.pages(TOPIC));
         }
     }
 
-    // a request timeout of zero: no answer is waited for, so each attempt fails and the run fails; under a paginate
-    // the failure comes wrapped in a CompletionException
+    // a request timeout of zero: no answer is waited for, so each attempt fails and the run fails; in a feed the
+    // failure comes wrapped in a CompletionException
     @Test
     @Timeout(120)
     void thatARequestTimeoutOfZeroFailsTheRun() throws Exception {
@@ -347,21 +327,23 @@ class GetTest {
         }
     }
 
-    // a run the entry limit cuts, then a run without it. The resume mark is the topic's last position, and the
-    // second run asks from that position: the entries up to it on that page are fetched again and not written again
+    // a run the entry limit cuts, then a run without it. No page of the feed is complete, so the second run starts the
+    // feed again from its start: the entries of the cut page are fetched again and not written again
     @Test
     @Timeout(120)
     void thatARunCutByItsEntryLimitIsResumedAndWritesEachEntryOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
+            engineCase.settings().readAhead(5).stopAtNumberOfIterations(5);
 
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted("limit 5 entries", 5, 10)).status());
+            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
             assertEquals(range(1, 5), engineCase.positions(TOPIC));
-            assertEquals(List.of(), engineCase.positions(PAGES), "the cut page is not kept");
+            assertEquals(List.of(), engineCase.pages(TOPIC), "the cut page is not kept");
 
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted("", 5, 10)).status());
-            assertEquals(range(1, 24), engineCase.positions(TOPIC));
-            assertEquals(List.of("5", "15"), engineCase.positions(PAGES));
+            engineCase.settings().stopAtNumberOfIterations(null);
+            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
+            assertEquals(range(1, 30), engineCase.positions(TOPIC));
+            assertEquals(List.of("1", "11", "21"), engineCase.pages(TOPIC));
             List<Message> messages = engineCase.messages(TOPIC);
             assertTrue(messages.stream().allMatch(message -> message.text(EVENT_DOC) != null), "each entry has its document");
         }
@@ -371,14 +353,15 @@ class GetTest {
     // pages of 20 too, so the run ends before its hundredth entry
     @Test
     @Timeout(120)
-    void thatAPaginateWhoseEntriesFanOutInBatchesWritesEachEntryOnce() throws Exception {
+    void thatAFeedWhoseEntriesFanOutInBatchesWritesEachEntryOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 101));
-            engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "5");
+            engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "5").readAhead(15)
+                    .stopAtNumberOfIterations(100);
 
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted("limit 100 entries", 15, 20)).status());
+            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(20)).status());
             assertEquals(range(1, 96), engineCase.positions(TOPIC));
-            assertEquals(List.of("1", "21", "41", "61"), engineCase.positions(PAGES));
+            assertEquals(List.of("1", "21", "41", "61"), engineCase.pages(TOPIC));
         }
     }
 }

@@ -54,16 +54,15 @@ public final class ModelCodes {
     public static final String DUPLICATE_BINDING = "model.duplicate-binding";
 
     /**
-     * Two <code>next</code> steps of one function, or two <code>next</code> lines of one login, with the same name.
+     * Two <code>next</code> lines of one login with the same name.
      */
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
-     * A second line of a kind a block has at most one of: <code>topic</code>, <code>limit</code> and
-     * <code>certificate</code> in the specification, <code>auth</code>, <code>body</code> and <code>retry</code> in a
-     * request, <code>expires</code> in a request of a login, <code>cursor</code>, <code>until</code>,
-     * <code>read-ahead</code> and <code>keep-pages</code> in a paginate, and each line but <code>claim</code> in an
-     * identity.
+     * A second line of a kind a block has at most one of: <code>topic</code> and <code>certificate</code> in the
+     * specification, <code>auth</code>, <code>body</code> and <code>retry</code> in a request or a feed,
+     * <code>expires</code> in a request of a login, <code>start</code>, <code>next</code> and <code>stop</code> in a
+     * feed, and each line but <code>claim</code> in an identity.
      */
     public static final String REPEATED_LINE = "model.repeated-line";
 
@@ -78,15 +77,15 @@ public final class ModelCodes {
     public static final String MISSING_TOPIC = "model.missing-topic";
 
     /**
-     * A paginate without <code>cursor</code> or <code>until</code>, an identity without one of
+     * A feed without <code>start</code> or <code>next</code>, an identity without one of
      * <code>bundle</code>, <code>issuer</code>, <code>audience</code>, <code>scope</code> and <code>ttl</code>, or a
      * login without a <code>header</code> line.
      */
     public static final String MISSING_LINE = "model.missing-line";
 
     /**
-     * A number outside its range: a status code that is not from 100 to 599, a <code>limit</code> below 1, a
-     * <code>read-ahead</code> above the largest {@code int}, or a duration of zero or one too long to hold.
+     * A number outside its range: a status code that is not from 100 to 599, or a duration of zero or one too long to
+     * hold.
      */
     public static final String OUT_OF_RANGE = "model.out-of-range";
 

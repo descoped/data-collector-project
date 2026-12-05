@@ -2,7 +2,6 @@ Specification
   id "ENHETSREGISTERET-UPDATE"
   name "Collect Enhetsregiseret Updates"
   topic "enhetsregister-update"
-  entryLimit null
   headers
     "accept"
       Template "application/json"
@@ -11,73 +10,32 @@ Specification
       Template "https://data.brreg.no/enhetsregisteret/api"
     "offsetDate"
       Template "2021-03-11T00:00:00.000Z"
-    "page"
-      Literal 0
     "pageSize"
       Literal 20
   certificate null
   identities []
   logins []
   functions
-    Request
-      id "find-first-position"
-      method GET
+    Feed
+      id "updates"
       url
-        Template "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+        Template "${baseURL}/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=${pageSize}"
       login null
       headers {}
-      body null
       retry null
       accept []
-      steps
-        Console
-        Call
-          target "loop-pages-until-done"
-          arguments
-            "fromStartPosition"
-              Eval
-                input null
-                bind null
-                expression
-                  Expression "cast.toLong(contentStream.lastOrInitialPosition(0)) + 1"
-            "nextPosition"
-              Eval
-                input
-                  LanguageQuery
-                    language "jq"
-                    text "._embedded.oppdaterteEnheter[0]?.oppdateringsid"
-                    input null
-                    bindings {}
-                bind "updateId"
-                expression
-                  Expression "fromStartPosition == 1 ? updateId : fromStartPosition"
-          require []
-    Paginate
-      id "loop-pages-until-done"
-      cursor
-        Cursor
-          alias "fromPosition"
-          variable "nextPosition"
-      until
-        IsNull
-          variable "nextPosition"
-      readAhead 30
-      keepPages true
-      page
-        Call
-          target "fetch-page"
-          arguments {}
-          require ["nextPosition"]
-    Request
-      id "fetch-page"
-      method GET
-      url
-        Template "${baseURL}/oppdateringer/enheter?oppdateringsid=${nextPosition}&page=${page}&&size=${pageSize}"
-      login null
-      headers {}
-      body null
-      retry null
-      accept []
+      start
+        Start
+          name "id"
+          value null
+          url
+            Template "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+          query
+            LanguageQuery
+              language "jq"
+              text "._embedded.oppdaterteEnheter[0]?.oppdateringsid"
+              input null
+              bindings {}
       steps
         Items
           split
@@ -108,8 +66,9 @@ Specification
                     input null
                     bindings {}
               require ["position"]
+      next
         Next
-          name "nextPosition"
+          name "id"
           query
             Eval
               input
@@ -121,6 +80,7 @@ Specification
               bind "lastUpdateId"
               expression
                 Expression "lastUpdateId + 1"
+      stop null
     Request
       id "event-document"
       method GET
@@ -145,4 +105,4 @@ Specification
           key
             Template "event"
           state {}
-  start "find-first-position"
+  start "updates"

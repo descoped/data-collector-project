@@ -1,1 +1,1 @@
-32:19 [709-714] syntax.unclosed-expression: unclosed ${: the } that ends the expression started here is missing before the end of the line
+26:19 [619-624] syntax.unclosed-expression: unclosed ${: the } that ends the expression started here is missing before the end of the line

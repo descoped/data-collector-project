@@ -3,23 +3,25 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Paginate;
+import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -52,7 +54,7 @@ class PrintSecretsTest {
     private static final String UNCLOSED = SECRET + " ${a";
     private static final String UNBALANCED = SECRET + "}";
     // the texts of the model below that cannot be written
-    private static final int SECRETS = 23;
+    private static final int SECRETS = 27;
 
     @Test
     void noMessageShowsTheTextOfATemplateAnExpressionOrAQuery() {
@@ -70,13 +72,15 @@ class PrintSecretsTest {
     private static Specification model() {
         Map<String, Function> functions = new LinkedHashMap<>();
         functions.put(F, request());
-        functions.put("loop", new Paginate("loop", new Cursor("c", "v"), new IsTrue(new Expression(BROKEN)), 0, false,
-                new Call(F, Map.of("a", jq(BROKEN)), List.of())));
+        functions.put("loop", new Feed("loop", new Template("${c}"), null, Map.of(), null, List.of(),
+                Start.get("c", new Template(UNCLOSED), jq(BROKEN)), List.of(new Call(F, Map.of("a", jq(BROKEN)),
+                List.of())), new Next("c", new Eval(null, null, new Expression(BROKEN))),
+                new Stop(jq(BROKEN), Comparison.EQUAL, new Eval(null, null, new Expression(UNBALANCED)))));
         functions.put("upload", new Request("upload", Method.POST, new Template(UNCLOSED), null, Map.of(),
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Expression(UNBALANCED),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
-        return new Specification("S", PLAIN, PLAIN, null, Map.of("h", List.of(new Template(UNCLOSED),
+        return new Specification("S", PLAIN, PLAIN, Map.of("h", List.of(new Template(UNCLOSED),
                 new Expression(UNBALANCED))), Map.of("v", new Template(BROKEN_TEMPLATE)), PLAIN,
                 List.of(new JwtIdentity("grant", PLAIN, new Expression(UNBALANCED), new Template(UNCLOSED),
                         new Template(BROKEN_TEMPLATE), new Expression(BROKEN), Map.<String, Value>of("c",

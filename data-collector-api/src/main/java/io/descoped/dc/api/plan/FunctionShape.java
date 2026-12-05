@@ -4,14 +4,13 @@ import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Eval;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
@@ -33,14 +32,14 @@ import java.util.Set;
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
  * on every function, reached or not: a call of a function the specification does not have, a body signed by an
  * identity it does not have, a login the specification does not have, more than one items step in the function, an
- * items step or a next step inside items or each, json-items or xml-items elsewhere than as the split of items
- * directly in the request, and headers whose names differ only in case. Its addresses start at the function: they do
+ * items step inside items or each, a next value of a feed that has another name than its paging value, json-items or
+ * xml-items elsewhere than as the split of items directly in the request or the feed, and headers whose names differ
+ * only in case. Its addresses start at the function: they do
  * not depend on the call path. The same checks are made on every login, its addresses starting at the login.
  */
 final class FunctionShape {
 
     static final String STEPS = "steps";
-    static final String PAGE = "page";
     static final String TARGET = "target";
     static final String HEADERS = "headers";
     private static final String TOKEN_MARKS = "!#$%&'*+-.^_`|~";
@@ -91,7 +90,7 @@ final class FunctionShape {
         StepAddress at = StepAddress.of(function.id());
         switch (function) {
             case Request request -> request(request, at);
-            case Paginate paginate -> call(paginate.page(), at.step(PAGE, 0));
+            case Feed feed -> feed(feed, at);
         }
     }
 
@@ -133,14 +132,41 @@ final class FunctionShape {
     }
 
     private void request(Request request, StepAddress at) {
-        if (request.login() != null && !loginIds.contains(request.login())) {
-            findings.error(ModelCheckCodes.UNKNOWN_AUTH, at, "login", "The request names the login "
-                    + request.login() + ", which the specification does not have");
-        }
+        login(request.login(), at, "request");
         headers(request.headers(), at, "the request " + request.id());
         sign(request.body(), at);
         accepts(request.accept(), at);
         steps(request.steps(), at);
+    }
+
+    // a feed: its login, its headers and accepts, the queries of its start, its next and its stop, the name of its next,
+    // and its steps
+    private void feed(Feed feed, StepAddress at) {
+        login(feed.login(), at, "feed");
+        headers(feed.headers(), at, "the feed " + feed.id());
+        accepts(feed.accept(), at);
+        if (feed.start().query() != null) {
+            query(feed.start().query(), false, at.part("start"), "query");
+        }
+        steps(feed.steps(), at);
+        StepAddress next = at.part("next");
+        if (!feed.next().name().equals(feed.start().name())) {
+            findings.error(ModelCheckCodes.NEXT_NAME, next, "name", "The next value of the feed " + feed.id()
+                    + " is named " + feed.next().name() + ", and its paging value is " + feed.start().name()
+                    + ": a feed has one paging value, which its start and its next name");
+        }
+        query(feed.next().query(), false, next, "query");
+        if (feed.stop() != null) {
+            query(feed.stop().left(), false, at.part("stop"), "left");
+            query(feed.stop().right(), false, at.part("stop"), "right");
+        }
+    }
+
+    private void login(String login, StepAddress at, String kind) {
+        if (login != null && !loginIds.contains(login)) {
+            findings.error(ModelCheckCodes.UNKNOWN_AUTH, at, "login", "The " + kind + " names the login " + login
+                    + ", which the specification does not have");
+        }
     }
 
     // a body signed by an identity the specification does not have
@@ -200,16 +226,9 @@ final class FunctionShape {
                 query(each.split(), false, at, "split");
                 pushAll(each.steps(), at, true, pending);
             }
-            case Next next -> {
-                if (placed.nested()) {
-                    findings.error(ModelCheckCodes.NESTED_NEXT, at, null, "The next step " + next.name()
-                            + " is inside an items or each step: a next step is directly in its function");
-                }
-                query(next.query(), false, at, "query");
-            }
             case Call call -> call(call, at);
             default -> {
-                // a store, a process or a console has no query and no call
+                // a store or a process has no query and no call
             }
         }
     }
@@ -233,7 +252,7 @@ final class FunctionShape {
                 case StreamItems items -> {
                     if (!(first && streamAllowed)) {
                         findings.error(ModelCheckCodes.MISPLACED_STREAM_ITEMS, at, field, word(items.format())
-                                + " is only the split of an items step directly in a request");
+                                + " is only the split of an items step directly in a request or a feed");
                     }
                     yield null;
                 }

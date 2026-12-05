@@ -1,7 +1,6 @@
 specification S "s" {
   topic "t"
   topic "u"
-  var nextPage = "0"
 
   auth api {
     post "https://example.org/token" {
@@ -12,15 +11,19 @@ specification S "s" {
     header Authorization = "Bearer ${token}"
   }
 
-  paginate loop {
-    cursor fromPage = nextPage
-    until nextPage is null
-    keep-pages
-    keep-pages
+  feed loop "https://example.org/items?page=${fromPage}" {
+    retry while 404 every 15s
+    retry while 503 every 1m
+    start fromPage = 0
+    start fromPage = 1
     call page()
+    next fromPage = jq '.next'
+    next fromPage = jq '.following'
+    stop when jq '.last' = ${true}
+    stop when jq '.end' = ${true}
   }
 
-  post page "https://example.org/items?page=${fromPage}" {
+  post page "https://example.org/items" {
     auth api
     auth api
     body text "a"
@@ -30,6 +33,5 @@ specification S "s" {
     items jq '.items[]' key jq '.id' {
       store entry
     }
-    next nextPage = jq '.next'
   }
 }

@@ -2,6 +2,7 @@ package io.descoped.dc.core.el;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -72,6 +73,29 @@ public final class CompiledTemplate {
         Set<String> names = new LinkedHashSet<>();
         expressions.forEach(expression -> names.addAll(expression.variables()));
         return names;
+    }
+
+    /**
+     * The keys of {@code ENV} the template reads by name ({@code ENV.folder}, {@code ENV.'folder'},
+     * {@code ENV['folder']}).
+     *
+     * @return the keys, in the order of the text
+     */
+    public Set<String> environmentKeys() {
+        Set<String> keys = new LinkedHashSet<>();
+        expressions.forEach(expression -> expression.environment().stream().filter(Objects::nonNull)
+                .forEach(keys::add));
+        return keys;
+    }
+
+    /**
+     * Whether the template reads {@code ENV} by a key it does not name: {@code ENV[name]}, a method of {@code ENV},
+     * or {@code ENV} itself, any of whose keys it may read.
+     *
+     * @return {@code true} if it does
+     */
+    public boolean readsAnyEnvironmentKey() {
+        return expressions.stream().anyMatch(expression -> expression.environment().contains(null));
     }
 
     // the parsed expressions, in the order of the text

@@ -19,17 +19,17 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
  *       functions call each other in a cycle; a body is signed by an identity the specification does not have; a
- *       request names a login the specification does not have; a function has more than one items step directly in
- *       it; an items step is inside items or each, directly or
- *       through calls; a next step is not directly in its function; a call path reaches a store step outside any
- *       items step; json-items or xml-items is not the split of an items step directly in a request; a header has a
- *       name that is not a token of HTTP; the model is larger than the checks follow;</li>
+ *       request or a feed names a login the specification does not have; a function has more than one items step
+ *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
+ *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
+ *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
+ *       not a token of HTTP; the model is larger than the checks follow;</li>
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
  *       request, or of the specification, have names that differ only in upper and lower case.</li>
  * </ul>
  * An address is in the model's terms, as the source map of a text reads it: a function's id, then the index path of
- * the step through the {@code steps} of the function and of the items and each steps it is in (the call of a paginate
- * is its {@code page}, index 0). A finding that depends on the call path (a cycle, a store outside items, an items
+ * the step through the {@code steps} of the function and of the items and each steps it is in; a part of a feed is
+ * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store outside items, an items
  * step inside items through a call) has the address from the start function, through each call on the path; each
  * other finding has the address in its function alone, and is found in every function, reached or not. The field is
  * the model record's component at fault, or {@code null} for the whole step. A finding about the whole specification

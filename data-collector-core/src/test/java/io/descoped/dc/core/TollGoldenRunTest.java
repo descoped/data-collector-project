@@ -88,9 +88,7 @@ class TollGoldenRunTest {
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        if (stopAtNumberOfIterations != null) {
-            builder.stopAtNumberOfIterations(stopAtNumberOfIterations);
-        }
+        ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 

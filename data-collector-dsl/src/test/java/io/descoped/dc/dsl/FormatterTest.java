@@ -196,9 +196,10 @@ class FormatterTest {
         StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  topic \"large\"\n\n");
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
-                    .append("  get f").append(i).append(" \"https://example.org/items/").append(i)
+                    .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)
                     .append("?page=${page}\" {\n")
                     .append("    header Authorization = \"Bearer ${accessToken}\"\n")
+                    .append("    start page = 1\n")
                     .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
                     .append("      store entry with {\n        index = ${").append(i).append("}\n      }\n")
                     .append("      call f").append(i + 1).append("(\n        id = jq '.id',\n        all = body\n")

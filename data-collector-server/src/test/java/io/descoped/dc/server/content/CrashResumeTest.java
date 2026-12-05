@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;
@@ -46,29 +47,20 @@ class CrashResumeTest {
         return specification(testServer, stopAt);
     }
 
-    // the test server's feed to stopAt, in pages of 10 from the position after the topic's last, read ahead 15, the
-    // pages kept and each entry stored
+    // the test server's feed to stopAt, in pages of 10 from position 1, or from the page mark a run before kept, the
+    // pages kept and each entry stored (the run reads ahead 15)
     static Specification specification(TestUriResolver testServer, int stopAt) {
         return SpecificationTexts.read("""
                 specification crash "pages" {
                   topic "crash"
                   header accept = "application/xml"
 
-                  var nextPosition = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
-
-                  paginate loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 15
-                    keep-pages
-                    call page()
-                  }
-
-                  get page "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                  feed loop "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                    start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
                 """.formatted(testServer.testURL("/api/events"), stopAt));
@@ -91,6 +83,7 @@ class CrashResumeTest {
                 .specification(specification)
                 .configuration(configuration)
                 .contentStore(contentStore)
+                .readAhead(15)
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .build()
                 .run();
@@ -120,7 +113,7 @@ class CrashResumeTest {
         Map<String, String> reading = configuration(store, Files.createDirectories(root.resolve("temp-reader")));
         try (ContentStore reader = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", reading)) {
             assertEquals(LongStream.rangeClosed(1, 50).boxed().toList(), positions(reader, "crash"), "every entry once, in order");
-            assertEquals(List.of(1L, 11L, 21L, 31L, 41L), positions(reader, "crash-pages"), "every page once, in order");
+            assertEquals(PAGES, pages(reader, "crash"), "every page once, in order");
         }
     }
 
@@ -135,6 +128,20 @@ class CrashResumeTest {
                 }
             }
         }
+    }
+
+    // the pages of the feed to 50, by their paging value
+    static final List<String> PAGES = List.of("1", "11", "21", "31", "41");
+
+    // the paging value of each page kept on the topic's pages, in order
+    static List<String> pages(ContentStore contentStore, String topic) throws InterruptedException {
+        List<String> pages = new ArrayList<>();
+        ContentStreamConsumer consumer = contentStore.contentStream().consumer(topic + "-pages");
+        ContentStreamBuffer buffer;
+        while ((buffer = consumer.receive(2, TimeUnit.SECONDS)) != null) {
+            pages.add(String.valueOf(PageMark.parse(buffer.position()).page()));
+        }
+        return pages;
     }
 
     static List<Long> positions(ContentStore contentStore, String topic) throws InterruptedException {

@@ -61,29 +61,21 @@ public final class SpecificationTexts {
      */
     public static String eventFeed(String baseURL, String pageQuery, String eventPath) {
         return """
-                specification WORKER-TEST "paginate mock service" {
+                specification WORKER-TEST "feed of the mock service" {
                   topic "topic"
                   header accept = "application/xml"
                   header origin = "http://localhost"
 
-                  var baseURL      = "%s"
-                  var nextPosition = ${contentStream.lastOrInitialPosition(1)}
+                  var baseURL = "%s"
 
-                  paginate page-loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 5
-                    keep-pages
-                    call page()
-                  }
-
-                  get page "${baseURL}/api/events?position=${fromPosition}&pageSize=10%s" {
+                  feed page-loop "${baseURL}/api/events?position=${fromPosition}&pageSize=10%s" {
                     accept 200..299
+                    start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                       call event-doc(eventId = xpath '/entry/event-id')
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
 
                   get event-doc "${baseURL}/api/events/${eventId}%s" {

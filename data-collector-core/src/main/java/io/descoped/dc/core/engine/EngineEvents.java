@@ -5,7 +5,8 @@ import java.time.Duration;
 /**
  * What the engine tells about a run while it runs, as plain values. A function is named by its kind and its id, as
  * the model has them: the kind of a request function is its method ({@code Get}, {@code Post}, {@code Put},
- * {@code Delete}), and that of a paginate is {@code Paginate}. A URL is masked ({@code Masking.url}) before it is
+ * {@code Delete}), and that of a feed is {@code Feed}; the request of a page of a feed is a {@code Get} of the feed's
+ * id. A URL is masked ({@code Masking.url}) before it is
  * told, so an event never carries a secret of a URL's query or user. Every method does nothing by default. An
  * implementation is called from the run's threads, at once, so it must be safe for threads, and it must not throw.
  */
@@ -18,54 +19,54 @@ public interface EngineEvents {
     };
 
     /**
-     * A paginate started.
+     * A feed started.
      *
-     * @param paginate  the id of the paginate
-     * @param readAhead its read-ahead
+     * @param feed      the id of the feed
+     * @param readAhead the read-ahead of the run
      */
-    default void paginateStarted(String paginate, int readAhead) {
+    default void feedStarted(String feed, int readAhead) {
     }
 
     /**
-     * A page of a paginate started.
+     * A page of a feed started.
      *
-     * @param paginate the id of the paginate
+     * @param feed the id of the feed
      */
-    default void pageStarted(String paginate) {
+    default void pageStarted(String feed) {
     }
 
     /**
      * The steps of a page are done without a failure, and every page before it is complete; its items may still run.
      *
-     * @param paginate the id of the paginate
+     * @param feed the id of the feed
      */
-    default void pageStepsDone(String paginate) {
+    default void pageStepsDone(String feed) {
     }
 
     /**
      * A page is complete: its items are done, and it is written when it is kept.
      *
-     * @param paginate the id of the paginate
+     * @param feed the id of the feed
      */
-    default void pageComplete(String paginate) {
+    default void pageComplete(String feed) {
     }
 
     /**
-     * The items of a page of a paginate are counted.
+     * The items of a page of a feed are counted.
      *
-     * @param paginate the id of the paginate
-     * @param count    how many
+     * @param feed  the id of the feed
+     * @param count how many
      */
-    default void positionsExpected(String paginate, int count) {
+    default void positionsExpected(String feed, int count) {
     }
 
     /**
-     * Positions of a page of a paginate were released by the writer of the stream.
+     * Positions of a page of a feed were released by the writer of the stream.
      *
-     * @param paginate the id of the paginate
-     * @param count    how many
+     * @param feed  the id of the feed
+     * @param count how many
      */
-    default void positionsCompleted(String paginate, int count) {
+    default void positionsCompleted(String feed, int count) {
     }
 
     /**
@@ -125,14 +126,5 @@ public interface EngineEvents {
      * @param last  the last position
      */
     default void positionsReleased(String topic, String first, String last) {
-    }
-
-    /**
-     * A resume mark was read from the content store.
-     *
-     * @param topic    the topic
-     * @param position the last position, or {@code null} when the topic has none
-     */
-    default void positionRead(String topic, String position) {
     }
 }

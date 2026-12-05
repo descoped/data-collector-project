@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * How the entries of a page fan out, on the engine as it is (once ParallelHandlerTest): a page waits at each
- * threshold of data.collector.parallel.queueBuffer.threshold (J2), an entry that fails fails the run in a paginate
+ * threshold of data.collector.parallel.queueBuffer.threshold (J2), an entry that fails fails the run in a feed
  * and outside one (D6), and the entry limit is counted by each run on its own (E14). Each test is the text of a
  * specification (EngineCase) against a source it scripts: a feed of entries 1 to 100 in pages of five, in XML.
  */
@@ -122,18 +122,13 @@ class ItemsFanOutTest {
     }
 
     // each entry of the page asks for a target the source does not have (404, three attempts): the page fails, and
-    // with it the run
+    // with it the run. The blank: the page, one get or a feed
     static final String FAILING_ENTRIES = """
             specification FAN-OUT "failing entries" {
               topic "fan-out"
               header accept = "application/xml"
-              var start = "1"
-            %s
-              get page "https://source.test/events?position=1" {
-                items xpath '/feed/entry' key xpath '/entry/id' {
-                  call entry()
-                }
-              }
+
+              %s
 
               get entry "https://source.test/does-not-exist" {
                 accept 200..299
@@ -141,14 +136,21 @@ class ItemsFanOutTest {
             }
             """;
 
-    static final String IN_A_PAGINATE = """
+    static final String ONE_GET = """
+            get page "https://source.test/events?position=1" {
+                items xpath '/feed/entry' key xpath '/entry/id' {
+                  call entry()
+                }
+              }""";
 
-              paginate loop {
-                cursor fromPosition = start
-                until ${true}
-                call page()
-              }
-            """;
+    static final String IN_A_FEED = """
+            feed page "https://source.test/events?position=${from}" {
+                start from = 1
+                items xpath '/feed/entry' key xpath '/entry/id' {
+                  call entry()
+                }
+                next from = ${null}
+              }""";
 
     // a case whose pool has more threads than a page has entries (8 for 5), whatever the machine: every entry of the
     // page then starts before the first one has failed. With fewer threads than entries, the entries that wait for a
@@ -160,12 +162,12 @@ class ItemsFanOutTest {
         return engineCase;
     }
 
-    // the run failed with the refusal of an entry, as the last cause; in a paginate the failure is wrapped once more
-    static void assertEveryEntryFailed(EngineCase engineCase, Ending ending, boolean inAPaginate) throws InterruptedException {
+    // the run failed with the refusal of an entry, as the last cause; in a feed the failure is wrapped once more
+    static void assertEveryEntryFailed(EngineCase engineCase, Ending ending, boolean inAFeed) throws InterruptedException {
         assertEquals(Status.FAILED, ending.status());
         List<String> chain = ending.causes();
-        assertEquals(inAPaginate ? 3 : 2, chain.size(), chain::toString);
-        assertEquals(inAPaginate, chain.getFirst().startsWith("CompletionException: java.lang.IllegalStateException: No response received"),
+        assertEquals(inAFeed ? 3 : 2, chain.size(), chain::toString);
+        assertEquals(inAFeed, chain.getFirst().startsWith("CompletionException: java.lang.IllegalStateException: No response received"),
                 chain::toString);
         assertTrue(chain.get(chain.size() - 2).startsWith("IllegalStateException: No response received"), chain::toString);
         assertTrue(chain.getLast().startsWith("HttpErrorException: ") && chain.getLast().contains("[404]"), chain::toString);
@@ -179,24 +181,24 @@ class ItemsFanOutTest {
         assertEquals(List.of(), engineCase.positions(TOPIC));
     }
 
-    // the pagination joins the page's entries, so a failing entry fails the run. D6: only inside a paginate is the
-    // failure wrapped in a CompletionException (three causes here, two outside a paginate, in the test below)
+    // the feed joins the page's entries, so a failing entry fails the run. D6: only inside a feed is the failure
+    // wrapped in a CompletionException (three causes here, two outside a feed, in the test below)
     @Test
     @Tag("odd")
     @Timeout(120)
     void thatAFailingEntryFailsThePagination() throws Exception {
         try (EngineCase engineCase = everyEntryStartsCase()) {
-            assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted(IN_A_PAGINATE)), true);
-            assertEquals(List.of(), engineCase.positions(TOPIC + "-pages"));
+            assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted(IN_A_FEED)), true);
+            assertEquals(List.of(), engineCase.pages(TOPIC));
         }
     }
 
-    // #24: outside a paginate, the run waits for the entries it started, so a failing entry fails it too
+    // #24: outside a feed, the run waits for the entries it started, so a failing entry fails it too
     @Test
     @Timeout(120)
     void thatAFailingEntryFailsTheWorker() throws Exception {
         try (EngineCase engineCase = everyEntryStartsCase()) {
-            assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted("")), false);
+            assertEveryEntryFailed(engineCase, engineCase.run(FAILING_ENTRIES.formatted(ONE_GET)), false);
         }
     }
 
@@ -204,28 +206,23 @@ class ItemsFanOutTest {
     static final String LIMITED = """
             specification FAN-OUT "pages" {
               topic "fan-out"
-              limit 12 entries
               header accept = "application/xml"
               var nextPosition = "1"
 
-              paginate loop {
-                cursor fromPosition = nextPosition
-                until nextPosition is null
-                read-ahead 5
-                call page()
-              }
-
-              get page "https://source.test/events?position=${fromPosition}" {
+              feed loop "https://source.test/events?position=${fromPosition}" {
+                start fromPosition = ${nextPosition}
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }
-                next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
               }
             }
             """;
 
+    // a run with the task's limit of 12 and a read-ahead of 5
     List<String> limitedRun() throws InterruptedException {
         try (EngineCase engineCase = feedCase()) {
+            engineCase.settings().stopAtNumberOfIterations(12).readAhead(5);
             assertEquals(Status.COMPLETED, engineCase.run(LIMITED).status());
             return engineCase.positions(TOPIC);
         }

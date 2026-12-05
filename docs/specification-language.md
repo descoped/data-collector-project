@@ -2,7 +2,7 @@
 
 dc has a text language for specifications. This document describes it: the lexical rules, the grammar, the syntax
 tree, the mistakes the parser reports, the layout the formatter prints, how a text is read into dc's model, and what
-each part of a specification does when it runs: requests, paginates, steps, queries, expressions and positions.
+each part of a specification does when it runs: requests, feeds, steps, queries, expressions and positions.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
 reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
@@ -35,26 +35,17 @@ specification as text ([REST API](rest-api.md#put-tasks)).
 ```
 specification Enhetsregisteret "Collect enhetsregiseret" {
   topic "enhetsregister"
-  limit 499 entries
   header accept = "application/json"
 
   var baseURL  = "https://data.brreg.no/enhetsregisteret/api"
-  var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
   var pageSize = 20
 
-  paginate loop-pages-until-done {
-    cursor fromPage = nextPage
-    until nextPage is null
-    read-ahead 30
-    keep-pages
-    call enheter-page()
-  }
-
-  get enheter-page "${baseURL}/enheter/?page=${fromPage}&size=${pageSize}" {
+  feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
+    start page = 0
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet
     }
-    next nextPage = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
+    next page = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
   }
 }
 ```
@@ -91,7 +82,6 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 file       = "specification" name string "{" { header } function { function } "}" ;
 
 header     = "topic" string
-           | "limit" integer "entries"
            | "certificate" string
            | "header" data-name "=" value
            | "var" name [ "=" value ]
@@ -105,7 +95,7 @@ auth-request
            = method value "{" { request-line } { auth-step } "}" ;
 auth-step  = next | "expires" "after" query "seconds" ;
 
-function   = request | paginate ;
+function   = request | feed ;
 request    = method name value "{" { request-line } { step } "}" ;
 method     = "get" | "post" | "put" | "delete" ;
 request-line
@@ -118,14 +108,12 @@ request-line
 codes      = code { "," code } ;
 code       = integer [ ".." integer ] ;
 
-paginate   = "paginate" name "{" { paginate-line } call "}" ;
-paginate-line
-           = "cursor" name "=" name
-           | "until" ( name "is" "null" | expression )
-           | "read-ahead" integer
-           | "keep-pages" ;
+feed       = "feed" name value "{" { request-line } start { step } next [ stop ] "}" ;
+start      = "start" name "=" ( value | "get" value query ) ;
+stop       = "stop" "when" query comparison query ;
+comparison = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
 
-step       = call | items | each | store | next | "console" | process ;
+step       = call | items | each | store | process ;
 call       = "call" name "(" [ argument { "," argument } ] ")" [ "require" name { "," name } ] ;
 argument   = name "=" query ;
 items      = "items" query "key" query "{" { "var" name "=" query } { step } "}" ;
@@ -145,8 +133,8 @@ data-name  = name | string ;
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
 The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines
-of an items block before its steps, the call last in a paginate, the requests of a login before its headers, and a
-login request's lines before its `next` and `expires` lines. A line out of order is reported and read all the same. A
+of an items block before its steps, in a feed its request lines, then `start`, its steps, `next` and last `stop`, the
+requests of a login before its headers, and a login request's lines before its `next` and `expires` lines. A line out of order is reported and read all the same. A
 file holds one specification. A request of a login has no `auth` line: the parser takes the other request lines
 there.
 The grammar does not make a block unique: two `items` in one request parse. In a `store`, `true` and `false` are
@@ -157,15 +145,17 @@ store's state: dc sends it to another system or that system reads it, so it need
 a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/role" = "reader"`,
 `part "file[]" file "a.txt" = ...`, `with { "a b" = ... }`. Such a string is plain text: it holds no expression (a
 `$` before `{` is written `\$`), it is not empty, and it holds no control character, also none written as an
-escape. Every other name (of a function, a variable, an identity, a cursor, a binding, an argument, a query language)
+escape. Every other name (of a function, a variable, an identity, a paging value, a binding, an argument, a query
+language)
 is a name as the lexical rules say, and a string there is a mistake.
 
 **The function words in a `with` block and in a login.** An entry of a `with` block starts its line with its name, and
-that name can be `get`, `post`, `put`, `delete` or `paginate`. A function word first on its line starts a function,
+that name can be `get`, `post`, `put`, `delete` or `feed`. A function word first on its line starts a function,
 and closes the blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is
 an entry. In an `auth` block, a method word that a value follows starts a request of the login, which has no name:
-`post "${baseURL}/token" {`; it also closes a request of the login before it that misses its `}`. No other block has
-a line that starts with a name.
+`post "${baseURL}/token" {`; it also closes a request of the login before it that misses its `}`. In a feed, a `next`
+or a `stop` first on its line closes the items or each block before it that misses its `}`. No other block has a line
+that starts with a name.
 
 The words `fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `param`, `fragment`, `use` and `crawl` are kept for later
 versions of the language. Where a statement is expected, each is refused with "not yet supported".
@@ -191,14 +181,14 @@ and column of its start, from 1).
 | Production | Kinds |
 |---|---|
 | file | `SpecificationFile` (the specification and the comments after it), `Specification` |
-| header | `Header`: `Topic`, `Limit`, `Certificate`, `HeaderLine`, `Var`, `Identity`, `Auth` |
+| header | `Header`: `Topic`, `Certificate`, `HeaderLine`, `Var`, `Identity`, `Auth` |
 | jwt-line | `JwtLine`: `Bundle`, `Issuer`, `Audience`, `Scope`, `TimeToLive`, `Claim` |
 | auth-request, auth-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
-| function | `Function`: `Request` (with its `Method`), `Paginate` |
+| function | `Function`: `Request` (with its `Method`), `Feed` |
 | request-line | `RequestLine`: `HeaderLine`, `RequestAuth`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
 | codes, code | `Code` |
-| paginate-line | `PaginateLine`: `Cursor`, `UntilNull`, `UntilExpression`, `ReadAhead`, `KeepPages` |
-| step | `Step`: `Call`, `Items`, `Each`, `Store`, `Next`, `Console`, `Process` |
+| start, next, stop | `FeedLine`: `Start`, `Next`, `Stop` (with its `Comparison`) |
+| step | `Step`: `Call`, `Items`, `Each`, `Store`, `Process` |
 | argument | `Argument` |
 | `var` in items | `ItemVariable` |
 | `with` of store | `State`, `StateEntry` |
@@ -209,8 +199,8 @@ and column of its start, from 1).
 A value keeps what the author wrote and gives its cooked form too: a `StringLiteral` has its text as written, with
 its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; an `Expression` has its
 text as written and its source, without `${` and `}`; a `RawLiteral` has its text as written, with `''`, and the
-query; an `IntegerLiteral` has its text as written and its number, which is also the number of a `limit`, a
-`read-ahead`, a status code and a `retry`; a `BooleanLiteral` has its boolean. A `Name` has its text and how it is
+query; an `IntegerLiteral` has its text as written and its number, which is also the number of a status code and a
+`retry`; a `BooleanLiteral` has its boolean. A `Name` has its text and how it is
 written: the word, or, for a `data-name` written as a string, the string with its quotes and escapes (`isString()`),
 its text the string's text unescaped.
 
@@ -221,14 +211,14 @@ Nothing the author wrote is lost but the layout inside a statement (white space,
 lines).
 
 - A **statement** is a node an author writes on a line of its own: the specification, a header, a line of an
-  identity, a request of a login and its `next` and `expires` lines, a function, a request line, a paginate line, a
-  step, a `var` of an items block and an entry of a store's `with` block. Each has `Trivia`:
+  identity, a request of a login and its `next` and `expires` lines, a function, a request line, a feed's `start`,
+  `next` and `stop`, a step, a `var` of an items block and an entry of a store's `with` block. Each has `Trivia`:
   - `leading`: the comments on lines of their own before it, each with the blank lines before it, and the blank lines
     after the last comment;
   - `inner`: the comments between its own tokens, each anchored to the token it follows (its index, from 0, among
     the statement's tokens; the tokens of the statements nested in it are not counted);
   - `lineEnd`: the comment after its last token on the same line.
-- A **block** (the specification, an identity, a login and each of its requests, a request, a paginate, an items or
+- A **block** (the specification, an identity, a login and each of its requests, a request, a feed, an items or
   each block, a store's `with` block) has `close`: the comments and blank lines before its closing `}`.
 - `SpecificationFile.end` holds the comments and blank lines after the specification.
 
@@ -264,8 +254,8 @@ A message says what was expected there, with the words that fit, and what was fo
 line and column of its origin:
 
 ```
-15:7: expected var, a step (call, items, each, store, next, console, process) or '}', found 'sotre'
-19:3: expected '}' to close the request 'page' opened at 12:48, found 'get'
+15:7: expected var, a step (call, items, each, store, process) or '}', found 'sotre'
+19:3: expected '}' to close the feed 'page' opened at 12:48, found 'get'
 ```
 
 **A message never shows the text of a string, a raw literal or an expression**, since a specification may hold a
@@ -358,9 +348,9 @@ Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 specification EXAMPLE "Example" { topic "example"
 var baseURL="https://example.org/api"
 var pageSize = 20 // per page
-    get page "${baseURL}/items?size=${pageSize}" { items jq '.items[]' key jq '.id' {
+    feed page "${baseURL}/items?page=${page}&size=${pageSize}" { start page = 1 items jq '.items[]' key jq '.id' {
   call item(id=jq '.id', name = jq '.name') }
-next nextPage = // the next page
+next page = // the next page
   jq '.next' } }
 ```
 
@@ -370,7 +360,8 @@ specification EXAMPLE "Example" {
   var baseURL  = "https://example.org/api"
   var pageSize = 20 // per page
 
-  get page "${baseURL}/items?size=${pageSize}" {
+  feed page "${baseURL}/items?page=${page}&size=${pageSize}" {
+    start page = 1
     items jq '.items[]' key jq '.id' {
       call item(
         id = jq '.id',
@@ -378,7 +369,7 @@ specification EXAMPLE "Example" {
       )
     }
     // the next page
-    next nextPage = jq '.next'
+    next page = jq '.next'
   }
 }
 ```
@@ -434,8 +425,10 @@ Most lines map to one record each, as their names say. Where the text alone does
   are `LoginRequest`s, each with its method, URL, the lines a request has (`header`, `body` or `part`, `retry`,
   `accept`), its `next` lines and its `expires` query; its `header` lines collect by name as a request's do. A
   request's `auth name` line is its `login`, the login's id. The names of the `next` lines of one login are its own.
-- **Numbers.** A `paginate` without `read-ahead` has `readAhead` 0, and without `keep-pages` keeps no pages. A
-  duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
+- **A feed.** `feed name url { ... }` is a `Feed`: its request lines as a request's, its `start` a `Start` (a value,
+  or `get url query`, a request whose answer the query reads), its steps, its `next` a `Next` and its `stop` a `Stop`
+  of two queries and a `Comparison`.
+- **Durations.** A duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
 - **Plain text.** The name of the specification, the topic, the certificate, the bundle of an identity, the charset
   of a part, the processor of a `process` and the values of an `accept ... when` are plain text in the model: a
   string there holds no expression, and all but the values must not be empty.
@@ -458,12 +451,12 @@ twice, the second one.
 | `model.duplicate-state` | Two entries of the `with` block of a `store` with the same name. |
 | `model.duplicate-item-variable` | Two `var` lines of an `items` block with the same name. |
 | `model.duplicate-binding` | Two bindings in the `with` of a query with the same name. |
-| `model.duplicate-next` | Two `next` steps of one function, or two `next` lines of one login, with the same name. |
-| `model.repeated-line` | A second `topic`, `limit` or `certificate` in the specification; a second `auth`, `body` or `retry` in a request; a second `expires` in a request of a login; a second `cursor`, `until`, `read-ahead` or `keep-pages` in a paginate; a second line of a kind but `claim` in an identity. |
+| `model.duplicate-next` | Two `next` lines of one login with the same name. |
+| `model.repeated-line` | A second `topic` or `certificate` in the specification; a second `auth`, `body` or `retry` in a request or a feed; a second `expires` in a request of a login; a second `start`, `next` or `stop` in a feed; a second line of a kind but `claim` in an identity. |
 | `model.body-with-parts` | A request with both a `body` and `part` lines. |
 | `model.missing-topic` | A specification without a `topic`. |
-| `model.missing-line` | A paginate without `cursor` or `until`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
-| `model.out-of-range` | A status code that is not from 100 to 599, a `limit` below 1, a `read-ahead` below 0 or above 2147483647, or a duration of zero, below zero or too long to hold. |
+| `model.missing-line` | A feed without `start` or `next`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
+| `model.out-of-range` | A status code that is not from 100 to 599, or a duration of zero, below zero or too long to hold. |
 | `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
 | `model.as-without-expression` | `as` on a term that no expression term follows after `\|`. |
 | `model.expression-without-as` | An expression term after `\|` whose term before has no `as`. |
@@ -480,19 +473,21 @@ A specification without a function is the parser's mistake (`syntax.expected`), 
 part of the model it was read with, so that a later finding about the model can point into the text. A place gives
 itself as a diagnostic's `origin()` and `range()`.
 
-- The parts of the specification are found by kind: `specification()`, `topic()`, `limit()`, `certificate()`,
+- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`,
   `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
   line the author wrote.
 - A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
   index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the
-  `items` or `each` block it is in. The step of a paginate is its call, index 0.
+  `items` or `each` block it is in. The steps of a feed are its steps, between its `start` and its `next`.
 - A function, a step and their fields are found by a `StepAddress`, as a diagnostic of the compile names them
   (`find(address)`): `StepAddress.of("page").step("steps", 0).part("split")` is the split of the first step of the
   function `page`. A field is named as the model record's component; an element of a list field by its index and an
   entry of a map field by its key, as `StepAddress` writes them. A field that holds a value, a query or a name is the
-  text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part, `cursor`, `until`) is
-  that line. The input of a query is under its `input`, the raw literal of a language query under `text`, and the
-  expression of an `Eval` and its name under `expression` and `bind`.
+  text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part) is that line. The
+  `start`, `next` and `stop` of a feed are `.part("start")`, `.part("next")` and `.part("stop")`, each the line: the
+  start's `value`, or its `url` and `query`, the next's `query` and the stop's `left` and `right` are under them. The
+  input of a query is under its `input`, the raw literal of a language query under `text`, and the expression of an
+  `Eval` and its name under `expression` and `bind`.
 - An address with a call path, which a check on the model gives (`list#1/document#0`), is found in the last function
   on the path: `find` gives the place of the step in that function.
 - A login is found by its id (`login(id)`, its whole block) or by an address from `StepAddress.login(id)`, written
@@ -526,11 +521,11 @@ not compare the order of a map, so the two are equal as records all the same.
 
 Each writing is the mirror of a reading in [What the text means in the model](#what-the-text-means-in-the-model):
 
-- The lines of the specification are in the order `topic`, `limit`, `header`, `certificate`, `var`, `identity`,
-  `auth`, and those of a request in the order `auth`, `header`, `body` or `part`, `retry`, `accept`. A login has its
-  requests in order, each with its request lines, then its `next` lines, then its `expires`; then its headers. A specification without an entry
-  limit has no `limit` line, a variable without a value is `var name`, and a header is one line for each of its
-  values.
+- The lines of the specification are in the order `topic`, `header`, `certificate`, `var`, `identity`, `auth`, and
+  those of a request and of a feed in the order `auth`, `header`, `body` or `part`, `retry`, `accept`. A feed has its
+  request lines, then `start`, its steps, `next`, and `stop` when it has one. A login has its requests in order, each
+  with its request lines, then its `next` lines, then its `expires`; then its headers. A variable without a value is
+  `var name`, and a header is one line for each of its values.
 - A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, a line feed, a
   carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. An
   `Expression` is `${...}`. Plain text (the name of the specification, the topic, the certificate, a bundle, a
@@ -544,7 +539,6 @@ Each writing is the mirror of a reading in [What the text means in the model](#w
   `${...}`, a number, `true` or `false`, and a template `true` is the string `"true"`. An empty state is no `with`.
 - A multipart body is its `part` lines; one `Accept` is one `accept` line, and a range of one code is the code
   alone; a duration is written in the largest of `h`, `m`, `s` and `ms` that gives it in a whole number.
-- A paginate with `readAhead` 0 has no `read-ahead` line, and one that keeps no pages no `keep-pages` line.
 
 ### What the text cannot say
 
@@ -557,7 +551,7 @@ never shows the text of a template, an expression or a query: it names the field
 
 | Code | What the model holds |
 |---|---|
-| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a variable, an identity, a cursor, a binding, an argument, a query language) that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
+| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
 | `print.line-break` | A line break (`\n`) in the text of a query or in an expression, also an expression of a template: a raw literal and an expression have no escape for it. A string holds one as `\n`. |
 | `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
 | `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
@@ -568,7 +562,7 @@ never shows the text of a template, an expression or a query: it names the field
 | `print.unknown-start` | A start that is not a function of the specification. |
 | `print.duplicate-identity` | Two identities with the same id. |
 | `print.duplicate-auth` | Two logins with the same id. |
-| `print.duplicate-next` | Two `Next` steps of one function, or two `next` values of one login, with the same name. |
+| `print.duplicate-next` | Two `next` values of one login with the same name. |
 | `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
 
 The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
@@ -588,23 +582,22 @@ probably a mistake.
 | Code | Severity | What is wrong |
 |---|---|---|
 | `check.no-start-function` | error | The start of the specification is not one of its functions. No address; the field is `start`. |
-| `check.unknown-function` | error | A call, a step or the page of a paginate, names a function the specification does not have. The field is `target`. |
+| `check.unknown-function` | error | A call names a function the specification does not have. The field is `target`. |
 | `check.cycle` | error | Functions that the start function reaches call each other in a cycle. Reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`); the cycle is not followed. |
 | `check.unknown-identity` | error | A `body ... sign` names an identity the specification does not have. The address is the request's `body`, the field `sign`. |
 | `check.unknown-auth` | error | A request's `auth` line names a login the specification does not have. The address is the request, the field `login`. |
 | `check.more-than-one-items` | error | A request has more than one `items` step directly in it; each one after the first is reported. |
 | `check.nested-items` | error | An `items` step is inside another `items` or an `each`, in its function or through the calls that reach it. |
-| `check.nested-next` | error | A `next` step is inside `items` or `each`, and not directly in its function. |
+| `check.next-name` | error | The `next` of a feed names another value than its `start`: a feed has one paging value, which its start sets and its next gives again. The address is the feed's `next`, the field `name`. |
 | `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. A function the start function does not reach is not followed: it is reported as unreachable only. |
-| `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request: a key, a variable, an argument, an `each`, a `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
+| `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request or a feed: a key, a variable, an argument, an `each`, a feed's `start`, `next` or `stop`, a login's `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
 | `check.header-name` | error | A header of a request, or of the specification, has a name that is not a token of HTTP: ASCII letters, digits and the characters ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it. The field is `headers`. |
 | `check.unreachable-function` | warning | No call path from the start function reaches a function, so it never runs. |
 | `check.header-case` | warning | Two headers of one request, or of the specification, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |
 | `check.too-large` | error | The model is larger than the checks follow: more than 100 000 steps along its call paths, or an address more than 1 000 segments deep. |
 
 The address of a finding is in the model's terms, as the source map reads it: the function's id, then the index path
-of the step through the `steps` of the function and of the `items` and `each` steps it is in; the call of a paginate
-is its `page`, index 0. A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside
+of the step through the `steps` of the function and of the `items` and `each` steps it is in. A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside
 `items` through a call) has the address from the start function, through each call on the path
 (`list#1/document#0`), and is reported once, at the first path that reaches it so. Every other finding has its
 address in its function alone and is found in every function, reached or not. The field is the model record's
@@ -619,14 +612,14 @@ the model without recursion, and past their limits they stop with `check.too-lar
 are reached. The 16 example documents give no diagnostic.
 
 What the checks do not look at: an expression, a template or a query (a variable nothing writes and a `require` name,
-which the check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), an `until` that
-is not a boolean), and what dc cannot run although the records fit together, which the check of a specification
+which the check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), a feed whose URL
+does not read its paging value, which it finds too), and what dc cannot run although the records fit together, which the check of a specification
 reports with its `lower.` codes ([Architecture](architecture.md#the-check-of-a-specification)).
 
 A diagnostic of a text or a query (`expression.*`, `query.*`) has the address of the part of the model that holds
 the text, which the source map finds: the server places it at the text itself. A value of a record is its record's
 address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language query's
-`text`, an `Eval`'s `expression`, the `variable` of a `cursor` or of an `until`, the `expression` of an `until`); a
+`text`, an `Eval`'s `expression`, a feed start's `value`); a
 value in a list or a map has an address of its own and no field (a header's value `:headers[name][i]`, a state entry
 `:state[name]`); the issuer and the time to live of the identity of a signed body are at the body's `sign`. A header
 or a variable of the specification has no address, and no place.
@@ -640,14 +633,13 @@ runs the start function, the first function of the text. How the engine is built
 ### The specification
 
 - **`topic`** is the topic the run publishes to; a topic given to the worker (`WorkerBuilder.topic`) replaces it for
-  the whole run: the run reads its resume marks from it and publishes to it.
+  the whole run: the run reads its page marks from it and publishes to it.
 - **`var`** lines are evaluated once, when the run starts, before the start function, in the written order. A value
   that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); a whole
   number is a `Long` and `true` or `false` a `Boolean` (`var pageSize = 20`); any other value is kept as it is, and a
   `var` without a value is `null`. An expression reads the variables written before it with their evaluated values,
   a variable written after it as written (not evaluated: its text, or its number or boolean), the variables given to
-  the worker, `ENV`, the functions and `contentStream` on the run's topic; a name that is none of
-  these refuses the specification (`variable.unset`). A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
+  the worker, `ENV` and the functions; a name that is none of these refuses the specification (`variable.unset`). A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
   never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
   evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
   names the variable and shows no value.
@@ -656,11 +648,6 @@ runs the start function, the first function of the text. How the engine is built
   both have is sent with both values, the specification's first.
   When the specification has no header, the headers given to the worker (`WorkerBuilder.header`) are sent instead, as
   written.
-- **`limit n entries`** ends the stream early: the count adds one for each `items` step that runs and one for each
-  item started, from -1, and an item is not started once the count has reached the limit; the stream ends there. So
-  `limit 26 entries` on pages of 10 writes 24 entries. The page the limit cuts is not kept (see
-  [Page documents](#page-documents)), so a later run writes the rest of it. A limit given to the worker
-  (`WorkerBuilder.stopAtNumberOfIterations`) wins over the specification's.
 - **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
   [Client certificates](developer-guide.md#client-certificates).
 
@@ -694,33 +681,65 @@ that fails ends the function there, and the steps after it do not run.
   are read from. The file is deleted when the steps of its function have ended, however they end, and when the
   request fails.
 
-### Paginate
+### Feeds
 
-A `paginate` calls its page function once for each page, reading pages ahead, until a page ends the stream or its
-`until` holds.
+A `feed` asks for a source page by page: one request for each page, its steps on each page's response, and the paging
+value, which its URL reads, moved on from page to page. A feed is a function, and is called as any function is.
 
-- **`cursor alias = variable`**: each page starts with the value of `variable` as `alias`, with its type: a number
-  stays a number on every page. The first page takes it from the variables the paginate is called with; each later
-  page from the `next` values of the page before it, or else as the first page had it. A call path to the paginate
-  that does not set `variable` refuses the specification (`variable.unset`); after a `process` step, which the check
-  cannot see through, a `variable` the processor did not set gives the cursor `null`.
-- **`until variable is null`** holds when the page's `next` value of that name is `null`. **`until ${...}`** is an
-  expression over that page's `next` values only, with their types, without `ENV`: in moveit's example
-  `${nextPage > totalPages}` compares two numbers, read by jq. A failure of the expression fails the run, and a value
-  that is not a boolean fails it inside a `CompletionException`. An `until` that reads a name that is not a `next` of
-  its page function refuses the specification (`variable.unset`).
-- A page whose items step finds no items ends the stream: the paging ends at it, and its `until` is not evaluated. A
-  page whose function has no items pages on.
-- **`read-ahead n`**: the next page is asked for once the last page's steps are done, its `until` does not hold and it
-  did not end the stream, while fewer than `n` positions are counted and not yet published, over all pages so far.
-  With `read-ahead 0` (the default) the pages are read one at a time: the next page is asked for when the last one is
-  complete. Pages complete in order.
-- **`keep-pages`** writes each page's response body to `<topic>-pages` under the cursor (content key `page`) when the
-  page is complete; see [Page documents](#page-documents).
-- **`call page(...)`**: the page function's arguments are read from the response of the page before it, and on the
-  first page from the response of the function that called the paginate. A paginate that is the start function has
-  no response before its first page: its arguments are not set there, and a read of them refuses the specification
-  (`variable.unset`). A paginate gives nothing back to its caller.
+```
+feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
+  start page = 0
+  items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
+    store enhet
+  }
+  next page = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
+}
+```
+
+- **The request lines** (`auth`, `header`, `body` or `part`, `retry`, `accept`) are those of a request, and are sent
+  with every page; a feed is a `get`. The URL must read the paging value: a URL that does not would ask for the same
+  page again and again, and refuses the specification (`variable.paging-unread`).
+- **`start name = value`** gives the paging value of the first page, with its type: `start page = 0` is the number 0.
+  **`start name = get "url" query`** asks for it: the request is sent once, with the feed's request lines, and the
+  query reads the first paging value from its answer (Enhetsregisteret's updates start at the first update of a page
+  of one). A start reads the feed's variables, never its paging value. A start that gives `null` asks for no page: the
+  feed has nothing to start from, and ends.
+- **The steps** run on each page's response, as a request's steps do; a page sees the feed's variables and its paging
+  value, under its name.
+- **`next name = query`** reads the paging value of the next page from the page, with its type. The name is the
+  start's: a feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
+- **`stop when value op value`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`, by one rule
+  whatever query gave them. A number is a number of any type (`2` equals `2.0`), and so is a text that reads as one:
+  an optional minus, digits, and an optional decimal part after a point (`"10"`, `"-2.5"`), spaces around it left
+  out. XPath, regex and CSS give text, and their `"10"` is the number 10, so `"10" >= "9"` holds and `"2" >= "10"`
+  does not.
+  - `<`, `<=`, `>` and `>=` compare numbers only. A value that is not a number (a text that does not read as one, a
+    boolean, `null`, a list) fails the page, with a message that names the feed and the side, never the value.
+  - `=` and `!=` compare two numbers as numbers (`"2"` equals `2`), and any other two values as they are: a text
+    equals the same text, a boolean the same boolean, `null` only `null`.
+
+  A value that no call path sets refuses the specification (`variable.unset`).
+
+**A feed ends** at the first of these, and only there:
+
+1. a page's `next` gives `null` (also when the query finds nothing);
+2. a page has no items: its `items` step finds none (a feed without an `items` step goes on until 1 or 3);
+3. its `stop when` holds on a page.
+
+The page that ends the feed is complete, and kept when it has items. `stop when` is asked after the page's steps; a
+page without items ends the feed before it is asked.
+
+**Pages complete in order.** The next page is asked for once the last page's steps are done and the feed does not
+end at it. How far ahead the feed reads is the task's read-ahead ([Task settings](#task-settings)): with 0, the
+default, the next page is asked for when the last one is complete; with `n`, while fewer than `n` positions are counted
+and not yet published, over all pages so far.
+
+**Every complete page is kept**: its response body is written to `<topic>-pages` (content key `page`) under its page
+mark, from which a later run resumes ([Resuming](#resuming)). A page the entry limit cut is not kept.
+
+**A feed gives nothing back** to its caller. Its variables are those of the call of it: a call's arguments are read
+from the caller's document once, and are the same on every page. A feed that is the start function has no caller, so a
+variable its URL reads that nothing sets refuses the specification (`variable.unset`).
 
 ### Steps
 
@@ -729,14 +748,12 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   then each item's steps run on a thread of its own, at most `data.collector.worker.threads` items at once; the items
   of a response split by a query are waited for after every `data.collector.parallel.queueBuffer.threshold` items
   when that is set, and those of `json-items` or `xml-items` after every thousand. A response without items ends the
-  stream, and the function's later steps do not run. Once an item has failed, or the entry limit has ended the
+  stream, and the function's later steps do not run. Once an item has failed, or the task's entry limit has ended the
   stream, no item starts any more and the rest of the response is not read.
 - **`store key`** buffers content under the position of the item it is in, with the content key `key` (a template).
   Directly in `items` it stores the item itself, with the state of its `with` block (each value a template); in an
   `each`, or in a function called from the item, it stores the response of its function, without state. An item that stores nothing is no message and holds nothing back. A `store` must be inside `items` on every
   call path ([Checks on the model](#checks-on-the-model)).
-- **`next name = query`** reads a value for the next page from the function's response, with its type (see
-  [Queries](#queries)), after its items are counted, or where the first `next` is when the function has no items.
 - **`call function(name = query, ...) require names`** runs another function. Each argument is read, in order, from the
   document of the step the call is in (its function's response, the item, or the element of an `each`), each seeing
   those before it; then every `require` name must be set: a call path on which one is not refuses the specification
@@ -753,8 +770,22 @@ A `paginate` calls its page function once for each page, reading pages ahead, un
   back are variables of the later steps of the function. The step fails when a name it `yields` is not among them.
   A processor can give back any name, so the check of the variables reads nothing after a `process` step on its path
   as not set: such a read is neither refused nor warned about, and fails the run when the processor did not set it.
-- **`console`** logs, at DEBUG, the response's status and URL (masked), the variables (secret values masked) and the
-  document the step reads.
+
+### Task settings
+
+Three things are how a run goes, not what it collects, and are settings of the task, not lines of
+the text: `PUT /tasks?limit=…&read-ahead=…&debug=…` ([REST API](rest-api.md#put-tasks)), or the worker's builder
+(`stopAtNumberOfIterations`, `readAhead`, `debug`). What a task does not give is the default of the configuration's
+`data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`
+([Administration](administration.md#task-settings)).
+
+- **`limit`** ends the stream early: the count adds one for each `items` step that runs and one for each item
+  started, from -1, and an item is not started once the count has reached the limit; the stream ends there. So a
+  limit of 26 on pages of 10 writes 24 entries. The page the limit cuts is not kept, so a later run writes the rest of
+  it. Without a limit, the stream ends where the source does.
+- **`read-ahead`** is how many positions a feed reads ahead of what is published (above); 0 by default.
+- **`debug`** logs, at INFO, each response a run fetches: its status and URL (masked), the variables (secret values
+  masked) and the document.
 
 ### Queries
 
@@ -783,7 +814,7 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
   item is stored as the element's HTML, as it was in the page. As a value, `css 'h2'` gives the text of the first
   element found, its white space joined as a browser shows it, and a selector that ends in `::attr(name)` gives that
   element's attribute: `css 'a[rel=next]::attr(href)'` is the link of the next page. An element or an attribute that
-  is not there gives `null`, so a paginate whose last page has no next link ends with `until nextPage is null`. A
+  is not there gives `null`, so a feed whose last page has no next link ends there: its `next` gives `null`. A
   query that gives an attribute splits nothing, and as the split of `items` or `each` refuses the specification
   (`query.not-a-split`). CSS takes no binding.
 - **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
@@ -799,9 +830,9 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
 
 **A value keeps its type.** jq gives a whole number as a `Long` (also one written `2.0`) and any other number as a
 `BigDecimal`, a boolean as a `Boolean`, a string as a `String` and JSON's `null` as `null`; an object or an array
-gives `null`. XPath, regex, CSS and `body` give text, and an expression its value with its type. A `next` value, a
-call's argument, an item's `var` line, the cursor and a binding hold a value with its type, so `cast.toLong` is needed
-only for a number read as text (XPath, regex, CSS, `contentStream`). An item's key, its position, is the text of its
+gives `null`. XPath, regex, CSS and `body` give text, and an expression its value with its type. A paging value, a
+call's argument, an item's `var` line and a binding hold a value with its type, so `cast.toLong` is needed only for a
+number read as text (XPath, regex, CSS). An item's key, its position, is the text of its
 value, and so are the input of a regex and the value an `accept ... when` compares. A value is written into a text as
 [How a value is evaluated](#how-a-value-is-evaluated) says.
 
@@ -817,7 +848,7 @@ the binding and the variable, never a value. In moveit's example the folder to d
 specification, and the query that finds its id binds it:
 
 ```
-call loop(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
 ```
 
 ### Identities
@@ -845,7 +876,7 @@ auth moveit {
   header Authorization = "Bearer ${token}"
 }
 
-get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
+feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}" {
   auth moveit
   ...
 }
@@ -883,7 +914,7 @@ get page "${baseURL}/api/v1/folders/${folderId}/files?page=${nextPage}" {
 
 ### A dry run of one page
 
-A dry run tries one request function against a response saved from its source, with nothing sent and nothing stored,
+A dry run tries one request function, or one page of a feed, against a response saved from its source, with nothing sent and nothing stored,
 and tells what a run would do with that response. The server answers it at
 [`POST /specifications/dry-run?function=<id>`](rest-api.md#post-specificationsdry-run); in Java it is
 `DryRun.run(model, function, savedResponse, variables, configuration)` (`io.descoped.dc.core.executor`). Save a page
@@ -895,18 +926,17 @@ for that page:
 
 1. The text is read and checked as `PUT /tasks` checks it; a text with an error is answered with its diagnostics.
 2. The specification's variables are evaluated, as at the start of a run; a variable given to the dry run wins and is
-   not evaluated. `contentStream` sees a topic no run has written to, so `lastOrInitialPosition` gives its initial
-   value.
-3. When a paginate calls the function as its page, it runs as that paginate's first page: its cursor is the value of
-   the cursor's variable, as the paginate finds it. Give that variable (or the cursor's alias) as a variable of the
-   dry run to try a later page: with `cursor fromPage = nextPage`, the variable `nextPage = 3` tries the page from 3.
+   not evaluated.
+3. A feed runs one page: its paging value is the variable of its name when the dry run gives one, or else its start's
+   value. Give it to try a later page: with `start page = 0`, the variable `page = 3` tries page 3. A feed whose start
+   is a request needs its paging value given: a dry run has one answer, the page's.
 4. The function's request is made, as a run makes it, and answered with the saved response. `accept` checks the
    answer; an answer it refuses fails the page at once, without a second attempt.
 5. The steps run on the response: the items are split and keyed, each item's steps run, and what a `store` would
    buffer is told by position. A `call` is told, with its own arguments and the request its function would send
-   first, and is not followed: the called function sends nothing and stores nothing. A `console` logs nothing.
-6. The `next` values are read, the paginate's `until` is evaluated on them, and the dry run tells whether the page
-   would be kept in `<topic>-pages`, and at which position.
+   first, and is not followed: the called function sends nothing and stores nothing.
+6. A feed's `next` is read and its `stop` asked: the dry run tells the next paging value, whether the feed ends at the
+   page (`ends`), and the page mark the page would be kept under in `<topic>-pages`.
 
 A step that fails ends the page, as in a run; the dry run tells the failure, with what the steps did before it.
 
@@ -919,10 +949,9 @@ What a dry run cannot do:
   certificate bundle, and the request a call would send is made with its body.
 - **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
   run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
-- **A `require`** of the page's call needs its names as variables of the dry run, as the page's call would read them
-  from the response before it.
-- **The entry limit** is not applied, neither the specification's `limit` nor one given to a worker, and **the
-  store's limits** are not checked: a dry run stores nothing.
+- **The variables of a call of the function** are not set, since the function runs alone: give them as variables of
+  the dry run.
+- **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
 - **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
   which its requests follow in a run, does not apply.
 - On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
@@ -952,10 +981,9 @@ Examples from the shipped specifications:
 
 ```
 "${baseURL}/api/events?position=${fromPosition}&pageSize=10"
-${contentStream.lastOrInitialPosition(1)}
-${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
 ${ENV.'maskinporten.clientId'}
-${nextPage > totalPages}
+${cast.toLong(lastSequence) + 1}
+${currentPageNumber + 1}
 ```
 
 ### How a value is evaluated
@@ -970,7 +998,6 @@ Each value is evaluated in one of these ways:
   (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
   URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
 - **value**: the first `${...}` is evaluated and its value is kept with its type; the text around it is dropped.
-- **condition**: the value of the expression must be a boolean.
 
 | Part | Evaluation | When |
 |---|---|---|
@@ -980,7 +1007,8 @@ Each value is evaluated in one of these ways:
 | `body text`, `body form` | template | each request, once before its attempts |
 | `issuer`, `ttl` of an identity | template, over the run's variables as they are | each grant |
 | other lines of an identity, `part` lines | not evaluated | |
-| `until ${...}` | condition, over the page's `next` values, with their types | each page, when its steps are done |
+| `start` of a feed | value, for a value that holds an expression; a number or a boolean is itself | once, when the feed starts and resumes from no page mark |
+| `next` and `stop when` of a feed | queries: an expression in them is a value, with its type | each page, when its steps are done |
 | `store` key, values of its `with` block | template | each `store` |
 | an expression in a query (`as n \| ${...}`) | value, with its type | each evaluation of the query |
 
@@ -1000,7 +1028,7 @@ is a value, and its text is not looked at. Each wrong expression is one `Diagnos
 - the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
   for one JEXL does not parse;
 - the address of the part of the model that holds the text, and the field: the record's component (`url`, `value` of
-  a body, `key` of a store, `expression` of an `Eval`, `variable` of a cursor), or, for a value in a list or a map, an
+  a body, `key` of a store, `expression` of an `Eval`, `value` of a feed's start), or, for a value in a list or a map, an
   address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer
   and the time to live of the identity of a signed body are at the body's `sign`. A header or a variable of the
   specification has no address, and the field `headers[name]` or `variables[name]`;
@@ -1071,8 +1099,8 @@ What it looks at:
 - every expression of a template (a URL, a header, a body, the key and the state of a `store`, the issuer and the time
   to live of an identity, a header of the specification at each request), the expression of a query (`as n | ${...}`)
   and of a `var` of the specification;
-- every binding of a query, every `require` name, the variable of a `cursor`;
-- an `until`, which sees only the `next` values of its page function, without `ENV`;
+- every binding of a query and every `require` name;
+- the `start`, `next` and `stop when` of a feed, and whether its URL reads its paging value (`variable.paging-unread`);
 - each login a request reached from the start function uses, once, in its own scope (below).
 
 Who sets a variable, as the engine does it:
@@ -1080,13 +1108,12 @@ Who sets a variable, as the engine does it:
 - the run: every `var` of the specification and every variable given to the worker (`WorkerBuilder.variable`, so
   `SpecificationCheck.of(model, names)` takes their names; `POST /specifications/validate` and the server's tasks
   have none). A `var` reads the others: one written after it is its text as written;
-- a paginate: each page sees the cursor's alias, and a page after the first the `next` values of the page before it;
-  the arguments of its page call are read from the response before the page, which the first page of a paginate that
-  is the start function does not have;
+- a feed: its `start` sees the feed's variables, those of the call of it; each page sees them and the paging value,
+  under the start's name, and so do its steps, its `next` and its `stop when`. A feed that is the start function has
+  only the run's variables;
 - a call: its arguments, in order, each seeing those before it; the called function sees its caller's variables and
   gives nothing back;
-- a request function: its `next` values, for the steps after its `items` or its first `next`; an item: its `position`
-  and its `var` lines, each seeing those before it;
+- an item: its `position` and its `var` lines, each seeing those before it;
 - a `process` step: anything. No read after a `process` step on its path is a finding, neither an error nor a
   warning: what a processor gives back cannot be known before the run;
 - a login: it sees the run's variables only, and its requests the `next` values of the requests before them (see
@@ -1094,41 +1121,41 @@ Who sets a variable, as the engine does it:
   a login sees only the run's variables.
 
 What an expression reads is what JEXL in strict mode fails on when the name is not set. The bound names (`ENV`,
-`cast`, `convert`, `contentStream` and the names of the `ExpressionFunctions` providers) are never findings. A read
+`cast`, `convert` and the names of the `ExpressionFunctions` providers) are never findings. A read
 JEXL protects is not one either: `${x ?? 'a'}`, the condition of `${x ? a : b}` and `${x ?: b}`, and a name a property
 or a method follows (`${x.y}`, `${x.length()}`), which gives `null`. `${empty(x)}`, `${x == null}`, `${size(x)}` and
 `${x[0]}` fail on an `x` that is not set, and are refused. A branch of `? :` and the right side of `&&` and `||` are read
 whether a run takes them or not.
 
 The diagnostic has the address of the part that holds what reads the variable, and its field, as for a wrong
-expression (`url`, `value` of a body, `key` of a store, `expression` of an `Eval` or an `until`, `bindings`, `require`
-of a call, `variable` of a cursor or an `until`), in its function when one call path reaches the function, and with
-the call path of the first path that does not set the variable when more than one does (`start#1/doc`). A header or
-a variable of the specification has no address, and the field `headers[name]` or `variables[name]`. The message names
-the variable and where it is read, never a value or a text. For example, a paginate whose cursor nothing sets and
-whose `until` reads a variable of the specification
+expression (`url`, `value` of a body or of a feed's start, `key` of a store, `expression` of an `Eval`, `bindings`,
+`require` of a call), in its function when one call path reaches the function, and with the call path of the first
+path that does not set the variable when more than one does (`start#1/doc`). A header or a variable of the
+specification has no address, and the field `headers[name]` or `variables[name]`. The message names the variable and
+where it is read, never a value or a text. For example, a feed whose start reads a variable nothing sets, and whose
+URL does not read its paging value
 
 ```
-var max = "3"
-
-paginate loop {
-  cursor fromPage = never
-  until ${nextPage > max}
-  call page()
+feed loop "https://source.test/items" {
+  start from = ${never}
+  items jq '.items[]' key jq '.id' {
+    store item
+  }
+  next from = jq '.next'
 }
 ```
 
 is refused with
 
 ```text
-ERROR variable.unset loop:cursor (variable): The variable never is the cursor of the paginate loop, and a call path from the start function to it does not set it
-ERROR variable.unset loop:until (expression): The until of the paginate loop reads max, which is not a next value of its page function page: an until sees only the next values of its page, without ENV
+ERROR variable.paging-unread loop (url): The URL of the feed loop does not read its paging value from: every page would ask for the same URL; write ${from} where the page goes
+ERROR variable.unset loop:start (value): The variable never is read by the start of the feed loop, and a call path from the start function to it does not set it
 ```
 
 ### Variables
 
-An expression sees the variables of the step it is in: the run's variables, a page's cursor and the `next` values of
-the page before it, a call's arguments, an item's `position` and `var` lines, and what a `process` step set. A read of
+An expression sees the variables of the step it is in: the run's variables, a feed's paging value, a call's
+arguments, an item's `position` and `var` lines, and what a `process` step set. A read of
 a variable that is not set is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)). The
 JEXL engine runs in strict mode: after a `process` step, a variable that is not set fails the evaluation, and the error
 is logged with the text of the expression and the names of the current variables, never their values. The text is
@@ -1136,7 +1163,7 @@ always one of the specification, never a variable given to the worker or a value
 
 ### Functions
 
-Every evaluation binds four objects, and the functions of every `io.descoped.dc.api.el.ExpressionFunctions` provider
+Every evaluation binds three objects, and the functions of every `io.descoped.dc.api.el.ExpressionFunctions` provider
 under its name:
 
 | Name | Class | Members |
@@ -1144,29 +1171,15 @@ under its name:
 | `ENV` | `Map` | The keys of the worker's configuration that start with `spec.`, without that prefix: `spec.maskinporten.clientId` is read as `ENV.'maskinporten.clientId'` (keys with dots are quoted). No other configuration value is visible. In the server the configuration is the server's: configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties. |
 | `cast` | `ELCast` | `toInteger(value)`, `toLong(value)`, `toFloat(value)`, `toDouble(value)`: the text of the value, a text or a number written as a template writes it, read as a number of that type (`toLong("5")` and `toLong(5)` are `5`). A `null` argument gives `null`. |
 | `convert` | `ELConvert` | `utcDateToEpoc(String)`: the epoch second of an ISO date-time. A date with an offset or zone is read with it; one without is read as UTC. |
-| `contentStream` | `ELContentStream` | See below. |
 
-`contentStream` reads the last published position of the run's topic from the content store. All positions are
-strings.
-
-| Method | Returns |
-|---|---|
-| `hasLastPosition()` | `true` if the topic has a last position. |
-| `lastPosition()` | The last position of the topic, or `null`. |
-| `lastOrInitialPosition(value)` | The last position, or `value` (a string, `Integer` or `Long`) as text if there is none. |
-| `hasLastPagePosition()` | `true` if the topic `<topic>-pages` has a last position. |
-| `lastPagePosition()` | The last position of `<topic>-pages`, or `null`. |
-| `lastOrInitialPagePosition(value)` | The last page position, or `value` as text. |
-
-These functions fail with `Topic is null!` when no topic is set, and with `ContentStore is null or closed!` when there
-is no open content store.
+An expression does not read the stream: where a run resumes is dc's, from its page marks ([Resuming](#resuming)).
 
 A deployment adds functions of its own, for example to sign requests for a service with a security scheme of its own,
 as a provider of `ExpressionFunctions` (`provides` in its `module-info.java` and `META-INF/services`): `name()` is the
 name expressions use, and the public methods of the object `functions()` returns can be called, as
 `${sign.hmac(body)}`. The providers are loaded once, when the first expression is compiled, and the object is shared by
 every expression of every worker, so it must be thread-safe. A name that is not an identifier, is taken, or is one of
-the four above makes every evaluation of an expression fail with an error that names it. See the
+the three above makes every evaluation of an expression fail with an error that names it. See the
 [developer guide](developer-guide.md#expression-functions).
 
 ### Security of expressions
@@ -1177,7 +1190,7 @@ expression can call only
 
 - the methods of `String`, `CharSequence`, the number classes, `Boolean` and `Character` (`java.lang`), `BigInteger`
   and `BigDecimal`, and `java.util` (the collections that variables hold);
-- `cast`, `convert`, `contentStream` and the registered `ExpressionFunctions`.
+- `cast`, `convert` and the registered `ExpressionFunctions`.
 
 `new(...)`, imports, pragmas, annotations, loops and scripts are turned off, so an expression cannot create an object
 or reach a class. A call of anything else is not made: like navigation through `null` (JEXL's default), it gives
@@ -1201,25 +1214,55 @@ message. A position twice, in a page or across pages, is published twice.
 
 ### Page documents
 
-With `keep-pages`, each page's response body is published to `<topic>-pages`, with content key `page`, at the
-position given by the cursor, when the page is complete: when every item of it, and of every page before it, is
-published. A page without items, a failed page and a page the entry limit cut are not kept, so the page topic's last
-position is always the last complete page.
+Each complete page of a feed is published to `<topic>-pages`, with the content key `page`, when every item of it, and
+of every page before it, is published. Its position is its **page mark**, a JSON object:
+
+```
+{"feed":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
+```
+
+- `feed`: the id of the feed;
+- `values`: a hash (16 hex digits of a SHA-256) of the values the feed's request reads besides its paging value, so
+  that the same feed for another folder or another account is another feed. Exactly these count, read from the text
+  of the feed's URL and of its own `header` lines:
+  - each variable they read (an argument of the call, a `var` of the specification, a variable the worker is given),
+    by its name and its value as text, or as unset;
+  - each key of `ENV` they read (`${ENV.'folder'}`), by its key and its value; `ENV[name]` and a method of `ENV` read
+    every key of it.
+
+  Left out: the paging value; a header whose name is secret (`Authorization`, a header a login gives, the
+  [secret headers](administration.md#secrets-in-logs-messages-and-health)) with all it reads; and a variable or a key of
+  `ENV` whose name is secret (it holds `key`, `token`, `secret`, `signature` or `password`, or is a secret header's).
+  So no digest of a secret is written to the stream, and a new key or token resumes the feed instead of starting it
+  over. The specification's and the worker's headers, and an `auth`, do not count;
+- `page`: the paging value of the page, with its type (a number is a number, a text a text);
+- `next`: the paging value of the page after it, or `null` when the feed ended at the page.
+
+A page without items, a failed page and a page the entry limit cut are not kept, so the last page mark is always that
+of the last complete page.
+
+A page mark is a position, and is at most as long as a position of the content store may be
+(`rawdata.limits.max-position-bytes`, 2,000 bytes in UTF-8 by default). It holds two paging values, so a feed that
+pages by a continuation token needs a token of less than about half that: a mark that is longer fails the feed at that
+page, with a message that names the feed and the limit, never the token. The page's entries are written; the page and
+the pages after it are not, and a later run that meets the same token fails the same way.
 
 ### Resuming
 
-`contentStream.lastOrInitialPosition(initial)` in a `var` of the specification reads the last published position
-when the run starts, once. A specification resumes from where the last run stopped by computing its first request
-from that value, for example `${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}` for sequence numbers, or by
-passing it to an API that gives the entries after a position. `lastOrInitialPagePosition` does the same with the page
-topic: the last complete page.
+Where a run resumes is dc's, and a specification says nothing about it. When a run starts, dc reads the last page mark
+of `<topic>-pages` and the last position of the topic. A feed whose id and values are those of the mark starts from
+the mark's `next`, or, when the feed ended at that page, from the page itself; any other feed starts from its `start`.
+So a feed resumes from the page after the last one it completed, and a feed that ended asks its last page again to
+see whether the source has grown.
 
-A position that a run committed is never written again. A resumed run that fetches the last complete page again (for
-example by resuming on `lastOrInitialPagePosition` without moving on) does not write its page document again, and
-writes only the entries after the topic's last position: those the page gained since, when the source's last page
-grows. The page topic keeps the document as it was first written. In the first page that holds the topic's last
-position, the entries up to and including it are not written again either. A specification may therefore resume on
-the last entry, on the next page or on the last page; the stream holds each position once.
+A position that a run committed is never written again. A resumed run that asks for its last complete page again does
+not write its page document again, and writes only the entries after the topic's last position: those the page gained
+since, when the source's last page grows. The page topic keeps the document as it was first written. In the first
+page that holds the topic's last position, the entries up to and including it are not written again either. The
+stream holds each position once.
+
+Only the last page mark of the topic is read: a specification with two feeds resumes the one that wrote the last
+page, and starts the other from its start.
 
 ## Configuration keys that affect a specification
 
@@ -1236,6 +1279,9 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
 | `data.collector.worker.threads` | number of processors + 2 | The most items a run works on at once. |
+| `data.collector.task.limit` | not set | The entry limit of a task that gives none ([Task settings](#task-settings)). |
+| `data.collector.task.read-ahead` | `0` | The read-ahead of a task that gives none. |
+| `data.collector.task.debug` | `false` | Whether a task that does not say logs each response it fetches. |
 | `content.stream.connector` | `discarding` (the server's `application-defaults.properties` sets `rawdata`) | Content store provider. |
 
 ## Further examples
@@ -1245,11 +1291,11 @@ tests of data-collector-core.
 
 | File | Shows |
 |---|---|
-| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A JSON API paged with jq, an expression for the next page |
-| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A `get` start function that computes inputs with expressions and calls a paginate; `console` |
+| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A feed of a JSON API paged with jq, an expression for the next page |
+| [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A feed whose start is a request: the first update of a page of one |
 | [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
 | [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | A login of two requests: a Maskinporten JWT grant (`identity`, `body form sign`) exchanged for an Altinn token (`body`); `each`, the state of a `store` |
-| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from `ENV` values, an `until` expression, a binding |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from `ENV` values, a `stop when` that compares two numbers, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `accept ... when` |

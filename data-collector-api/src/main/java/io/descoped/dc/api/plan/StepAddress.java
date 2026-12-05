@@ -15,7 +15,7 @@ import java.util.Objects;
  * {@code :field[name]}, and parts nest. Field names are the record component names of the model. For example:
  * <pre>
  * loop                                  a function
- * loop#0                                its first step, the call of a paginate
+ * loop#0                                its first step
  * list#1.0:split:input                  the input of the split of a step in the block of the second step
  * list#1/document#0                     the first step of the function the second step of list calls
  * page:accept[0]                        the first accept of a request

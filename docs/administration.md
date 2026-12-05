@@ -211,6 +211,21 @@ stops the start.
 |---|---|---|
 | `data.collector.worker.stop.timeoutInSeconds` | 30 | When the server stops, how long it waits for the running tasks it cancels before it closes the content store. It waits as long for the integrity checks, and as long for the recoveries, it stops: up to three times the value in all. Give the container at least that long to stop (`docker stop --time`, `stop_grace_period`, `terminationGracePeriodSeconds`); Docker's default is 10 seconds. |
 
+### Task settings
+
+The defaults of a task's settings, which `PUT /tasks?limit=…&read-ahead=…&debug=…` gives each task
+([REST API](rest-api.md#put-tasks)). A task that gives a setting uses its own; one that does not uses these. A
+`Worker` built in Java reads them from its configuration, and its builder's `stopAtNumberOfIterations`, `readAhead`
+and `debug` win over them. The server checks the three when it starts: a value its key does not take (a limit below
+1, a read-ahead below 0, a debug other than `true` or `false`) stops the start with a message that names the key, never
+the value. A blank value is not set.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.task.limit` | not set | The entry limit: the stream ends early, once the count of entries started and of `items` steps after the first reaches it. A whole number from 1. Not set: no limit. |
+| `data.collector.task.read-ahead` | 0 | How many positions a feed reads ahead of what is published: the next page is asked for while fewer than this are counted and not yet published. A whole number from 0; 0 asks for the next page once a page is complete. |
+| `data.collector.task.debug` | `false` | `true` or `false`. `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the variables (secret values masked) and the document. |
+
 ### Secrets in logs, messages and health
 
 dc keeps secrets out of its logs, exception messages, `/health` and message manifests:
@@ -230,8 +245,8 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   that logger on. A token endpoint's error body can echo the credentials it was sent: turn that logger on only where
   such a log may hold them. jq's own message for a failed query, which can quote a value, goes to `DEBUG` of
   `io.descoped.dc.core.engine.QueryRunner`.
-- **Variables** of a failed expression are logged by name only; the `console` step masks the values of variables
-  whose names are secret, as for headers.
+- **Variables** of a failed expression are logged by name only; the `debug` setting of a task masks the values of
+  variables whose names are secret, as for headers.
 - **Configuration values** are masked on `/health`.
 - **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
   values and state whose names are secret, as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the server's configuration as `ENV`, so no

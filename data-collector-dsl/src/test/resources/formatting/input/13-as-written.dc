@@ -1,11 +1,11 @@
 specification WRITTEN "As written" {
   topic "a \"quoted\" \\ \$ text, ${ x }"
-  limit 0010 entries
   var a = ${ cast.toLong( x )+1 }
 
-  get page "${ base }/p?q=${q}" {
+  feed page "${ base }/p?q=${q}" {
     retry while 404 every 0500ms
     accept 0200..0206
+    start n = 0010
     items jq '.a[] | select(.b == ''c'')' key xpath   '/a/@b' {
       store "file-${ id }"
     }

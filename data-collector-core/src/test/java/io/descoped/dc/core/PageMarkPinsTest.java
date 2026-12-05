@@ -1,0 +1,234 @@
+package io.descoped.dc.core;
+
+import io.descoped.dc.core.EngineCase.Ending;
+import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import javax.inject.Inject;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * Pins of the page mark a feed keeps in <topic>-pages, and of when a later run resumes from it: the values of the
+ * mark are the variables and the ENV keys the feed's URL and its own headers read, by their values, except those under
+ * a secret name. The same feed with other such values starts over; with the same, it resumes, also when a secret
+ * changed. Each test is the text of a specification (EngineCase) against a source it scripts.
+ *
+ * The feed's pages: page 0 and page 1 have one item each and the next page; page 2 has none, which ends the stream.
+ */
+@ExtendWith(TestServerExtension.class)
+class PageMarkPinsTest {
+
+    static final String TOPIC = "marks";
+    static final String GET = "GET ";
+
+    // a feed called with the folder of the list's answer
+    static final String CALLED = """
+            specification MARKS "called" {
+              topic "marks"
+
+              get folders "https://source.test/folders" {
+                call files(folder = jq '.folder')
+              }
+
+              feed files "https://source.test/${folder}/files?page=${page}" {
+                start page = 0
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+              }
+            }
+            """;
+
+    // a feed whose folder is a key of the configuration
+    static final String CONFIGURED = """
+            specification MARKS "configured" {
+              topic "marks"
+
+              feed files "https://source.test/${ENV.'folder'}/files?page=${page}" {
+                start page = 0
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+              }
+            }
+            """;
+
+    // a feed that sends a secret: a header of a secret name, and a variable of a secret name in its URL
+    static final String SECRET = """
+            specification MARKS "secret" {
+              topic "marks"
+
+              feed files "https://source.test/a/files?page=${page}&key=${apiKey}" {
+                header Authorization = "Bearer ${credential}"
+                start page = 0
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+              }
+            }
+            """;
+
+    @Inject
+    TestServer testServer;
+
+    // the folders list answers the folder of the reference; a folder's pages are as the class says
+    static Answer source(Received request, AtomicReference<String> folder) {
+        if ("/folders".equals(request.path())) {
+            return Answer.json("{\"folder\": \"" + folder.get() + "\"}");
+        }
+        String name = request.path().split("/")[1];
+        int page = Integer.parseInt(request.query("page"));
+        if (page >= 2) {
+            return Answer.json("{\"items\": []}");
+        }
+        return Answer.json("{\"items\": [{\"id\": \"%s%d\"}], \"next\": %d}".formatted(name, page, page + 1));
+    }
+
+    static List<String> files(String folder, int... pages) {
+        return Arrays.stream(pages).mapToObj(page -> GET + "/" + folder + "/files?page=" + page).toList();
+    }
+
+    // a run that completes; the requests it sent, the source's lines cleared before it
+    static List<String> run(EngineCase engineCase, String text) throws InterruptedException {
+        int before = engineCase.source().lines().size();
+        Ending ending = engineCase.run(text);
+        assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        List<String> lines = engineCase.source().lines();
+        return lines.subList(before, lines.size()).stream()
+                .map(line -> line.replaceAll("&key=[^ ]*", ""))
+                .toList();
+    }
+
+    // the same feed called with the same argument resumes from its mark: the second run asks for page 2 only; called
+    // with another, it is another feed and starts over at page 0
+    @Test
+    @Timeout(120)
+    void thatAFeedResumesForTheSameArgumentAndStartsOverForAnother() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            AtomicReference<String> folder = new AtomicReference<>("a");
+            engineCase.source().script(request -> source(request, folder));
+
+            List<String> first = run(engineCase, CALLED);
+            List<String> again = run(engineCase, CALLED);
+            folder.set("b");
+            List<String> other = run(engineCase, CALLED);
+
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 2)), again);
+            assertEquals(concat(List.of(GET + "/folders"), files("b", 0, 1, 2)), other);
+            assertEquals(List.of("a0", "a1", "b0", "b1"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // a key of ENV the URL reads counts by its value: the folder of the configuration changed, and the feed starts over
+    @Test
+    @Timeout(120)
+    void thatAFeedStartsOverWhenTheEnvKeyItReadsChanges() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> source(request, new AtomicReference<>()));
+
+            engineCase.settings().configure("spec.folder", "a");
+            List<String> first = run(engineCase, CONFIGURED);
+            List<String> again = run(engineCase, CONFIGURED);
+            engineCase.settings().configure("spec.folder", "b");
+            List<String> other = run(engineCase, CONFIGURED);
+
+            assertEquals(files("a", 0, 1, 2), first);
+            assertEquals(files("a", 2), again);
+            assertEquals(files("b", 0, 1, 2), other);
+        }
+    }
+
+    // a secret is no value of the mark: a header of a secret name and a variable of a secret name do not count, so a
+    // new credential and a new key resume the feed, and the mark is that of a feed that reads nothing besides its page
+    @Test
+    @Timeout(120)
+    void thatASecretDoesNotChangeTheMark() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> source(request, new AtomicReference<>()));
+
+            engineCase.settings().variable("credential", "first-credential").variable("apiKey", "first-key");
+            List<String> first = run(engineCase, SECRET);
+            List<String> marks = engineCase.positions(TOPIC + "-pages");
+            engineCase.settings().variable("credential", "second-credential").variable("apiKey", "second-key");
+            List<String> again = run(engineCase, SECRET);
+
+            assertEquals(files("a", 0, 1, 2), first);
+            assertEquals(files("a", 2), again);
+            assertEquals(2, marks.size());
+            String none = PageMark.hash(Map.of());
+            marks.forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
+        }
+    }
+
+    // a key of ENV that is not secret counts: the mark of a feed that reads one is not that of a feed that reads nothing
+    @Test
+    @Timeout(120)
+    void thatAnEnvKeyThatIsNotSecretCountsInTheMark() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> source(request, new AtomicReference<>()));
+
+            engineCase.settings().configure("spec.folder", "a");
+            run(engineCase, CONFIGURED);
+            List<String> marks = engineCase.positions(TOPIC + "-pages");
+
+            assertNotEquals(PageMark.hash(Map.of()), PageMark.parse(marks.getFirst()).values());
+        }
+    }
+
+    // a mark longer than a position of the store fails the feed at the page, with a message that names the feed and
+    // the limit, never the paging value: a later run could not resume from it
+    @Test
+    @Timeout(120)
+    void thatAPageMarkLongerThanAPositionFailsTheFeed() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            String token = "t".repeat(2500);
+            engineCase.source().script(request -> Answer.json(
+                    "{\"items\": [{\"id\": \"1\"}], \"next\": \"" + token + "\"}"));
+
+            Ending ending = engineCase.run("""
+                    specification MARKS "long" {
+                      topic "marks"
+
+                      feed files "https://source.test/files?token=${token}" {
+                        start token = "first"
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
+                        next token = jq '.next'
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.FAILED, ending.status());
+            String causes = ending.causes().toString();
+            assertTrue(causes.contains("The page mark of the feed 'files' is "), causes);
+            assertTrue(causes.contains("a position of the content store is at most 2000 bytes"), causes);
+            assertFalse(causes.contains(token.substring(0, 100)), "the message never shows the token");
+            assertEquals(List.of(), engineCase.positions(TOPIC + "-pages"));
+        }
+    }
+
+    static List<String> concat(List<String> first, List<String> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
+    }
+}

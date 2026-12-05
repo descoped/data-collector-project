@@ -13,8 +13,7 @@ specification S "s" {
     }
   }
 
-  paginate loop {
-    read-ahead 5
+  feed loop "https://example.org/items?page=${fromPage}" {
     call page()
   }
 

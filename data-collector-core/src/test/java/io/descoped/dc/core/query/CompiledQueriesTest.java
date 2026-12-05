@@ -228,13 +228,15 @@ class CompiledQueriesTest {
     @Test
     void thatARegularExpressionThatDoesNotCompileIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read(start("""
-                    next next = jq '.next' | regex 'position=([0-9]+'
+                    items jq '.items[]' key jq '.next' | regex 'position=([0-9]+' {
+                      store entry
+                    }
                 """)));
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
         assertEquals(SYNTAX, diagnostic.code());
-        assertEquals("start#0:query", diagnostic.address().toString());
+        assertEquals("start#0:key", diagnostic.address().toString());
         assertEquals(TEXT, diagnostic.field());
         assertEquals(new Diagnostic.Range(16, 16), diagnostic.range());
         assertEquals("The regular expression \"position=([0-9]+\" does not compile: Unclosed group near index 16",

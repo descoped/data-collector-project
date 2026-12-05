@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Values with types: a literal of the text, a jq result, an XPath result, a regex match and an expression in a query
- * each keep the type they have, in a {@code next} value, a call argument and an item's {@code var} line, and a value
+ * each keep the type they have, in a call argument and an item's {@code var} line, and a value
  * that is not text is written into a text as its decimal text, {@code true} or {@code false}. Each kind is tried on a
  * page with a dry run, which tells the values with their types, as the engine reads them in a run.
  */
@@ -40,24 +40,29 @@ class TypedValuesTest {
                   store item
                   call doc(count = ${count}, plus = jq '.count' as c | ${c + 1}, id = jq '.id')
                 }
-                next whole = jq '.whole'
-                next decimal = jq '.decimal'
-                next wholeDecimal = jq '.wholeDecimal'
-                next yes = jq '.yes'
-                next text = jq '.text'
-                next nothing = jq '.nothing'
-                next object = jq '.object'
-                next array = jq '.array'
-                next plus = jq '.whole' as n | ${n + 1}
-                next sum = ${perPage + below}
-                next sizeValue = ${perPage}
-                next flagValue = ${flag}
-                next found = jq '.items[] | select(.count == $limit) | .id' with { limit }
-                next digits = jq '.whole' | regex '[0-9]+'
+                call values(
+                  whole = jq '.whole',
+                  decimal = jq '.decimal',
+                  wholeDecimal = jq '.wholeDecimal',
+                  yes = jq '.yes',
+                  text = jq '.text',
+                  nothing = jq '.nothing',
+                  object = jq '.object',
+                  array = jq '.array',
+                  plus = jq '.whole' as n | ${n + 1},
+                  sum = ${perPage + below},
+                  sizeValue = ${perPage},
+                  flagValue = ${flag},
+                  found = jq '.items[] | select(.count == $limit) | .id' with { limit },
+                  digits = jq '.whole' | regex '[0-9]+'
+                )
               }
 
               get doc "https://source.test/doc?count=${count}" {
                 store doc
+              }
+
+              get values "https://source.test/values" {
               }
             }
             """;
@@ -70,13 +75,23 @@ class TypedValuesTest {
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }
-                next sequence = xpath '/feed/sequence'
-                next plus = xpath '/feed/sequence' as s | ${cast.toLong(s) + 1}
-                next joined = xpath '/feed/sequence' as s | ${s + 1}
-                next digits = xpath '/feed/sequence' | regex '[0-9]+'
+                call values(
+                  sequence = xpath '/feed/sequence',
+                  plus = xpath '/feed/sequence' as s | ${cast.toLong(s) + 1},
+                  joined = xpath '/feed/sequence' as s | ${s + 1},
+                  digits = xpath '/feed/sequence' | regex '[0-9]+'
+                )
+              }
+
+              get values "https://source.test/values" {
               }
             }
             """;
+
+    // the arguments of the call of the page's values
+    static Map<String, Object> values(DryRun.Result result) {
+        return result.calls().getFirst().arguments();
+    }
 
     static DryRun.Result dryRun(String text, String function, String contentType, String body) {
         return DryRun.run(TextModels.read(text), function, new DryRun.SavedResponse(200,
@@ -91,9 +106,9 @@ class TypedValuesTest {
         DryRun.Result result = dryRun(JQ_PAGE, "page", "application/json", JSON);
 
         assertEquals("https://source.test/items?size=5&below=-1&flag=true", result.request().url());
-        assertEquals(5L, result.next().get("sizeValue"));
-        assertEquals(Boolean.TRUE, result.next().get("flagValue"));
-        assertEquals(4L, result.next().get("sum"));
+        assertEquals(5L, values(result).get("sizeValue"));
+        assertEquals(Boolean.TRUE, values(result).get("flagValue"));
+        assertEquals(4L, values(result).get("sum"));
     }
 
     // jq: a whole number is a Long, also one written 2.0; any other number a BigDecimal; a boolean a Boolean; a string
@@ -101,7 +116,7 @@ class TypedValuesTest {
     @Test
     @Timeout(60)
     void thatAJqResultKeepsItsType() {
-        Map<String, Object> next = dryRun(JQ_PAGE, "page", "application/json", JSON).next();
+        Map<String, Object> next = values(dryRun(JQ_PAGE, "page", "application/json", JSON));
 
         assertEquals(5L, next.get("whole"));
         assertEquals(new BigDecimal("1.5"), next.get("decimal"));
@@ -117,21 +132,21 @@ class TypedValuesTest {
     @Test
     @Timeout(60)
     void thatAnExpressionInAQueryKeepsItsType() {
-        assertEquals(6L, dryRun(JQ_PAGE, "page", "application/json", JSON).next().get("plus"));
+        assertEquals(6L, values(dryRun(JQ_PAGE, "page", "application/json", JSON)).get("plus"));
     }
 
     // a binding gives jq the variable with its type: the number 2 finds the item whose count is 2
     @Test
     @Timeout(60)
     void thatABindingGivesJqANumber() {
-        assertEquals("b", dryRun(JQ_PAGE, "page", "application/json", JSON).next().get("found"));
+        assertEquals("b", values(dryRun(JQ_PAGE, "page", "application/json", JSON)).get("found"));
     }
 
     // a regex reads the text of its input: the number 5 is the text 5
     @Test
     @Timeout(60)
     void thatARegexReadsTheTextOfANumber() {
-        assertEquals("5", dryRun(JQ_PAGE, "page", "application/json", JSON).next().get("digits"));
+        assertEquals("5", values(dryRun(JQ_PAGE, "page", "application/json", JSON)).get("digits"));
     }
 
     // an item's var line and a call's arguments keep their types; the URL of the call writes the number as 2
@@ -153,8 +168,8 @@ class TypedValuesTest {
     @Test
     @Timeout(60)
     void thatXPathGivesText() {
-        Map<String, Object> next = dryRun(XML_PAGE, "feed", "application/xml", """
-                <feed><sequence>5</sequence><entry><id>1</id></entry></feed>""").next();
+        Map<String, Object> next = values(dryRun(XML_PAGE, "feed", "application/xml", """
+                <feed><sequence>5</sequence><entry><id>1</id></entry></feed>"""));
 
         assertEquals("5", next.get("sequence"));
         assertEquals(6L, next.get("plus"));

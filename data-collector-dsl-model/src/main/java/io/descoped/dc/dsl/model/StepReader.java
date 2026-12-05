@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Console;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -11,7 +10,6 @@ import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Next;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.StateEntry;
@@ -60,8 +58,6 @@ final class StepReader {
             case Each each -> new io.descoped.dc.api.model.Each(QueryReader.query(reading, each.query(),
                     at.part(SPLIT)), steps(each.steps(), at));
             case Store store -> store(store, at);
-            case Next next -> next(next, at);
-            case io.descoped.dc.dsl.syntax.Console _ -> new Console();
             case Process process -> process(process, at);
         };
     }
@@ -121,13 +117,6 @@ final class StepReader {
             }
         }
         return new io.descoped.dc.api.model.Store(key, state);
-    }
-
-    private io.descoped.dc.api.model.Next next(Next next, StepAddress at) {
-        reading.put(at.part("name"), next.name().span());
-        reading.unique(reading.nextNames(), next.name(), ModelCodes.DUPLICATE_NEXT, "the next value");
-        return new io.descoped.dc.api.model.Next(next.name().text(),
-                QueryReader.query(reading, next.query(), at.part("query")));
     }
 
     private ProcessStep process(Process process, StepAddress at) {

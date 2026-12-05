@@ -24,7 +24,7 @@ class HealthWorkerResourceTest {
     static final String TOPIC = "topic-1";
 
     static RunEvent runEvent(UUID workerId) {
-        return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new NodeEvent(workerId, "Paginate", "loop"),
+        return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new NodeEvent(workerId, "Feed", "loop"),
                 TOPIC, new RunEvent.Settings(20, 15, Map.of("accept", List.of("application/json")), "test-certs", 2, 2));
     }
 
@@ -54,7 +54,8 @@ class HealthWorkerResourceTest {
 
         monitor.runStarted(runEvent(otherWorkerId));
         monitor.requestCompleted(new NodeEvent(otherWorkerId, "Get", "page"), Duration.ofMillis(5));
-        monitor.positionRead(new PositionEvent(otherWorkerId, TOPIC, "1"));
+        PositionEvent other = new PositionEvent(otherWorkerId, TOPIC, "1");
+        monitor.positionsReleased(other, other);
 
         HealthWorkerMonitor.WorkerInfo info = monitor.build();
         assertNull(info.status);
@@ -70,17 +71,17 @@ class HealthWorkerResourceTest {
         HealthWorkerResource workerResource = new HealthWorkerResource(workerId, contentStreamMonitor);
         HealthWorkerMonitor workerMonitor = workerResource.getMonitor();
         NodeEvent get = new NodeEvent(workerId, "Get", "page");
-        NodeEvent paginate = new NodeEvent(workerId, "Paginate", "loop");
+        NodeEvent feed = new NodeEvent(workerId, "Feed", "loop");
 
         workerMonitor.runStarted(runEvent(workerId));
         for (int i = 0; i < 200; i++) {
             workerMonitor.requestCompleted(get, Duration.ofMillis(300 * 100));
         }
         workerMonitor.attemptFailed(get, 1);
-        workerMonitor.pageStarted(paginate);
-        workerMonitor.positionsExpected(paginate, 250);
-        workerMonitor.positionsCompleted(paginate, 200);
-        workerMonitor.positionRead(new PositionEvent(workerId, TOPIC, "200"));
+        workerMonitor.pageStarted(feed);
+        workerMonitor.positionsExpected(feed, 250);
+        workerMonitor.positionsCompleted(feed, 200);
+        workerMonitor.positionsReleased(new PositionEvent(workerId, TOPIC, "1"), new PositionEvent(workerId, TOPIC, "200"));
 
         contentStreamMonitor.updateLastSeen();
         contentStreamMonitor.incrementPaginationDocumentCount();
@@ -99,7 +100,7 @@ class HealthWorkerResourceTest {
 
         assertTrue(json.contains("\"" + TOPIC + "\""), json);
         assertTrue(json.contains("\"test spec\""), json);
-        assertEquals("Paginate", rootNode.get(workerResource.name()).at("/start-function").asText(), json);
+        assertEquals("Feed", rootNode.get(workerResource.name()).at("/start-function").asText(), json);
         ObjectNode worker = (ObjectNode) rootNode.get(workerResource.name());
         assertEquals(200, worker.at("/request-info/request-count").asInt(), json);
         assertEquals(30000, worker.at("/request-info/avg-request-duration-millis").asInt(), json);

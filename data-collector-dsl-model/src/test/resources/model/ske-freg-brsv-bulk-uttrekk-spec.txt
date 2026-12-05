@@ -2,7 +2,6 @@ Specification
   id "SKE-FREG-BRSV-UTTREKK-BATCH"
   name "Collect FREG BRSV Bulk Uttrekk"
   topic "freg-brsv-uttrekk-komplett"
-  entryLimit null
   headers {}
   variables
     "clientId"
@@ -12,8 +11,6 @@ Specification
     "ProduksjonURL"
       Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
     "fromFeedSequence"
-      Literal 0
-    "nextBatch"
       Literal 0
   certificate null
   identities
@@ -78,9 +75,8 @@ Specification
       retry null
       accept []
       steps
-        Console
         Call
-          target "loop"
+          target "batches"
           arguments
             "jobId"
               LanguageQuery
@@ -89,35 +85,24 @@ Specification
                 input null
                 bindings {}
           require ["jobId"]
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "fromBatch"
-          variable "nextBatch"
-      until
-        IsNull
-          variable "nextBatch"
-      readAhead 100000
-      keepPages false
-      page
-        Call
-          target "batch-list"
-          arguments {}
-          require ["jobId", "fromBatch"]
-    Request
-      id "batch-list"
-      method GET
+    Feed
+      id "batches"
       url
-        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}"
+        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${batch}"
       login "maskinporten"
       headers {}
-      body null
       retry
         Retry
           status 404
           every PT15S
       accept []
+      start
+        Start
+          name "batch"
+          value
+            Literal 0
+          url null
+          query null
       steps
         Items
           split
@@ -148,14 +133,16 @@ Specification
                     input null
                     bindings {}
               require []
+      next
         Next
-          name "nextBatch"
+          name "batch"
           query
             Eval
               input null
               bind null
               expression
-                Expression "fromBatch + 1"
+                Expression "batch + 1"
+      stop null
     Request
       id "person-document"
       method GET

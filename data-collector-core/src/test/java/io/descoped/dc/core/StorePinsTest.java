@@ -210,19 +210,12 @@ class StorePinsTest {
                       topic "store"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
                     }
                     """);
@@ -232,7 +225,7 @@ class StorePinsTest {
             assertEquals(List.of("1", "2", "2", "3"), messages.stream().map(Message::position).toList());
             assertEquals(List.of("{\"id\":\"1\",\"v\":\"a\"}", "{\"id\":\"2\",\"v\":\"b\"}", "{\"id\":\"2\",\"v\":\"c\"}",
                     "{\"id\":\"3\",\"v\":\"d\"}"), messages.stream().map(message -> message.text(ITEM)).toList());
-            assertEquals(List.of("0", "1"), engineCase.positions(PAGES_TOPIC));
+            assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
         }
     }
 
@@ -293,8 +286,8 @@ class StorePinsTest {
     }
 
     // B9: a kept page whose items are read with json-items is kept with an empty body: the streamed response has
-    // none. The until holds after the page, so the paginate ends after it. Four threads: with json-items the page's thread
-    // waits for its items and each item holds two threads (F21), so too few threads would hang the run
+    // none. Its next is null, so the feed ends after it. Four threads: with json-items the page's thread waits for its
+    // items and each item holds two threads (F21), so too few threads would hang the run
     @Test
     @Timeout(120)
     void thatAKeptPageReadWithJsonItemsHasAnEmptyBody() throws Exception {
@@ -306,18 +299,12 @@ class StorePinsTest {
                       topic "store"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until ${true}
-                        read-ahead 1
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         items json-items key jq '.id' {
                           store item
                         }
+                        next fromPage = ${null}
                       }
                     }
                     """);
@@ -325,7 +312,7 @@ class StorePinsTest {
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
             List<Message> pages = engineCase.messages(PAGES_TOPIC);
-            assertEquals(List.of("0"), pages.stream().map(Message::position).toList());
+            assertEquals(List.of("0"), engineCase.pages(TOPIC));
             assertArrayEquals(new byte[0], pages.getFirst().contents().get("page"));
             assertTrue(pages.getFirst().contents().containsKey(MANIFEST));
         }

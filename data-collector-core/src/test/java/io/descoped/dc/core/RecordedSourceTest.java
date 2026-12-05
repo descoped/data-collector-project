@@ -38,29 +38,19 @@ class RecordedSourceTest {
     TestServer testServer;
 
     // the specification of the recording: its pages of two items, each item stored at its id, the pages kept. The
-    // blanks: an entry limit and the query that splits a page into its items
+    // blank: the query that splits a page into its items
     static final String SPECIFICATION = """
             specification SAMPLE-ITEMS "items" {
               topic "sample-items"
-              %s
               header accept = "application/json"
 
-              var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
-
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 5
-                keep-pages
-                call page()
-              }
-
-              get page "https://api.example.test/api/items?page=${fromPage}&size=2" {
+              feed loop "https://api.example.test/api/items?page=${fromPage}&size=2" {
                 accept 200
+                start fromPage = 0
                 items %s key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
             }
             """;
@@ -71,12 +61,7 @@ class RecordedSourceTest {
 
     // the specification with another query that splits a page into its items
     static String text(String items) {
-        return SPECIFICATION.formatted("", items);
-    }
-
-    // the specification with an entry limit
-    static String text(int limit) {
-        return SPECIFICATION.formatted("limit " + limit + " entries", "jq '.items[]'");
+        return SPECIFICATION.formatted(items);
     }
 
     // a case whose requests to api.example.test go to the recording

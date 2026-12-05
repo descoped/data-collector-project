@@ -60,13 +60,9 @@ final class DryRunAnswer {
             calls(itemNode.putArray("calls"), item.calls());
         }
         calls(answer.putArray("calls"), result.calls());
-        values(answer.putObject("next"), result.next());
+        value(answer, "next", result.next());
         answer.put("endOfStream", result.endOfStream());
-        if (result.until() == null) {
-            answer.putNull("until");
-        } else {
-            answer.put("until", result.until());
-        }
+        value(answer, "ends", result.ends());
         answer.put("keptPage", result.keptPage());
         answer.put("failure", result.failure());
         answer.set("diagnostics", DiagnosticsAnswer.array(diagnostics));
@@ -109,18 +105,20 @@ final class DryRunAnswer {
     }
 
     private static void values(ObjectNode node, Map<String, Object> values) {
-        values.forEach((name, value) -> {
-            switch (value) {
-                case null -> node.putNull(name);
-                case String text -> node.put(name, text);
-                case Boolean bool -> node.put(name, bool);
-                case Integer number -> node.put(name, number);
-                case Long number -> node.put(name, number);
-                case Double number -> node.put(name, number);
-                case BigDecimal number -> node.put(name, number);
-                default -> node.put(name, value.toString());
-            }
-        });
+        values.forEach((name, value) -> value(node, name, value));
+    }
+
+    private static void value(ObjectNode node, String name, Object value) {
+        switch (value) {
+            case null -> node.putNull(name);
+            case String text -> node.put(name, text);
+            case Boolean bool -> node.put(name, bool);
+            case Integer number -> node.put(name, number);
+            case Long number -> node.put(name, number);
+            case Double number -> node.put(name, number);
+            case BigDecimal number -> node.put(name, number);
+            default -> node.put(name, value.toString());
+        }
     }
 
     private static void send(HttpServerExchange exchange, int status, String json) {

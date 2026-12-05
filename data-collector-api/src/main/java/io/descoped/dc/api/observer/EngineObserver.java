@@ -108,55 +108,55 @@ public interface EngineObserver {
     }
 
     /**
-     * A paginate completed the steps of a page.
+     * A feed completed the steps of a page.
      *
-     * @param paginate the paginate
+     * @param feed the feed
      */
-    default void pageCompleted(NodeEvent paginate) {
+    default void pageCompleted(NodeEvent feed) {
     }
 
     /**
-     * A paginate starts.
+     * A feed starts.
      *
-     * @param paginate          the paginate
-     * @param prefetchThreshold its read-ahead: the number of pending positions below which it fetches the next page
+     * @param feed      the feed
+     * @param readAhead the read-ahead of the run: the number of pending positions below which it fetches the next page
      */
-    default void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
+    default void feedStarted(NodeEvent feed, int readAhead) {
     }
 
     /**
-     * A paginate starts to fetch a page.
+     * A feed starts to fetch a page.
      *
-     * @param paginate the paginate
+     * @param feed the feed
      */
-    default void pageStarted(NodeEvent paginate) {
+    default void pageStarted(NodeEvent feed) {
     }
 
     /**
-     * Every entry of a page a paginate completed has completed; told after {@link #pageCompleted(NodeEvent)}, and not
+     * Every entry of a page a feed completed has completed; told after {@link #pageCompleted(NodeEvent)}, and not
      * when an entry failed.
      *
-     * @param paginate the paginate
+     * @param feed the feed
      */
-    default void pageEntriesCompleted(NodeEvent paginate) {
+    default void pageEntriesCompleted(NodeEvent feed) {
     }
 
     /**
-     * A page of a paginate expects positions: the entries it splits into.
+     * A page of a feed expects positions: the entries it splits into.
      *
-     * @param paginate the paginate
-     * @param count    the number of positions
+     * @param feed  the feed
+     * @param count the number of positions
      */
-    default void positionsExpected(NodeEvent paginate, int count) {
+    default void positionsExpected(NodeEvent feed, int count) {
     }
 
     /**
-     * Positions of a paginate's pages completed: they were released in order and published.
+     * Positions of a feed's pages completed: they were released in order and published.
      *
-     * @param paginate the paginate
-     * @param count    the number of positions
+     * @param feed  the feed
+     * @param count the number of positions
      */
-    default void positionsCompleted(NodeEvent paginate, int count) {
+    default void positionsCompleted(NodeEvent feed, int count) {
     }
 
     /**
@@ -212,14 +212,5 @@ public interface EngineObserver {
      * @param last  the last position released
      */
     default void positionsReleased(PositionEvent first, PositionEvent last) {
-    }
-
-    /**
-     * A worker read the last position of a topic from the content store, such as for an expression that resumes
-     * where an earlier run ended.
-     *
-     * @param position the topic's last position
-     */
-    default void positionRead(PositionEvent position) {
     }
 }

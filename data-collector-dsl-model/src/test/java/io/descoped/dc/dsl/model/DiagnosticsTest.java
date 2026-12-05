@@ -86,7 +86,7 @@ class DiagnosticsTest {
     @TestFactory
     Stream<DynamicTest> aSyntaxMistakeComesThroughWithTheParsersCodeMessageAndPlace() {
         return Stream.of("trial-01-missing-closing-brace", "trial-10-two-mistakes", "lex-unknown-escape",
-                "request-misspelt-line", "file-no-function", "paginate-missing-call").map(name ->
+                "request-misspelt-line", "file-no-function", "feed-out-of-order").map(name ->
                 DynamicTest.dynamicTest(name, () -> {
                     String text = Texts.read(Texts.MISTAKES.resolve(name + ".dc"));
                     ParseResult parsed = SpecificationParser.parse(name, text);

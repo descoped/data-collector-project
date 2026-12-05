@@ -2,6 +2,7 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -34,9 +35,8 @@ import static io.descoped.dc.api.plan.CheckModels.each;
 import static io.descoped.dc.api.plan.CheckModels.get;
 import static io.descoped.dc.api.plan.CheckModels.items;
 import static io.descoped.dc.api.plan.CheckModels.jq;
-import static io.descoped.dc.api.plan.CheckModels.next;
 import static io.descoped.dc.api.plan.CheckModels.only;
-import static io.descoped.dc.api.plan.CheckModels.paginate;
+import static io.descoped.dc.api.plan.CheckModels.feed;
 import static io.descoped.dc.api.plan.CheckModels.request;
 import static io.descoped.dc.api.plan.CheckModels.specification;
 import static io.descoped.dc.api.plan.CheckModels.step;
@@ -68,9 +68,8 @@ class ModelChecksTest {
 
     @Test
     void aWellFormedModelHasNoFinding() {
-        Specification model = specification(paginate(LOOP, PAGE),
-                get(PAGE, items(new StreamItems(StreamFormat.JSON), store(), call(DOCUMENT)), next()),
-                get(DOCUMENT, store()));
+        Specification model = specification(feed(PAGE, items(new StreamItems(StreamFormat.JSON), store(),
+                call(DOCUMENT))), get(DOCUMENT, store()));
         assertEquals(List.of(), ModelChecks.check(model));
     }
 
@@ -83,8 +82,8 @@ class ModelChecksTest {
     void aCallOfAFunctionTheSpecificationDoesNotHave() {
         assertError(ModelCheckCodes.UNKNOWN_FUNCTION, step(PAGE, 0, 1), TARGET,
                 only(specification(get(PAGE, items(store(), call(MISSING))))));
-        assertError(ModelCheckCodes.UNKNOWN_FUNCTION, StepAddress.of(LOOP).step(PAGE, 0), TARGET,
-                only(specification(paginate(LOOP, MISSING))));
+        assertError(ModelCheckCodes.UNKNOWN_FUNCTION, step(LOOP, 0), TARGET,
+                only(specification(feed(LOOP, call(MISSING)))));
     }
 
     @Test
@@ -144,14 +143,14 @@ class ModelChecksTest {
     }
 
     private static Specification withLogins(List<Login> logins, Request start) {
-        return new Specification("test", "test", "topic", null, Map.of(), Map.of(), null, List.of(), logins,
+        return new Specification("test", "test", "topic", Map.of(), Map.of(), null, List.of(), logins,
                 Map.of(start.id(), start), start.id());
     }
 
     @Test
     void moreThanOneItemsInAFunction() {
         assertError(ModelCheckCodes.MORE_THAN_ONE_ITEMS, step(PAGE, 2), null,
-                only(specification(get(PAGE, items(store()), next(), items(store())))));
+                only(specification(get(PAGE, items(store()), each(), items(store())))));
     }
 
     @Test
@@ -173,11 +172,14 @@ class ModelChecksTest {
     }
 
     @Test
-    void aNextInsideItemsOrEach() {
-        assertError(ModelCheckCodes.NESTED_NEXT, step(PAGE, 0, 1), null,
-                only(specification(get(PAGE, items(store(), next())))));
-        assertError(ModelCheckCodes.NESTED_NEXT, step(PAGE, 0, 0), null,
-                only(specification(get(PAGE, each(next())))));
+    void aNextOfAnotherNameThanTheStart() {
+        Feed feed = feed(LOOP, items(store()));
+        Feed other = new Feed(LOOP, feed.url(), null, Map.of(), null, List.of(), feed.start(), feed.steps(),
+                new Next(CheckModels.NEXT, jq(".next")), null);
+        Diagnostic finding = only(specification(other));
+        assertError(ModelCheckCodes.NEXT_NAME, StepAddress.of(LOOP).part("next"), "name", finding);
+        assertEquals("The next value of the feed loop is named next, and its paging value is from: a feed has one"
+                + " paging value, which its start and its next name", finding.message());
     }
 
     @Test
@@ -197,10 +199,8 @@ class ModelChecksTest {
                 null, only(model));
         Specification insideOnly = specification(get(LIST, items(store(), call(DOCUMENT))), get(DOCUMENT, store()));
         assertEquals(List.of(), ModelChecks.check(insideOnly));
-        // through a paginate, the page function's store is outside items when the paginate is
-        Specification throughPaginate = specification(paginate(LOOP, PAGE), get(PAGE, store()));
-        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, StepAddress.of(LOOP).step(PAGE, 0).function(PAGE)
-                .step(CheckModels.STEPS, 0), null, only(throughPaginate));
+        // a feed's store is outside items as a request's is
+        assertError(ModelCheckCodes.STORE_OUTSIDE_ITEMS, step(LOOP, 0), null, only(specification(feed(LOOP, store()))));
     }
 
     @Test
@@ -211,8 +211,10 @@ class ModelChecksTest {
                 only(specification(get(PAGE, new Items(jq(".items[]"), xml, Map.of(), List.of(store()))))));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), SPLIT,
                 only(specification(get(PAGE, new Each(json, List.of())))));
-        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), "query",
-                only(specification(get(PAGE, new io.descoped.dc.api.model.Next(CheckModels.NEXT, json)))));
+        Feed feed = feed(PAGE, items(store()));
+        assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
+                only(specification(new Feed(PAGE, feed.url(), null, Map.of(), null, List.of(), feed.start(),
+                        feed.steps(), new Next(CheckModels.FROM, json), null))));
         Call call = new Call(PAGE, Map.of("argument", xml), List.of());
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
                 only(specification(get(LIST, call), get(PAGE))));
@@ -296,13 +298,12 @@ class ModelChecksTest {
 
     @Test
     void theFindingsAreOrderedByAddress() {
-        Specification model = specification(MISSING, get(B, store(), call(MISSING)), get(A, items(next())));
+        Specification model = specification(MISSING, get(B, store(), call(MISSING)), get(A, items(items(store()))));
         List<String> order = ModelChecks.check(model).stream().map(Diagnostic::toString).toList();
         assertEquals(List.of(
                 "ERROR check.no-start-function (specification) (start): The specification starts at the function"
                         + " missing, which it does not have",
-                "ERROR check.nested-next a#0.0: The next step next is inside an items or each step: a next step is"
-                        + " directly in its function",
+                "ERROR check.nested-items a#0.0: An items step is inside another items step or an each step",
                 "ERROR check.unknown-function b#1 (target): The call names the function missing, which the"
                         + " specification does not have"), order);
     }

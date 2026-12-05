@@ -151,6 +151,7 @@ class RunEndPinsTest {
         List<String> calls = new CopyOnWriteArrayList<>();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> EngineEdgePinsTest.pages(request, refusals));
+            engineCase.settings().readAhead(1);
             engineCase.settings().observer(new Observer(() -> {
             }, status -> calls.add("finish " + status)));
             if (closeTopics) {
@@ -158,7 +159,7 @@ class RunEndPinsTest {
             }
             ScriptedSource.Hold hold = heldTarget == null ? null : engineCase.source().hold("GET", heldTarget);
             Set<Thread> before = Set.copyOf(Thread.getAllStackTraces().keySet());
-            EngineCase.Run run = engineCase.start(EngineEdgePinsTest.NEXT_BEFORE_THE_ITEMS, recording(engineCase.store(), calls, before));
+            EngineCase.Run run = engineCase.start(EngineEdgePinsTest.SPECIFICATION, recording(engineCase.store(), calls, before));
             if (hold != null) {
                 try {
                     assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);

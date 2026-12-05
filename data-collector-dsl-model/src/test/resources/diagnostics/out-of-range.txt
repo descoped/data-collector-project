@@ -1,8 +1,5 @@
-3:9 [42-43] model.out-of-range: the limit 0 is less than 1
-9:16 [165-175] model.out-of-range: read-ahead 3000000000 is larger than 2147483647
-14:17 [271-273] model.out-of-range: the status code 99 is not from 100 to 599
-14:26 [280-282] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
-15:17 [299-302] model.out-of-range: the status code 600 is not from 100 to 599
-23:27 [492-509] model.out-of-range: the duration 9999999999999999h is too long
-30:16 [625-627] model.out-of-range: read-ahead -1 is below 0
-35:27 [715-718] model.out-of-range: the duration -5s is negative; a retry waits longer than zero
+5:17 [110-112] model.out-of-range: the status code 99 is not from 100 to 599
+5:26 [119-121] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
+6:17 [138-141] model.out-of-range: the status code 600 is not from 100 to 599
+15:27 [354-371] model.out-of-range: the duration 9999999999999999h is too long
+20:27 [460-463] model.out-of-range: the duration -5s is negative; a retry waits longer than zero

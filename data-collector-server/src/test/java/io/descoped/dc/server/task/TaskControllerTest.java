@@ -176,7 +176,7 @@ class TaskControllerTest {
                                                         CountDownLatch created) {
         return new WorkerService(configuration, HealthResourceFactory.create(), null, ContentStoreComponent.create(configuration)) {
             @Override
-            public String createOrRejectTask(Specification specification) {
+            public String createOrRejectTask(Specification specification, TaskSettings settings) {
                 creatingThread.set(Thread.currentThread());
                 created.countDown();
                 return null;

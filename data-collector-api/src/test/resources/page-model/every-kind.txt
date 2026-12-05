@@ -2,7 +2,6 @@ Specification
   id "EVERY-KIND"
   name "Every kind"
   topic "every-kind"
-  entryLimit 1000
   headers
     "accept"
       Template "application/json"
@@ -14,7 +13,7 @@ Specification
       Template "http://localhost/api"
     "token" null
     "start"
-      Expression "contentStream.lastOrInitialPosition(0)"
+      Expression "cast.toLong('1')"
     "pageSize"
       Literal -25
     "verbose"
@@ -208,34 +207,33 @@ Specification
         Call
           target "loop"
           arguments {}
-          require []
-    Paginate
-      id "loop"
-      cursor
-        Cursor
-          alias "from"
-          variable "start"
-      until
-        IsTrue
-          expression
-            Expression "from > 10"
-      readAhead 5
-      keepPages true
-      page
-        Call
-          target "page"
-          arguments {}
           require ["token"]
-    Request
-      id "page"
-      method GET
+    Feed
+      id "loop"
       url
         Template "${baseURL}/page?from=${from}"
-      login null
-      headers {}
-      body null
-      retry null
-      accept []
+      login "api"
+      headers
+        "X-Page"
+          Template "${from}"
+      retry
+        Retry
+          status 503
+          every PT1S
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 200
+          when null
+      start
+        Start
+          name "from"
+          value
+            Expression "start"
+          url null
+          query null
       steps
         Items
           split
@@ -257,6 +255,12 @@ Specification
                 text ".name"
                 input null
                 bindings {}
+            "checked"
+              Eval
+                input null
+                bind null
+                expression
+                  Expression "now()"
           steps
             Store
               key
@@ -277,9 +281,13 @@ Specification
                 ProcessStep
                   processor "child-processor"
                   yields ["childId", "childName"]
-                Console
+        Call
+          target "stream-loop"
+          arguments {}
+          require []
+      next
         Next
-          name "start"
+          name "from"
           query
             Eval
               input
@@ -291,27 +299,9 @@ Specification
               bind "nextFrom"
               expression
                 Expression "cast.toLong(nextFrom) + 1"
-        Next
-          name "checked"
-          query
-            Eval
-              input null
-              bind null
-              expression
-                Expression "now()"
-        Next
-          name "selected"
-          query
-            LanguageQuery
-              language "jq"
-              text ".x[] | select(.a == $a and .b == $b)"
-              input null
-              bindings
-                "a" "a"
-                "b" "token"
-        Next
-          name "last"
-          query
+      stop
+        Stop
+          left
             LanguageQuery
               language "regex"
               text "[0-9]+"
@@ -322,26 +312,50 @@ Specification
                   input null
                   bindings {}
               bindings {}
-        Call
-          target "stream-loop"
-          arguments {}
-          require []
-    Paginate
+          comparison GREATER_OR_EQUAL
+          right
+            LanguageQuery
+              language "jq"
+              text ".x[] | select(.a == $a and .b == $b)"
+              input null
+              bindings
+                "a" "a"
+                "b" "token"
+    Feed
       id "stream-loop"
-      cursor
-        Cursor
-          alias "marker"
-          variable "nextMarker"
-      until
-        IsNull
-          variable "nextMarker"
-      readAhead 0
-      keepPages false
-      page
+      url
+        Template "${baseURL}/markers/${marker}"
+      login null
+      headers {}
+      retry null
+      accept []
+      start
+        Start
+          name "marker"
+          value null
+          url
+            Template "${baseURL}/markers"
+          query
+            LanguageQuery
+              language "jq"
+              text ".first"
+              input null
+              bindings {}
+      steps
         Call
           target "stream"
           arguments {}
           require []
+      next
+        Next
+          name "marker"
+          query
+            LanguageQuery
+              language "jq"
+              text ".next"
+              input null
+              bindings {}
+      stop null
     Request
       id "stream"
       method DELETE

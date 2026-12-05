@@ -2,47 +2,33 @@ Specification
   id "Enhetsregisteret"
   name "Collect enhetsregiseret"
   topic "enhetsregister"
-  entryLimit 499
   headers
     "accept"
       Template "application/json"
   variables
     "baseURL"
       Template "https://data.brreg.no/enhetsregisteret/api"
-    "nextPage"
-      Expression "cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1"
     "pageSize"
       Literal 20
   certificate null
   identities []
   logins []
   functions
-    Paginate
-      id "loop-pages-until-done"
-      cursor
-        Cursor
-          alias "fromPage"
-          variable "nextPage"
-      until
-        IsNull
-          variable "nextPage"
-      readAhead 30
-      keepPages true
-      page
-        Call
-          target "enheter-page"
-          arguments {}
-          require []
-    Request
-      id "enheter-page"
-      method GET
+    Feed
+      id "enheter"
       url
-        Template "${baseURL}/enheter/?page=${fromPage}&size=${pageSize}"
+        Template "${baseURL}/enheter/?page=${page}&size=${pageSize}"
       login null
       headers {}
-      body null
       retry null
       accept []
+      start
+        Start
+          name "page"
+          value
+            Literal 0
+          url null
+          query null
       steps
         Items
           split
@@ -63,8 +49,9 @@ Specification
               key
                 Template "enhet"
               state {}
+      next
         Next
-          name "nextPage"
+          name "page"
           query
             Eval
               input
@@ -76,4 +63,5 @@ Specification
               bind "currentPageNumber"
               expression
                 Expression "currentPageNumber + 1"
-  start "loop-pages-until-done"
+      stop null
+  start "enheter"

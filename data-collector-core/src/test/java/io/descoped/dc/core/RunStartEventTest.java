@@ -35,19 +35,12 @@ class RunStartEventTest {
               topic "start-topic"
               header Authorization = "Bearer not-shown"
               header Accept = "application/json"
-              var next = "0"
-
-              paginate loop {
-                cursor from = next
-                until next is null
-                call page()
-              }
-
-              get page "https://source.test/events" {
+              feed loop "https://source.test/events?from=${from}" {
+                start from = 0
                 items jq '.items[]' key jq '.id' {
                   store entry
                 }
-                next next = jq '.next'
+                next from = jq '.next'
               }
             }
             """;
@@ -82,7 +75,7 @@ class RunStartEventTest {
 
             assertEquals(1, started.size());
             RunEvent event = started.getFirst();
-            assertEquals("Paginate", event.start().type());
+            assertEquals("Feed", event.start().type());
             assertEquals("loop", event.start().id());
             assertEquals(event.worker().workerId(), event.start().workerId());
             assertEquals("start-topic", event.topic());
@@ -101,7 +94,7 @@ class RunStartEventTest {
             engineCase.settings().header(ACCEPT, "application/xml");
 
             assertEquals(Status.COMPLETED, engineCase.run("""
-                    specification start-event "a run without a paginate" {
+                    specification start-event "a run without a feed" {
                       topic "start-topic"
                       header Accept = "application/json"
 

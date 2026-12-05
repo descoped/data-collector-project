@@ -23,7 +23,8 @@ public final class Rehearsal implements Page.Listener {
      * @param position  the position of the item the call is under, or {@code null} for a call outside the items
      * @param function  the id of the called function
      * @param arguments the call's own arguments, in its order, as they were read
-     * @param request   the request the called function would send first: its own, or that of a paginate's first page
+     * @param request   the request the called function would send first: its own, a feed's start request, or that
+     *                  of a feed's first page
      */
     public record Called(String position, String function, Map<String, Object> arguments, Request request) {
     }
@@ -34,15 +35,17 @@ public final class Rehearsal implements Page.Listener {
      * @param positions   the positions of the page's items, in the page's order; empty when it has none
      * @param calls       the calls, those of one item in its order; items run at once, so the calls of two items come
      *                    in no fixed order
-     * @param next        the page's {@code next} values, in the order they were read; empty before they are read
+     * @param next        the paging value of the feed's next page, or {@code null} when there is none, it is not read
+     *                    yet, or the function is no feed
      * @param endOfStream whether the page found no items, which ends the stream
-     * @param until       whether the {@code until} of the page's paginate holds, or {@code null} when the function is
-     *                    no paginate's page, or the page ended the stream or failed
-     * @param keptPage    the position the page document would be kept at, or {@code null} when it is not kept
+     * @param ends        whether the feed ends at the page: its next value is {@code null}, or its stop holds; or
+     *                    {@code null} when the function is no feed, or the page ended the stream or failed
+     * @param keptPage    the position the page document would be kept at, its {@code PageMark}, or {@code null} when
+     *                    it is not kept
      * @param failure     the failure that ended the steps, or {@code null}
      */
-    public record Outcome(List<String> positions, List<Called> calls, Map<String, Object> next, boolean endOfStream,
-                          Boolean until, String keptPage, RuntimeException failure) {
+    public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
+                          Boolean ends, String keptPage, RuntimeException failure) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
@@ -60,13 +63,13 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // what the steps did, once they have ended
-    Outcome outcome(Page page, Boolean until, String keptPage, RuntimeException failure) {
-        Map<String, Object> next = Collections.unmodifiableMap(new LinkedHashMap<>(page == null ? Map.of() : page.next()));
+    Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
+        Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
         synchronized (positions) {
             synchronized (calls) {
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
-                        failure == null ? until : null, failure == null ? keptPage : null, failure);
+                        failure == null ? ends : null, failure == null ? keptPage : null, failure);
             }
         }
     }
@@ -82,20 +85,20 @@ public final class Rehearsal implements Page.Listener {
     }
 
     /**
-     * Positions of the page were released: nothing to do, no paginate reads ahead.
+     * Positions of the page were released: nothing to do, no feed reads ahead.
      *
      * @param count how many
      */
     @Override
     public void released(int count) {
-        // no paginate reads ahead
+        // no feed reads ahead
     }
 
     /**
-     * Something about the page changed: nothing to do, no paginate waits for it.
+     * Something about the page changed: nothing to do, no feed waits for it.
      */
     @Override
     public void changed() {
-        // no paginate waits for the page
+        // no feed waits for the page
     }
 }

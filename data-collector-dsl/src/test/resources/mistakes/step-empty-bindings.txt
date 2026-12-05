@@ -1,1 +1,1 @@
-25:40 [566-567] syntax.expected: expected the name of a variable to bind after '{', found '}'
+19:40 [476-477] syntax.expected: expected the name of a variable to bind after '{', found '}'

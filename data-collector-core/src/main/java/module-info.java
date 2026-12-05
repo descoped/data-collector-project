@@ -58,7 +58,7 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.observer;
     exports io.descoped.dc.core.security;
     exports io.descoped.dc.core.util;
-    // JEXL calls the built-in functions of expressions (cast, convert, contentStream) reflectively
+    // JEXL calls the built-in functions of expressions (cast, convert) reflectively
     exports io.descoped.dc.core.el to org.apache.commons.jexl3;
 
     // TODO API requires access to Core test scope. Added CircumventIllegalModulePackage to allow package exports and opens.

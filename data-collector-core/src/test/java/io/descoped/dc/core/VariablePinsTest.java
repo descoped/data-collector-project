@@ -120,20 +120,13 @@ class VariablePinsTest {
                       topic "variables"
                       var nextPage = "0"
 
-                      paginate loop {
-                        cursor fromPage = nextPage
-                        until nextPage is null
-                        read-ahead 1
-                        keep-pages
-                        call page()
-                      }
-
-                      get page "https://source.test/items?page=${fromPage}" {
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = ${nextPage}
                         call other()
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next nextPage = jq '.next'
+                        next fromPage = jq '.next'
                       }
 
                       get other "https://source.test/other" {
@@ -145,12 +138,12 @@ class VariablePinsTest {
             assertEquals(get("/items?page=0", "/items?page=1", "/other", "/other"),
                     engineCase.source().lines().stream().sorted().toList());
             assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1"), engineCase.positions(TOPIC + "-pages"));
+            assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
         }
     }
 
-    // H3a: a call gives nothing back, neither the called function's next values nor its arguments: b reads v and name
-    // as the run started
+    // H3a: a call gives nothing back, neither what the called function sets for its own calls nor its arguments: b
+    // reads v and name as the run started
     @Test
     @Timeout(120)
     void thatACalledFunctionGivesNothingBack() throws Exception {
@@ -170,16 +163,19 @@ class VariablePinsTest {
                       }
 
                       get a "https://source.test/a/${name}" {
-                        next v = jq '.v'
+                        call d(v = jq '.v')
                       }
 
                       get b "https://source.test/b/${v}/${name}" {
+                      }
+
+                      get d "https://source.test/d/${v}" {
                       }
                     }
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(START, "/a/n1", "/b/unset/unset"),
+            assertEquals(get(START, "/a/n1", "/d/from-a", "/b/unset/unset"),
                     engineCase.source().lines());
         }
     }
@@ -207,7 +203,7 @@ class VariablePinsTest {
                       }
 
                       get a "https://source.test/a/${name}" {
-                        next v = jq '.v'
+                        call d(v = jq '.v')
                       }
 
                       get b "https://source.test/b/${v}" {
@@ -215,11 +211,14 @@ class VariablePinsTest {
 
                       get c "https://source.test/c/${v}" {
                       }
+
+                      get d "https://source.test/d/${v}" {
+                      }
                     }
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
-            assertEquals(get(START, "/a/p1", "/b/unset", "/c/unset"), engineCase.source().lines());
+            assertEquals(get(START, "/a/p1", "/d/from-a", "/b/unset", "/c/unset"), engineCase.source().lines());
         }
     }
 }

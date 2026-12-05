@@ -5,7 +5,6 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
   var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
   var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
   var fromFeedSequence            = 0
-  var nextBatch                   = 0
 
   identity maskinporten jwt {
     bundle   "ske-p12-certs"
@@ -27,25 +26,18 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
 
   get create-job "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
     auth maskinporten
-    console
-    call loop(jobId = jq '.jobbId') require jobId
+    call batches(jobId = jq '.jobbId') require jobId
   }
 
-  paginate loop {
-    cursor fromBatch = nextBatch
-    until nextBatch is null
-    read-ahead 100000
-    call batch-list() require jobId, fromBatch
-  }
-
-  get batch-list "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${fromBatch}" {
+  feed batches "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${batch}" {
     auth maskinporten
     retry while 404 every 15s
+    start batch = 0
     items jq '.dokumentidentifikator[]' key jq '.' {
       store entry
       call person-document(personDocumentId = jq '.')
     }
-    next nextBatch = ${fromBatch + 1}
+    next batch = ${batch + 1}
   }
 
   get person-document "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk" {

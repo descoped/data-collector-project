@@ -1,0 +1,375 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.el.CompiledTemplate;
+import io.descoped.dc.core.el.ExpressionScope;
+import io.descoped.dc.core.el.ValueText;
+import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.executor.PageMark;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+
+/**
+ * One run of a feed: its pages, each on a thread of its own, read ahead, and completed in order on the thread that
+ * runs the feed.
+ * <p>
+ * The first page starts from where an earlier run of the same feed, with the same values, stopped
+ * ({@link CommittedPositions#resume}), or else from the feed's start; a start that gives nothing asks for no page. The
+ * next page is asked for once the last page's steps are done, the feed does not end at it and it did not end the
+ * stream, and the read-ahead wants it: when a page's items are counted, and again whenever positions are released,
+ * while fewer positions than the read-ahead are counted and not released, over all pages so far, and no page is asked
+ * for already. A page completes when its items are done: it is then kept, with its {@link PageMark}, when it has
+ * items, the entry limit did not cut it and an earlier run did not keep it last. The paging ends at a complete page
+ * that ended the stream or that the feed ends at: its next value is {@code null}, or its stop holds. When no page is
+ * asked for once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A
+ * page that failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
+ * <p>
+ * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
+ * page tells when it starts, and the positions it expects and those the writer released.
+ */
+final class FeedLoop implements Page.Listener {
+
+    private final Feed feed;
+    private final Frame caller;
+    private final Functions functions;
+    private final StreamWriter writer;
+    private final CommittedPositions committed;
+    private final EngineEvents events;
+    private final int readAhead;
+    private final Masking masking;
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Condition changed = lock.newCondition();
+    private final ArrayDeque<Page> pages = new ArrayDeque<>();
+    private String values;
+    private Page last;
+    private boolean prefetch;
+    private long expectedTotal;
+    private long releasedTotal;
+    private int pending = 1;
+
+    FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, CommittedPositions committed,
+             EngineEvents events, int readAhead, Masking masking) {
+        this.feed = feed;
+        this.caller = caller;
+        this.functions = functions;
+        this.writer = writer;
+        this.committed = committed;
+        this.events = events;
+        this.readAhead = readAhead;
+        this.masking = masking;
+    }
+
+    /**
+     * Runs the feed until its paging ends.
+     *
+     * @param variables   the feed's variables
+     * @param expressions the expressions of the run, which tell what the feed's request reads
+     * @throws InterruptedException when the thread is interrupted while it waits for a page
+     */
+    void run(Map<String, Object> variables, Expressions expressions) throws InterruptedException {
+        values = values(feed, variables, expressions, masking);
+        PageMark mark = committed.resume(feed.id(), values);
+        Object first = mark != null ? mark.resume() : functions.start(feed, variables, caller);
+        if (first == null) {
+            return;
+        }
+        try (TaskGroup group = TaskGroup.independent()) {
+            start(group, variables, first, mark != null && mark.resumesAtItsPage());
+            while (!step(group)) {
+                // the next page, or the next change
+            }
+            group.join();
+        }
+    }
+
+    /**
+     * The hash of the values a feed's request reads besides its paging value, which {@link PageMark#values()} holds.
+     * What counts is read from the texts of the feed's URL and of its own headers, except a header whose name is
+     * secret: each variable they read, by its name and its text ({@code null} when it is not set), and each key of
+     * {@code ENV} they read, by its key and its value ({@code ENV[name]} and a method of {@code ENV} read every key).
+     * A variable or a key whose name is secret ({@link Masking#isSecret}, which holds for every header a login gives)
+     * is left out, so no digest of a secret reaches the stream and a new key or token does not start the feed over.
+     * The paging value, the specification's and the worker's headers, and the bound functions do not count. The same
+     * feed with other such values (another folder, another job) is another feed to a later run.
+     *
+     * @param feed        the feed
+     * @param variables   the variables the feed starts with
+     * @param expressions the expressions of the run
+     * @param masking     what tells a secret name
+     * @return the hash ({@link PageMark#hash})
+     */
+    static String values(Feed feed, Map<String, Object> variables, Expressions expressions, Masking masking) {
+        List<CompiledTemplate> texts = new ArrayList<>();
+        texts.add(expressions.template(Expressions.text(feed.url())));
+        feed.headers().forEach((header, headerValues) -> {
+            if (!masking.isSecret(header)) {
+                headerValues.forEach(value -> texts.add(expressions.template(Expressions.text(value))));
+            }
+        });
+        Set<String> names = new LinkedHashSet<>();
+        Set<String> keys = new LinkedHashSet<>();
+        Map<String, String> environment = expressions.environment();
+        for (CompiledTemplate text : texts) {
+            names.addAll(text.variables());
+            keys.addAll(text.readsAnyEnvironmentKey() ? environment.keySet() : text.environmentKeys());
+        }
+        names.removeAll(ExpressionScope.boundNames(true));
+        names.remove(feed.start().name());
+        Map<String, String> read = new LinkedHashMap<>();
+        for (String name : names) {
+            if (!masking.isSecret(name)) {
+                read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
+            }
+        }
+        for (String key : keys) {
+            if (!masking.isSecret(key)) {
+                // a variable's name has no point, so a key of ENV never meets one
+                read.put("ENV." + key, environment.get(key));
+            }
+        }
+        return PageMark.hash(read);
+    }
+
+    // waits for a change; true when the paging has ended
+    private boolean step(TaskGroup group) throws InterruptedException {
+        boolean readAheadNow;
+        Page head;
+        lock.lockInterruptibly();
+        try {
+            while (!readyToReadAhead() && !changed(pages.peekFirst())) {
+                changed.await();
+            }
+            readAheadNow = readyToReadAhead();
+            if (readAheadNow) {
+                prefetch = false;
+            }
+            head = pages.peekFirst();
+        } finally {
+            lock.unlock();
+        }
+        if (readAheadNow) {
+            readAhead(group);
+        }
+        stepsDone(head);
+        if (head.failure() != null) {
+            throw new CompletionException(head.failure());
+        }
+        if (!head.isComplete()) {
+            return false;
+        }
+        removeHead();
+        complete(head);
+        if (head.isEndOfStream() || head.ends()) {
+            return true;
+        }
+        if (isEmpty()) {
+            start(group, head);
+        }
+        return false;
+    }
+
+    private boolean readyToReadAhead() {
+        return prefetch && last.isStepsDone() && last.failure() == null;
+    }
+
+    private static boolean isDone(Page page) {
+        return page.isComplete() || page.failure() != null;
+    }
+
+    // the page is done, or its steps are done and that is not told yet
+    private static boolean changed(Page page) {
+        return isDone(page) || page.isStepsDone() && !page.isStepsTold();
+    }
+
+    // tells once that the steps of the oldest page not complete are done
+    private void stepsDone(Page head) {
+        if (head.isStepsDone() && !head.isStepsTold()) {
+            head.stepsTold();
+            events.pageStepsDone(feed.id());
+        }
+    }
+
+    private void removeHead() {
+        lock.lock();
+        try {
+            pages.pollFirst();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean isEmpty() {
+        lock.lock();
+        try {
+            return pages.isEmpty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // the last page asked for is followed by the next one, unless it ended the stream or the feed ends at it
+    private void readAhead(TaskGroup group) {
+        Page page = last;
+        if (page.isEndOfStream() || page.ends()) {
+            return;
+        }
+        start(group, page);
+    }
+
+    // the page after a page: the variables it started with, and its next value
+    private void start(TaskGroup group, Page previous) {
+        start(group, previous.variables(), previous.next(), false);
+    }
+
+    // a page, on a thread of its own
+    private void start(TaskGroup group, Map<String, Object> variables, Object value, boolean committedPage) {
+        Page page;
+        lock.lock();
+        try {
+            page = new Page(variables, value, committedPage, this);
+            pages.add(page);
+            last = page;
+            // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it
+            pending = 1;
+        } finally {
+            lock.unlock();
+        }
+        Map<String, Object> pageVariables = pageVariables(feed, variables, value);
+        group.fork(() -> {
+            events.pageStarted(feed.id());
+            try {
+                functions.page(feed, pageVariables, caller, page);
+                page.complete();
+            } catch (RuntimeException | Error e) {
+                page.fail(e);
+            }
+        });
+    }
+
+    /**
+     * The variables of a page: the feed's, and its paging value.
+     *
+     * @param feed      the feed
+     * @param variables the feed's variables
+     * @param value     the paging value of the page
+     * @return the variables
+     */
+    static Map<String, Object> pageVariables(Feed feed, Map<String, Object> variables, Object value) {
+        Map<String, Object> pageVariables = new LinkedHashMap<>(variables);
+        pageVariables.put(feed.start().name(), value);
+        return pageVariables;
+    }
+
+    // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last
+    private void complete(Page page) {
+        if (isKept(page)) {
+            String position = mark(feed, values, page).position();
+            requireMarkFits(feed, position, writer.maxPositionBytes());
+            writer.page(position, page.fetched().body(), page.fetched().info());
+        }
+        events.pageComplete(feed.id());
+    }
+
+    /**
+     * Refuses a page mark that is longer than a position of the content store may be: a later run could not resume
+     * from it. The message names the feed and the limit, never the mark, whose paging values may be secret.
+     *
+     * @param feed     the feed
+     * @param position the mark's position
+     * @param limit    the most bytes a position holds, in UTF-8
+     * @throws ExecutionException if the mark is longer
+     */
+    static void requireMarkFits(Feed feed, String position, int limit) {
+        int bytes = position.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > limit) {
+            throw new ExecutionException("The page mark of the feed '" + feed.id() + "' is " + bytes
+                    + " bytes, and a position of the content store is at most " + limit + " bytes ('"
+                    + ContentStoreLimits.MAX_POSITION_BYTES + "'): its paging values are too long to resume from");
+        }
+    }
+
+    /**
+     * Whether a complete page is kept: when it has items, the entry limit did not cut it and an earlier run did not
+     * keep it last.
+     *
+     * @param page the page
+     * @return whether its document goes to the page topic
+     */
+    static boolean isKept(Page page) {
+        return page.expected() > 0 && !page.isCut() && !page.isCommitted();
+    }
+
+    /**
+     * The mark of a complete page: its next value, or none when the feed ends at it.
+     *
+     * @param feed   the feed
+     * @param values the hash of the values its request reads besides its paging value
+     * @param page   the page
+     * @return the mark
+     */
+    static PageMark mark(Feed feed, String values, Page page) {
+        return new PageMark(feed.id(), values, page.value(), page.ends() ? null : page.next());
+    }
+
+    @Override
+    public void expected(List<String> positions) {
+        lock.lock();
+        try {
+            expectedTotal += positions.size();
+            events.positionsExpected(feed.id(), positions.size());
+            pending--;
+            if (pending < 0) {
+                throw new IllegalStateException("count-after-decrement < 0");
+            }
+            readAheadBelow();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public void released(int positions) {
+        lock.lock();
+        try {
+            releasedTotal += positions;
+            events.positionsCompleted(feed.id(), positions);
+            if (pending == 0) {
+                readAheadBelow();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // fewer positions counted and not released than the read-ahead: the next page is wanted
+    private void readAheadBelow() {
+        if (expectedTotal - releasedTotal < readAhead) {
+            pending = 1;
+            prefetch = true;
+            changed.signalAll();
+        }
+    }
+
+    @Override
+    public void changed() {
+        lock.lock();
+        try {
+            changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+    }
+}

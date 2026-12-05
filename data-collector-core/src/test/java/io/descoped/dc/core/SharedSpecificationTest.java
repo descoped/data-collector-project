@@ -177,20 +177,16 @@ class SharedSpecificationTest {
                         call loop()
                       }
 
-                      paginate loop {
-                        cursor position = first
-                        until next is null
-                        call page()
-                      }
-
-                      get page "https://source.test/page" {
+                      feed loop "https://source.test/page?position=${position}" {
+                        start position = ${first}
                         each jq '.items[]' {
                           call loop()
                         }
+                        next position = jq '.next'
                       }
                     }
                     """);
-            assertEquals(List.of("The functions call each other in a cycle: loop -> page -> loop"), messages(cycle));
+            assertEquals(List.of("The functions call each other in a cycle: loop -> loop"), messages(cycle));
 
             PlanException itself = refusal(engineCase, """
                     specification ITSELF "a function that calls itself" {

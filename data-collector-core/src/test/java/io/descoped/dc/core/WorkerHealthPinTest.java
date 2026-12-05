@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * server lists it in /health, with every property name and the values that do not depend on time or on the machine.
  * Each test is the text of a specification (EngineCase) against a source it scripts; the run has its health as the
  * server gives a worker its health (EngineCase.Settings#health): "start-function" is the kind of the text's first
- * function (paginate, as the model's Paginate), and "start-function-id" its name.
+ * function (feed, as the model's Feed), and "start-function-id" its name.
  *
  * Run with -Dgolden.update=true to rewrite the golden file after a deliberate change, and read its diff.
  */
@@ -59,21 +59,13 @@ class WorkerHealthPinTest {
             specification SAMPLE-ITEMS "items" {
               topic "sample-items"
               header accept = "application/json"
-              var nextPage = ${cast.toLong(contentStream.lastOrInitialPagePosition(-1)) + 1}
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 5
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/api/items?page=${fromPage}&size=2" {
+              feed loop "https://source.test/api/items?page=${fromPage}&size=2" {
+                start fromPage = 0
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next nextPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
               }
             }
             """;
@@ -115,11 +107,11 @@ class WorkerHealthPinTest {
         return text.toString();
     }
 
-    // a case whose runs have their health, against the three pages
+    // a case whose runs have their health, against the three pages, read ahead 5
     EngineCase sampleItems() {
         EngineCase engineCase = EngineCase.of(testServer);
         engineCase.source().script(WorkerHealthPinTest::pages);
-        engineCase.settings().health();
+        engineCase.settings().health().readAhead(5);
         return engineCase;
     }
 
@@ -140,19 +132,19 @@ class WorkerHealthPinTest {
         }
     }
 
-    // L7, L18: a second run with nothing new reads the resume mark, the last kept page (1), and asks for page 2, which
-    // is empty. It releases no position: its start position is not set, and its last position is the mark it read,
-    // a page's position and not an entry's. No position is expected or completed
+    // L7, L18: a second run with nothing new reads the page mark of the last kept page (1), and asks for its next,
+    // page 2, which is empty. It releases no position: neither its start position nor its last position is set (the
+    // page mark is not a position of the stream). No position is expected or completed
     @Test
     @Timeout(60)
-    void thatAResumedRunWithNothingNewHasTheResumeMarkAsItsLastPosition() throws Exception {
+    void thatAResumedRunWithNothingNewHasNoPosition() throws Exception {
         try (EngineCase engineCase = sampleItems()) {
             assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
             EngineCase.Run resumed = engineCase.start(SPECIFICATION);
             assertEquals(Status.COMPLETED, resumed.awaitEnd().status());
 
             ObjectNode health = rendered(engineCase.health(resumed));
-            assertEquals("1", health.at(LAST_POSITION).asText(), health.toString());
+            assertTrue(health.at(LAST_POSITION).isNull(), health.toString());
             assertTrue(health.at(START_POSITION).isNull(), health.toString());
             assertEquals(0, health.at(EXPECTED).asInt(), health.toString());
             assertEquals(0, health.at(COMPLETED).asInt(), health.toString());
@@ -162,11 +154,11 @@ class WorkerHealthPinTest {
         }
     }
 
-    // L5: outside a paginate no position is expected or completed, though the items are published; the positions are
+    // L5: outside a feed no position is expected or completed, though the items are published; the positions are
     // released all the same, and there is no read-ahead
     @Test
     @Timeout(60)
-    void thatARunWithoutAPaginateCountsNoExpectedOrCompletedPosition() throws Exception {
+    void thatARunWithoutAFeedCountsNoExpectedOrCompletedPosition() throws Exception {
         try (EngineCase engineCase = sampleItems()) {
             EngineCase.Run run = engineCase.start("""
                     specification SAMPLE-ITEMS "one page" {

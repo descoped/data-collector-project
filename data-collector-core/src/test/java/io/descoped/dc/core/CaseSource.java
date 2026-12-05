@@ -28,7 +28,7 @@ import java.util.stream.IntStream;
  * <li>{@code /pages?page=p}: the page {@code p}; a page after the last one is empty;</li>
  * <li>{@code /feed?from=n}: the entries from the position {@code n} to the end of its page; from a position after the
  * last one, an empty page;</li>
- * <li>{@code /list} and {@code /list?from=n}: every entry, or every entry from the position {@code n};</li>
+ * <li>{@code /list}: every entry;</li>
  * <li>{@code /docs/n}, {@code /refs/rn} and {@code /refs2/sn}: the document of the entry {@code n} and its two
  * referrals, whatever the method.</li>
  * </ul>
@@ -109,7 +109,7 @@ final class CaseSource {
 
     private Answer pageByNumber(int page, Received request) {
         int pages = shape.pages().size();
-        boolean expression = shape.paging().untilExpression();
+        boolean expression = shape.paging().stopWhen();
         // an XML page with entries always links to the next: an XPath that finds nothing fails (X27, X28), so an XML
         // feed ends with an empty page without a link
         boolean linked = expression || shape.format() == Format.XML && page < pages;
@@ -130,7 +130,7 @@ final class CaseSource {
 
     private Answer pageByPosition(int from, Received request) {
         int entries = shape.entries();
-        boolean expression = shape.paging().untilExpression();
+        boolean expression = shape.paging().stopWhen();
         if (from > entries) {
             return page(List.of(), expression ? String.valueOf(from) : null, FROM);
         }
@@ -145,12 +145,11 @@ final class CaseSource {
     }
 
     private Answer list(Received request) {
-        String from = request.query(FROM);
         Answer faulted = pageFault(0, request, null);
         if (faulted != null) {
             return faulted;
         }
-        List<Integer> positions = range(from == null ? 1 : Integer.parseInt(from), shape.entries());
+        List<Integer> positions = range(1, shape.entries());
         if (shape.split() == Split.STREAM) {
             String body = entries(positions, shape.format() == Format.JSON ? ", " : "");
             Answer answer = shape.format() == Format.JSON ? Answer.json("[" + body + "]") : Answer.xml("<feed>" + body + "</feed>");
@@ -302,7 +301,7 @@ final class CaseSource {
     }
 
     private String firstRequest() {
-        if (!shape.paginates()) {
+        if (!shape.feeds()) {
             return "/list";
         }
         return shape.paging().byPosition() ? "/feed?from=1" : "/pages?page=0";

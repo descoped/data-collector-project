@@ -14,43 +14,39 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
-import io.descoped.dc.dsl.syntax.Console;
-import io.descoped.dc.dsl.syntax.Cursor;
+import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.KeepPages;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
-import io.descoped.dc.dsl.syntax.Limit;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Paginate;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
-import io.descoped.dc.dsl.syntax.ReadAhead;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
-import io.descoped.dc.dsl.syntax.UntilExpression;
-import io.descoped.dc.dsl.syntax.UntilNull;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
@@ -93,8 +89,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>request-line</td><td>{@link #requestLine()}</td><td>process</td><td>{@link #process()}</td></tr>
  *     <tr><td>codes</td><td>{@link #codes()}</td><td>query</td><td>{@link #query()}</td></tr>
  *     <tr><td>code</td><td>{@link #code()}</td><td>term</td><td>{@link #term()}</td></tr>
- *     <tr><td>paginate</td><td>{@link #paginate()}</td><td>binding</td><td>{@link #binding()}</td></tr>
- *     <tr><td>paginate-line</td><td>{@link #paginateLine()}</td><td>value</td><td>{@link #value()}</td></tr>
+ *     <tr><td>feed</td><td>{@link #feed()}</td><td>binding</td><td>{@link #binding()}</td></tr>
+ *     <tr><td>start</td><td>{@link #start()}</td><td>value</td><td>{@link #value()}</td></tr>
+ *     <tr><td>stop</td><td>{@link #stop()}</td><td>comparison</td><td>{@link #comparison()}</td></tr>
  *     <tr><td>auth</td><td>{@link #auth()}</td><td>data-name</td><td>{@link #dataName()}</td></tr>
  *     <tr><td>auth-request</td><td>{@link #authRequest()}</td><td>auth-step</td><td>{@link #authStep()}</td></tr>
  * </table>
@@ -118,7 +115,7 @@ class GrammarTest {
                   topic "t"
                   var a
                   get f "u" {}
-                  paginate p { call f() }
+                  feed p "u" { start a = 1 next a = body }
                 }""");
         assertEquals(2, full.headers().size());
         assertEquals(2, full.functions().size());
@@ -129,7 +126,6 @@ class GrammarTest {
     void header() {
         Specification specification = specification(wrap("""
                 topic "t"
-                limit 5 entries
                 certificate "b"
                 header accept = "application/json"
                 var a = "1"
@@ -140,17 +136,16 @@ class GrammarTest {
                 }"""));
         var headers = specification.headers();
         assertEquals("\"t\"", assertInstanceOf(Topic.class, headers.get(0)).topic().written());
-        assertEquals(5, assertInstanceOf(Limit.class, headers.get(1)).entries().value());
-        assertEquals("\"b\"", assertInstanceOf(Certificate.class, headers.get(2)).bundle().written());
-        HeaderLine header = assertInstanceOf(HeaderLine.class, headers.get(3));
+        assertEquals("\"b\"", assertInstanceOf(Certificate.class, headers.get(1)).bundle().written());
+        HeaderLine header = assertInstanceOf(HeaderLine.class, headers.get(2));
         assertEquals("accept", header.name().text());
         assertEquals("\"application/json\"", written(header.value()));
-        Var withValue = assertInstanceOf(Var.class, headers.get(4));
+        Var withValue = assertInstanceOf(Var.class, headers.get(3));
         assertEquals("a", withValue.name().text());
         assertEquals("\"1\"", written(withValue.value()));
-        assertNull(assertInstanceOf(Var.class, headers.get(5)).value());
-        assertInstanceOf(Identity.class, headers.get(6));
-        assertInstanceOf(Auth.class, headers.get(7));
+        assertNull(assertInstanceOf(Var.class, headers.get(4)).value());
+        assertInstanceOf(Identity.class, headers.get(5));
+        assertInstanceOf(Auth.class, headers.get(6));
     }
 
     @Test
@@ -250,9 +245,9 @@ class GrammarTest {
 
     @Test
     void function() {
-        var functions = specification(wrap("get f \"u\" {}\npaginate p { call f() }")).functions();
+        var functions = specification(wrap("get f \"u\" {}\nfeed p \"u\" { start a = 1 next a = body }")).functions();
         assertInstanceOf(Request.class, functions.get(0));
-        assertInstanceOf(Paginate.class, functions.get(1));
+        assertInstanceOf(Feed.class, functions.get(1));
     }
 
     @Test
@@ -266,7 +261,7 @@ class GrammarTest {
         Request expressionUrl = (Request) specification(wrap("get f ${url} {}")).functions().getFirst();
         assertEquals("${url}", written(expressionUrl.url()));
 
-        Request full = request("header a = \"b\"\nretry while 404 every 1s\nconsole\nstore x");
+        Request full = request("header a = \"b\"\nretry while 404 every 1s\nprocess \"p\"\nstore x");
         assertEquals(2, full.lines().size());
         assertEquals(2, full.steps().size());
     }
@@ -342,43 +337,63 @@ class GrammarTest {
     }
 
     @Test
-    void paginate() {
-        Paginate smallest = (Paginate) specification(wrap("paginate p { call f() }")).functions().getFirst();
+    void feed() {
+        Feed smallest = feed("start a = 1\nnext a = body");
         assertEquals("p", smallest.name().text());
+        assertEquals(URL, written(smallest.url()));
         assertEquals(List.of(), smallest.lines());
-        assertEquals("f", smallest.call().function().text());
+        assertEquals(List.of(), smallest.steps());
+        assertEquals(2, smallest.paging().size());
 
-        Paginate full = (Paginate) specification(wrap("""
-                paginate p {
-                 cursor a = b
-                 until b is null
-                 read-ahead 3
-                 keep-pages
-                 call f() require a
-                }""")).functions().getFirst();
+        Feed full = feed("""
+                header a = "b"
+                auth login
+                retry while 404 every 1s
+                accept 200
+                start a = 1
+                items body key body {}
+                call f()
+                next a = jq '.next'
+                stop when jq '.page' >= jq '.pages'""");
         assertEquals(4, full.lines().size());
-        assertEquals(1, full.call().require().size());
+        assertEquals(2, full.steps().size());
+        assertInstanceOf(Start.class, full.paging().get(0));
+        assertInstanceOf(Next.class, full.paging().get(1));
+        assertInstanceOf(Stop.class, full.paging().get(2));
     }
 
     @Test
-    void paginateLine() {
-        Paginate paginate = (Paginate) specification(wrap("""
-                paginate p {
-                 cursor fromPage = nextPage
-                 until nextPage is null
-                 until ${a > b}
-                 read-ahead 30
-                 keep-pages
-                 call f()
-                }""")).functions().getFirst();
-        var lines = paginate.lines();
-        Cursor cursor = assertInstanceOf(Cursor.class, lines.get(0));
-        assertEquals("fromPage", cursor.name().text());
-        assertEquals("nextPage", cursor.variable().text());
-        assertEquals("nextPage", assertInstanceOf(UntilNull.class, lines.get(1)).variable().text());
-        assertEquals("a > b", assertInstanceOf(UntilExpression.class, lines.get(2)).condition().source());
-        assertEquals(30, assertInstanceOf(ReadAhead.class, lines.get(3)).positions().value());
-        assertInstanceOf(KeepPages.class, lines.get(4));
+    void start() {
+        Start value = (Start) feed("start page = 1\nnext page = body").paging().getFirst();
+        assertEquals("page", value.name().text());
+        assertEquals("1", written(value.value()));
+        assertNull(value.url());
+        assertNull(value.query());
+
+        Start request = (Start) feed("start id = get \"u\" jq '.id'\nnext id = body").paging().getFirst();
+        assertNull(request.value());
+        assertEquals(URL, written(request.url()));
+        assertEquals(1, request.query().terms().size());
+    }
+
+    @Test
+    void stop() {
+        Stop stop = (Stop) feed("start a = 1\nnext a = body\nstop when jq '.page' >= jq '.pages' | ${pages}")
+                .paging().get(2);
+        assertEquals(1, stop.left().terms().size());
+        assertEquals(Comparison.GREATER_OR_EQUAL, stop.comparison());
+        assertEquals(2, stop.right().terms().size());
+    }
+
+    @Test
+    void comparison() {
+        List<Comparison> signs = new ArrayList<>();
+        for (String sign : List.of("=", "!=", "<", "<=", ">", ">=")) {
+            signs.add(((Stop) feed("start a = 1\nnext a = body\nstop when body " + sign + " body").paging().get(2))
+                    .comparison());
+        }
+        assertEquals(List.of(Comparison.EQUAL, Comparison.NOT_EQUAL, Comparison.LESS, Comparison.LESS_OR_EQUAL,
+                Comparison.GREATER, Comparison.GREATER_OR_EQUAL), signs);
     }
 
     @Test
@@ -388,16 +403,12 @@ class GrammarTest {
                 items body key body {}
                 each jq '.a' {}
                 store x
-                next n = body
-                console
                 process "p\"""");
         assertInstanceOf(Call.class, steps.get(0));
         assertInstanceOf(Items.class, steps.get(1));
         assertInstanceOf(Each.class, steps.get(2));
         assertInstanceOf(Store.class, steps.get(3));
-        assertInstanceOf(Next.class, steps.get(4));
-        assertInstanceOf(Console.class, steps.get(5));
-        assertInstanceOf(Process.class, steps.get(6));
+        assertInstanceOf(Process.class, steps.get(4));
     }
 
     @Test
@@ -449,7 +460,7 @@ class GrammarTest {
     void each() {
         Each smallest = (Each) steps("each jq '.data[]' {}").getFirst();
         assertEquals(List.of(), smallest.steps());
-        Each full = (Each) steps("each jq '.data[]' {\n console\n call f()\n}").getFirst();
+        Each full = (Each) steps("each jq '.data[]' {\n store x\n call f()\n}").getFirst();
         assertEquals(2, full.steps().size());
     }
 
@@ -480,7 +491,7 @@ class GrammarTest {
 
     @Test
     void next() {
-        Next next = (Next) steps("next nextPage = jq '.page' as p | ${p + 1}").getFirst();
+        Next next = (Next) feed("start nextPage = 1\nnext nextPage = jq '.page' as p | ${p + 1}").paging().get(1);
         assertEquals("nextPage", next.name().text());
         assertEquals(2, next.query().terms().size());
     }
@@ -625,15 +636,12 @@ class GrammarTest {
                 items body key body {}""");
         assertEquals(2, request.lines().size());
         assertEquals(2, request.steps().size());
-        Paginate paginate = (Paginate) specification(wrap("""
-                paginate p {
-                 cursor a = b
-                 cursor c = d
-                 until b is null
-                 until d is null
-                 call f()
-                }""")).functions().getFirst();
-        assertEquals(4, paginate.lines().size());
+        Feed feed = feed("""
+                start a = 1
+                start b = 2
+                next a = body
+                next b = body""");
+        assertEquals(4, feed.paging().size());
     }
 
     // ---- no production is missing
@@ -641,7 +649,7 @@ class GrammarTest {
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
         Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
-        assertEquals(28, productions.size(), productions::toString);
+        assertEquals(30, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -691,7 +699,7 @@ class GrammarTest {
     private static String wrap(String body) {
         StringBuilder text = new StringBuilder("specification S \"s\" {\n");
         body.lines().forEach(line -> text.append("  ").append(line).append('\n'));
-        if (!body.contains("get ") && !body.contains("paginate ")) {
+        if (!body.contains("get ") && !body.contains("feed ")) {
             text.append("  get f \"u\" {}\n");
         }
         return text.append("}\n").toString();
@@ -711,8 +719,14 @@ class GrammarTest {
         return request(lines).steps();
     }
 
+    private static Feed feed(String lines) {
+        StringBuilder body = new StringBuilder("feed p \"u\" {\n");
+        lines.lines().forEach(line -> body.append("  ").append(line).append('\n'));
+        return (Feed) specification(wrap(body.append("}").toString())).functions().getFirst();
+    }
+
     private static Query nextQuery(String query) {
-        return ((Next) steps("next n = " + query).getFirst()).query();
+        return ((Next) feed("start n = 1\nnext n = " + query).paging().get(1)).query();
     }
 
     private static String written(Value value) {

@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Store;
@@ -23,19 +24,14 @@ class RecoveryTest {
               tpoic "recover"
               var baseURL = "https://example.org"
 
-              paginate loop {
-                cursor fromPage = nextPage
-                untill nextPage is null
-                call page()
-              }
-
-              get page "${baseURL}/page" {
+              feed page "${baseURL}/page?from=${fromPage}" {
                 header Authorization =
+                start fromPage = 1
                 items jq '.items[]' key jq '.id' {
                   sotre entry
                   call detail(id = jq '.id')
                 }
-                next nextPage = jq '.next'
+                nxet fromPage = jq '.next'
               }
 
               get detail "${baseURL}/detail/${id}" {
@@ -50,9 +46,9 @@ class RecoveryTest {
         String text = TEXT.replace("  tpoic \"recover\"\n", "  topic \"recover\"\n")
                 .replace("    header Authorization =\n", "");
         assertEquals(List.of(
-                "7:5 syntax.expected",
-                "13:7 syntax.expected",
-                "20:16 syntax.expected"), places(text));
+                "8:7 syntax.expected",
+                "11:5 syntax.expected",
+                "15:16 syntax.expected"), places(text));
     }
 
     @Test
@@ -60,17 +56,17 @@ class RecoveryTest {
         assertEquals(List.of(
                 "2:3 syntax.expected",
                 "7:5 syntax.expected",
-                "13:5 syntax.expected",
-                "14:7 syntax.expected",
-                "21:16 syntax.expected"), places(TEXT));
+                "9:7 syntax.expected",
+                "12:5 syntax.expected",
+                "16:16 syntax.expected"), places(TEXT));
     }
 
     @Test
     void twoMistakesOnOneLineAreReportedOnceForTheLine() {
-        String text = TEXT.replace("    next nextPage = jq '.next'", "    next = = jq '.next' 'x'");
+        String text = TEXT.replace("    nxet fromPage = jq '.next'", "    next = = jq '.next' 'x'");
         List<String> places = places(text);
-        assertEquals(6, places.size(), places::toString);
-        assertEquals("17:10 syntax.expected", places.get(4));
+        assertEquals(5, places.size(), places::toString);
+        assertEquals("12:10 syntax.expected", places.get(3));
     }
 
     @Test
@@ -78,11 +74,12 @@ class RecoveryTest {
         ParseResult result = SpecificationParser.parse(FILE, TEXT);
         Specification specification = result.tree().specification();
         assertEquals(1, specification.headers().size());
-        assertEquals(3, specification.functions().size());
-        Request page = assertInstanceOf(Request.class, specification.functions().get(1));
+        assertEquals(2, specification.functions().size());
+        Feed page = assertInstanceOf(Feed.class, specification.functions().get(0));
         assertEquals(List.of(), page.lines());
-        assertEquals(2, page.steps().size());
-        Request detail = assertInstanceOf(Request.class, specification.functions().get(2));
+        assertEquals(1, page.paging().size());
+        assertEquals(1, page.steps().size());
+        Request detail = assertInstanceOf(Request.class, specification.functions().get(1));
         assertEquals(1, detail.steps().size());
     }
 
@@ -90,7 +87,7 @@ class RecoveryTest {
     void aMissingClosingBraceOfANestedBlockIsReportedOnceAtTheNextFunction() {
         String text = TEXT.replace("      call detail(id = jq '.id')\n    }\n", "      call detail(id = jq '.id')\n");
         List<String> places = places(text);
-        assertEquals("19:3 syntax.unclosed-block", places.get(places.size() - 2), places::toString);
+        assertEquals("14:3 syntax.unclosed-block", places.get(places.size() - 2), places::toString);
         assertEquals(6, places.size(), places::toString);
     }
 

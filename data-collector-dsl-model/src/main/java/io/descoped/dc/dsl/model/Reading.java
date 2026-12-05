@@ -7,10 +7,11 @@ import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The state of one reading of a text: the diagnostics found so far, the places of the source map, and the names of
@@ -27,8 +28,7 @@ final class Reading {
     private final String file;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final Map<Object, SourcePlace> places = new LinkedHashMap<>();
-    private final Map<String, String> stepFields = new LinkedHashMap<>();
-    private Map<String, Span> nextNames = new HashMap<>();
+    private final Set<String> functions = new LinkedHashSet<>();
 
     Reading(String file) {
         this.file = file;
@@ -65,22 +65,13 @@ final class Reading {
         places.putIfAbsent(key, new SourcePlace(file, from.line(), from.column(), from.start(), to.end()));
     }
 
-    /** The field of a function that holds its steps: {@code steps}, or {@code page} for a paginate. */
-    void stepField(String functionId, String field) {
-        stepFields.putIfAbsent(functionId, field);
+    /** A function of the text, whose steps the source map finds by their index path. */
+    void function(String functionId) {
+        functions.add(functionId);
     }
 
     SourceMap sourceMap() {
-        return new SourceMap(file, places, stepFields);
-    }
-
-    /** Starts a function: the names of its <code>next</code> steps are its own. */
-    void startFunction() {
-        nextNames = new HashMap<>();
-    }
-
-    Map<String, Span> nextNames() {
-        return nextNames;
+        return new SourceMap(file, places, functions);
     }
 
     /**
@@ -104,7 +95,7 @@ final class Reading {
      *
      * @param seen  the words of the lines of the block so far, with their places
      * @param word  the line's first word
-     * @param block the block, for the message ("the paginate 'loop'")
+     * @param block the block, for the message ("the feed 'events'")
      */
     boolean once(Map<String, Span> seen, String word, Span span, String block) {
         Span first = seen.putIfAbsent(word, span);

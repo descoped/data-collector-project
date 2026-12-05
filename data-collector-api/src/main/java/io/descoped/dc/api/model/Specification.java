@@ -10,7 +10,6 @@ import java.util.Map;
  * @param id          the specification's id
  * @param name        the specification's name, for people
  * @param topic       the topic the specification collects into
- * @param entryLimit  the number of entries after which a run stops, or {@code null} for no limit
  * @param headers     the headers every request sends, the values by header name, in the order written: a name
  *                    written twice has two values
  * @param variables   the variables, the value by name, in the order written; a variable declared without a value
@@ -22,7 +21,7 @@ import java.util.Map;
  * @param functions   the functions by id, in the order written; the key of each is its function's id
  * @param start       the id of the function a run starts at
  */
-public record Specification(String id, String name, String topic, Long entryLimit, Map<String, List<Value>> headers,
+public record Specification(String id, String name, String topic, Map<String, List<Value>> headers,
                             Map<String, Value> variables, String certificate, List<JwtIdentity> identities,
                             List<Login> logins, Map<String, Function> functions, String start) {
 
@@ -32,7 +31,6 @@ public record Specification(String id, String name, String topic, Long entryLimi
      * @param id          the specification's id
      * @param name        the specification's name
      * @param topic       the topic
-     * @param entryLimit  the number of entries after which a run stops, or {@code null}
      * @param headers     the headers every request sends
      * @param variables   the variables, a value {@code null} for a variable without a value
      * @param certificate the name of the bundle of the client certificate, or {@code null}
@@ -43,16 +41,13 @@ public record Specification(String id, String name, String topic, Long entryLimi
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list, a header's list of
      *                                  values or the map of functions holds {@code null}
      * @throws IllegalArgumentException if the id, the name, the topic, the certificate, the start or a name in a map
-     *                                  is blank, a header has no value, the entry limit is less than 1, or a function
+     *                                  is blank, a header has no value, or a function
      *                                  is under a key that is not its id
      */
     public Specification {
         ModelCollections.name(id, "id");
         ModelCollections.name(name, "name");
         ModelCollections.name(topic, "topic");
-        if (entryLimit != null && entryLimit < 1) {
-            throw new IllegalArgumentException("entryLimit is less than 1: " + entryLimit);
-        }
         headers = ModelCollections.mapOfLists(headers, "headers");
         variables = ModelCollections.mapWithNulls(variables, "variables");
         ModelCollections.optionalName(certificate, "certificate");

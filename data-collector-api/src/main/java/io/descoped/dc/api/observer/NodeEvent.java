@@ -6,7 +6,7 @@ import java.util.UUID;
  * A function or a step of a specification, as one worker runs it.
  *
  * @param workerId the id of the worker that runs it
- * @param type     its kind: {@code Paginate}, the method of a request ({@code Get}, {@code Post}, {@code Put} or
+ * @param type     its kind: {@code Feed}, the method of a request ({@code Get}, {@code Post}, {@code Put} or
  *                 {@code Delete}) or {@code Items}
  * @param id       the id of the function
  */

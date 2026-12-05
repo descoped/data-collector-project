@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The health of a run, as the server's /health shows it, from a run of a text (EngineCase): the worker's health monitor
- * hears the run's events by the worker's id and ends with the run's status, for a run of one request, a paginate, and
+ * hears the run's events by the worker's id and ends with the run's status, for a run of one request, a feed, and
  * a failed run started with runAsync, as the server starts it (from WorkerTest); and a request whose thread is
  * interrupted is not retried.
  */
@@ -85,10 +85,10 @@ class RunHealthPinsTest {
         }
     }
 
-    // a paginate whose page has no next: it ends after that page
+    // a feed whose page has no next: it ends after that page
     @Test
     @Timeout(120)
-    void thatAPaginationUpdatesTheHealthMonitor() throws Exception {
+    void thatAFeedUpdatesTheHealthMonitor() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
@@ -98,14 +98,10 @@ class RunHealthPinsTest {
                       topic "topic"
                       var first = "1"
 
-                      paginate loop {
-                        cursor position = first
-                        until ${true}
-                        call page()
-                      }
-
-                      get page "https://source.test/events?position=1&pageSize=1" {
+                      feed loop "https://source.test/events?position=${position}&pageSize=1" {
                         accept 200..299
+                        start position = ${first}
+                        next position = jq '.next'
                       }
                     }
                     """, monitor).awaitEnd();

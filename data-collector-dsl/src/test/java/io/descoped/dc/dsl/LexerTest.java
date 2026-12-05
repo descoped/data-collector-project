@@ -64,7 +64,8 @@ class LexerTest {
         ParseResult result = SpecificationParser.parse("test.dc", """
                 specification S "s" {
                   var my-var = "x"
-                  get f "u" {
+                  feed f "u" {
+                    start next- = 1
                     next next- = body
                   }
                 }""");

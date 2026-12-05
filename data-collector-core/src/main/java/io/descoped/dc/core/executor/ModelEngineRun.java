@@ -6,10 +6,10 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Literal;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
@@ -111,20 +111,19 @@ final class ModelEngineRun {
         return names;
     }
 
-    // whether a paginate the start function reaches keeps its pages
+    // whether the start function reaches a feed, which keeps its pages
     private static boolean keepsPages(Specification model) {
         Set<String> reached = new LinkedHashSet<>();
         new Walk(model, _ -> {
         }, reached).function(model.start());
-        return reached.stream().map(model.functions()::get)
-                .anyMatch(function -> function instanceof Paginate paginate && paginate.keepPages());
+        return reached.stream().map(model.functions()::get).anyMatch(Feed.class::isInstance);
     }
 
-    // a function's kind as the event of the run's start names it: Paginate, or the method of a request (Get, Post,
-    // Put or Delete)
+    // a function's kind as the event of the run's start names it: Feed, or the method of a request (Get, Post, Put or
+    // Delete)
     private static String kind(Function function) {
         return switch (function) {
-            case Paginate _ -> "Paginate";
+            case Feed _ -> "Feed";
             case Request request -> {
                 String method = request.method().name();
                 yield method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
@@ -183,7 +182,7 @@ final class ModelEngineRun {
     }
 
     /**
-     * Whether a paginate the run reaches keeps its pages, so that the worker opens the page topic too.
+     * Whether the run reaches a feed, which keeps its pages, so that the worker opens the page topic too.
      *
      * @return {@code true} when one does
      */
@@ -239,10 +238,10 @@ final class ModelEngineRun {
     }
 
     /**
-     * Removes the entry limit given to the worker, for the next run.
+     * Removes the entry limit of the task, for the next run.
      */
     void resetLimit() {
-        setup = setup.withoutWorkerLimit();
+        setup = setup.withoutLimit();
     }
 
     /**
@@ -272,7 +271,7 @@ final class ModelEngineRun {
             }
             switch (function) {
                 case Request request -> steps(request.steps());
-                case Paginate paginate -> step(paginate.page());
+                case Feed feed -> steps(feed.steps());
             }
         }
 

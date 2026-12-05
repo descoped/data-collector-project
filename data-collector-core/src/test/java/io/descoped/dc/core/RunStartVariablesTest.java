@@ -5,6 +5,7 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -52,12 +53,12 @@ class RunStartVariablesTest {
                 {"items": []}""");
     }
 
-    // the start function is a GET, before any paginate: its URL has the evaluated values, and b reads a, written
-    // before it, as its evaluated value, the number 11 (before, the GET had the raw texts, and only a paginate start
+    // the start function is a GET, before any feed: its URL has the evaluated values, and b reads a, written before
+    // it, as its evaluated value, the number 11 (before, the GET had the raw texts, and only the start of a paginate
     // evaluated the variables, each over the raw texts of the others)
     @Test
     @Timeout(120)
-    void thatAStepBeforeAnyPaginateSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
+    void thatAStepBeforeAnyFeedSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
@@ -161,49 +162,45 @@ class RunStartVariablesTest {
         }
     }
 
-    // two paginates start in one run, the second after the first published 1001 and 1002: both ask from the resume
-    // mark the run started with, as the variable is evaluated once (before, each paginate start evaluated it again, and
-    // the second asked from 1002). The until of each holds after its first page; the second's
-    // page has no items
+    // two feeds start in one run, the second after the first published 1001 and 1002: both start from the variable
+    // as the run started (before, each paginate start evaluated the variables again). The first page of each has no
+    // next; the second's page has no items, so only the first feed keeps a page, under its own name
     @Test
     @Timeout(120)
-    void thatTheVariablesAreEvaluatedOnceWhenTwoPaginatesStart() throws Exception {
+    void thatTwoFeedsStartFromTheVariablesOfTheRunsStart() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
-                    specification VARIABLES "two paginates" {
+                    specification VARIABLES "two feeds" {
                       topic "variables"
-                      var from = ${contentStream.lastOrInitialPosition(0)}
+                      var from = 0
 
                       get start "https://source.test/start" {
                         call first()
                         call second()
                       }
 
-                      paginate first {
-                        cursor fromPosition = from
-                        until ${true}
-                        call first-page()
-                      }
-
-                      get first-page "https://source.test/first?from=${fromPosition}" {
+                      feed first "https://source.test/first?from=${fromPosition}" {
+                        start fromPosition = ${from}
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
+                        next fromPosition = jq '.next'
                       }
 
-                      paginate second {
-                        cursor fromPosition = from
-                        until ${true}
-                        call second-page()
-                      }
-
-                      get second-page "https://source.test/second?from=${fromPosition}" {
+                      feed second "https://source.test/second?from=${fromPosition}" {
+                        start fromPosition = ${from}
+                        items jq '.items[]' key jq '.id' {
+                          store entry
+                        }
+                        next fromPosition = jq '.next'
                       }
                     }
                     """).status());
 
             assertEquals(List.of("GET /start", "GET /first?from=0", "GET /second?from=0"), engineCase.source().lines());
             assertEquals(List.of("1001", "1002"), engineCase.positions(TOPIC));
+            assertEquals(List.of("first"), engineCase.positions(TOPIC + "-pages").stream()
+                    .map(position -> PageMark.parse(position).feed()).toList());
         }
     }
 }

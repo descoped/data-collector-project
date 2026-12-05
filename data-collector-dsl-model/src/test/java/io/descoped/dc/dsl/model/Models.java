@@ -36,7 +36,7 @@ final class Models {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("S", "s", "t", null, Map.of(), Map.of(), null, identities, List.of(), byId,
+        return new Specification("S", "s", "t", Map.of(), Map.of(), null, identities, List.of(), byId,
                 functions[0].id());
     }
 

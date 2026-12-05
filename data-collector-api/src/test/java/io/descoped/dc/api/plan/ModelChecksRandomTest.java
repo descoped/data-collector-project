@@ -1,20 +1,18 @@
 package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Console;
-import io.descoped.dc.api.model.Cursor;
+import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
@@ -22,7 +20,9 @@ import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Stop;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -107,18 +107,21 @@ class ModelChecksRandomTest {
             int count = 1 + random.nextInt(IDS.size());
             Map<String, Function> functions = new LinkedHashMap<>();
             for (String id : IDS.subList(0, count)) {
-                functions.put(id, random.nextInt(4) == 0 ? paginate(id) : request(id));
+                functions.put(id, random.nextInt(4) == 0 ? feed(id) : request(id));
             }
             List<JwtIdentity> identities = random.nextBoolean() ? List.of() : List.of(new JwtIdentity("grant",
                     "bundle", new Template("i"), new Template("a"), new Template("s"), new Template("30"), Map.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
-            return new Specification("random", "random", "topic", null, headers(), Map.of(), null, identities, List.of(),
+            return new Specification("random", "random", "topic", headers(), Map.of(), null, identities, List.of(),
                     functions, start);
         }
 
-        private Paginate paginate(String id) {
-            return new Paginate(id, new Cursor("from", NEXT), new IsNull(NEXT), random.nextInt(3),
-                    random.nextBoolean(), call());
+        private Feed feed(String id) {
+            Start start = random.nextBoolean() ? Start.of(NEXT, new Template("1"))
+                    : Start.get(NEXT, new Template("s"), query(0));
+            Stop stop = random.nextBoolean() ? null : new Stop(query(0), Comparison.LESS, query(0));
+            return new Feed(id, new Template("u"), null, headers(), null, List.of(), start, steps(0),
+                    new Next(random.nextInt(4) == 0 ? "other" : NEXT, query(0)), stop);
         }
 
         private Request request(String id) {
@@ -154,14 +157,12 @@ class ModelChecksRandomTest {
         }
 
         private Step step(int depth) {
-            int kind = random.nextInt(depth < 3 ? 8 : 6);
+            int kind = random.nextInt(depth < 3 ? 6 : 4);
             return switch (kind) {
-                case 0, 5 -> call();
+                case 0, 3 -> call();
                 case 1 -> new Store(new Template("k"), Map.of());
-                case 2 -> new Next(NEXT, query(0));
-                case 3 -> new ProcessStep("processor", List.of("yielded"));
-                case 4 -> new Console();
-                case 6 -> new Items(query(0), query(0), Map.of(VALUE, query(0)), steps(depth + 1));
+                case 2 -> new ProcessStep("processor", List.of("yielded"));
+                case 4 -> new Items(query(0), query(0), Map.of(VALUE, query(0)), steps(depth + 1));
                 default -> new Each(query(0), steps(depth + 1));
             };
         }

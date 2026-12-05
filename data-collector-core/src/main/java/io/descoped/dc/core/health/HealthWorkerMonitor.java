@@ -148,36 +148,36 @@ public class HealthWorkerMonitor implements EngineObserver {
     }
 
     @Override
-    public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
-        if (mine(paginate.workerId())) {
-            prefetchThresholdRef.set(prefetchThreshold);
+    public void feedStarted(NodeEvent feed, int readAhead) {
+        if (mine(feed.workerId())) {
+            prefetchThresholdRef.set(readAhead);
         }
     }
 
     @Override
-    public void pageStarted(NodeEvent paginate) {
-        if (mine(paginate.workerId())) {
+    public void pageStarted(NodeEvent feed) {
+        if (mine(feed.workerId())) {
             prefetchCountRef.incrementAndGet();
         }
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent paginate) {
-        if (mine(paginate.workerId())) {
+    public void pageEntriesCompleted(NodeEvent feed) {
+        if (mine(feed.workerId())) {
             prefetchCountRef.decrementAndGet();
         }
     }
 
     @Override
-    public void positionsExpected(NodeEvent paginate, int count) {
-        if (mine(paginate.workerId())) {
+    public void positionsExpected(NodeEvent feed, int count) {
+        if (mine(feed.workerId())) {
             totalExpectedCountRef.addAndGet(count);
         }
     }
 
     @Override
-    public void positionsCompleted(NodeEvent paginate, int count) {
-        if (mine(paginate.workerId())) {
+    public void positionsCompleted(NodeEvent feed, int count) {
+        if (mine(feed.workerId())) {
             totalCompletedCountRef.addAndGet(count);
         }
     }
@@ -190,13 +190,6 @@ public class HealthWorkerMonitor implements EngineObserver {
         // the first position the run released is its start position
         startPositionRef.compareAndSet(null, first.position());
         lastPositionRef.set(last.position());
-    }
-
-    @Override
-    public void positionRead(PositionEvent position) {
-        if (mine(position.workerId())) {
-            lastPositionRef.set(position.position());
-        }
     }
 
     /**

@@ -82,19 +82,21 @@ class StringNamesTest {
                       post = "2"
                       put = "3"
                       delete = "4"
-                      paginate = "5"
+                      feed = "5"
                     }
                   }
 
-                  paginate p {
+                  feed p "u" {
+                    start a = 1
                     call f()
+                    next a = body
                   }
                 }
                 """;
         Specification specification = Texts.valid(text).tree().specification();
         assertEquals(2, specification.functions().size());
         Store store = (Store) ((Request) specification.functions().getFirst()).steps().getFirst();
-        assertEquals(List.of("get", "post", "put", "delete", "paginate"), store.state().entries().stream()
+        assertEquals(List.of("get", "post", "put", "delete", "feed"), store.state().entries().stream()
                 .map(entry -> entry.name().written()).toList());
     }
 
@@ -104,8 +106,8 @@ class StringNamesTest {
                 mistake("  var \"a b\" = \"1\"\n"));
         assertEquals("5:7 syntax.expected: expected the name of the function after 'get', found a string",
                 mistake("\n  get \"g h\" \"u\" {}\n"));
-        assertEquals("6:12 syntax.expected: expected the name of the cursor after 'cursor', found a string",
-                mistake("\n  paginate p {\n    cursor \"a\" = b\n    until b is null\n    call f()\n  }\n"));
+        assertEquals("6:11 syntax.expected: expected the name of the paging value after 'start', found a string",
+                mistake("\n  feed p \"u\" {\n    start \"a\" = 1\n    next a = body\n  }\n"));
     }
 
     @Test

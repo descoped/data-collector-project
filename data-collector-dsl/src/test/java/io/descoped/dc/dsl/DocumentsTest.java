@@ -1,6 +1,6 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Paginate;
+import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import org.junit.jupiter.api.DynamicTest;
@@ -45,7 +45,7 @@ class DocumentsTest {
         Specification specification = Texts.valid(Texts.read(Texts.PAGE_TEST)).tree()
                 .specification();
         assertEquals("TEST", specification.id().text());
-        assertEquals("page-loop", assertInstanceOf(Paginate.class, specification.functions().get(0)).name().text());
-        assertEquals("event-doc", assertInstanceOf(Request.class, specification.functions().get(2)).name().text());
+        assertEquals("events", assertInstanceOf(Feed.class, specification.functions().get(0)).name().text());
+        assertEquals("event-doc", assertInstanceOf(Request.class, specification.functions().get(1)).name().text());
     }
 }

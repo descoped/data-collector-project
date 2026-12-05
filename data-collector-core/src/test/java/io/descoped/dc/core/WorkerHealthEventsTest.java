@@ -55,19 +55,12 @@ class WorkerHealthEventsTest {
               topic "%1$s"
               var nextPosition = "1"
 
-              paginate page-loop {
-                cursor fromPosition = nextPosition
-                until nextPosition is null
-                read-ahead 5
-                keep-pages
-                call page()
-              }
-
-              get page "https://source.test/%1$s/events?position=${fromPosition}&pageSize=10&stopAt=%2$d" {
+              feed page-loop "https://source.test/%1$s/events?position=${fromPosition}&pageSize=10&stopAt=%2$d" {
+                start fromPosition = ${nextPosition}
                 items jq '.items[]' key jq '.id' {
                   store entry
                 }
-                next nextPosition = jq '.next'
+                next fromPosition = jq '.next'
               }
             }
             """;
@@ -112,6 +105,7 @@ class WorkerHealthEventsTest {
         WorkerEventsRecorder recorder = new WorkerEventsRecorder();
         try (EngineCase engineCase = recorded(recorder)) {
             engineCase.source().script(WorkerHealthPinTest::pages);
+            engineCase.settings().readAhead(5);
             Run run = engineCase.start(WorkerHealthPinTest.SPECIFICATION);
             assertEquals(Status.COMPLETED, run.awaitEnd().status());
 
@@ -133,7 +127,8 @@ class WorkerHealthEventsTest {
         WorkerEventsRecorder recorder = new WorkerEventsRecorder();
         try (EngineCase engineCase = recorded(recorder)) {
             engineCase.source().script(request -> EngineEdgePinsTest.pages(request, 3));
-            Run run = engineCase.start(EngineEdgePinsTest.NEXT_BEFORE_THE_ITEMS);
+            engineCase.settings().readAhead(1);
+            Run run = engineCase.start(EngineEdgePinsTest.SPECIFICATION);
             Ending ending = run.awaitEnd();
             assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
 

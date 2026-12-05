@@ -101,14 +101,14 @@ final class CaseRunner {
         ContentStore store = open();
         try {
             first = once(store, generated, generated.text(), generated.workerLimit(), generated.fault());
-            resume = once(store, generated, generated.plainText(), generated.shape().workerLimit(), CaseFault.NONE,
+            resume = once(store, generated, generated.text(), generated.shape().workerLimit(), CaseFault.NONE,
                     true);
         } finally {
             store.close();
         }
         ContentStore own = open();
         try {
-            CaseRun reference = once(own, generated, generated.plainText(), generated.shape().workerLimit(),
+            CaseRun reference = once(own, generated, generated.text(), generated.shape().workerLimit(),
                     CaseFault.NONE);
             return new CaseOutcome(first, resume, reference);
         } finally {
@@ -156,7 +156,9 @@ final class CaseRunner {
         Set<Path> before = streams ? LeftBehindFiles.snapshot() : Set.of();
         AtomicReference<String> status = new AtomicReference<>();
         try {
-            worker.set(build(text, target, workerLimit, generated.shape().threads(), status));
+            CaseShape shape = generated.shape();
+            worker.set(build(text, target, workerLimit, shape.threads(),
+                    shape.feeds() ? shape.paging().readAhead() : 0, status));
         } catch (RuntimeException e) {
             source.reset();
             return new CaseRun("REFUSED", causes(e), List.of(), List.of(), List.of());
@@ -202,7 +204,8 @@ final class CaseRunner {
         }
     }
 
-    private Worker build(String text, ContentStore store, int workerLimit, int threads, AtomicReference<String> status) {
+    private Worker build(String text, ContentStore store, int workerLimit, int threads, int readAhead,
+                         AtomicReference<String> status) {
         Map<String, String> settings = new LinkedHashMap<>(configuration);
         if (threads > 0) {
             settings.put("data.collector.worker.threads", String.valueOf(threads));
@@ -216,6 +219,9 @@ final class CaseRunner {
                 }, (observable, outcome) -> status.set(outcome.name())));
         if (workerLimit > 0) {
             builder.stopAtNumberOfIterations(workerLimit);
+        }
+        if (readAhead > 0) {
+            builder.readAhead(readAhead);
         }
         return builder.build();
     }

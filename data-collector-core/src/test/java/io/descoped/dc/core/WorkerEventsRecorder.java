@@ -68,38 +68,32 @@ final class WorkerEventsRecorder implements EngineObserver {
     }
 
     @Override
-    public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
-        keep(paginate.workerId(), "paginateStarted",
-                observer -> observer.paginateStarted(paginate, prefetchThreshold));
+    public void feedStarted(NodeEvent feed, int readAhead) {
+        keep(feed.workerId(), "feedStarted", observer -> observer.feedStarted(feed, readAhead));
     }
 
     @Override
-    public void pageStarted(NodeEvent paginate) {
-        keep(paginate.workerId(), "pageStarted", observer -> observer.pageStarted(paginate));
+    public void pageStarted(NodeEvent feed) {
+        keep(feed.workerId(), "pageStarted", observer -> observer.pageStarted(feed));
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent paginate) {
-        keep(paginate.workerId(), "pageEntriesCompleted", observer -> observer.pageEntriesCompleted(paginate));
+    public void pageEntriesCompleted(NodeEvent feed) {
+        keep(feed.workerId(), "pageEntriesCompleted", observer -> observer.pageEntriesCompleted(feed));
     }
 
     @Override
-    public void positionsExpected(NodeEvent paginate, int count) {
-        keep(paginate.workerId(), "positionsExpected", observer -> observer.positionsExpected(paginate, count));
+    public void positionsExpected(NodeEvent feed, int count) {
+        keep(feed.workerId(), "positionsExpected", observer -> observer.positionsExpected(feed, count));
     }
 
     @Override
-    public void positionsCompleted(NodeEvent paginate, int count) {
-        keep(paginate.workerId(), "positionsCompleted", observer -> observer.positionsCompleted(paginate, count));
+    public void positionsCompleted(NodeEvent feed, int count) {
+        keep(feed.workerId(), "positionsCompleted", observer -> observer.positionsCompleted(feed, count));
     }
 
     @Override
     public void positionsReleased(PositionEvent first, PositionEvent last) {
         keep(first.workerId(), "positionsReleased", observer -> observer.positionsReleased(first, last));
-    }
-
-    @Override
-    public void positionRead(PositionEvent position) {
-        keep(position.workerId(), "positionRead", observer -> observer.positionRead(position));
     }
 }

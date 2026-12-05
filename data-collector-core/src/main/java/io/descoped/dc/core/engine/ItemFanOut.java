@@ -93,7 +93,7 @@ final class ItemFanOut {
      * @param function  the id of the function the step is in
      * @param frame     the frame of the function
      * @param group     the group the items start in, owned by the calling thread
-     * @param page      the page of a paginate, or {@code null}
+     * @param page      the page of a feed, or {@code null}
      * @param nexts     reads the function's {@code next} values, once the items are counted
      * @param itemSteps what each item does
      * @return {@code false} when the response has no items, which ends the stream
@@ -120,7 +120,7 @@ final class ItemFanOut {
         if (page != null) {
             page.expected(positions);
         }
-        committed.committedInPage(page == null ? null : page.position(), positions);
+        committed.committedInPage(page != null && page.isCommitted(), positions);
         List<Slot> slots = writer.expect(positions, page);
         nexts.run();
         limit.itemsStep();

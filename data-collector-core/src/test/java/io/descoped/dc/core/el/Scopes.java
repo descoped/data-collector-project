@@ -5,8 +5,8 @@ import io.descoped.dc.api.ConfigurationMap;
 import java.util.Map;
 
 /**
- * The scope of an expression made of plain values, as the engine makes it: the variables, the
- * configuration that {@code ENV} reads, and no topic or content store for {@code contentStream}, which a read refuses.
+ * The scope of an expression made of plain values, as the engine makes it: the variables and the configuration that
+ * {@code ENV} reads.
  */
 final class Scopes {
 
@@ -31,8 +31,6 @@ final class Scopes {
      * @return the scope
      */
     static ExpressionScope of(Map<String, ?> variables, Map<String, String> configuration) {
-        return ExpressionScope.of(configuration == null ? null : new ConfigurationMap(configuration), variables,
-                new EvaluateLastContentStreamPosition(null, null, (_, _) -> {
-                }));
+        return ExpressionScope.of(configuration == null ? null : new ConfigurationMap(configuration), variables);
     }
 }

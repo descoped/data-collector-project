@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A stop while a publish runs: the stop interrupts the run's threads, and one of them can be inside
  * ContentStore.publish of the rawdata filesystem provider. A run of the test server's feed is stopped many times, each
  * time from inside a publish picked at random, so the run's threads are interrupted while that publish writes; each
- * stopped run is resumed after its last entry, on the same store, as a server runs one task after another. At the end
+ * stopped run is resumed from its page mark, on the same store, as a server runs one task after another. At the end
  * every position is on the stream once, in order, and no run failed: an interrupt never breaks the store. The feed
  * gives a whole page of 10 from any position below its end, so the stream ends near the feed's end, not on it.
  */
@@ -51,27 +51,20 @@ class StopDuringPublishTest {
     @Inject
     TestServer testServer;
 
-    // the feed to its end, in pages of 10 from the position after the topic's last, read ahead 15, each entry stored
+    // the feed to its end, in pages of 10 from position 1, or from the page mark of a run before, each entry stored
+    // (the run reads ahead 15)
     Specification specification() {
         return SpecificationTexts.read("""
                 specification stop-during-publish "pages" {
                   topic "stop-during-publish"
                   header accept = "application/xml"
 
-                  var nextPosition = ${cast.toLong(contentStream.lastOrInitialPosition(0)) + 1}
-
-                  paginate loop {
-                    cursor fromPosition = nextPosition
-                    until nextPosition is null
-                    read-ahead 15
-                    call page()
-                  }
-
-                  get page "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                  feed loop "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                    start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }
-                    next nextPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
+                    next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
                 """.formatted(testServer.testURL("/api/events"), ENTRIES));
@@ -104,6 +97,7 @@ class StopDuringPublishTest {
                 .specification(specification)
                 .configuration(configuration)
                 .contentStore(store)
+                .readAhead(15)
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, finished) -> status.set(finished)))

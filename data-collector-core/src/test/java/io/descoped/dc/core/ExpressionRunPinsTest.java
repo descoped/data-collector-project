@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins of what an expression gives in a run (inventory group G): one that reads a variable nobody set, one that
  * throws, one the sandbox refuses at the run (it gives null) and one it refuses before the run (the worker is not
  * built), arithmetic and a comparison of texts, ENV of a key that is not configured. Each expression is a call
- * argument put into a text body, so the source sees its value exactly. The arguments of a paginate's page call
+ * argument put into a text body, so the source sees its value exactly. The arguments of the call of a feed
  * (section 5, C21, H2c) are pinned in PaginationPinsTest.
  */
 @ExtendWith(TestServerExtension.class)

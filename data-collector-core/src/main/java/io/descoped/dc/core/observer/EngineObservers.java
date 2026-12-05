@@ -149,33 +149,33 @@ public final class EngineObservers implements EngineObserver {
     }
 
     @Override
-    public void pageCompleted(NodeEvent paginate) {
-        each("pageCompleted", observer -> observer.pageCompleted(paginate));
+    public void pageCompleted(NodeEvent feed) {
+        each("pageCompleted", observer -> observer.pageCompleted(feed));
     }
 
     @Override
-    public void paginateStarted(NodeEvent paginate, int prefetchThreshold) {
-        each("paginateStarted", observer -> observer.paginateStarted(paginate, prefetchThreshold));
+    public void feedStarted(NodeEvent feed, int readAhead) {
+        each("feedStarted", observer -> observer.feedStarted(feed, readAhead));
     }
 
     @Override
-    public void pageStarted(NodeEvent paginate) {
-        each("pageStarted", observer -> observer.pageStarted(paginate));
+    public void pageStarted(NodeEvent feed) {
+        each("pageStarted", observer -> observer.pageStarted(feed));
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent paginate) {
-        each("pageEntriesCompleted", observer -> observer.pageEntriesCompleted(paginate));
+    public void pageEntriesCompleted(NodeEvent feed) {
+        each("pageEntriesCompleted", observer -> observer.pageEntriesCompleted(feed));
     }
 
     @Override
-    public void positionsExpected(NodeEvent paginate, int count) {
-        each("positionsExpected", observer -> observer.positionsExpected(paginate, count));
+    public void positionsExpected(NodeEvent feed, int count) {
+        each("positionsExpected", observer -> observer.positionsExpected(feed, count));
     }
 
     @Override
-    public void positionsCompleted(NodeEvent paginate, int count) {
-        each("positionsCompleted", observer -> observer.positionsCompleted(paginate, count));
+    public void positionsCompleted(NodeEvent feed, int count) {
+        each("positionsCompleted", observer -> observer.positionsCompleted(feed, count));
     }
 
     @Override
@@ -206,11 +206,6 @@ public final class EngineObservers implements EngineObserver {
     @Override
     public void positionsReleased(PositionEvent first, PositionEvent last) {
         each("positionsReleased", observer -> observer.positionsReleased(first, last));
-    }
-
-    @Override
-    public void positionRead(PositionEvent position) {
-        each("positionRead", observer -> observer.positionRead(position));
     }
 
     private void each(String event, Consumer<EngineObserver> call) {

@@ -1,5 +1,6 @@
 package io.descoped.dc.server.task;
 
+import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.application.health.HealthResourceFactory;
@@ -40,8 +41,8 @@ class WorkerServiceTest {
                 ContentStoreComponent.create(testServer.getConfiguration()));
 
         Specification specification = specification(testServer.testURL(""), "");
-        String workerId = workerService.createOrRejectTask(specification);
-        workerService.createOrRejectTask(specification);
+        String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
+        workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
 
         Thread.sleep(500);
         workerService.cancelTask(workerId);
@@ -59,7 +60,7 @@ class WorkerServiceTest {
 
         Specification specification = specification(testServer.testURL(""), "&failWithStatusCode=404&failAt=1005");
         try {
-            workerService.createOrRejectTask(specification);
+            workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
 
             Thread.sleep(3000);
         } finally {
@@ -96,11 +97,27 @@ class WorkerServiceTest {
                 }
                 """.formatted(testServer.testURL("/api/events?position=1&pageSize=1")));
 
-        RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification));
+        RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS));
 
         Diagnostic diagnostic = refused.diagnostics().getFirst();
         assertEquals("security.unknown-bundle", diagnostic.code());
         assertTrue(diagnostic.message().contains("a-bundle") && diagnostic.message().contains("data.collector.certs.directory"), diagnostic.message());
         assertTrue(workerService.list().isEmpty());
+    }
+
+    // the defaults of a task are checked when the service is made, when the server starts: a wrong one fails then,
+    // with a message that names the key, never the value
+    @Test
+    void thatAWrongTaskDefaultFailsTheServiceWhenItIsMade() {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .values(testServer.getConfiguration().asMap())
+                .value("data.collector.task.read-ahead", "ahead-4711")
+                .build();
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> new WorkerService(
+                configuration, HealthResourceFactory.create(), null, ContentStoreComponent.create(configuration)));
+
+        assertEquals("The configuration key data.collector.task.read-ahead takes a whole number from 0",
+                refused.getMessage());
     }
 }

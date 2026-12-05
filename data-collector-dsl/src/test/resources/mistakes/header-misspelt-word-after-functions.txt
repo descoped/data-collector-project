@@ -1,1 +1,1 @@
-34:3 [714-717] syntax.expected: expected a function (get, post, put, delete, paginate) or '}', found 'vra'
+28:3 [624-627] syntax.expected: expected a function (get, post, put, delete, feed) or '}', found 'vra'

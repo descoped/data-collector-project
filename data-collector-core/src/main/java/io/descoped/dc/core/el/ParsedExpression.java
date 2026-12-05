@@ -22,12 +22,14 @@ final class ParsedExpression {
     private final String expression;
     private final JexlExpression parsed;
     private final Set<String> variables;
+    private final Set<String> environment;
 
     private ParsedExpression(String source, String expression, JexlExpression parsed) {
         this.source = source;
         this.expression = expression;
         this.parsed = parsed;
         this.variables = VariableReads.of(parsed);
+        this.environment = VariableReads.keys(parsed, ExpressionScope.ENV);
     }
 
     /**
@@ -109,5 +111,10 @@ final class ParsedExpression {
     // the variables the expression reads (VariableReads); none when it is not parsed
     Set<String> variables() {
         return variables;
+    }
+
+    // the keys of ENV the expression reads (VariableReads.keys), null for a read of any key; none when it is not parsed
+    Set<String> environment() {
+        return environment;
     }
 }

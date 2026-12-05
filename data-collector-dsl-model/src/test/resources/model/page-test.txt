@@ -2,43 +2,22 @@ Specification
   id "TEST"
   name "paging"
   topic "topic"
-  entryLimit null
   headers
     "accept"
       Template "application/xml"
   variables
     "baseURL"
       Template "http://0.0.0.0:PORT"
-    "nextPosition"
-      Expression "contentStream.lastOrInitialPosition(1)"
   certificate null
   identities []
   logins []
   functions
-    Paginate
-      id "page-loop"
-      cursor
-        Cursor
-          alias "fromPosition"
-          variable "nextPosition"
-      until
-        IsNull
-          variable "nextPosition"
-      readAhead 5
-      keepPages true
-      page
-        Call
-          target "page"
-          arguments {}
-          require []
-    Request
-      id "page"
-      method GET
+    Feed
+      id "events"
       url
-        Template "${baseURL}/api/events?position=${fromPosition}&pageSize=10"
+        Template "${baseURL}/api/events?position=${position}&pageSize=10"
       login null
       headers {}
-      body null
       retry null
       accept
         Accept
@@ -47,6 +26,13 @@ Specification
               from 200
               to 206
           when null
+      start
+        Start
+          name "position"
+          value
+            Literal 1
+          url null
+          query null
       steps
         Items
           split
@@ -77,8 +63,9 @@ Specification
                     input null
                     bindings {}
               require []
+      next
         Next
-          name "nextPosition"
+          name "position"
           query
             LanguageQuery
               language "regex"
@@ -90,6 +77,7 @@ Specification
                   input null
                   bindings {}
               bindings {}
+      stop null
     Request
       id "event-doc"
       method GET
@@ -105,4 +93,4 @@ Specification
           key
             Template "event-doc"
           state {}
-  start "page-loop"
+  start "events"

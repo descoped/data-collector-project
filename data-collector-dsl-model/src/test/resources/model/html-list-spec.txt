@@ -2,45 +2,31 @@ Specification
   id "HTML-LIST"
   name "Collect the books of an HTML list"
   topic "books"
-  entryLimit null
   headers
     "accept"
       Template "text/html"
   variables
     "baseURL"
       Template "https://books.example.test"
-    "nextPage"
-      Expression "contentStream.lastOrInitialPagePosition(\"/books?page=1\")"
   certificate null
   identities []
   logins []
   functions
-    Paginate
-      id "pages"
-      cursor
-        Cursor
-          alias "fromPage"
-          variable "nextPage"
-      until
-        IsNull
-          variable "nextPage"
-      readAhead 0
-      keepPages true
-      page
-        Call
-          target "list-page"
-          arguments {}
-          require []
-    Request
-      id "list-page"
-      method GET
+    Feed
+      id "books"
       url
-        Template "${baseURL}${fromPage}"
+        Template "${baseURL}${page}"
       login null
       headers {}
-      body null
       retry null
       accept []
+      start
+        Start
+          name "page"
+          value
+            Template "/books?page=1"
+          url null
+          query null
       steps
         Items
           split
@@ -82,12 +68,14 @@ Specification
                   Expression "title"
                 "year"
                   Expression "year"
+      next
         Next
-          name "nextPage"
+          name "page"
           query
             LanguageQuery
               language "css"
               text "a[rel=next]::attr(href)"
               input null
               bindings {}
-  start "pages"
+      stop null
+  start "books"

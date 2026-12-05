@@ -1,27 +1,24 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Console;
-import io.descoped.dc.api.model.Cursor;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
-import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Text;
@@ -53,13 +50,11 @@ import java.util.Set;
  * <ul>
  *   <li>the run: every variable of the specification (one written after the one that reads it is its text as
  *       written) and every variable given to the worker;</li>
- *   <li>a paginate: its page sees the cursor's alias, and a page after the first the {@code next} values of the page
- *       before it; its call's arguments are read from the response before the page, which the first page of a
- *       paginate that is the start function does not have;</li>
+ *   <li>a feed: its start reads the feed's variables; each page sees the paging value too, which its URL must read
+ *       ({@link VariableCodes#PAGING_UNREAD}); its steps, its {@code next} and its {@code stop} read the page;</li>
  *   <li>a call: its arguments, in order, each seeing those before it; the called function sees its caller's
  *       variables and gives nothing back;</li>
- *   <li>a request function: its {@code next} values, read at its items or at its first {@code next}, for the steps
- *       after that; an item: its {@code position} and its {@code var} lines;</li>
+ *   <li>an item: its {@code position} and its {@code var} lines;</li>
  *   <li>a {@code process} step: anything, so no read after it on its path is a finding;</li>
  *   <li>a login, which runs apart from the request that uses it: it sees only the run's variables; a request of a
  *       login sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of a
@@ -67,8 +62,7 @@ import java.util.Set;
  *       reached from the start function uses is checked once, the specification's headers it sends too.</li>
  * </ul>
  * What a text reads is its JEXL variables ({@link CompiledTemplate#variables()}), less the bound names
- * ({@link ExpressionScope#boundNames(boolean)}); a binding, a {@code require} name and a cursor read their variable
- * by name. An {@code until} sees the {@code next} values of its page alone, without {@code ENV}.
+ * ({@link ExpressionScope#boundNames(boolean)}); a binding and a {@code require} name read their variable by name.
  * <p>
  * A finding is reported once for its place and its variable, at the address of the part that holds what reads it,
  * with its field, as the compile of the texts gives them: in its function alone when one call path reaches the
@@ -89,7 +83,6 @@ final class ModelVariables {
     private final TextTable table;
     private final Set<String> given;
     private final Set<String> bound = ExpressionScope.boundNames(true);
-    private final Set<String> boundWithoutEnvironment = ExpressionScope.boundNames(false);
     private final Deque<Work> pending = new ArrayDeque<>();
     // how many call paths enter each function
     private final Map<String, Integer> paths = new HashMap<>();
@@ -116,6 +109,7 @@ final class ModelVariables {
      */
     static List<Diagnostic> check(Specification model, TextTable table, Set<String> given) {
         ModelVariables variables = new ModelVariables(model, table, given);
+        List<Diagnostic> paging = variables.paging();
         variables.specificationVariables();
         Set<String> run = new LinkedHashSet<>(model.variables().keySet());
         run.addAll(given);
@@ -128,7 +122,27 @@ final class ModelVariables {
                 variables.login(login, new Scope(run, false, false));
             }
         }
-        return variables.diagnostics();
+        List<Diagnostic> diagnostics = new ArrayList<>(paging);
+        diagnostics.addAll(variables.diagnostics());
+        return diagnostics;
+    }
+
+    // the URL of every feed reads its paging value, or each page would ask for the same URL
+    private List<Diagnostic> paging() {
+        List<Diagnostic> diagnostics = new ArrayList<>();
+        for (Function function : model.functions().values()) {
+            if (function instanceof Feed feed) {
+                CompiledTemplate url = table.compiledTemplate(TextTable.text(feed.url()));
+                String name = feed.start().name();
+                if (url != null && !url.variables().contains(name)) {
+                    diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, VariableCodes.PAGING_UNREAD,
+                            StepAddress.of(feed.id()), "url", null, "The URL of the feed " + feed.id() + " does not"
+                            + " read its paging value " + name + ": every page would ask for the same URL; write"
+                            + " ${" + name + "} where the page goes", null));
+                }
+            }
+        }
+        return diagnostics;
     }
 
     private void run() {
@@ -137,7 +151,7 @@ final class ModelVariables {
                 case Enter enter -> enter(enter);
                 case Block block -> {
                     List<Work> later = new ArrayList<>();
-                    steps(block.steps(), block.at(), block.scope(), null, later);
+                    steps(block.steps(), block.at(), block.scope(), later);
                     pushAll(later);
                 }
             }
@@ -174,7 +188,7 @@ final class ModelVariables {
         paths.merge(enter.function().id(), 1, Integer::sum);
         switch (enter.function()) {
             case Request request -> request(request, enter.at(), enter.scope());
-            case Paginate paginate -> paginate(paginate, enter.at(), enter.scope());
+            case Feed feed -> feed(feed, enter.at(), enter.scope());
         }
     }
 
@@ -186,7 +200,7 @@ final class ModelVariables {
         sending(request.url(), request.headers(), request.body(), request.accept(), at, scope,
                 "the request " + request.id());
         List<Work> later = new ArrayList<>();
-        steps(request.steps(), at, scope.withDocument(), request, later);
+        steps(request.steps(), at, scope.withDocument(), later);
         pushAll(later);
     }
 
@@ -267,70 +281,41 @@ final class ModelVariables {
         template(value, at, "value", filled, "the body");
     }
 
-    // a paginate: its cursor is read when it starts; its page call on the first page and on every later page; the
-    // function it calls with the variables both set
-    private void paginate(Paginate paginate, StepAddress at, Scope scope) {
-        Cursor cursor = paginate.cursor();
-        if (!scope.has(cursor.variable())) {
-            unset(at.part("cursor"), "variable", cursor.variable(), "The variable " + cursor.variable() + " is the"
-                    + " cursor of the paginate " + paginate.id() + ", and a call path from the start function to it"
-                    + " does not set it");
+    // a feed: its start in the feed's scope, a request with what it sends; then each page, with the paging value set:
+    // its request, its steps, its next and its stop, which read the page
+    private void feed(Feed feed, StepAddress at, Scope scope) {
+        if (feed.login() != null) {
+            logins.add(feed.login());
         }
-        Call page = paginate.page();
-        Function target = model.functions().get(page.target());
-        List<String> nexts = target instanceof Request request ? nextNames(request) : List.of();
-        until(paginate, at.part("until"), nexts);
-        StepAddress pageAt = at.step("page", 0);
-        Scope first = arguments(page, pageAt, scope.with(cursor.alias()), scope.document());
-        Scope later = arguments(page, pageAt, scope.withAll(nexts).with(cursor.alias()), target instanceof Request);
-        pending.push(new Enter(target, pageAt.function(target.id()), first.and(later)));
-    }
-
-    // an until sees the next values of its page alone, without ENV
-    private void until(Paginate paginate, StepAddress at, List<String> nexts) {
-        switch (paginate.until()) {
-            case IsNull isNull -> {
-                if (!nexts.contains(isNull.variable())) {
-                    unset(at, "variable", isNull.variable(), untilMessage(paginate, isNull.variable()));
-                }
-            }
-            case IsTrue isTrue -> {
-                CompiledExpression expression = table.compiledExpression(TextTable.text(isTrue.expression()));
-                if (expression == null) {
-                    return;
-                }
-                for (String variable : expression.variables()) {
-                    if (!boundWithoutEnvironment.contains(variable) && !nexts.contains(variable)) {
-                        unset(at, "expression", variable, untilMessage(paginate, variable));
-                    }
-                }
-            }
+        Start start = feed.start();
+        StepAddress startAt = at.part("start");
+        String of = " of the feed " + feed.id();
+        if (start.isRequest()) {
+            sending(start.url(), feed.headers(), null, feed.accept(), startAt, scope, "the start" + of);
+            query(start.query(), startAt.part("query"), scope.withDocument(), "the start" + of);
+        } else {
+            template(start.value(), startAt, "value", scope, "the start" + of);
         }
+        Scope page = scope.with(start.name());
+        sending(feed.url(), feed.headers(), null, feed.accept(), at, page, "the feed " + feed.id());
+        List<Work> later = new ArrayList<>();
+        Scope after = steps(feed.steps(), at, page.withDocument(), later);
+        query(feed.next().query(), at.part("next").part("query"), after, "the next" + of);
+        if (feed.stop() != null) {
+            query(feed.stop().left(), at.part("stop").part("left"), after, "the stop" + of);
+            query(feed.stop().right(), at.part("stop").part("right"), after, "the stop" + of);
+        }
+        pushAll(later);
     }
 
-    private static String untilMessage(Paginate paginate, String variable) {
-        return "The until of the paginate " + paginate.id() + " reads " + variable + ", which is not a next value of"
-                + " its page function " + paginate.page().target() + ": an until sees only the next values of its"
-                + " page, without ENV";
-    }
-
-    // the steps of a function or of a block, in order; a block under them, and a function a call calls, is later work
-    private void steps(List<Step> steps, StepAddress parent, Scope scope, Request function, List<Work> later) {
+    // the steps of a function or of a block, in order; a block under them, and a function a call calls, is later work;
+    // the scope after the steps
+    private Scope steps(List<Step> steps, StepAddress parent, Scope scope, List<Work> later) {
         Scope at = scope;
-        boolean nextsRead = false;
         for (int i = 0; i < steps.size(); i++) {
             StepAddress step = parent.step(STEPS, i);
             switch (steps.get(i)) {
-                case Items items -> {
-                    at = items(items, step, at, function, parent, later);
-                    nextsRead = true;
-                }
-                case Next _ -> {
-                    if (function != null && !nextsRead) {
-                        at = nexts(function, parent, at);
-                        nextsRead = true;
-                    }
-                }
+                case Items items -> items(items, step, at, later);
                 case Call call -> {
                     Scope called = arguments(call, step, at, at.document());
                     later.add(new Enter(model.functions().get(call.target()), step.function(call.target()), called));
@@ -346,47 +331,22 @@ final class ModelVariables {
                     later.add(new Block(each.steps(), step, at));
                 }
                 case ProcessStep _ -> at = at.opened();
-                case Console _ -> {
-                    // reads no variable
-                }
             }
         }
+        return at;
     }
 
-    // an items step: its split and its keys are read, then the next values of its function, then each item with its
-    // position and its variables
-    private Scope items(Items items, StepAddress at, Scope scope, Request function, StepAddress functionAt,
-                        List<Work> later) {
+    // an items step: its split and its key are read, then each item with its position and its variables
+    private void items(Items items, StepAddress at, Scope scope, List<Work> later) {
         query(items.split(), at.part("split"), scope, "the split of the items");
-        // the key is read twice, as the engine reads it (ItemFanOut): once before the next values, to count the
-        // positions, and once with each item's variables, after them
         query(items.key(), at.part("key"), scope, "the key of the items");
-        Scope after = function == null ? scope : nexts(function, functionAt, scope);
-        query(items.key(), at.part("key"), after, "the key of the items");
-        Scope item = after.with(POSITION);
+        Scope item = scope.with(POSITION);
         for (Map.Entry<String, Query> variable : items.variables().entrySet()) {
             query(variable.getValue(), at.part("variables").key(variable.getKey()), item,
                     "the variable " + variable.getKey() + " of the items");
             item = item.with(variable.getKey());
         }
         later.add(new Block(items.steps(), at, item));
-        return after;
-    }
-
-    // every next of a function, in order, each read with those before it
-    private Scope nexts(Request function, StepAddress functionAt, Scope scope) {
-        Scope at = scope;
-        for (int i = 0; i < function.steps().size(); i++) {
-            if (function.steps().get(i) instanceof Next(String name, Query query)) {
-                query(query, functionAt.step(STEPS, i).part("query"), at, "the next " + name);
-                at = at.with(name);
-            }
-        }
-        return at;
-    }
-
-    private static List<String> nextNames(Request function) {
-        return function.steps().stream().filter(Next.class::isInstance).map(step -> ((Next) step).name()).toList();
     }
 
     // a call's arguments, read in order when it has a document, then its require names; the variables of the call
@@ -491,8 +451,8 @@ final class ModelVariables {
     }
 
     // the variables a step sees: the names set, whether a process step before it may have set any other, and whether
-    // a call's arguments are read (a call reads them from the document of its step, which a paginate that is the
-    // start function does not have on its first page)
+    // a call's arguments are read (a call reads them from the document of its step, which the start function does
+    // not have when it is called by no one)
     private record Scope(Set<String> names, boolean open, boolean document) {
 
         Scope {
@@ -512,25 +472,12 @@ final class ModelVariables {
             return new Scope(more, open, document);
         }
 
-        Scope withAll(Collection<String> added) {
-            Set<String> more = new LinkedHashSet<>(names);
-            more.addAll(added);
-            return new Scope(more, open, document);
-        }
-
         Scope opened() {
             return new Scope(names, true, document);
         }
 
         Scope withDocument() {
             return new Scope(names, open, true);
-        }
-
-        // what two paths both set
-        Scope and(Scope other) {
-            Set<String> both = new LinkedHashSet<>(names);
-            both.retainAll(other.names());
-            return new Scope(both, open && other.open(), document);
         }
     }
 

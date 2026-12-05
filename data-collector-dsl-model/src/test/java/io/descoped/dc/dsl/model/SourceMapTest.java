@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
@@ -45,7 +45,6 @@ class SourceMapTest {
     private static final String TEXT = """
             specification S "s" {
               topic "t"
-              limit 10 entries
               certificate "certs"
               header Accept = "application/json"
               header Accept = "text/xml"
@@ -74,12 +73,12 @@ class SourceMapTest {
                 header Authorization = "Bearer ${apiToken}"
               }
 
-              paginate loop {
-                cursor fromPage = nextPage
-                until nextPage is null
-                read-ahead 5
-                keep-pages
+              feed loop "${baseURL}/items?page=${fromPage}" {
+                header X-Feed = "f"
+                start fromPage = get "${baseURL}/first" jq '.first'
                 call page(token = body) require baseURL
+                next fromPage = jq '.next'
+                stop when jq '.page' >= jq '.pages'
               }
 
               post page "${baseURL}/items?page=${fromPage}" {
@@ -97,9 +96,7 @@ class SourceMapTest {
                     call detail(id = jq '$x' with { x = name })
                   }
                 }
-                next nextPage = jq '.next'
                 process "p" yields q
-                console
               }
 
               get detail "${baseURL}/${id}" {
@@ -136,7 +133,6 @@ class SourceMapTest {
         assertEquals(FILE, map.file());
         assertTrue(text(map.specification()).startsWith("specification S"));
         assertEquals("topic \"t\"", text(map.topic()));
-        assertEquals("limit 10 entries", text(map.limit()));
         assertEquals("certificate \"certs\"", text(map.certificate()));
         assertEquals("header Accept = \"text/xml\"", text(map.header("Accept", 1)));
         assertTrue(map.header("Accept", 2).isEmpty());
@@ -178,7 +174,7 @@ class SourceMapTest {
 
     @Test
     void aFunctionAndItsName() {
-        assertTrue(text(MAP.function(LOOP_ID)).startsWith("paginate loop {"));
+        assertTrue(text(MAP.function(LOOP_ID)).startsWith("feed loop \"${baseURL}/items?page=${fromPage}\" {"));
         assertTrue(text(MAP.function(DETAIL)).endsWith("store detail\n  }"));
         assertEquals(DETAIL, text(MAP.functionName(DETAIL)));
         assertEquals(MAP.function(PAGE_ID), MAP.find(PAGE));
@@ -190,11 +186,11 @@ class SourceMapTest {
         assertTrue(text(MAP.step(PAGE_ID, 0)).startsWith("items jq '.items[]'"));
         assertTrue(text(MAP.step(PAGE_ID, 0, 0)).startsWith("store entry with {"));
         assertEquals("call detail(id = jq '$x' with { x = name })", text(MAP.step(PAGE_ID, 0, 1, 0)));
-        assertEquals("next nextPage = jq '.next'", text(MAP.step(PAGE_ID, 1)));
-        assertEquals("console", text(MAP.step(PAGE_ID, 3)));
+        assertEquals("process \"p\" yields q", text(MAP.step(PAGE_ID, 1)));
         assertEquals("call page(token = body) require baseURL", text(MAP.step(LOOP_ID, 0)));
         assertEquals(MAP.step(PAGE_ID, 0, 1, 0), MAP.find(ITEMS.step(STEPS, 1).step(STEPS, 0)));
-        assertTrue(MAP.step(PAGE_ID, 4).isEmpty());
+        assertTrue(MAP.step(PAGE_ID, 2).isEmpty());
+        assertTrue(MAP.step(LOOP_ID, 1).isEmpty());
         assertTrue(MAP.step(MISSING, 0).isEmpty());
     }
 
@@ -222,17 +218,28 @@ class SourceMapTest {
     }
 
     @Test
-    void theFieldsOfAPaginate() {
-        assertEquals("cursor fromPage = nextPage", find(LOOP.part("cursor")));
-        assertEquals("until nextPage is null", find(LOOP.part("until")));
-        assertEquals("read-ahead 5", find(LOOP.part("readAhead")));
-        assertEquals("keep-pages", find(LOOP.part("keepPages")));
-        assertEquals("call page(token = body) require baseURL", find(LOOP.step(PAGE_ID, 0)));
+    void theFieldsOfAFeed() {
+        assertEquals("\"${baseURL}/items?page=${fromPage}\"", find(LOOP.part("url")));
+        assertEquals("\"f\"", find(LOOP.part("headers").key("X-Feed").index(0)));
+        StepAddress start = LOOP.part("start");
+        assertEquals("start fromPage = get \"${baseURL}/first\" jq '.first'", find(start));
+        assertEquals("fromPage", find(start.part(NAME)));
+        assertEquals("\"${baseURL}/first\"", find(start.part("url")));
+        assertEquals("jq '.first'", find(start.part("query")));
+        assertEquals("call page(token = body) require baseURL", find(LOOP.step(STEPS, 0)));
+        StepAddress next = LOOP.part("next");
+        assertEquals("next fromPage = jq '.next'", find(next));
+        assertEquals("fromPage", find(next.part(NAME)));
+        assertEquals("jq '.next'", find(next.part("query")));
+        StepAddress stop = LOOP.part("stop");
+        assertEquals("stop when jq '.page' >= jq '.pages'", find(stop));
+        assertEquals("jq '.page'", find(stop.part("left")));
+        assertEquals("jq '.pages'", find(stop.part("right")));
     }
 
     @Test
     void theFieldsOfACall() {
-        StepAddress call = LOOP.step(PAGE_ID, 0);
+        StepAddress call = LOOP.step(STEPS, 0);
         assertEquals(PAGE_ID, find(call.part("target")));
         assertEquals(BODY, find(call.part(ARGUMENTS).key("token")));
         assertEquals("baseURL", find(call.part("require").index(0)));
@@ -240,7 +247,7 @@ class SourceMapTest {
     }
 
     @Test
-    void theFieldsOfItemsStoreNextAndProcess() {
+    void theFieldsOfItemsStoreAndProcess() {
         assertEquals("jq '.items[]'", find(ITEMS.part(SPLIT)));
         assertEquals("jq '.id' | regex '[0-9]+'", find(ITEMS.part(KEY)));
         assertEquals("jq '.name' as n | ${n + 1}", find(ITEMS.part("variables").key(NAME)));
@@ -248,10 +255,7 @@ class SourceMapTest {
         assertEquals("entry", find(store.part(KEY)));
         assertEquals("${name}", find(store.part("state").key(NAME)));
         assertEquals("jq '.files[]'", find(ITEMS.step(STEPS, 1).part(SPLIT)));
-        StepAddress next = PAGE.step(STEPS, 1);
-        assertEquals("nextPage", find(next.part(NAME)));
-        assertEquals("jq '.next'", find(next.part("query")));
-        StepAddress process = PAGE.step(STEPS, 2);
+        StepAddress process = PAGE.step(STEPS, 1);
         assertEquals("\"p\"", find(process.part("processor")));
         assertEquals("q", find(process.part("yields").index(0)));
     }
@@ -272,7 +276,7 @@ class SourceMapTest {
 
     @Test
     void anAddressOnACallPathIsFoundInItsLastFunction() {
-        StepAddress path = LOOP.step(PAGE_ID, 0).function(PAGE_ID).step(STEPS, 0).part(SPLIT);
+        StepAddress path = LOOP.step(STEPS, 0).function(PAGE_ID).step(STEPS, 0).part(SPLIT);
         assertEquals("jq '.items[]'", find(path));
         assertEquals(MAP.find(ITEMS.part(SPLIT)), MAP.find(path));
     }
@@ -293,7 +297,7 @@ class SourceMapTest {
             Specification specification = result.specification();
             int places = 0;
             for (Function function : specification.functions().values()) {
-                String word = function instanceof Request request ? request.method().name().toLowerCase() : "paginate";
+                String word = function instanceof Request request ? request.method().name().toLowerCase() : "feed";
                 assertTrue(at(text, result.sourceMap().function(function.id())).startsWith(word + " "
                         + function.id() + " "), function.id());
                 assertEquals(function.id(), at(text, result.sourceMap().functionName(function.id())));
@@ -306,7 +310,7 @@ class SourceMapTest {
     private static List<Step> steps(Function function) {
         return switch (function) {
             case Request request -> request.steps();
-            case Paginate paginate -> List.of(paginate.page());
+            case Feed feed -> feed.steps();
         };
     }
 

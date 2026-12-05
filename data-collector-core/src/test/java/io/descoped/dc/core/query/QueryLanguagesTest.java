@@ -126,22 +126,16 @@ class QueryLanguagesTest {
                       store entry
                     }
                     each jq '.a' | regex '[0-9]+' {
-                      console
                     }
                     each body {
-                      console
                     }
                     each ${'a'} {
-                      console
                     }
                     each css 'li[' {
-                      console
                     }
                     each css 'p:contains()' {
-                      console
                     }
                     each css 'p:matches([)' {
-                      console
                     }
                   }
                 }

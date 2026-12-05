@@ -69,7 +69,7 @@ public final class PrintCodes {
     public static final String DUPLICATE_IDENTITY = "print.duplicate-identity";
 
     /**
-     * Two <code>Next</code> steps of one function, or of one login, with the same name.
+     * Two <code>next</code> values of one login with the same name.
      */
     public static final String DUPLICATE_NEXT = "print.duplicate-next";
 

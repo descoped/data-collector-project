@@ -5,9 +5,8 @@
 specification COMMENTS "Comments" { // after the opening brace of the specification
   // before the topic
   topic "comments" // at the end of the topic
-  limit 10 // after the number
-    entries // after a word on a line of its own
-  certificate "bundle"
+  certificate // after a word on a line of its own
+    "bundle"
   header accept = // after the equals sign
     "application/json"
 
@@ -16,7 +15,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
 
   var plain // a variable without a value
   var url = "https://example.org/api" // a string with // inside is not a comment
-  var cursor = ${contentStream.lastOrInitialPosition("//no comment")} // after an expression
+  var first = ${cast.toLong("1") + "//no comment".length()} // after an expression
 
   identity grant jwt { // after the opening brace of an identity
     bundle "bundle" // after the bundle
@@ -49,7 +48,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     part data file "data.txt" = "content" charset "UTF-8" // after a part
     retry while 404 every 15s // after a retry
     accept 200, 202..206 when jq '.status' is "ok", "done" // after an accept
-    call loop( // after the opening parenthesis
+    call page( // after the opening parenthesis
       // before the first argument
       accessToken = jq '.access_token', // after the first argument and its comma
       other = body as text | ${text} // after the second argument
@@ -57,20 +56,12 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     // before the closing brace of a request
   }
 
-  paginate loop { // after the opening brace of a paginate
-    cursor fromPage = nextPage // after the cursor
-    until nextPage is null
-    read-ahead 5
-    keep-pages // after keep-pages
-    // before the call of the page
-    call page()
-    // before the closing brace of a paginate
-  }
-
-  get page "${url}/page?from=${fromPage}" {
-    auth login // after the auth of a request
-    header Authorization = "Bearer ${accessToken}" // after a header of a request
-    console // after console
+  feed page "${url}/page?from=${fromPage}" { // after the opening brace of a feed
+    auth login // after the auth of a feed
+    header Authorization = "Bearer ${accessToken}" // after a header of a feed
+    // before the start
+    start fromPage = get "${url}/first" // after the URL of a start
+      jq '.first' // after the query of a start
     items jq '.items[]' // after the query of items, before key
       key jq '.id' with { id, other = name } { // after the opening brace of items
       // before the variable of an item
@@ -88,7 +79,10 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
       store "file-${name}"
       // before the closing brace of items
     } // after the closing brace of items
-    next nextPage = jq '.next' as n | ${n + 1} // after next
+    next fromPage = jq '.next' as n | ${n + 1} // after next
+    stop when jq '.page' // after the left side of a stop
+      >= jq '.pages' // after a stop
+    // before the closing brace of a feed
   }
 
   delete empty "${url}/empty" { // a block with only comments

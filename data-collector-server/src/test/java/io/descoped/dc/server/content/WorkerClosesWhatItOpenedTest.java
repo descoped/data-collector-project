@@ -40,13 +40,13 @@ class WorkerClosesWhatItOpenedTest {
         Map<String, String> configuration = CrashResumeTest.configuration(store, temp);
 
         // no contentStore(...) and no keepContentStoreOpenOnWorkerCompletion: each worker makes its store and owns it
-        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 30)).configuration(configuration).build().run();
-        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 50)).configuration(configuration).build().run();
+        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 30)).configuration(configuration).readAhead(15).build().run();
+        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 50)).configuration(configuration).readAhead(15).build().run();
 
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
         try (ContentStore reader = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", reading)) {
             assertEquals(LongStream.rangeClosed(1, 50).boxed().toList(), CrashResumeTest.positions(reader, "crash"), "every entry once, in order");
-            assertEquals(List.of(1L, 11L, 21L, 31L, 41L), CrashResumeTest.positions(reader, "crash-pages"), "every page once, in order");
+            assertEquals(CrashResumeTest.PAGES, CrashResumeTest.pages(reader, "crash"), "every page once, in order");
         }
     }
 

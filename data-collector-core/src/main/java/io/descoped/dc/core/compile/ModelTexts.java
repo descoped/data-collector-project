@@ -2,24 +2,23 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.IsNull;
-import io.descoped.dc.api.model.IsTrue;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
@@ -42,9 +41,10 @@ import java.util.Set;
  *       signed body the issuer and the time to live of the identity as templates; the when query of each accept;</li>
  *   <li>a login: each request as a request function's (its URL, its headers, its body and its accepts), the query of
  *       each <code>next</code> and of its <code>expires</code>; then its headers as templates;</li>
- *   <li>a paginate: the cursor's variable as an expression, and its until: an expression as an expression and a
- *       template, a variable's name as a template;</li>
- *   <li>a step: the queries of items, a next step, a call and an each, and the split of items and each one that
+ *   <li>a feed: what it sends, as a request's; its start: a value that is an expression as an expression and a
+ *       template, a text as a template, or a URL as a template and its query; the query of its next and the queries
+ *       of its stop;</li>
+ *   <li>a step: the queries of items, a call and an each, and the split of items and each one that
  *       splits (at the step's field {@code split}); a store's key as a template, and each name of its state as an
  *       expression and each value as a template;</li>
  *   <li>a query: compiled by its language, then its input; the text of a language that reads the document is not
@@ -55,8 +55,7 @@ import java.util.Set;
  * </ul>
  * An address is in the model's terms, as the source map of a text finds it: a value of a record has the record's
  * address and its component as the field ({@code url}, {@code value} of a body, {@code key} of a store, {@code text}
- * of a language query, {@code expression} of an evaluation, {@code bindings}, {@code variable} of a cursor or an
- * until); a value in a list or a map has its own address ({@code :headers[name][i]}, {@code :state[name]}) and no
+ * of a language query, {@code expression} of an evaluation, {@code bindings}, {@code value} of a start); a value in a list or a map has its own address ({@code :headers[name][i]}, {@code :state[name]}) and no
  * field. The identity of a signed body is at the body's {@code sign}, with the field {@code issuer} or
  * {@code timeToLive}. A header or a variable of the specification has no address, and the field
  * {@code headers[name]} ({@code headers[name][i]} when it has more than one value) or {@code variables[name]}.
@@ -67,7 +66,6 @@ final class ModelTexts {
     private static final String SPLIT = "split";
     private static final String BODY = "body";
     private static final String EXPRESSION = "expression";
-    private static final String VARIABLE = "variable";
     private static final String HEADERS = "headers";
 
     private final Specification model;
@@ -110,7 +108,7 @@ final class ModelTexts {
         StepAddress at = StepAddress.of(functionId);
         switch (function) {
             case Request request -> request(request, at);
-            case Paginate paginate -> paginate(paginate, at);
+            case Feed feed -> feed(feed, at);
         }
     }
 
@@ -178,18 +176,29 @@ final class ModelTexts {
         table.template(at, "value", TextTable.text(value));
     }
 
-    private void paginate(Paginate paginate, StepAddress at) {
-        table.expression(at.part("cursor"), VARIABLE, "${" + paginate.cursor().variable() + "}");
-        StepAddress page = at.step("page", 0);
-        call(paginate.page(), page);
-        StepAddress until = at.part("until");
-        switch (paginate.until()) {
-            case IsTrue isTrue -> {
-                String text = TextTable.text(isTrue.expression());
-                table.expression(until, EXPRESSION, text);
-                table.template(until, EXPRESSION, text);
-            }
-            case IsNull isNull -> table.template(until, VARIABLE, isNull.variable());
+    // a feed: its start, what a page sends, its steps, its next and its stop
+    private void feed(Feed feed, StepAddress at) {
+        if (feed.login() != null) {
+            logins.add(feed.login());
+        }
+        Start start = feed.start();
+        StepAddress startAt = at.part("start");
+        if (start.isRequest()) {
+            table.template(startAt, "url", TextTable.text(start.url()));
+            query(start.query(), startAt.part("query"), false);
+        } else if (start.value() instanceof Expression expression) {
+            String text = TextTable.text(expression);
+            table.expression(startAt, "value", text);
+            table.template(startAt, "value", text);
+        } else {
+            table.template(startAt, "value", TextTable.text(start.value()));
+        }
+        sending(feed.url(), feed.headers(), null, feed.accept(), at);
+        steps(feed.steps(), at);
+        query(feed.next().query(), at.part("next").part("query"), false);
+        if (feed.stop() != null) {
+            query(feed.stop().left(), at.part("stop").part("left"), false);
+            query(feed.stop().right(), at.part("stop").part("right"), false);
         }
     }
 
@@ -198,7 +207,6 @@ final class ModelTexts {
             StepAddress at = parent.step(STEPS, i);
             switch (steps.get(i)) {
                 case Items items -> items(items, at);
-                case Next next -> query(next.query(), at.part("query"), false);
                 case Call call -> call(call, at);
                 case Store store -> store(store, at);
                 case Each each -> {
@@ -207,7 +215,7 @@ final class ModelTexts {
                     steps(each.steps(), at);
                 }
                 default -> {
-                    // a process and a console hold no text
+                    // a process holds no text
                 }
             }
         }

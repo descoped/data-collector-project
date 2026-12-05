@@ -3,6 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseRunner.CaseOutcome;
+import io.descoped.dc.core.executor.PageMark;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -80,13 +81,20 @@ final class StreamGuarantees {
         return true;
     }
 
-    // each kept page once, in order, and every entry of it in the stream
+    // each kept page once, in order, under the mark of the feed, and every entry of it in the stream; one get keeps
+    // no page
     private static void pages(List<String> broken, String run, CaseShape shape, CaseRun result) {
-        if (!shape.keepsPages()) {
+        if (!shape.feeds()) {
             check(broken, result.pages().isEmpty(), run + " keeps no pages: " + result.pagePositions());
             return;
         }
-        List<Integer> pages = result.pagePositions().stream().map(Integer::valueOf).toList();
+        List<PageMark> marks = result.pagePositions().stream().map(PageMark::parse).toList();
+        check(broken, marks.stream().allMatch(mark -> mark != null && "page".equals(mark.feed())),
+                run + " keeps each page under the mark of the feed: " + result.pagePositions());
+        if (marks.contains(null)) {
+            return;
+        }
+        List<Integer> pages = marks.stream().map(mark -> Integer.valueOf(String.valueOf(mark.page()))).toList();
         check(broken, IntStream.range(1, pages.size()).allMatch(i -> pages.get(i) > pages.get(i - 1)),
                 run + " keeps each page once, in order: " + pages);
         Set<String> written = new HashSet<>(result.positions());
@@ -98,11 +106,11 @@ final class StreamGuarantees {
     }
 
     /**
-     * The positions the source gives on a page, as the page's position names it: the number of the page, or the
+     * The positions the source gives on a page, as the page's paging value names it: the number of the page, or the
      * position the page starts from.
      *
      * @param shape the shape
-     * @param page  the page's position
+     * @param page  the page's paging value
      * @return the positions
      */
     static List<Integer> entries(CaseShape shape, int page) {

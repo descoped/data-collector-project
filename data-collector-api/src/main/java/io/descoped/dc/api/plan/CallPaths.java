@@ -2,9 +2,9 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Paginate;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
@@ -81,8 +81,7 @@ final class CallPaths {
         boolean inherited = enter.context() != Context.OUTSIDE;
         switch (function) {
             case Request request -> pushAll(request.steps(), enter.at(), enter.context(), inherited);
-            case Paginate paginate -> push(new Visit(paginate.page(), enter.at().step(FunctionShape.PAGE, 0),
-                    enter.context(), inherited));
+            case Feed feed -> pushAll(feed.steps(), enter.at(), enter.context(), inherited);
         }
     }
 
@@ -115,7 +114,7 @@ final class CallPaths {
                 }
             }
             default -> {
-                // a next, a process or a console does not depend on the call path
+                // a process does not depend on the call path
             }
         }
     }
