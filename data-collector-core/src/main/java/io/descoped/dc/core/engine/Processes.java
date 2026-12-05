@@ -25,12 +25,17 @@ final class Processes {
      *
      * @param step  the step
      * @param frame the frame it runs in, whose variables get what the processor gives back
-     * @throws IllegalStateException when a name the step yields is not among the variables the processor gives back
+     * @throws IllegalStateException when the processor gives back no map, or a name the step yields is not among the
+     *                               variables it gives back
      */
     void run(ProcessStep step, Frame frame) {
         Processor processor = processors.apply(step.processor());
         Map<String, Object> output = processor.process(new Processor.Input(frame.response().response(),
                 frame.variables()));
+        if (output == null) {
+            throw new IllegalStateException("The processor " + step.processor() + " gave no variables: it returns a map,"
+                    + " which may be empty");
+        }
         if (!step.yields().stream().allMatch(output::containsKey)) {
             throw new IllegalStateException("A variable is missing!");
         }

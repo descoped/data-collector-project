@@ -118,14 +118,15 @@ final class RequestSender {
     // the attempts of the request; the file of an item stream is deleted when the request fails
     private Fetched fetch(io.descoped.dc.api.model.Request function, Request request, Map<String, Object> variables,
                           Retry retry, FileBodyHandler file) {
-        Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-        Attempts attempts = new Attempts(function, request, acceptance, variables, retry, file);
+        Attempts attempts = null;
         long started = System.currentTimeMillis();
         Response response;
         try {
+            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
+            attempts = new Attempts(function, request, acceptance, variables, retry, file);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
-            Fetched.delete(attempts.file);
+            Fetched.delete(attempts == null ? file : attempts.file);
             throw e;
         }
         long duration = System.currentTimeMillis() - started;

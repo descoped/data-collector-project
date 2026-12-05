@@ -125,7 +125,8 @@ class StopDuringPublishTest {
         Path root = Path.of("target", "stop-during-publish-test", UUID.randomUUID().toString()).toAbsolutePath();
         Path store = Files.createDirectories(root.resolve("store"));
         Map<String, String> configuration = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp")));
-        long seed = new Random().nextLong();
+        // a failure names its seed: -Dstop.seed=<seed> runs the same stops again
+        long seed = Long.getLong("stop.seed", new Random().nextLong());
         Random random = new Random(seed);
         List<WorkerStatus> statuses = new ArrayList<>();
 

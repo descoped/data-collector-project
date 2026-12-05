@@ -5,7 +5,7 @@ name: CI
 # pushed; beside it, every test of every module again on the engine that runs the model (job model-engine). Pushes
 # to master and release tags add coverage and the SonarCloud analysis (not gating). A pull request has neither: its
 # findings cost a round on every pull request, and master's analysis shows the same code after the merge.
-# Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After a green build, a push to
+# Nothing in this repository publishes to Maven Central (see .claude/CLAUDE.md). After both builds are green, a push to
 # master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io (job snapshot), never a release;
 # images are released only by release.yml.
 on:
@@ -154,7 +154,7 @@ jobs:
   # before anything is uploaded. The samples are not published.
   snapshot:
     name: Publish SNAPSHOTs
-    needs: build
+    needs: [build, model-engine]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/master')
       || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/'))
