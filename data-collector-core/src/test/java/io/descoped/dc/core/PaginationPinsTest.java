@@ -628,6 +628,44 @@ class PaginationPinsTest {
         }
     }
 
+    // a page whose cursor is null cannot be kept, since a kept page is written under its cursor: the next value is
+    // null, the until does not end the paging, and the paginate fails with a message that names the cursor variable,
+    // before the page is asked for
+    @Test
+    @Timeout(120)
+    void thatAKeptPageWithoutACursorFailsThePaginateAndNamesTheVariable() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> Answer.json("""
+                    {"items": [{"id": "1"}]}"""));
+            Ending ending = engineCase.run("""
+                    specification PAGINATION "a kept page without a cursor" {
+                      topic "pagination"
+                      var more = "1"
+
+                      paginate loop {
+                        cursor from = more
+                        until ${more == 'end'}
+                        keep-pages
+                        call page()
+                      }
+
+                      get page "https://source.test/items" {
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
+                        next more = jq '.next'
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(
+                    "The paginate loop keeps its pages, but the cursor variable more of a page is not set")),
+                    ending.causes()::toString);
+            assertEquals(get("/items"), engineCase.source().lines(), "the page without a cursor is not asked for");
+        }
+    }
+
     // C3, question 2: the cursor of the first page is the start value as evaluated, a number; later cursors are the
     // next values, text. The URL adds one to the cursor: 0 + 1 is 1, and "1" + 1 is "11"
     @Test

@@ -298,6 +298,8 @@ final class ModelVariables {
     private Scope items(Items items, StepAddress at, Scope scope, Request function, StepAddress functionAt,
                         List<Work> later) {
         query(items.split(), at.part("split"), scope, "the split of the items");
+        // the key is read twice, as the engine reads it (ItemFanOut): once before the next values, to count the
+        // positions, and once with each item's variables, after them
         query(items.key(), at.part("key"), scope, "the key of the items");
         Scope after = function == null ? scope : nexts(function, functionAt, scope);
         query(items.key(), at.part("key"), after, "the key of the items");
