@@ -99,6 +99,19 @@ class DryRunTest {
         }
     }
 
+    // the specification's entry limit is not applied: a limit smaller than the page cuts nothing, and the page is kept
+    @Test
+    @Timeout(60)
+    void thatTheEntryLimitOfTheSpecificationIsNotApplied() {
+        String limited = PAGES.replace("  topic \"dry\"\n", "  topic \"dry\"\n  limit 1 entries\n");
+        assertTrue(limited.contains("limit 1 entries"), limited);
+
+        DryRun.Result result = dryRun(limited, PAGE, json(200, LIST));
+
+        assertEquals(List.of("1", "2"), result.items().stream().map(DryRun.Item::position).toList());
+        assertEquals("1", result.keptPage());
+    }
+
     // the page of a paginate: its cursor is the paginate's first, its items store and call, its next values are read
     // and its until is evaluated; the call is told with the request it would send, and secret values are masked
     @Test

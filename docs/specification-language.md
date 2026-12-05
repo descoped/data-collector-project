@@ -792,7 +792,10 @@ What a dry run cannot do:
   run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
 - **A `require`** of the page's call needs its names as variables of the dry run, as the page's call would read them
   from the response before it.
-- **The entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
+- **The entry limit** is not applied, neither the specification's `limit` nor one given to a worker, and **the
+  store's limits** are not checked: a dry run stores nothing.
+- **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
+  which its requests follow in a run, does not apply.
 - On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
   `ENV` is given as a variable of the dry run.
 

@@ -218,8 +218,9 @@ public final class DryRun {
         CompiledModel compiled = check.compiledModel();
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
+        // no entry limit: the worker's limit, which wins over the specification's, is one the page never reaches
         ModelEngine.Setup setup = new ModelEngine.Setup(model, model.topic(), store, client, configurationMap,
-                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), null,
+                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), Long.MAX_VALUE,
                 new AtomicLong(-1), new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function);
         return result(function, outcome, client, store, masking);
