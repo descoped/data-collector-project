@@ -23,9 +23,10 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
-import io.descoped.dc.core.query.QueryCodes;
-import io.descoped.dc.dsl.language.SpecCodes;
+import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.nio.charset.Charset;
 import java.time.Duration;
@@ -72,11 +73,13 @@ final class ModelLimits {
 
     private final QueryLanguages languages;
     private final Set<String> uses;
+    private final LanguageFeatures features;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
 
-    private ModelLimits(QueryLanguages languages, Set<String> uses) {
+    private ModelLimits(QueryLanguages languages, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
         this.uses = uses;
+        this.features = features;
     }
 
     /**
@@ -84,10 +87,11 @@ final class ModelLimits {
      *
      * @param model     the model, which the checks on the model found no error in
      * @param languages the query languages dc has
+     * @param features  the features dc has, which say what a name of the wrong kind is
      * @return the errors, in the order the type's description gives; empty when there is none
      */
-    static List<Diagnostic> check(Specification model, QueryLanguages languages) {
-        ModelLimits limits = new ModelLimits(languages, model.uses().keySet());
+    static List<Diagnostic> check(Specification model, QueryLanguages languages, LanguageFeatures features) {
+        ModelLimits limits = new ModelLimits(languages, model.uses().keySet(), features);
         model.identities().forEach(limits::identity);
         model.logins().forEach(limits::login);
         for (Function function : model.functions().values()) {
@@ -224,9 +228,8 @@ final class ModelLimits {
         // the features of the uses line are those dc has: a language it names is one dc has
         QueryLanguage language = uses.contains(query.language()) ? languages.find(query.language()) : null;
         if (language == null) {
-            error(SpecCodes.NOT_IN_USES, address, "language", "The query language " + query.language()
-                    + " is a feature the uses of the specification does not name: name it with its version, "
-                    + query.language() + " 1");
+            error(SpecCodes.NOT_IN_USES, address, "language", "A query in " + query.language() + ": "
+                    + features.whyNot(query.language(), Feature.Kind.QUERY_LANGUAGE, uses));
             return;
         }
         if (!language.readsInput() && query.input() != null) {

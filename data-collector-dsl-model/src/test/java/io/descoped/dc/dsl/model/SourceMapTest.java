@@ -136,6 +136,9 @@ class SourceMapTest {
         assertEquals(FILE, map.file());
         assertTrue(text(map.specification()).startsWith("specification S"));
         assertEquals("topic \"t\"", text(map.topic()));
+        assertEquals("uses api 1, jq 1, regex 1", text(map.uses()), "the line, for what it lacks");
+        assertEquals("jq 1", text(map.use("jq")));
+        assertTrue(map.use("xpath").isEmpty());
         assertEquals("certificate \"certs\"", text(map.certificate()));
         assertEquals("header Accept = \"text/xml\"", text(map.header("Accept", 1)));
         assertTrue(map.header("Accept", 2).isEmpty());

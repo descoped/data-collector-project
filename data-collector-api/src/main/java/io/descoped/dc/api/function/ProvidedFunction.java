@@ -19,10 +19,10 @@ public record ProvidedFunction(String meaning, List<Argument> arguments, String 
      * An argument of a function.
      *
      * @param name    the name of the argument, for people
-     * @param type    its type: {@code text}, {@code whole number}, {@code boolean} or {@code any}
+     * @param type    its type
      * @param meaning what it is, in one sentence
      */
-    public record Argument(String name, String type, String meaning) {
+    public record Argument(String name, ArgumentType type, String meaning) {
 
         /**
          * Creates the argument.

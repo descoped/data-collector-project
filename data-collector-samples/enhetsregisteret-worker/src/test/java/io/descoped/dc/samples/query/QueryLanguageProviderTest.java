@@ -63,6 +63,24 @@ class QueryLanguageProviderTest {
                 + " sign 1", unknown.getFirst().message());
     }
 
+    // a name on the uses line of the other kind is not one the text may use as this kind: the check says what it is
+    @Test
+    void thatAFeatureOfTheOtherKindIsSaidToBeWhatItIs() {
+        List<Diagnostic> query = SpecificationCheck.of(ExampleSpecifications.read("lines.dc",
+                SPECIFICATION.replace("key lines", "key sign").replace("lines 1", "lines 1, sign 1"))).diagnostics();
+        assertEquals(1, query.size(), query::toString);
+        assertEquals("spec.not-in-uses", query.getFirst().code());
+        assertEquals("A query in sign: sign is a provider of functions, not a query language",
+                query.getFirst().message());
+
+        List<Diagnostic> call = SpecificationCheck.of(ExampleSpecifications.read("lines.dc",
+                SPECIFICATION.replace("/list\"", "/list?s=${lines.f()}\""))).diagnostics();
+        assertEquals(1, call.size(), call::toString);
+        assertEquals("spec.not-in-uses", call.getFirst().code());
+        assertEquals("The call lines.f: lines is a query language, not a provider of functions",
+                call.getFirst().message());
+    }
+
     @Test
     @Timeout(60)
     void thatARunSplitsKeysAndStoresByTheLanguage() throws Exception {

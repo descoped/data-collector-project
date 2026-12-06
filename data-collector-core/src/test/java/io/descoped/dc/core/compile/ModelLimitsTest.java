@@ -25,15 +25,17 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.query.QueryCodes;
+import io.descoped.dc.core.language.TestFeatures;
+import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
-import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -115,8 +117,46 @@ class ModelLimitsTest {
     @Test
     void aQueryLanguageTheUsesDoesNotName() {
         LanguageQuery key = new LanguageQuery("jsonpath", SECRET, null, Map.of());
-        assertDiagnostic(SpecCodes.NOT_IN_USES, FIRST_STEP.part(KEY), "language",
-                only(specification(get(items(key, store())))));
+        Diagnostic diagnostic = only(specification(get(items(key, store()))));
+        assertDiagnostic(SpecCodes.NOT_IN_USES, FIRST_STEP.part(KEY), "language", diagnostic);
+        assertEquals("A query in jsonpath: jsonpath is not a query language dc has: it has css 1, jq 1, regex 1,"
+                + " xpath 1", diagnostic.message());
+
+        Specification model = specification(get(items(jq(ID), store())));
+        Map<String, FeatureVersion> uses = new TreeMap<>(model.uses());
+        uses.remove("jq");
+        // the split and the key are both in jq
+        List<Diagnostic> unnamed = SpecificationCheck.of(uses(model, uses)).diagnostics();
+        assertEquals(List.of(FIRST_STEP.part("split"), FIRST_STEP.part(KEY)),
+                unnamed.stream().map(Diagnostic::address).toList(), unnamed::toString);
+        for (Diagnostic each : unnamed) {
+            assertEquals(SpecCodes.NOT_IN_USES, each.code());
+            assertEquals("A query in jq: jq is a query language the uses of the specification does not name: name"
+                    + " it with its version, jq 1", each.message());
+        }
+    }
+
+    @Test
+    void aProviderOfFunctionsUsedAsAQueryLanguage() {
+        Specification model = specification(get(items(new LanguageQuery("sign", SECRET, null, Map.of()), store())));
+        Map<String, FeatureVersion> uses = new TreeMap<>(model.uses());
+        uses.put("sign", FeatureVersion.of(1));
+        QueryLanguages languages = QueryLanguages.installed();
+        FunctionProviders functions = FunctionProviders.of(List.of(TextTableTest.sign()));
+
+        List<Diagnostic> diagnostics = ModelLimits.check(uses(model, uses), languages,
+                TestFeatures.of(languages, functions));
+
+        assertEquals(1, diagnostics.size(), diagnostics::toString);
+        assertDiagnostic(SpecCodes.NOT_IN_USES, FIRST_STEP.part(KEY), "language", diagnostics.getFirst());
+        assertEquals("A query in sign: sign is a provider of functions, not a query language",
+                diagnostics.getFirst().message());
+    }
+
+    // the model with other features on its uses line
+    static Specification uses(Specification model, Map<String, FeatureVersion> uses) {
+        return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
+                model.identities(), model.logins(), model.functions(), model.start());
     }
 
     @Test

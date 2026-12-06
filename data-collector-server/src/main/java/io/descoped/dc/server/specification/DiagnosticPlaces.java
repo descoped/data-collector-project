@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
  * column, where one is known, and is otherwise as the check gave it. A diagnostic has an address in the model's terms,
  * which the source map finds: the part its field names, or else the step or the function its address names (a call
  * path is found in its last function). One without an address is about the specification itself: its field names
- * the topic, the URL of the source, a header of the source, or a parameter, whose line is its place; any other has no
- * place.
+ * the topic, the URL of the source, a header of the source, a parameter, the uses line (for what it lacks) or a
+ * feature it names, whose line or text is its place; any other has no place.
  */
 final class DiagnosticPlaces {
 
@@ -60,7 +60,7 @@ final class DiagnosticPlaces {
     }
 
     // a part of the specification itself, by its field: topic, source.url, source.headers[name] or
-    // source.headers[name][i], uses[feature], parameters[name]
+    // source.headers[name][i], uses (what the line lacks), uses[feature], parameters[name]
     private static Optional<SourcePlace> specification(String field, SourceMap sourceMap) {
         if (field == null) {
             return Optional.empty();
@@ -70,6 +70,9 @@ final class DiagnosticPlaces {
         }
         if (field.equals("source.url")) {
             return sourceMap.sourceUrl();
+        }
+        if (field.equals("uses")) {
+            return sourceMap.uses();
         }
         Matcher header = SOURCE_HEADER.matcher(field);
         if (header.matches()) {

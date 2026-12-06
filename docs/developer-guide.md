@@ -69,7 +69,7 @@ and release tags, it adds the `coverage` profile and a SonarCloud analysis (proj
 `descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
 analysed. It also builds the three
 server images (regular, distroless, debug), checks in each a valid example and the wrong specification
-`data-collector-server/src/test/resources/check/wrong-function.dc` with the image's check command, and starts each
+`data-collector-server/src/test/resources/check/unknown-feature.dc` with the image's check command, and starts each
 until it is ready; it pushes none. Nothing in this repository publishes to Maven Central.
 
 After a green build, the job `snapshot` publishes SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at
@@ -784,7 +784,8 @@ A deployment gives specifications functions of its own, for example to sign a re
 scheme of its own, as a provider of `io.descoped.dc.api.function.FunctionProvider` (data-collector-api). A provider
 is a feature of the language ([Specification language](specification-language.md#core-and-features)): `name()` is
 its name, `version()` its version, `meaning()` what its functions are for, and `functions()` maps the name of each
-function to a `ProvidedFunction`: what it means, its arguments (each a name, a type and what it is), what it gives,
+function to a `ProvidedFunction`: what it means, its arguments (each a name, an `ArgumentType` (`TEXT`,
+`WHOLE_NUMBER`, `BOOLEAN` or `ANY`) and what it is), what it gives,
 and the `ValueFunction`, whose one method, `apply(List<Object> arguments)`, gives the value for the values of the
 arguments. A specification names the provider on its `uses` line, `uses api 1, sign 1`, and calls one as
 `provider.function(argument, ...)`, as a value or in a string as `${sign.hmac(body)}` (see
@@ -811,7 +812,7 @@ public final class SigningFunctions implements FunctionProvider {
     @Override
     public Map<String, ProvidedFunction> functions() {
         return Map.of("hmac", new ProvidedFunction("The HMAC of the text.",
-                List.of(new ProvidedFunction.Argument("text", "text", "the text to sign")), "text",
+                List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "the text to sign")), "text",
                 arguments -> hmac(String.valueOf(arguments.getFirst())))); // thread-safe
     }
 }
@@ -837,7 +838,10 @@ names it.
 A specification that names a provider dc does not have is refused at its `uses` line (`spec.unknown-feature`); a call
 of a provider the line does not name is an error at its place (`spec.not-in-uses`), a call of a function its provider
 does not give too (`function.unknown`, the message names the functions the provider has), and so is a call with
-another number of arguments than the function takes (`function.arguments`). A function that throws
+another number of arguments than the function takes (`function.arguments`). A name used as a feature of the other
+kind is an error at its place too, which says what it is: `sign is a provider of functions, not a query language`
+for a query `sign '…'`, the reverse for a call `jq.f()`; and the hint to name a feature the line lacks gives the
+version dc has, `name it with its version, sign 1.2`. A function that throws
 fails the step it is in, with the message `The call sign.hmac in url failed with java.lang.IllegalStateException`:
 the provider, the function, the field and the class of what was thrown, never its message or a value, since they may
 hold a secret. A test of a provider runs on the class path (`FunctionsTest` in the enhetsregisteret sample, with

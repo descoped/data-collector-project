@@ -1,5 +1,6 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FeatureVersion;
@@ -41,7 +42,7 @@ class LanguageFeaturesTest {
             @Override
             public Map<String, ProvidedFunction> functions() {
                 return Map.of("f", new ProvidedFunction("A function.", List.of(new ProvidedFunction.Argument("a",
-                        "text", "a text")), "text", arguments -> "x"));
+                        ArgumentType.TEXT, "a text")), "text", arguments -> "x"));
             }
         };
     }

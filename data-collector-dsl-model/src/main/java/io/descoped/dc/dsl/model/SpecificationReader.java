@@ -82,12 +82,14 @@ public final class SpecificationReader {
         }
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
-        return new Specification(syntax.id().text(), name, uses, topic, headers.parameters(), headers.source(), headers.identities(), headers.logins(), byId, start);
+        return new Specification(syntax.id().text(), name, uses, topic, headers.parameters(), headers.source(),
+                headers.identities(), headers.logins(), byId, start);
     }
 
     // the features of the uses line, by name, each at its place; the parser refuses one named twice
     private static Map<String, FeatureVersion> uses(Reading reading, Uses uses) {
         Map<String, FeatureVersion> features = new LinkedHashMap<>();
+        reading.put(SourceMap.Key.of(SourceMap.Key.USES), uses.span());
         for (FeatureUse use : uses.features()) {
             String feature = use.feature().text();
             features.put(feature, new FeatureVersion(use.version().major(), use.version().minor()));

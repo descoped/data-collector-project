@@ -1,7 +1,6 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.dsl.SyntaxCodes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

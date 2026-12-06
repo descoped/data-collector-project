@@ -27,7 +27,7 @@ class CheckSpecificationsTest {
     static final String SECRET = "s3cr3t-T0KEN-4711";
     // a valid example, and the wrong specification CI checks in the images too
     static final String VALID = SpecificationTexts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc").toString();
-    static final String WRONG = "src/test/resources/check/wrong-function.dc";
+    static final String WRONG = "src/test/resources/check/unknown-feature.dc";
 
     @TempDir
     Path dir;

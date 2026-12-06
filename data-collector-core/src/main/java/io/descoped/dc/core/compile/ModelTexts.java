@@ -24,6 +24,7 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
 
@@ -74,9 +75,10 @@ final class ModelTexts {
     private final Set<String> reached = new LinkedHashSet<>();
     private final Set<String> logins = new LinkedHashSet<>();
 
-    private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions) {
+    private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions,
+                       LanguageFeatures features) {
         this.model = model;
-        this.table = new TextTable(languages, functions, model.uses().keySet());
+        this.table = new TextTable(languages, functions, model.uses().keySet(), features);
     }
 
     /**
@@ -85,10 +87,12 @@ final class ModelTexts {
      * @param model     the model
      * @param languages the query languages, which have every language the model names
      * @param functions the functions of the providers, which the calls of the model's values are checked against
+     * @param features  the features dc has, which say what a name of the wrong kind is
      * @return the table, with its diagnostics
      */
-    static TextTable compile(Specification model, QueryLanguages languages, FunctionProviders functions) {
-        ModelTexts texts = new ModelTexts(model, languages, functions);
+    static TextTable compile(Specification model, QueryLanguages languages, FunctionProviders functions,
+                             LanguageFeatures features) {
+        ModelTexts texts = new ModelTexts(model, languages, functions, features);
         texts.reach(model.start());
         for (Login login : model.logins()) {
             if (texts.logins.contains(login.id())) {

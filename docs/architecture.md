@@ -213,7 +213,7 @@ find; the warnings of an earlier step come first:
 
 | Code | When |
 |---|---|
-| `spec.not-in-uses` | a value a run fills in, or the topic, the source or a parameter's default, calls a provider the `uses` does not name; or a query names a language the `uses` does not name (found with the limits of dc, step 3, the field `language`) |
+| `spec.not-in-uses` | a value a run fills in, or the topic, the source or a parameter's default, calls a provider the `uses` does not name, or one of another kind (`jq is a query language, not a provider of functions`); or a query names a language the `uses` does not name, or a provider of functions (found with the limits of dc, step 3, the field `language`); the message names the version dc has to write on the line |
 | `function.unknown` | a value a run fills in, or the topic, the source or a parameter's default, calls a function its provider does not give; the message names the call and the functions the provider has |
 | `function.arguments` | a call gives another number of arguments than its function takes, as its provider says |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |

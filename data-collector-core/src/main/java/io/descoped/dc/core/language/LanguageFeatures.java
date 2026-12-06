@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The features of the language dc has, each with its version: the core and {@code api}, which dc builds in, every
@@ -70,8 +71,10 @@ public final class LanguageFeatures {
     }
 
     /**
-     * The features, the core and {@code api} first, then the query languages and the providers of functions, each
-     * sorted by name.
+     * The features, in a fixed order: the core and {@code api} first, in the order of {@code Language.BUILT_IN}, then
+     * the query languages sorted by name, as {@link QueryLanguages#names()} gives them, then the providers of functions
+     * sorted by name, as {@link FunctionProviders#providers()} gives them. The order does not hang on the order the
+     * {@code ServiceLoader} finds the providers in.
      *
      * @return the features
      */
@@ -87,6 +90,40 @@ public final class LanguageFeatures {
      */
     public Optional<Feature> find(String name) {
         return Optional.ofNullable(byName.get(name));
+    }
+
+    /**
+     * Why a name a text uses as a feature of a kind is not one it may use, for a message: it is a feature of another
+     * kind ({@code sign is a provider of functions, not a query language}); or it is of that kind and the uses line does
+     * not name it, with the hint to name it in the version dc has; or dc has no feature of that kind by the name, with
+     * those it has.
+     *
+     * @param name the name, as the text uses it
+     * @param kind the kind the text uses it as: a query language or a provider of functions
+     * @param uses the names of the features the uses line names
+     * @return the reason, a sentence that starts with the name
+     */
+    public String whyNot(String name, Feature.Kind kind, Set<String> uses) {
+        Feature feature = byName.get(name);
+        if (feature != null && feature.kind() != kind) {
+            return name + " is " + described(feature.kind()) + ", not " + described(kind);
+        }
+        if (feature != null) {
+            return name + " is " + described(kind) + " the uses of the specification does not name: name it with"
+                    + " its version, " + feature.use();
+        }
+        List<String> has = byName.values().stream().filter(other -> other.kind() == kind).map(Feature::use).toList();
+        return name + " is not " + described(kind) + " dc has: it has " + (has.isEmpty() ? "none"
+                : String.join(", ", has));
+    }
+
+    private static String described(Feature.Kind kind) {
+        return switch (kind) {
+            case CORE -> "the core";
+            case DOMAIN -> "a domain of the language";
+            case QUERY_LANGUAGE -> "a query language";
+            case FUNCTIONS -> "a provider of functions";
+        };
     }
 
     /**
@@ -141,7 +178,8 @@ public final class LanguageFeatures {
 
     private static FeatureFunction function(String name, ProvidedFunction provided) {
         return new FeatureFunction(name, provided.meaning(), provided.arguments().stream()
-                .map(argument -> new FeatureFunction.Argument(argument.name(), argument.type(), argument.meaning()))
+                .map(argument -> new FeatureFunction.Argument(argument.name(), argument.type().written(),
+                        argument.meaning()))
                 .toList(), provided.gives());
     }
 }

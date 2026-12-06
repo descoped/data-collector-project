@@ -15,11 +15,13 @@ import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
+import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryCodes;
-import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -46,6 +48,7 @@ final class TextTable {
     private final QueryLanguages languages;
     private final FunctionProviders functions;
     private final Set<String> uses;
+    private final LanguageFeatures features;
     private final Map<String, Map<String, CompiledQuery>> queries = new LinkedHashMap<>();
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final Set<Place> reported = new HashSet<>();
@@ -56,11 +59,13 @@ final class TextTable {
      * @param languages the languages
      * @param functions the functions
      * @param uses      the features the specification names on its uses line
+     * @param features  the features dc has, which say what a name of the wrong kind is
      */
-    TextTable(QueryLanguages languages, FunctionProviders functions, Set<String> uses) {
+    TextTable(QueryLanguages languages, FunctionProviders functions, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
         this.functions = functions;
         this.uses = uses;
+        this.features = features;
     }
 
     /**
@@ -98,8 +103,7 @@ final class TextTable {
         ProvidedFunction function = functions.find(call.provider(), call.function());
         if (!uses.contains(call.provider()) || !functions.hasProvider(call.provider())) {
             report(at, field, SpecCodes.NOT_IN_USES, range, "The call " + call.provider() + "." + call.function()
-                    + " calls the feature " + call.provider() + ", which the uses of the specification does not"
-                    + " name: name it with its version, " + call.provider() + " 1");
+                    + ": " + features.whyNot(call.provider(), Feature.Kind.FUNCTIONS, uses));
         } else if (function == null) {
             report(at, field, FunctionCodes.UNKNOWN, range, "The call " + call.provider() + "." + call.function()
                     + " names a function the provider " + call.provider() + " does not give: "

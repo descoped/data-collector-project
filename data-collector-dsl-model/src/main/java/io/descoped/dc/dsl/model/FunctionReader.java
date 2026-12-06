@@ -2,10 +2,8 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Stop;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Name;
@@ -26,7 +24,7 @@ import java.util.Map;
 final class FunctionReader {
 
     // what a feed without a start or a next takes, so that the reading goes on
-    private static final String STAND_IN = "-";
+
     private static final String START = "start";
     private static final String NEXT = "next";
     private static final String STOP = "stop";

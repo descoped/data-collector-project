@@ -12,7 +12,6 @@ import java.util.regex.Pattern;
  */
 public final class QueryCodes {
 
-
     /**
      * The code of a query text that does not compile.
      */

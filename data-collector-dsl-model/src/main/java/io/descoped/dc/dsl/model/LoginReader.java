@@ -4,7 +4,6 @@ import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -30,7 +29,7 @@ import java.util.Map;
 final class LoginReader {
 
     // what a login without a header takes, so that the reading goes on
-    private static final String STAND_IN = "-";
+
 
     private final Reading reading;
 

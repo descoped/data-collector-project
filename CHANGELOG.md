@@ -219,11 +219,13 @@ may change. Every such change is listed here.
   (`source`, `identity`, `auth`, the functions, their lines and steps, and the terms `body`, `json-items` and
   `xml-items`); each query language (`jq 1`, `xpath 1`, `regex 1`, `css 1`) and each provider of functions (such as
   `sign 1`) is a feature of its own. Conformance is strict: a query of a language or a call of a provider the line
-  does not name is refused at the word (`spec.not-in-uses`), a text without its `uses` line first is
+  does not name is refused at the word (`spec.not-in-uses`, with the hint to name it in the version dc has), a name
+  of the line used as a feature of the other kind is refused at its place with what it is (`sign is a provider of
+  functions, not a query language`), a text without its `uses` line first is
   `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, the core named `spec.core-named`; dc refuses a
   feature it does not have (`spec.unknown-feature`, naming those it has) or a version it does not read
   (`spec.unknown-version`: a version reads a text of its major written for its minor or an earlier one), and a model
-  whose `uses` does not name `api`. A specification that fails its conformance is checked no further. The model holds
+  whose `uses` does not name `api` (at the `uses` line). A specification that fails its conformance is checked no further. The model holds
   the line (`Specification.uses`, a `FeatureVersion` per feature), and the printer writes it, or reports
   `print.not-in-uses`. See [Specification language](docs/specification-language.md#core-and-features).
 - **Each feature declares its words as data, and the parser reads blocks from those tables.** The new package
@@ -236,7 +238,8 @@ may change. Every such change is listed here.
   kept for later, `core` or `api`, and a query language and a provider of functions that give one name.
 - **A query language and a provider of functions say what they are.** `QueryLanguage` gives its `version()`, what a
   query reads (`meaning()`) and what it gives (`gives()`); `FunctionProvider` gives its `version()`, `meaning()` and
-  its functions as `ProvidedFunction`s, each with what it means, its arguments (name, type, meaning), what it gives
+  its functions as `ProvidedFunction`s, each with what it means, its arguments (name, `ArgumentType`: `TEXT`,
+  `WHOLE_NUMBER`, `BOOLEAN` or `ANY`, and meaning), what it gives
   and its `ValueFunction`. A call with another number of arguments than its function takes is refused at its place
   (`function.arguments`).
 

@@ -435,9 +435,11 @@ final class Parser {
                 || !reportedFeatures.add(feature)) {
             return;
         }
+        // a feature of the language's tables is named in its version; a plug-in's version is dc's to say
+        String use = LANGUAGE.features().stream().filter(known -> known.name().equals(feature)).findFirst()
+                .map(Feature::use).orElse(Reporter.shown(feature) + " 1");
         report(SpecCodes.NOT_IN_USES, at, what + " of the feature " + Reporter.shown(feature) + ", which the uses"
-                + " line does not name: a text names every feature it uses there, such as uses "
-                + Reporter.shown(feature) + " 1");
+                + " line does not name: a text names every feature it uses there, such as uses " + use);
     }
 
     // ---- blocks and recovery

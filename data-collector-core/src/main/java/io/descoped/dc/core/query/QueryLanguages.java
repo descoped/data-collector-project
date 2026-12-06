@@ -16,15 +16,17 @@ import java.util.regex.Pattern;
 /**
  * The query languages dc has, each found by its name: the providers of {@link QueryLanguage}, loaded once with the
  * {@link ServiceLoader}. A name is looked up among them only, so a specification never names a class. A name two
- * providers give, a name the text cannot write as a name, and the words {@code body}, {@code json-items} and
- * {@code xml-items}, which are terms of a query, are refused: {@link #installed()} throws, with an error that names
- * it, every time it is asked, so no specification is checked or run with the providers in that state.
+ * providers give, a name the text cannot write as a name, and a name the language takes ({@link LanguageWords}: a
+ * word of the core or of {@code api}, such as the terms of a query {@code body}, {@code json-items} and
+ * {@code xml-items}, a word kept for later, {@code core} or {@code api}) are refused: {@link #installed()} throws,
+ * with an error that names it, every time it is asked, so no specification is checked or run with the providers in
+ * that state.
  */
 public final class QueryLanguages {
 
     // a name of the text of a specification: an ASCII letter or _, then ASCII letters, digits, _ and -
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-    private static final Set<String> TERMS = Set.of("body", "json-items", "xml-items");
+
 
     private final Map<String, QueryLanguage> byName;
 
@@ -94,10 +96,12 @@ public final class QueryLanguages {
                 throw new IllegalStateException("A query language's name cannot be read: "
                         + provider.getClass().getName() + " failed with " + e.getClass().getName(), e);
             }
-            if (name == null || !NAME.matcher(name).matches() || TERMS.contains(name)) {
-                throw new IllegalStateException("A query language's name is not a name of the text, or is a term of a"
-                        + " query: " + name + " (" + provider.getClass().getName() + ")");
+            if (name == null || !NAME.matcher(name).matches()) {
+                throw new IllegalStateException("A query language's name is not a name of the text: " + name + " ("
+                        + provider.getClass().getName() + ")");
             }
+            // one rule for the words no feature may take; the terms of a query (body, json-items, xml-items) are
+            // words of api
             if (LanguageWords.taken(name)) {
                 throw new IllegalStateException("A query language's name is a word of the language or the name of"
                         + " one of its features, which no feature may take: " + name + " ("

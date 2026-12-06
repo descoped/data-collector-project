@@ -87,9 +87,9 @@ public final class PrintCodes {
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE,
-            INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, DUPLICATE_AUTH,
-            TOO_DEEP, NOT_IN_USES);
+    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE, INEXACT_DURATION,
+            OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT,
+            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES);
 
     private PrintCodes() {
     }

@@ -79,8 +79,8 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         Objects.requireNonNull(parameters, "parameters");
         QueryLanguages languages = QueryLanguages.installed();
         FunctionProviders functions = FunctionProviders.installed();
-        List<Diagnostic> diagnostics = new ArrayList<>(ModelFeatures.check(model,
-                LanguageFeatures.installed()));
+        LanguageFeatures features = LanguageFeatures.installed();
+        List<Diagnostic> diagnostics = new ArrayList<>(ModelFeatures.check(model, features));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
@@ -88,11 +88,11 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        diagnostics.addAll(ModelLimits.check(model, languages));
+        diagnostics.addAll(ModelLimits.check(model, languages, features));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        TextTable table = ModelTexts.compile(model, languages, functions);
+        TextTable table = ModelTexts.compile(model, languages, functions, features);
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));

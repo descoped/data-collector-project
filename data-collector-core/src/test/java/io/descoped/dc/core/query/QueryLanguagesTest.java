@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The query languages are found by their names among the providers: core's jq, xpath and regex, and css from
- * data-collector-query-css, which the tests have. A name two providers give, or one that is not a name of the text or
- * is a term of a query, is refused; a query whose language no provider has is an error at its place.
+ * data-collector-query-css, which the tests have. A name two providers give, one that is not a name of the text, or
+ * one the language takes (a word, such as a term of a query, a word kept for later, core or api) is refused; a query
+ * whose language no provider has is an error at its place.
  */
 class QueryLanguagesTest {
 
@@ -112,7 +113,7 @@ class QueryLanguagesTest {
 
     @Test
     void thatANameTheTextCannotWriteIsRefused() {
-        for (String name : List.of("", "1st", "a b", "a.b", "body", "json-items", "xml-items")) {
+        for (String name : List.of("", "1st", "a b", "a.b")) {
             IllegalStateException failure = assertThrows(IllegalStateException.class,
                     () -> QueryLanguages.of(List.of(new Named(name))), name);
             assertTrue(failure.getMessage().contains(": " + name + " ("), failure.getMessage());
@@ -180,7 +181,8 @@ class QueryLanguagesTest {
 
     @Test
     void thatANameTheLanguageTakesIsRefused() {
-        for (String name : List.of("items", "topic", "uses", "get", "api", "core", "fetch")) {
+        for (String name : List.of("items", "topic", "uses", "get", "api", "core", "fetch", "body", "json-items",
+                "xml-items")) {
             IllegalStateException failure = assertThrows(IllegalStateException.class,
                     () -> QueryLanguages.of(List.of(new Named(name))), name);
             assertTrue(failure.getMessage().contains("is a word of the language"), failure.getMessage());

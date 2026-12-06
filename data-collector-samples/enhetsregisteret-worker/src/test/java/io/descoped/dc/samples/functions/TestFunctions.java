@@ -1,5 +1,6 @@
 package io.descoped.dc.samples.functions;
 
+import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FeatureVersion;
@@ -38,10 +39,10 @@ public final class TestFunctions implements FunctionProvider {
     public Map<String, ProvidedFunction> functions() {
         Map<String, ProvidedFunction> functions = new LinkedHashMap<>();
         functions.put("hmac", new ProvidedFunction("The text, signed.",
-                List.of(new ProvidedFunction.Argument("text", "text", "the text to sign")), "text",
+                List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "the text to sign")), "text",
                 arguments -> "signed:" + arguments.getFirst()));
         functions.put("fail", new ProvidedFunction("Fails, with a message the step must not show.",
-                List.of(new ProvidedFunction.Argument("text", "text", "any text")), "text",
+                List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "any text")), "text",
                 arguments -> {
                     throw new IllegalStateException(FAILURE);
                 }));
