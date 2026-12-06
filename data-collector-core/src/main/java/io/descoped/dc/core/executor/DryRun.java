@@ -144,13 +144,13 @@ public final class DryRun {
         }
 
         /**
-         * The status, the headers and the size of the body, which is not shown.
+         * The status, the names of the headers and the size of the body; header values and the body are not shown.
          *
          * @return the text
          */
         @Override
         public String toString() {
-            return "SavedResponse[status=" + status + ", headers=" + headers + ", body=" + body.length + " bytes]";
+            return "SavedResponse[status=" + status + ", headers=" + headers.keySet() + ", body=" + body.length + " bytes]";
         }
     }
 

@@ -387,4 +387,32 @@ class EngineEventsPinTest {
             assertEquals(List.of("1001", "1002", "1003", "1004"), engineCase.positions(TOPIC));
         }
     }
+
+    // L16: a discard at the end of a run that throws does not keep the topics open: both are still closed, so a store
+    // the worker made releases its writer lock, and the discard's failure is the run's (Worker.run)
+    @Test
+    @Tag("odd")
+    @Timeout(60)
+    void thatARunWhoseDiscardFailsStillClosesItsTopics() throws Exception {
+        List<String> closed = new CopyOnWriteArrayList<>();
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(EngineEventsPinTest::pages);
+            engineCase.settings().closeTopicsAtEnd();
+            ContentStore failingDiscard = RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {
+                if ("discard".equals(method.getName())) {
+                    throw new IllegalStateException("the store fails to discard " + args[0]);
+                }
+                if ("closeTopic".equals(method.getName())) {
+                    closed.add((String) args[0]);
+                }
+                return RunEndPinsTest.invoke(method, engineCase.store(), args);
+            });
+            Run run = engineCase.start(SPECIFICATION.formatted("/items"), failingDiscard);
+            Ending ending = run.awaitEnd();
+
+            assertEquals(List.of("IllegalStateException: the store fails to discard events"), ending.causes());
+            assertEquals(List.of("events", "events-pages"), closed);
+            assertEquals(List.of("1001", "1002", "1003", "1004"), engineCase.positions(TOPIC));
+        }
+    }
 }

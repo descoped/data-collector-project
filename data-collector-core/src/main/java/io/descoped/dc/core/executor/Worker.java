@@ -359,7 +359,7 @@ public class Worker {
 
     // the end of a run, whether it failed or not: the outcome, the client, the discard, the topics and the store, and
     // the observers. What fails here is added to the run's failure, the first failure thrown and a later one
-    // suppressed under it, so nothing here hides a failure before it
+    // suppressed under it, so nothing here hides a failure before it, and each step runs when one before it fails
     private void finish(List<WorkerObserver> startedObservers, AtomicReference<Throwable> failure) {
         WorkerStatus workerStatus = null;
         boolean observersFinished = false;
@@ -375,7 +375,8 @@ public class Worker {
 
             // before the topics are closed, so that the health monitor has the outcome before the worker
             // observers
-            EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), Instant.now(), failure.get());
+            WorkerStatus ended = workerStatus;
+            close(() -> EngineObservers.instance().runEnded(workerEvent(), ended.name(), Instant.now(), failure.get()), failure);
 
             closeClient(failure);
 
@@ -385,7 +386,7 @@ public class Worker {
             // observers start next is not touched
             String topic = engine.topic();
             if (topic != null && contentStore != null && !contentStore.isClosed()) {
-                contentStore.discard(topic);
+                close(() -> contentStore.discard(topic), failure);
             }
             // the topics are closed once, after the run and the discard; a store the worker made is closed too, so
             // a later worker on the same topic is not refused as a second writer (C1, C2)

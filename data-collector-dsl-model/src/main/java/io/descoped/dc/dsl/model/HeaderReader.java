@@ -36,7 +36,6 @@ import java.util.Map;
  */
 final class HeaderReader {
 
-
     private final Reading reading;
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, Span> parameterNames = new HashMap<>();
