@@ -763,6 +763,11 @@ may change. Every such change is listed here.
 - **`PUT /tasks` creates its task on a worker thread.** When the body of the request came after the first read,
   Undertow handed it over on the connection's I/O thread, and the specification was read and the worker built there,
   which can block. The controller now goes to a worker thread first.
+- **A run whose topic and page topic both fail to close throws the topic's failure**, with the page topic's
+  suppressed under it, and a failure of the store's close after them is suppressed too. Before, each close ran in the
+  `finally` block of the one before it, so the failure of a later close replaced the earlier one and the first was
+  lost. The worker's close path throws nothing of its own any more: every failure at the end of a run is added to
+  the run's failure, the first one thrown.
 
 ## [3.0.0] - Unreleased
 

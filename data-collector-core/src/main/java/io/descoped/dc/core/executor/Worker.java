@@ -48,7 +48,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -178,7 +177,7 @@ public class Worker {
         }
         try {
             return ContentTopics.requireValid(topic);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name:"
                     + " 1 to 100 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
         }
@@ -312,7 +311,6 @@ public class Worker {
     public void run() {
         // the observers whose start returned: each is told once that the run ended, also when a later one threw
         List<WorkerObserver> startedObservers = new ArrayList<>();
-        AtomicBoolean finishWorkerObserverIsFired = new AtomicBoolean(false);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         try {
             if (!workerObservers.isEmpty()) {
@@ -343,92 +341,90 @@ public class Worker {
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] After the run of the engine", workerId);
 
-        } catch (RuntimeException | Error e) {
-            if (LOG.isDebugEnabled()) LOG.debug("[{}] Worker RuntimeException or Error occurred!", workerId);
+        } catch (Exception | Error e) {
+            if (LOG.isDebugEnabled()) LOG.debug("[{}] Worker failure occurred!", workerId);
             failure.set(e);
-            throw e;
+        }
+        finish(startedObservers, failure);
+
+        Throwable throwable = failure.get();
+        if (throwable instanceof RuntimeException runtimeException) {
+            throw runtimeException;
+        } else if (throwable instanceof Error error) {
+            throw error;
+        } else if (throwable instanceof Exception) {
+            throw new WorkerException(throwable);
+        }
+    }
+
+    // the end of a run, whether it failed or not: the outcome, the client, the discard, the topics and the store, and
+    // the observers. What fails here is added to the run's failure, the first failure thrown and a later one
+    // suppressed under it, so nothing here hides a failure before it
+    private void finish(List<WorkerObserver> startedObservers, AtomicReference<Throwable> failure) {
+        WorkerStatus workerStatus = null;
+        boolean observersFinished = false;
+        try {
+            if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally update WorkerStatus", workerId);
+            if (failure.get() == null) {
+                workerStatus = WorkerStatus.COMPLETED;
+            } else if (failure.get() instanceof TerminationException || failure.get().getCause() instanceof TerminationException) {
+                workerStatus = WorkerStatus.CANCELED;
+            } else {
+                workerStatus = WorkerStatus.FAILED;
+            }
+
+            // before the topics are closed, so that the health monitor has the outcome before the worker
+            // observers
+            EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), Instant.now(), failure.get());
+
+            closeClient(failure);
+
+            ContentStore contentStore = engine.contentStore();
+            // content this run buffered and did not publish is never published by a later run (#72): after the
+            // run of the engine, so no entry of this run buffers more, and before onFinish, so a run the
+            // observers start next is not touched
+            String topic = engine.topic();
+            if (topic != null && contentStore != null && !contentStore.isClosed()) {
+                contentStore.discard(topic);
+            }
+            // the topics are closed once, after the run and the discard; a store the worker made is closed too, so
+            // a later worker on the same topic is not refused as a second writer (C1, C2)
+            if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
+                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
+                // each close runs even when the one before it fails, so a store the worker made always releases
+                // its writer lock; a close that fails is added to the run's failure
+                if (topic != null) {
+                    close(() -> contentStore.closeTopic(topic), failure);
+                }
+                if (pageTopic != null) {
+                    close(() -> contentStore.closeTopic(pageTopic), failure);
+                }
+                if (closeContentStoreOnWorkerCompletion) {
+                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
+                    close(contentStore::close, failure);
+                }
+            }
+
+            if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally fire observer onFinish", workerId);
+            observersFinished = true;
+            finishObservers(startedObservers, workerStatus, failure);
+
         } catch (Exception e) {
-            if (LOG.isDebugEnabled()) LOG.debug("[{}] Worker Exception occurred!", workerId);
-            failure.set(e);
-            throw new WorkerException(e);
-        } finally {
-            WorkerStatus workerStatus = null;
-            try {
-                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally update WorkerStatus", workerId);
-                if (failure.get() == null) {
-                    workerStatus = WorkerStatus.COMPLETED;
-                } else if (failure.get() instanceof TerminationException || failure.get().getCause() instanceof TerminationException) {
-                    workerStatus = WorkerStatus.CANCELED;
-                } else {
-                    workerStatus = WorkerStatus.FAILED;
-                }
+            if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally exception occurred", workerId);
+            addFailure(failure, e);
 
-                // before the topics are closed, so that the health monitor has the outcome before the worker
-                // observers
-                EngineObservers.instance().runEnded(workerEvent(), workerStatus.name(), Instant.now(), failure.get());
-
-                closeClient(failure);
-
-                ContentStore contentStore = engine.contentStore();
-                // content this run buffered and did not publish is never published by a later run (#72): after the
-                // run of the engine, so no entry of this run buffers more, and before onFinish, so a run the
-                // observers start next is not touched
-                String topic = engine.topic();
-                if (topic != null && contentStore != null && !contentStore.isClosed()) {
-                    contentStore.discard(topic);
-                }
-                // the topics are closed once, after the run and the discard; a store the worker made is closed too, so
-                // a later worker on the same topic is not refused as a second writer (C1, C2)
-                if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
-                    // each close runs even when the one before it fails, so a store the worker made always releases
-                    // its writer lock; the first failure is reported by the catch below
-                    try {
-                        if (topic != null) {
-                            contentStore.closeTopic(topic);
-                        }
-                    } finally {
-                        try {
-                            if (pageTopic != null) {
-                                contentStore.closeTopic(pageTopic);
-                            }
-                        } finally {
-                            if (closeContentStoreOnWorkerCompletion) {
-                                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
-                                contentStore.close();
-                            }
-                        }
-                    }
-                }
-
-                if (finishWorkerObserverIsFired.compareAndSet(false, true)) {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally fire observer onFinish", workerId);
-                    finishObservers(startedObservers, workerStatus, failure);
-                }
-
-            } catch (Exception e) {
-                if (LOG.isDebugEnabled()) LOG.debug("Finally exception occurred!");
-                if (failure.get() != null) {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally exception occurred addSuppressed", workerId);
-                    failure.get().addSuppressed(e);
-                } else {
-                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally setFailure exception occurred", workerId);
-                    failure.set(e);
-                }
-
-                if (finishWorkerObserverIsFired.compareAndSet(false, true)) {
-                    finishObservers(startedObservers, workerStatus, failure);
-                }
+            if (!observersFinished) {
+                finishObservers(startedObservers, workerStatus, failure);
             }
+        }
+    }
 
-            Throwable throwable = failure.get();
-            if (throwable instanceof RuntimeException) {
-                throw (RuntimeException) throwable;
-            } else if (throwable instanceof Error) {
-                throw (Error) throwable;
-            } else if (throwable instanceof Exception) {
-                throw new WorkerException(throwable);
-            }
+    // runs one close; its exception is added to the run's failure instead of thrown
+    private static void close(Runnable close, AtomicReference<Throwable> failure) {
+        try {
+            close.run();
+        } catch (RuntimeException e) {
+            addFailure(failure, e);
         }
     }
 

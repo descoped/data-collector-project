@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -118,6 +119,38 @@ public final class DryRun {
         @Override
         public byte[] body() {
             return body.clone();
+        }
+
+        /**
+         * Whether the other is a saved response with the same status, headers and body.
+         *
+         * @param other the other
+         * @return whether they are equal
+         */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof SavedResponse(int otherStatus, var otherHeaders, var otherBody)
+                    && status == otherStatus && headers.equals(otherHeaders) && Arrays.equals(body, otherBody);
+        }
+
+        /**
+         * The hash of the status, the headers and the body.
+         *
+         * @return the hash
+         */
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(status, headers) + Arrays.hashCode(body);
+        }
+
+        /**
+         * The status, the headers and the size of the body, which is not shown.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "SavedResponse[status=" + status + ", headers=" + headers + ", body=" + body.length + " bytes]";
         }
     }
 
@@ -449,7 +482,7 @@ public final class DryRun {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(content))
                     .toString();
-        } catch (CharacterCodingException e) {
+        } catch (CharacterCodingException _) {
             return null;
         }
     }

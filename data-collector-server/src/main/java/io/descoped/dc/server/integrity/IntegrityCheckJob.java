@@ -120,6 +120,9 @@ public class IntegrityCheckJob {
                 contentStream.closeAndRemoveConsumer(topic);
             }
 
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

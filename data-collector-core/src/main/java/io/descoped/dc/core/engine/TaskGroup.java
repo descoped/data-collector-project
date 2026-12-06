@@ -110,7 +110,11 @@ final class TaskGroup implements AutoCloseable {
             Thread.currentThread().interrupt();
             try {
                 scope.join();
-            } catch (InterruptedException | RuntimeException _) {
+            } catch (InterruptedException _) {
+                // the join took the interrupt this close set: it is set again, so the thread is interrupted however
+                // the join ended, and then cleared and put back as the owner had it, below
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException _) {
                 // the tasks are cancelled below; the owner is already on its way out with its own failure
             }
             Thread.interrupted();

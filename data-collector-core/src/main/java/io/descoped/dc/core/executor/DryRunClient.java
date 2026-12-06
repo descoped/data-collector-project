@@ -8,10 +8,12 @@ import io.descoped.dc.api.http.Response;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
@@ -127,6 +129,25 @@ final class DryRunClient implements Client {
         @Override
         public Optional<Response> previousResponse() {
             return Optional.empty();
+        }
+
+        // equal on the content of the body, as on the other components
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Saved(var otherUrl, var otherHeaders, int otherStatusCode, var otherBody, var otherHandler)
+                    && Objects.equals(url, otherUrl) && Objects.equals(headers, otherHeaders) && statusCode == otherStatusCode
+                    && Arrays.equals(body, otherBody) && Objects.equals(handler, otherHandler);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(url, headers, statusCode, handler) + Arrays.hashCode(body);
+        }
+
+        // the status and the body's size: not the URL, which may hold a secret value, and not the body
+        @Override
+        public String toString() {
+            return "Saved[statusCode=" + statusCode + ", body=" + body.length + " bytes]";
         }
     }
 }
