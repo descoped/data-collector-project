@@ -3,3 +3,4 @@ io.descoped.dc.server.integrity.IntegrityCheckController
 io.descoped.dc.server.recovery.RecoveryController
 io.descoped.dc.server.specification.SpecificationController
 io.descoped.dc.server.language.LanguageController
+io.descoped.dc.server.limits.LimitsController

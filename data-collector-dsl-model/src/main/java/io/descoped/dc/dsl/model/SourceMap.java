@@ -139,21 +139,22 @@ public final class SourceMap {
     }
 
     /**
-     * The <code>at most n at once</code> line of the source.
+     * The <code>limits</code> block of the source, without <code>for</code>.
      *
      * @return the place, or empty when the text has none
      */
-    public Optional<SourcePlace> atOnce() {
-        return get(Key.of(Key.AT_ONCE));
+    public Optional<SourcePlace> limits() {
+        return get(Key.of(Key.LIMITS));
     }
 
     /**
-     * The <code>at most n per second</code> or <code>per minute</code> line of the source.
+     * A <code>limits for</code> block of the source, by its index among them in the model.
      *
-     * @return the place, or empty when the text has none
+     * @param index the index, from 0
+     * @return the place, or empty when the text has no such block
      */
-    public Optional<SourcePlace> rate() {
-        return get(Key.of(Key.RATE));
+    public Optional<SourcePlace> limitsFor(int index) {
+        return get(new Key(Key.LIMITS, null, null, index + 1));
     }
 
     /**
@@ -320,8 +321,7 @@ public final class SourceMap {
         static final String SOURCE_URL = "source-url";
         static final String CERTIFICATE = "certificate";
         static final String SIGNER = "signer";
-        static final String AT_ONCE = "at-once";
-        static final String RATE = "rate";
+        static final String LIMITS = "limits";
         static final String HEADER = "header";
         static final String PARAMETER = "parameter";
         static final String USES = "uses";

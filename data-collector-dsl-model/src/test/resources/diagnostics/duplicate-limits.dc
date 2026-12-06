@@ -1,0 +1,21 @@
+specification S "s" {
+  uses api 1
+  topic "t"
+
+  source "https://example.org" {
+    limits {
+      at most 2 at once
+    }
+
+    limits for "https://files.example.org" {
+      at most 1 at once
+    }
+
+    limits {
+      at most 1 at once
+    }
+  }
+
+  get page "/page" {
+  }
+}

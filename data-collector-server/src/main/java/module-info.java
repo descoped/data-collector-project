@@ -1,6 +1,6 @@
 /**
  * The data collector server: tasks, the check and the dry run of specifications, the features of the language it has,
- * integrity checks of topics, and their recovery.
+ * the state of the host limiter, integrity checks of topics, and their recovery.
  */
 module io.descoped.dc.server {
 
@@ -41,6 +41,7 @@ module io.descoped.dc.server {
     exports io.descoped.dc.server.db;
     exports io.descoped.dc.server.integrity;
     exports io.descoped.dc.server.language;
+    exports io.descoped.dc.server.limits;
     exports io.descoped.dc.server.recovery;
     exports io.descoped.dc.server.specification;
     exports io.descoped.dc.server.ssl;

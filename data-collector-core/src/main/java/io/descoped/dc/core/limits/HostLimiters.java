@@ -1,11 +1,16 @@
 package io.descoped.dc.core.limits;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.SplittableRandom;
 import java.util.function.LongSupplier;
 
@@ -23,6 +28,7 @@ import java.util.function.LongSupplier;
 public final class HostLimiters {
 
     private static final HostLimiters SHARED = new HostLimiters();
+    private static final Logger LOG = LoggerFactory.getLogger(HostLimiters.class);
     // how often the registry looks for idle hosts, at most
     private static final long SWEEP_NANOS = Duration.ofSeconds(1).toNanos();
 
@@ -57,22 +63,71 @@ public final class HostLimiters {
      *
      * @param host     the host, in lower case
      * @param run      the run
-     * @param caps     the run's caps for the host
+     * @param rules    what the run's text says of the host: its caps, and the start of a gate made for it
      * @param places   the run's places
      * @param settings the run's settings
      * @param tell     what the gate decided
      * @return the gate
      */
-    synchronized Gate join(String host, Object run, Caps caps, int places, LimitSettings settings,
+    synchronized Gate join(String host, Object run, HostRules rules, int places, LimitSettings settings,
                            List<Gate.Change> tell) {
         long now = clock.getAsLong();
         if (now - sweptNanos >= SWEEP_NANOS) {
             sweptNanos = now;
             gates.values().removeIf(gate -> gate.idle(settings.idle()));
         }
-        Gate gate = gates.computeIfAbsent(host, _ -> new Gate(host, caps, places, settings, seeds.split(), clock));
-        gate.register(run, caps, places, settings, tell);
+        Gate gate = gates.computeIfAbsent(host, _ -> new Gate(host, rules, places, settings, seeds.split(), clock));
+        gate.register(run, rules.caps(), places, settings, tell);
         return gate;
+    }
+
+    /**
+     * What the registry holds for one host now.
+     *
+     * @param host the host, in any case
+     * @return its state, or empty when the registry has no gate for it
+     */
+    public Optional<HostState> host(String host) {
+        return gate(host).map(Gate::state);
+    }
+
+    /**
+     * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once. Logged
+     * at INFO, by the host's name alone.
+     *
+     * @param host the host, in any case
+     * @return whether a block was in force and is ended; {@code false} also when the registry has no gate for the host
+     */
+    public boolean clearBlock(String host) {
+        boolean cleared = gate(host).map(Gate::clearBlock).orElse(false);
+        if (cleared) {
+            LOG.info("The block of the host {} is cleared: its next attempt probes it", host.toLowerCase(Locale.ROOT));
+        }
+        return cleared;
+    }
+
+    /**
+     * The limits that would hold for a host if a run that says these rules of it joined it now: the caps combined
+     * with those of the runs on it, where a gate made for it would start when the registry has none, how the run would
+     * read its answers, and what the registry holds for it.
+     *
+     * @param host   the host, in lower case
+     * @param rules  what the run's text says of it
+     * @param places the run's places
+     * @return the limits
+     */
+    public HostPreview preview(String host, HostRules rules, int places) {
+        Optional<Gate> gate = gate(host);
+        if (gate.isEmpty()) {
+            return new HostPreview(host, Gate.combined(List.of(rules.caps()), List.of(Math.max(1, places))),
+                    rules.start(places), rules.signals(), null);
+        }
+        return new HostPreview(host, gate.get().combinedWith(rules.caps(), places), null, rules.signals(),
+                gate.get().state());
+    }
+
+    private synchronized Optional<Gate> gate(String host) {
+        return Optional.ofNullable(gates.get(host.toLowerCase(Locale.ROOT)));
     }
 
     /**

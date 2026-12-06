@@ -19,11 +19,18 @@ Specification
         "accept"
           Template "text/html"
       certificate null
-      atOnce 2
-      rate
-        Rate
-          requests 10
-          per SECONDS
+      limits
+        Limits
+          atOnce 2
+          rate
+            Rate
+              requests 10
+              per SECONDS
+          startWith null
+          busyWhen []
+          blockedWhen []
+          blockedUnder null
+      limitsFor []
       signer null
   identities []
   logins []

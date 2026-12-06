@@ -17,14 +17,15 @@ import java.util.regex.Pattern;
  * column, where one is known, and is otherwise as the check gave it. A diagnostic has an address in the model's terms,
  * which the source map finds: the part its field names, or else the step or the function its address names (a call
  * path is found in its last function). One without an address is about the specification itself: its field names
- * the topic, the URL of the source, a header of the source, a parameter, the uses line (for what it lacks) or a
- * feature it names, whose line or text is its place; any other has no place.
+ * the topic, the URL of the source, a header of the source, a block of limits of the source, a parameter, the uses
+ * line (for what it lacks) or a feature it names, whose line or text is its place; any other has no place.
  */
 final class DiagnosticPlaces {
 
     private static final Pattern SOURCE_HEADER = Pattern.compile("source\\.headers\\[([^\\]]+)](?:\\[(\\d+)])?");
     private static final Pattern PARAMETER = Pattern.compile("parameters\\[([^\\]]+)]");
     private static final Pattern USES = Pattern.compile("uses\\[([^\\]]+)]");
+    private static final Pattern LIMITS_FOR = Pattern.compile("source\\.limitsFor\\[(\\d+)](?:\\..*)?");
 
     private DiagnosticPlaces() {
     }
@@ -76,6 +77,13 @@ final class DiagnosticPlaces {
         }
         if (field.equals("uses")) {
             return sourceMap.uses();
+        }
+        if (field.equals("source.limits")) {
+            return sourceMap.limits();
+        }
+        Matcher limitsFor = LIMITS_FOR.matcher(field);
+        if (limitsFor.matches()) {
+            return sourceMap.limitsFor(Integer.parseInt(limitsFor.group(1)));
         }
         Matcher header = SOURCE_HEADER.matcher(field);
         if (header.matches()) {

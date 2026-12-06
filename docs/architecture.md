@@ -355,15 +355,20 @@ Every attempt of every request, to any host, from any page, item, login (a signe
 request) or retry, through any fetcher, takes a place at the `Gate` of its host before it is sent and gives it back
 when its answer is in or it is given up; a dry run takes none. The host is the budget key: its name in lower case
 (scheme and port do not make another host). A run sees the limiter as its `RunLimits`: it joins the gate of a host the
-first time it reaches it, with the caps its text declares for it (`at most n at once` and `at most n per second` of
-the source, for the host of the source's URL), and leaves every gate when it ends, so its caps go with it. The gates
+first time it reaches it, with what its text says of that host (`HostRules`: the caps, the start and the signals of
+the source's `limits` block for the host of the source's URL, or of a `limits for` block for the host of its origin,
+which `ModelEngine.rules` fills in when the run starts), and leaves every gate when it ends, so its caps go with it;
+a host the run never sends to joins no gate, so what the text says of it limits nothing. The gates
 are held by `HostLimiters`, the registry: the server's tasks share the JVM's (`HostLimiters.shared()`, with
 `WorkerBuilder.shareHostLimits()`), so the caps of the tasks on a host combine and a block of the host holds for
 every task until its cool-down ends; a worker built alone has a registry of its own. The caps are those of the runs
 registered now, recomputed when one joins or leaves: the lowest `at most n at once` a run declares, never more than
 the places of the runs together, and the longest spacing; what a run declared never binds a later run. A host no run
 uses and no attempt is at is dropped after `data.collector.limits.idle` (10 minutes); where its controller starts is
-the run's that reaches the host first, and holds only when the gate is made.
+the run's that reaches the host first, and holds only when the gate is made. `HostLimiters` also gives one host's state,
+clears a block in force as its cool-down would (`DELETE /limits/<host>`, logged at INFO), and previews the limits a run
+would meet on a host (the caps combined with the runs registered, the start when it has no gate, the signals), which a
+dry run shows.
 
 The gate is the one concurrent part. An attempt asks for a place and a start time and gets both, or waits: only the
 first in line may start (fair, in the order the attempts came), when fewer than the limit are in flight, its start
@@ -380,9 +385,15 @@ The answer of each attempt is told to the controller as its `Outcome`, decided i
 it `BUSY`, and 500, 502, 504, a timeout or a failed connection `BUSY`; 401 and 403 `REFUSED` (a `401` that renews the
 request's login is the login's expiry, `OTHER`); a `cf-mitigated` header, or a 2xx HTML page (by its `Content-Type` or
 its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML, `BLOCKED`; anything else `OTHER`.
-A status the request's `accept` takes is still its kind. A source that declares `at most n at once` starts at n and
-recovers to n (`Controller.declared`); one that declares nothing starts at the run's places
-(`data.collector.worker.threads`, `Controller.startingAt`), and cuts on the first bad signal; either grows back
+The text of the run adds its own signals for the host (`Signals`, which `RunLimits.signals` gives the request): a
+`blocked when status` is `BLOCKED`, a `busy when status` is `BUSY_TOLD` or `BUSY` as a 429 is, and a 2xx answer under
+the `blocked when body under` size `BLOCKED` (but a 204 or a 205, and never the answer of a login's request, which
+`Signals.ofALogin` reads with the statuses alone); each run's signals read its own answers, while what they cause is
+the host's. A dry run is given the rules as the engine filled them in (`Rehearsal.Outcome.hostRules`), and fills
+nothing in again to show them. A status the request's `accept` takes is still its kind. A host whose first run says `start with n at once`
+starts at n in slow start and learns up to the caps (`Controller.startingWith`); one whose first run declares
+`at most n at once` starts at n and recovers to n (`Controller.declared`); one that says neither starts at the run's
+places (`data.collector.worker.threads`, `Controller.startingAt`), and cuts on the first bad signal; each grows back
 within the caps. A `BUSY_TOLD` pauses the host until its `Retry-After`; the request's next try waits for that at the
 gate, and a `BUSY` without one backs off (full jitter) before it. A `Retry-After` longer than
 `data.collector.http.retry-after.max` fails its request and still pauses the host for that maximum, since the host
@@ -404,8 +415,9 @@ machine with no threads, no clock and no I/O of its own: the gate calls it under
 answer (`Sample`: when it was sent and its first byte came, its `Outcome`, a `Retry-After`, the attempts in flight and
 the generation when it was sent) and that time passed, with the time as a value, and answers with a `Decision`: the
 attempts at once (L), the spacing between two starts, a pause and a block, always within the `Caps` (what the text
-declares, a `crawl-delay`, a ceiling remembered for the host). It starts from 1 in slow start (`probing`), at the
-declared `at most n at once` (`declared`), or at a number (`startingAt`); its ceiling comes only from blocks, and
+declares, a `crawl-delay`, a ceiling remembered for the host). It starts from 1 in slow start (`probing`), from the
+text's `start with n at once` in slow start (`startingWith`), at the declared `at most n at once` (`declared`), or at
+a number (`startingAt`); its ceiling comes only from blocks, and
 the caps bound it. L doubles per clean
 window of answers, then grows by 1, only while at least L/2 were in flight; a window cuts L at most once, by its
 strongest answer (`BUSY` x 0.7, `BUSY_TOLD` x 0.5 and a pause until its `Retry-After`, a window slower than twice the
@@ -416,8 +428,12 @@ block, which never rises again; every block lifts after its cool-down (how many 
 per run). Starts are spaced by the median latency over L (or
 the caps' spacing, the longer), with 10 % jitter either way from a seeded random. The baseline is the lowest median of
 the last 5 minutes, measured again with at most 2 in flight when it was not refreshed for a minute; the retry budget
-is a tenth of the host's answers in 2 minutes plus 3 (the gate adds the places of the run that made it when they
-are more, so a run's first attempts at once may each be retried). Every constant is in `Defaults`, with its source.
+is a tenth of the host's answers in 2 minutes plus 3, or plus the places of the runs registered on the host together
+when they are more (`onRetryAllowance`, which the gate gives as runs join and leave), so the first attempts at once of
+every run on the host may each be retried. Every constant is in `Defaults`, with its source. A block is cleared before
+its cool-down only by an operator (`onClear`): the host is then as after the cool-down. Clearing tells the runs
+nothing: it is logged at INFO, no engine event is told, and no run's count of the blocks it met changes, so a run
+whose work on the host its blocks ended stays ended.
 
 The parts of the engine, each in a class of its own:
 
@@ -792,6 +808,7 @@ The server registers these classes in `META-INF/services`:
 | Controller | `RecoveryController` | `/recovery` |
 | Controller | `SpecificationController` | `/specifications` |
 | Controller | `LanguageController` | `/language` |
+| Controller | `LimitsController` | `/limits` |
 
 Tasks: `TaskController` takes the body of `PUT /tasks`, the text of a specification, on a worker thread: Undertow
 hands over a body that was not all there at the first read on the connection's I/O thread, and the controller then
@@ -819,7 +836,11 @@ and `api` and one for each query language and provider of functions the engine l
 `FeatureDocument` ([REST API](rest-api.md#language)). The version a path asks for is read as a `uses` line is:
 `LanguageFeatures.reading(name, version)` gives the feature when the version the server has reads it, by the same
 rule `ModelFeatures` checks a text's `uses` line with (`LanguageFeatures.reads`), so `/language/jq/1` on a server with
-`jq 1.2` gives the `1.2` document.
+`jq 1.2` gives the `1.2` document. `LimitsController` (package `io.descoped.dc.server.limits`) serves `GET /limits`,
+`GET /limits/<host>` and `DELETE /limits/<host>` from the host limiter the server's tasks share, through
+`HostLimits` (`io.descoped.dc.core.health`), the exported view of it: each host's state as the health section
+`host-limits` has it, and the clearing of a block in force ([REST API](rest-api.md#limits)); the dry run's answer
+shows the limits of its request's host the same way.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a

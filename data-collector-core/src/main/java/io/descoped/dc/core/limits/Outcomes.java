@@ -13,14 +13,17 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * The one place that decides what an attempt's answer was for the limiter ({@link Outcome}), from plain values: its
- * status, its headers, its content type and its first bytes, and what the request accepts. Never from its URL.
+ * status, its headers, its content type, its first bytes and its size, what the request accepts, and how the text of
+ * the run says the host speaks ({@link Signals}). Never from its URL.
  * <ul>
- * <li>{@link Outcome#BLOCKED}: a {@code cf-mitigated} header, whatever the status; or an answer 2xx that is HTML (by
- * its {@code Content-Type}, or by its first bytes) to a request whose {@code Accept} takes only JSON or XML;</li>
+ * <li>{@link Outcome#BLOCKED}: a {@code cf-mitigated} header, whatever the status; a status the text says is a block
+ * ({@code blocked when status}); an answer 2xx that is HTML (by its {@code Content-Type}, or by its first bytes) to a
+ * request whose {@code Accept} takes only JSON or XML; or an answer 2xx, but a 204 or a 205, which has no body,
+ * smaller than the text says content is ({@code blocked when body under});</li>
  * <li>{@link Outcome#OK}: 2xx, 3xx, 404 and 410, and a fetch without a status;</li>
- * <li>{@link Outcome#BUSY_TOLD}: 429 and 503 with a {@code Retry-After} of seconds or a date;
- * {@link Outcome#BUSY}: 429 and 503 without one, 500, 502 and 504, and an attempt that timed out or whose connection
- * failed (refused, reset, closed);</li>
+ * <li>{@link Outcome#BUSY_TOLD}: 429, 503 and a status the text says is busy ({@code busy when status}) with a
+ * {@code Retry-After} of seconds or a date; {@link Outcome#BUSY}: those without one, 500, 502 and 504, and an attempt
+ * that timed out or whose connection failed (refused, reset, closed);</li>
  * <li>{@link Outcome#REFUSED}: 401 and 403, but a 401 that renews the request's login, which is the login's expiry,
  * not the host's word on dc ({@link Outcome#OTHER});</li>
  * <li>{@link Outcome#OTHER}: every other status, and a failure that is not the host's.</li>
@@ -44,13 +47,16 @@ public final class Outcomes {
      * @param headers      its headers
      * @param contentType  its content type, or {@code null} when it has none
      * @param firstBytes   its first bytes, or more; empty when it has no body
+     * @param size         the size of its body, in bytes
      * @param accepts      the values of the request's {@code Accept} header, empty when it sent none
      * @param renewsLogin  whether a 401 of it renews the request's login
+     * @param signals      how the run's text says the host speaks
      * @param now          the time a {@code Retry-After} date is counted from
      * @return the answer
      */
     public static Answer of(OptionalInt status, Map<String, List<String>> headers, String contentType,
-                            byte[] firstBytes, List<String> accepts, boolean renewsLogin, Instant now) {
+                            byte[] firstBytes, long size, List<String> accepts, boolean renewsLogin, Signals signals,
+                            Instant now) {
         if (has(headers, "cf-mitigated")) {
             return Answer.of(Outcome.BLOCKED, "a cf-mitigated header");
         }
@@ -58,15 +64,20 @@ public final class Outcomes {
             return Answer.of(Outcome.OK, "a fetch without a status");
         }
         int code = status.getAsInt();
+        if (signals.blocked().contains(code)) {
+            return Answer.of(Outcome.BLOCKED, "status " + code + ", which the text says is a block");
+        }
+        if (signals.busy().contains(code)) {
+            return busy(code, headers, now, ", which the text says is busy");
+        }
         if (code >= 200 && code < 300 && acceptsOnlyJsonOrXml(accepts) && isHtml(contentType, firstBytes)) {
             return Answer.of(Outcome.BLOCKED, "HTML to a request that accepts only JSON or XML");
         }
+        if (code >= 200 && code < 300 && code != 204 && code != 205 && size < signals.blockedUnderBytes()) {
+            return Answer.of(Outcome.BLOCKED, "an answer " + code + " smaller than the text says content is");
+        }
         return switch (code) {
-            case 429, 503 -> {
-                Duration told = RetryAfter.of(headers, now);
-                yield told == null ? Answer.of(Outcome.BUSY, "status " + code)
-                        : new Answer(Outcome.BUSY_TOLD, Optional.of(told), "status " + code + RETRY_AFTER);
-            }
+            case 429, 503 -> busy(code, headers, now, "");
             case 500, 502, 504 -> Answer.of(Outcome.BUSY, "status " + code);
             case 401 -> renewsLogin ? Answer.of(Outcome.OTHER, "status 401, which renews the login")
                     : Answer.of(Outcome.REFUSED, "status 401");
@@ -75,6 +86,13 @@ public final class Outcomes {
             default -> code >= 200 && code < 400 ? Answer.of(Outcome.OK, "status " + code)
                     : Answer.of(Outcome.OTHER, "status " + code);
         };
+    }
+
+    // busy, told with a Retry-After or not
+    private static Answer busy(int code, Map<String, List<String>> headers, Instant now, String said) {
+        Duration told = RetryAfter.of(headers, now);
+        return told == null ? Answer.of(Outcome.BUSY, "status " + code + said)
+                : new Answer(Outcome.BUSY_TOLD, Optional.of(told), "status " + code + said + RETRY_AFTER);
     }
 
     /**

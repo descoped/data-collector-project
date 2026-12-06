@@ -202,6 +202,64 @@ class DryRunEndpointTest {
         assertEquals("variable.unknown-parameter", diagnostic.get("code").textValue());
     }
 
+    // the limits that would hold for the host of the request: the text's block for the source's host, its limits for
+    // block for the host of the files; no task runs on either host, so the limiter holds nothing for them (no state)
+    // and the start is the text's, or the cap
+    @Test
+    @Timeout(60)
+    void thatTheLimitsOfTheHostOfTheRequestAreShown() {
+        String specification = """
+                specification dry-limits "limits" {
+                  uses api 1, jq 1
+                  topic "dry-limits"
+                  source "http://limits-dry.example" {
+                    limits {
+                      at most 2 at once
+                      at most 4 per second
+                      start with 1 at once
+                      busy when status 420
+                      blocked when status 451
+                      blocked when body under 2 KB
+                    }
+                    limits for "http://files-dry.example" {
+                      at most 1 at once
+                    }
+                  }
+
+                  get list "/list" {
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                      call file(id = jq '.id')
+                    }
+                  }
+
+                  get file(id) "http://files-dry.example/files/${id}" {
+                    store file
+                  }
+                }
+                """;
+
+        JsonNode list = tried("list", body(specification, 200, "application/json", "{\"items\": [{\"id\": \"1\"}]}",
+                Map.of())).get("limits");
+        assertEquals("limits-dry.example", list.get("host").textValue());
+        assertEquals(2, list.get("atOnce").intValue());
+        assertEquals(250, list.get("spacingMillis").longValue());
+        assertEquals(1, list.get("start").intValue());
+        assertEquals("[420]", list.get("busyWhen").toString());
+        assertEquals("[451]", list.get("blockedWhen").toString());
+        assertEquals(2048, list.get("blockedUnderBytes").longValue());
+        assertTrue(list.get("state").isNull(), "no task on the host");
+
+        JsonNode file = tried("file", body(specification, 200, "application/json", "{}", Map.of("id", "1")))
+                .get("limits");
+        assertEquals("files-dry.example", file.get("host").textValue());
+        assertEquals(1, file.get("atOnce").intValue());
+        assertTrue(file.get("spacingMillis").isNull());
+        assertEquals(1, file.get("start").intValue(), "a host with a cap at once starts at it");
+        assertEquals("[]", file.get("busyWhen").toString());
+        assertTrue(file.get("blockedUnderBytes").isNull());
+    }
+
     // what the request lacks, and what the dry run cannot do, is answered with a message that shows no part of the body
     @Test
     @Timeout(60)

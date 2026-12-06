@@ -265,15 +265,30 @@ may change. Every such change is listed here.
   `WHOLE_NUMBER`, `BOOLEAN` or `ANY`, and meaning), what it gives
   and its `ValueFunction`. A call with another number of arguments than its function takes is refused at its place
   (`function.arguments`).
-- **What a source allows is a fact of the source, and dc holds it.** The block of `source` takes `at most 4 at once`
-  and `at most 10 per second` (or `per minute`), each kind once (`model.duplicate-limit`), from 1
-  (`model.out-of-range`). They are caps of the host limiter (below) for the host of the source's URL, for every
-  attempt of every request of the run to that host, from any page, item or login, across the items it works on at
-  once: at most so many in flight (from when an attempt is sent until its answer is in), and at most so many sent in
-  the time, spaced evenly; the limiter never passes them. A request waits its turn in the order the requests come, and
-  a stop ends the wait at once. A request to another host is not held by them. The model holds them as
-  `Source.atOnce()` and `Source.rate()` (`Rate`, data-collector-api), the printer writes them back, and
-  `html-list-spec.dc` shows them. See [The source](docs/language/api.md#the-source).
+- **What a host allows and how it speaks is a fact of the source, and dc holds it.** The block of `source` takes a
+  `limits { ... }` block for the host of the source's URL and a `limits for "origin" { ... }` block for each other host
+  a run reaches (a host of files, a CDN, a login's token endpoint), at most one `limits` without `for`
+  (`model.duplicate-limits`). A block's lines: `at most 4 at once` and `at most 10 per second` (or `per minute`), caps
+  of the host limiter (below) that it never passes, for every attempt of every request of the run to that host, from
+  any page, item or login: at most so many in flight (from when an attempt is sent until its answer is in), and at most
+  so many started in the time, spaced evenly; `start with 1 at once`, where the limiter starts a host it knows nothing
+  of, in slow start up to the caps; `busy when status 420`, a status the source says "slow down" with, besides 429 and
+  503 (cut, and paused until its `Retry-After`); `blocked when status 451`, a status that means the source blocked dc;
+  and `blocked when body under 2 KB`, under which a 2xx answer is a block page (kilobytes of 1024 bytes). Each line of
+  a kind once, each status once (`model.duplicate-limit`, `syntax.repeated` for `start with`), each number in its range
+  (`model.out-of-range`). The checks of the model (`limits.*`) refuse a `start with` above the block's cap
+  (`limits.start-above-cap`), a status both busy and blocked (`limits.busy-and-blocked`), a 2xx or 3xx as either
+  (`limits.success-status`), a 401, 404 or 410 as either, which dc reads itself (`limits.reserved-status`), 429 or 503
+  as busy (`limits.built-in-busy`), and a `limits for` that is not for an origin (`limits.not-an-origin`), is for the
+  source's host (`limits.own-host`) or another block's (`limits.duplicate-host`), or, as far as the text says, for a
+  host no request goes to (`limits.unreached-origin`); hosts are compared, not origins, as the limiter keys its gates.
+  The size of a block page is never read in a login's answer, nor in a 204 or a 205. A text's caps combine with
+  those of the tasks running on the host, the strictest of each, and its signals read its own answers, while what they
+  cause is the host's. A request waits its turn in the order the requests come, and a stop ends the wait at once. The
+  model holds them as `Source.limits()` and `Source.limitsFor()` (`Limits`, `LimitsFor`, `Rate`, data-collector-api),
+  the printer writes them back, the source map finds each block, and `html-list-spec.dc` shows them. How the limiter
+  learns stays dc's: no text sets a factor, a window or a cool-down. See
+  [Limits](docs/language/api.md#limits).
 - **A busy source is waited for.** An answer `429` or `503` with a `Retry-After`, whole seconds or an HTTP date,
   pauses its host until then: no request of any run starts to it before that time (the host limiter, below), and a
   request that neither `accept` nor `retry while` takes is tried again when the pause ends, in place of the nap; a
@@ -298,7 +313,7 @@ may change. Every such change is listed here.
   header, or an HTML page, by its `Content-Type` or its first bytes, to a request that accepts only JSON or XML),
   `OTHER`. Requests are spaced evenly (the median latency over the limit, with 10 % jitter), never sent in a burst,
   and served in the order they come. A failed attempt is tried again only while the host's retry budget allows (a
-  tenth of its answers of the last 2 minutes, plus as many as the run's places, at least 3); a refused retry fails
+  tenth of its answers of the last 2 minutes, plus as many as the places of the runs on the host together, at least 3); a refused retry fails
   the request with `No response received` and a message that says so. A block fails the request that met it, and
   every request to that host fails at once until its cool-down ends (`HostBlockedException`, naming the host and
   why, never a URL); the run ends `FAILED`, and other hosts go on. Every block lifts after its cool-down; a task that
@@ -314,7 +329,14 @@ may change. Every such change is listed here.
   and the callback gauges `dc_host_limit`, `dc_host_in_flight` and `dc_host_spacing_seconds`; `/health` has the
   section `host-limits`. A pause and a block are logged at INFO, a change of the limit at DEBUG, by the host's name
   alone. It replaces the per-run `HostLimits` and the per-request wait for a `Retry-After`. See
-  [Architecture: the host limiter](docs/architecture.md#the-engine) and [Requests](docs/language/api.md#requests).
+  [Architecture: the host limiter](docs/architecture.md#the-engine) and [Limits](docs/language/api.md#limits).
+- **The host limiter can be seen and a block cleared.** `GET /limits` lists each host the limiter holds, with its
+  state as the health section `host-limits` has it; `GET /limits/<host>` gives one host (`404` when it holds nothing
+  for it); `DELETE /limits/<host>` clears the block in force of a host now, as its cool-down would (the next attempt
+  probes it, one at once), logged at INFO (`409` when no block is in force). `POST /specifications/dry-run` answers
+  with `limits`: the caps that would hold for the host of its request (the text's combined with the running tasks'),
+  the start, the text's signals and the host's state. Authenticated as every endpoint; no URL, no header, no body. The
+  state is in memory. See [REST API: Limits](docs/rest-api.md#limits).
 - **Every request names dc.** A request sends `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, its login's or its own set one; before, the JDK's
   client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked

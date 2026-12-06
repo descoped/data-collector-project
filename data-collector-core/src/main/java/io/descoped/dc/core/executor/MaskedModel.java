@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Reference;
@@ -60,7 +61,8 @@ final class MaskedModel {
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
         Source source = model.source() == null ? null
                 : new Source(url(model.source().url()), headers(model.source().headers()),
-                model.source().certificate(), model.source().atOnce(), model.source().rate(),
+                model.source().certificate(), model.source().limits(), model.source().limitsFor().stream()
+                .map(limits -> new LimitsFor(url(limits.origin()), limits.limits())).toList(),
                 signer(model.source().signer()));
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), values(model.parameters()),
                 source,

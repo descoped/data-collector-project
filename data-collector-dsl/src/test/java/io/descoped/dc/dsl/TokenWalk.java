@@ -54,7 +54,13 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.SourceLimit;
+import io.descoped.dc.dsl.syntax.AtMost;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
+import io.descoped.dc.dsl.syntax.BusyStatus;
+import io.descoped.dc.dsl.syntax.LimitLine;
+import io.descoped.dc.dsl.syntax.Limits;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Uses;
@@ -231,13 +237,36 @@ final class TokenWalk {
             case SignedBy signed -> signedBy(signed);
             case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
                     .token(certificate.bundle().written()).end();
-            case SourceLimit limit -> {
+            case Limits limits -> {
+                Own own = new Own(limits.trivia()).token("limits");
+                if (limits.forOrigin()) {
+                    own.token("for");
+                    value(own, limits.origin());
+                }
+                own.token("{");
+                limits.lines().forEach(this::limitLine);
+                close(own, limits.close());
+            }
+        }
+    }
+
+    private void limitLine(LimitLine line) {
+        switch (line) {
+            case AtMost limit -> {
                 Own own = new Own(limit.trivia()).token("at").token("most").token(limit.count().written());
                 for (String word : limit.kind().words().split(" ")) {
                     own.token(word);
                 }
                 own.end();
             }
+            case StartWith start -> new Own(start.trivia()).token("start").token("with")
+                    .token(start.count().written()).token("at").token("once").end();
+            case BusyStatus busy -> new Own(busy.trivia()).token("busy").token("when").token("status")
+                    .token(busy.status().written()).end();
+            case BlockedStatus blocked -> new Own(blocked.trivia()).token("blocked").token("when").token("status")
+                    .token(blocked.status().written()).end();
+            case BlockedBody blocked -> new Own(blocked.trivia()).token("blocked").token("when").token("body")
+                    .token("under").token(blocked.kilobytes().written()).token("KB").end();
         }
     }
 

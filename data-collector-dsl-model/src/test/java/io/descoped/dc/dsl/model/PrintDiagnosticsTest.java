@@ -5,6 +5,8 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Limits;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
@@ -15,6 +17,7 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
@@ -101,6 +104,14 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.DUPLICATE_IDENTITY, Models.specification(List.of(identity(), identity()),
                         Models.get(F)), "print.duplicate-identity - (identities): the identity 'grant' is there"
                         + " twice; the text names each identity once, by its id"),
+                new Case(PrintCodes.DUPLICATE_LIMIT, withSource(new Source(Models.URL, Map.of(), null,
+                        new Limits(null, null, null, List.of(420, 420), List.of(), null),
+                        List.of(new LimitsFor(new Template("https://files.example.org"), new Limits(null, null, null,
+                                List.of(), List.of(451, 451), null))), null)), """
+                        print.duplicate-limit - (source.limits): the status 420 is twice in busy when of the limits \
+                        of the source; the text names it once
+                        print.duplicate-limit - (source.limitsFor[0]): the status 451 is twice in blocked when of the \
+                        limits for block 1 of the source; the text names it once"""),
                 new Case(PrintCodes.DUPLICATE_AUTH, withLogins(List.of(login(NEXT), login("m"))),
                         "print.duplicate-auth - (logins): the login 'api' is there twice; the text names each login"
                         + " once, by its id"),
@@ -267,6 +278,12 @@ class PrintDiagnosticsTest {
 
     private static Specification withUses(Specification model, Map<String, FeatureVersion> uses) {
         return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
+                model.identities(), model.logins(), model.functions(), model.start());
+    }
+
+    private static Specification withSource(Source source) {
+        Specification model = Models.specification(Models.get(F));
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), source,
                 model.identities(), model.logins(), model.functions(), model.start());
     }
 

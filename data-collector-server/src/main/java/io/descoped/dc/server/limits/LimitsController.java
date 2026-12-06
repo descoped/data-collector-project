@@ -1,0 +1,140 @@
+package io.descoped.dc.server.limits;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.core.health.HealthHostLimitsResource;
+import io.descoped.dc.core.health.HostLimits;
+import io.undertow.server.HttpServerExchange;
+import io.undertow.util.Headers;
+
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Serves {@code /limits}: the host limiter the server's tasks share, by host. {@code GET /limits} lists each host it
+ * holds with its state (the limit at once, the requests in flight and waiting, the spacing, a pause, a block in force
+ * and why, the tasks on the host and those whose work there its blocks ended), as the health section
+ * {@code host-limits} does; {@code GET /limits/<host>} gives one host, or {@code 404} when it holds nothing for it.
+ * {@code DELETE /limits/<host>} ends the block in force of a host now, as its cool-down would (the next attempt probes
+ * the host at 1 at once), and is logged at INFO: {@code 200} with the host's state when a block was ended,
+ * {@code 409} when the host has no block in force, {@code 404} when the limiter holds nothing for it. The state is in
+ * memory: a restart of the server forgets it. Another method, or a path below a host, is {@code 400} with an empty
+ * body. Authenticated as every endpoint is; an answer holds host names and numbers only, never a URL, a header or a
+ * body.
+ */
+public class LimitsController implements Controller {
+
+    private static final String LIMITS = "/limits";
+    private static final JsonParser JSON = JsonParser.createJsonParser();
+    private static final String JSON_TYPE = "application/json";
+    private static final String MESSAGE = "message";
+
+    /**
+     * Creates the controller.
+     */
+    public LimitsController() {
+        // the state is the host limiter's, read for each request
+    }
+
+    @Override
+    public String contextPath() {
+        return LIMITS;
+    }
+
+    @Override
+    public Set<Request.Method> allowedMethods() {
+        return Set.of(Request.Method.GET, Request.Method.DELETE);
+    }
+
+    @Override
+    public void handleRequest(HttpServerExchange exchange) {
+        String method = exchange.getRequestMethod().toString();
+        String path = exchange.getRequestPath();
+        if (path.equals(LIMITS) || path.equals(LIMITS + "/")) {
+            if (!"get".equalsIgnoreCase(method)) {
+                exchange.setStatusCode(400);
+                return;
+            }
+            ObjectNode answer = JSON.createObjectNode();
+            ArrayNode hosts = answer.putArray("hosts");
+            HostLimits.hosts().forEach(host -> host(hosts.addObject(), host));
+            send(exchange, 200, answer);
+            return;
+        }
+        String name = path.substring(LIMITS.length() + 1);
+        if (name.isEmpty() || name.contains("/")) {
+            exchange.setStatusCode(400);
+            return;
+        }
+        if ("get".equalsIgnoreCase(method)) {
+            Optional<HealthHostLimitsResource.Host> host = HostLimits.host(name);
+            if (host.isEmpty()) {
+                message(exchange, 404, "The host limiter holds nothing for that host");
+                return;
+            }
+            ObjectNode answer = JSON.createObjectNode();
+            host(answer, host.get());
+            send(exchange, 200, answer);
+            return;
+        }
+        if ("delete".equalsIgnoreCase(method)) {
+            // cleared first, then the host read once, so the answer is one state: gone, no block, or cleared
+            boolean cleared = HostLimits.clearBlock(name);
+            Optional<HealthHostLimitsResource.Host> host = HostLimits.host(name);
+            if (host.isEmpty()) {
+                message(exchange, 404, "The host limiter holds nothing for that host");
+                return;
+            }
+            if (!cleared) {
+                message(exchange, 409, "The host has no block in force");
+                return;
+            }
+            ObjectNode answer = JSON.createObjectNode();
+            host(answer, host.get());
+            send(exchange, 200, answer);
+            return;
+        }
+        exchange.setStatusCode(400);
+    }
+
+    /**
+     * Writes a host's state into a JSON object, as {@code GET /limits} and the dry run show it.
+     *
+     * @param node the object
+     * @param host the host's state
+     */
+    public static void host(ObjectNode node, HealthHostLimitsResource.Host host) {
+        node.put("host", host.host());
+        node.put("limit", host.limit());
+        node.put("inFlight", host.inFlight());
+        node.put("waiting", host.waiting());
+        node.put("spacingMillis", host.spacingMillis());
+        node.put("pauseMillis", host.pauseMillis());
+        HealthHostLimitsResource.Block block = host.block();
+        if (block == null) {
+            node.putNull("block");
+        } else {
+            ObjectNode blockNode = node.putObject("block");
+            blockNode.put("why", block.why());
+            blockNode.put("endsInMillis", block.endsInMillis());
+            blockNode.put("count", block.count());
+        }
+        node.put("tasks", host.tasks());
+        node.put("tasksEnded", host.tasksEnded());
+    }
+
+    private static void message(HttpServerExchange exchange, int status, String message) {
+        ObjectNode answer = JSON.createObjectNode();
+        answer.put(MESSAGE, message);
+        send(exchange, status, answer);
+    }
+
+    private static void send(HttpServerExchange exchange, int status, ObjectNode answer) {
+        exchange.setStatusCode(status);
+        exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, JSON_TYPE);
+        exchange.getResponseSender().send(JSON.toPrettyJSON(answer));
+    }
+}

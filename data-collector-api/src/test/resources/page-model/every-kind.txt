@@ -30,11 +30,29 @@ Specification
         "X-Trace"
           FunctionCall "trace.id(host, 2, true, 'x', setting 'trace.key')"
       certificate "client-certs"
-      atOnce 4
-      rate
-        Rate
-          requests 10
-          per SECONDS
+      limits
+        Limits
+          atOnce 4
+          rate
+            Rate
+              requests 10
+              per SECONDS
+          startWith 2
+          busyWhen [420]
+          blockedWhen [451]
+          blockedUnder 2
+      limitsFor
+        LimitsFor
+          origin
+            Template "https://files.${host}"
+          limits
+            Limits
+              atOnce 1
+              rate null
+              startWith null
+              busyWhen []
+              blockedWhen []
+              blockedUnder null
       signer
         Signer
           provider "hmac"

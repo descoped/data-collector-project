@@ -218,6 +218,10 @@ final class ModelVariables {
         if (model.source() != null) {
             template(model.source().url(), null, "source.url", parameters, "the URL of the source");
             signer(model.source().signer(), null, "source.signer", parameters, "the signer of the source");
+            for (int i = 0; i < model.source().limitsFor().size(); i++) {
+                template(model.source().limitsFor().get(i).origin(), null, "source.limitsFor[" + i + "].origin",
+                        parameters, "the origin of a limits for block of the source");
+            }
         }
         model.sourceHeaders().forEach((name, values) -> {
             String field = "source.headers[" + name + "]";

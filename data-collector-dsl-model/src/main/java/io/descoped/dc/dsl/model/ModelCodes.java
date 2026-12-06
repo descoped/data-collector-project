@@ -60,7 +60,7 @@ public final class ModelCodes {
 
     /**
      * A number outside its range: a status code that is not from 100 to 599, a duration of zero or one too long to
-     * hold, or a limit of the source below 1 or above the largest an <code>int</code> holds.
+     * hold, or a number of a <code>limits</code> block below 1 or above the largest it holds.
      */
     public static final String OUT_OF_RANGE = "model.out-of-range";
 
@@ -70,10 +70,16 @@ public final class ModelCodes {
     public static final String REVERSED_RANGE = "model.reversed-range";
 
     /**
-     * Two limits of the source of the same kind: two <code>at most n at once</code> lines, or two that count in a time
-     * (<code>per second</code>, <code>per minute</code>).
+     * Two lines of one <code>limits</code> block that say the same: two <code>at most n at once</code>, two that count
+     * in a time (<code>per second</code>, <code>per minute</code>), one status twice in <code>busy when status</code>
+     * or in <code>blocked when status</code>, or two <code>blocked when body under</code>.
      */
     public static final String DUPLICATE_LIMIT = "model.duplicate-limit";
+
+    /**
+     * Two <code>limits</code> blocks of the source without <code>for</code>: the host of the source's URL has one.
+     */
+    public static final String DUPLICATE_LIMITS = "model.duplicate-limits";
 
     /**
      * A term that takes no input after a <code>|</code>: <code>body</code>, <code>json-items</code> or
@@ -105,7 +111,8 @@ public final class ModelCodes {
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
             DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
-            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT, MISPLACED_TERM,
+            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT, DUPLICATE_LIMITS,
+            MISPLACED_TERM,
             ESCAPED_PLACEHOLDER,
             NOT_PLAIN_TEXT, BLANK_TEXT);
 

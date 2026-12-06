@@ -3,10 +3,18 @@ specification S "s" {
   topic "t"
 
   source "https://example.org" {
-    at most 2 at once
-    at most 10 per second
-    at most 3 at once
-    at most 600 per minute
+    limits {
+      at most 2 at once
+      at most 10 per second
+      at most 3 at once
+      at most 600 per minute
+      busy when status 420
+      busy when status 420
+      blocked when status 451
+      blocked when status 451
+      blocked when body under 2 KB
+      blocked when body under 4 KB
+    }
   }
 
   get page "/page" {

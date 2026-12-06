@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.FeatureVersion;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Gives the functions {@code sign.hmac} and {@code sign.fail}, registered in this module's test resources, as a
@@ -19,6 +20,11 @@ public final class TestFunctions implements FunctionProvider {
      * What {@code sign.fail} throws: a message a failure of the step must not show.
      */
     public static final String FAILURE = "a secret the function holds";
+
+    /**
+     * How many times {@code sign.hmac} was called, for a test that counts the evaluations of a value.
+     */
+    public static final AtomicInteger HMAC_CALLS = new AtomicInteger();
 
     @Override
     public String name() {
@@ -40,7 +46,10 @@ public final class TestFunctions implements FunctionProvider {
         Map<String, ProvidedFunction> functions = new LinkedHashMap<>();
         functions.put("hmac", new ProvidedFunction("The text, signed.",
                 List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "the text to sign")), "text",
-                arguments -> "signed:" + arguments.getFirst()));
+                arguments -> {
+                    HMAC_CALLS.incrementAndGet();
+                    return "signed:" + arguments.getFirst();
+                }));
         functions.put("fail", new ProvidedFunction("Fails, with a message the step must not show.",
                 List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "any text")), "text",
                 arguments -> {

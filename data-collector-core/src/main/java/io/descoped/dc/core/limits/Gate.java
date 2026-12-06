@@ -2,6 +2,7 @@ package io.descoped.dc.core.limits;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +30,9 @@ import java.util.random.RandomGenerator;
  * <b>Caps.</b> The caps of the host are those of the runs registered on it now, combined: the lowest
  * {@code at most n at once} a run declares, never more than the places of the runs together (a run never has more
  * attempts in flight than its places), and the longest spacing. A run that ends takes its caps with it, so what one
- * run declared never binds a later run. Where the controller starts (what the first run declares, or its places) holds
- * only when the gate is made.
+ * run declared never binds a later run. Where the controller starts (the {@code start with} of the first run, or what
+ * it declares at once, or its places) holds only when the gate is made. The retry budget allows, on top of its share,
+ * as many retries as the runs registered have places together.
  * <p>
  * <b>Blocks.</b> Every block of the host lifts after its cool-down; the gate counts, for each run registered, the
  * blocks that started while it was. A run that met {@link LimitSettings#blocksPerRun()} of them has ended its work on
@@ -56,41 +58,38 @@ final class Gate {
     private String blockWhy = "";
 
     /**
-     * A gate, with the controller of the run that reaches the host first: a source that declares
-     * {@code at most n at once} starts at n; one that declares nothing starts at the run's places. Either is only a
-     * start: the caps of the runs registered bound it from then. The retry budget allows at least as many retries on
-     * top of its share as the first run has places.
+     * A gate, with the controller of the run that reaches the host first, which has no state for the host yet: a text
+     * that says {@code start with n at once} starts there in slow start, and learns up to the caps; one that declares
+     * {@code at most n at once} starts at n and only cuts and recovers; one that says neither starts at the run's
+     * places. Each is only a start: the caps of the runs registered bound it from then.
      *
      * @param host     the host
-     * @param caps     the caps of the first run
+     * @param rules    what the first run's text says of the host
      * @param places   the places of the first run ({@code data.collector.worker.threads})
      * @param settings the settings of the first run
      * @param random   the random the jitter is drawn from
      * @param clock    the clock, in nanoseconds
      */
-    Gate(String host, Caps caps, int places, LimitSettings settings, RandomGenerator random, LongSupplier clock) {
+    Gate(String host, HostRules rules, int places, LimitSettings settings, RandomGenerator random,
+         LongSupplier clock) {
         this.host = host;
         this.clock = clock;
         long now = clock.getAsLong();
-        Defaults defaults = withRetries(settings.defaults(), places);
-        this.controller = caps.atOnce() != null
-                ? Controller.declared(caps, defaults, random, now)
-                : Controller.startingAt(Math.max(1, places), caps, defaults, random, now);
+        Defaults defaults = settings.defaults();
+        Caps caps = rules.caps();
+        if (rules.startWith() != null) {
+            this.controller = Controller.startingWith(rules.start(places), caps, defaults, random, now);
+        } else if (caps.atOnce() != null) {
+            this.controller = Controller.declared(caps, defaults, random, now);
+        } else {
+            this.controller = Controller.startingAt(rules.start(places), caps, defaults, random, now);
+        }
         this.decision = controller.onIdle(now);
         this.idleSinceNanos = now;
     }
 
     String host() {
         return host;
-    }
-
-    // the retry budget's retries on top of its share: at least the places of the run, so that a burst of failures of
-    // every attempt the run sends at once (a host that takes fewer than a run starts at) may each be tried again once
-    private static Defaults withRetries(Defaults defaults, int places) {
-        Defaults.Retries retries = defaults.retries();
-        return new Defaults(defaults.windows(), defaults.cuts(), defaults.blocks(), defaults.baselines(),
-                new Defaults.Retries(retries.ratio(), Math.max(retries.extra(), places), retries.span()),
-                defaults.jitter());
     }
 
     /**
@@ -312,30 +311,88 @@ final class Gate {
         }
     }
 
-    // the caps of the runs registered now, combined, given to the controller: the lowest at once a run declares, at
-    // most the places of the runs together, and the longest spacing
+    // the caps of the runs registered now, combined, given to the controller, and the retries their places allow on
+    // top of the retry budget's share
     private void applyCaps(List<Change> tell) {
+        long now = clock.getAsLong();
+        controller.onRetryAllowance((int) Math.min(Integer.MAX_VALUE, places(runs.values().stream()
+                .map(RunOnHost::places).toList())));
+        apply(controller.onCaps(now, combined(runs.values().stream().map(RunOnHost::caps).toList(),
+                runs.values().stream().map(RunOnHost::places).toList())), "the caps of the runs on the host", now,
+                null, false, tell);
+        signalFirst();
+    }
+
+    // the caps of runs, combined: the lowest at once a run declares, at most the places of the runs together, and the
+    // longest spacing
+    static Caps combined(List<Caps> caps, List<Integer> places) {
         Integer atOnce = null;
         Duration spacing = null;
-        long places = 0;
-        for (RunOnHost run : runs.values()) {
-            places += run.places;
-            if (run.caps.atOnce() != null) {
-                atOnce = atOnce == null ? run.caps.atOnce() : Math.min(atOnce, run.caps.atOnce());
+        for (Caps one : caps) {
+            if (one.atOnce() != null) {
+                atOnce = atOnce == null ? one.atOnce() : Math.min(atOnce, one.atOnce());
             }
-            if (run.caps.minSpacing() != null) {
-                spacing = spacing == null || run.caps.minSpacing().compareTo(spacing) > 0 ? run.caps.minSpacing()
-                        : spacing;
+            if (one.minSpacing() != null) {
+                spacing = spacing == null || one.minSpacing().compareTo(spacing) > 0 ? one.minSpacing() : spacing;
             }
         }
-        if (places > 0) {
-            int most = (int) Math.min(Integer.MAX_VALUE, places);
+        long total = places(places);
+        if (total > 0) {
+            int most = (int) Math.min(Integer.MAX_VALUE, total);
             atOnce = atOnce == null ? most : Math.min(atOnce, most);
         }
-        long now = clock.getAsLong();
-        apply(controller.onCaps(now, new Caps(atOnce, spacing, null, null)), "the caps of the runs on the host",
-                now, null, false, tell);
-        signalFirst();
+        return new Caps(atOnce, spacing, null, null);
+    }
+
+    private static long places(List<Integer> places) {
+        return places.stream().mapToLong(Integer::longValue).sum();
+    }
+
+    /**
+     * Ends the block in force now, as its cool-down would: the next attempt probes the host at 1 at once. Every
+     * attempt waiting looks again.
+     * <p>
+     * An operator's action ({@code DELETE /limits/<host>}), which {@link HostLimiters#clearBlock} logs at INFO: it tells
+     * the runs on the host nothing, as a block that lifts after its cool-down tells them nothing. No engine event is
+     * told, and no run's count of the blocks it met changes, so a run whose work on the host its blocks ended stays
+     * ended.
+     *
+     * @return {@code true} when a block was in force
+     */
+    boolean clearBlock() {
+        lock.lock();
+        try {
+            Controller.Cleared cleared = controller.onClear(clock.getAsLong());
+            decision = cleared.decision();
+            if (cleared.cleared()) {
+                blockWhy = "";
+                waiting.forEach(waiter -> waiter.condition.signal());
+            }
+            return cleared.cleared();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The caps that would hold for the host if a run with these caps and places joined it now, with the runs
+     * registered.
+     *
+     * @param caps   the caps of the run
+     * @param places its places
+     * @return the caps combined
+     */
+    Caps combinedWith(Caps caps, int places) {
+        lock.lock();
+        try {
+            List<Caps> all = new ArrayList<>(runs.values().stream().map(RunOnHost::caps).toList());
+            List<Integer> counts = new ArrayList<>(runs.values().stream().map(RunOnHost::places).toList());
+            all.add(caps);
+            counts.add(Math.max(1, places));
+            return combined(all, counts);
+        } finally {
+            lock.unlock();
+        }
     }
 
     // takes a decision, and notes what changed for the events: a limit, a pause that starts or grows, a new block,
@@ -429,6 +486,14 @@ final class Gate {
         // whether the run met its last block of the host: its work there has ended
         boolean ended() {
             return blocks >= settings.blocksPerRun();
+        }
+
+        Caps caps() {
+            return caps;
+        }
+
+        int places() {
+            return places;
         }
     }
 

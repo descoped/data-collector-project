@@ -19,8 +19,8 @@ Specification
         "Content-Type"
           Template "application/xml"
       certificate "toll-test-certs"
-      atOnce null
-      rate null
+      limits null
+      limitsFor []
       signer null
   identities []
   logins []

@@ -22,9 +22,14 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
-import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.health.HealthHostLimitsResource;
+import io.descoped.dc.core.limits.Caps;
+import io.descoped.dc.core.limits.HostLimiters;
+import io.descoped.dc.core.limits.HostPreview;
+import io.descoped.dc.core.limits.RunLimits;
+import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.value.Values;
 
 import java.nio.ByteBuffer;
@@ -207,6 +212,29 @@ public final class DryRun {
     }
 
     /**
+     * The limits that would hold for the host of the function's request if a run sent it now: what the text says of
+     * the host (its {@code limits} block, or a {@code limits for} block of its origin), combined with the caps of the
+     * tasks running on the host, and what the host limiter holds for it. No URL, no header and no body.
+     *
+     * @param host              the host's name, or the mask when the host is secret
+     * @param atOnce            the most requests in flight at once, the strictest of the text and the running tasks
+     *                          (no more than their places together), or {@code null} for none
+     * @param spacingMillis     the least time between two starts, in milliseconds, the longest of them, or
+     *                          {@code null} for none
+     * @param start             the limit at once the host would start at, or {@code null} when the limiter holds the
+     *                          host already: its limit is in its state
+     * @param busyWhen          the statuses the text says are busy, besides 429 and 503
+     * @param blockedWhen       the statuses the text says are a block
+     * @param blockedUnderBytes the size in bytes under which a 2xx answer is a block page, or {@code null} for none
+     * @param state             what the host limiter holds for the host now, or {@code null} when it holds nothing or
+     *                          the host is masked
+     */
+    public record HostLimitsPreview(String host, Integer atOnce, Long spacingMillis, Integer start,
+                                    List<Integer> busyWhen, List<Integer> blockedWhen, Long blockedUnderBytes,
+                                    HealthHostLimitsResource.Host state) {
+    }
+
+    /**
      * What the page would do.
      *
      * @param function    the id of the function tried
@@ -223,10 +251,12 @@ public final class DryRun {
      *                    {@code page} and {@code next} masked when the paging value's name is secret, or {@code null}
      * @param failure     the failure that ended the steps, its message and those of its causes, or {@code null}: what
      *                    the steps did before it is in the other fields
+     * @param limits      the limits that would hold for the host of the function's request, or {@code null} when the
+     *                    request was not made or its URL has no host
      */
     public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
                          Object next, boolean endOfStream, Boolean ends, String keptPage,
-                         String failure) {
+                         String failure, HostLimitsPreview limits) {
     }
 
     /**
@@ -285,7 +315,40 @@ public final class DryRun {
                 // a dry run takes no place at any host
                 new HostLimiters());
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
-        return result(model, function, outcome, client, store, secrets);
+        Result result = result(model, function, outcome, client, store, secrets);
+        return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),
+                result.endOfStream(), result.ends(), result.keptPage(), result.failure(), limits(outcome,
+                configurationMap, secrets, client, result.request()));
+    }
+
+    // the limits that would hold for the host of the request the saved response answered, as the server's tasks
+    // share the host limiter; the host is masked when the URL as shown does not show it
+    private static HostLimitsPreview limits(Rehearsal.Outcome outcome, ConfigurationMap configuration,
+                                            Secrets secrets, DryRunClient client, SentRequest shown) {
+        io.descoped.dc.api.http.Request answered = client.answered();
+        if (answered == null || shown == null) {
+            return null;
+        }
+        if (outcome.refused() != null) {
+            throw new DryRunRefusedException(outcome.refused());
+        }
+        // what the text says of the hosts, as the dry run filled it in: nothing is filled in again
+        HostPreview preview = ModelEngine.preview(outcome.hostRules(), configuration, secrets.masking(),
+                answered.url(), HostLimiters.shared());
+        if (preview == null) {
+            return null;
+        }
+        // a host the URL as shown masks is masked here too, and so is its state, which names it
+        boolean shownHost = preview.host().equals(RunLimits.host(shown.url()));
+        Caps caps = preview.caps();
+        Signals signals = preview.signals();
+        return new HostLimitsPreview(shownHost ? preview.host() : Masking.MASK, caps.atOnce(),
+                caps.minSpacing() == null ? null : caps.minSpacing().toMillis(),
+                preview.start(), signals.busy().stream().sorted().toList(),
+                signals.blocked().stream().sorted().toList(),
+                signals.blockedUnderBytes() == 0 ? null : signals.blockedUnderBytes(),
+                preview.state() == null || !shownHost ? null
+                        : io.descoped.dc.core.health.HostLimits.host(preview.host()).orElse(null));
     }
 
     private static Processor noProcessor(String name) {
@@ -413,7 +476,7 @@ public final class DryRun {
                 List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), secrets.in(function)),
                 outcome.endOfStream(), outcome.ends(),
                 keptPage(model.functions().get(function), outcome.keptPage(), secrets.in(function)),
-                failure(outcome.failure()));
+                failure(outcome.failure()), null);
     }
 
     // the next paging value of a feed, masked when its name is secret

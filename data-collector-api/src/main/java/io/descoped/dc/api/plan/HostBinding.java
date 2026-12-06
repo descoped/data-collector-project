@@ -97,7 +97,7 @@ final class HostBinding {
                     + signer.name() + " of " + what + " signs for the origin of the source's URL, and the"
                     + " specification has no source");
         }
-        Origin target = target(url);
+        Origin target = target(url, source);
         if (target == null || !sourceKnown) {
             return;
         }
@@ -119,7 +119,7 @@ final class HostBinding {
 
     // the origin a URL goes to, as far as its text says: the source's for one that starts with '/', the one its text
     // names before its first placeholder, or null when it is not known
-    private Origin target(Value url) {
+    static Origin target(Value url, Origin source) {
         if (!(url instanceof Template(var text))) {
             return null;
         }

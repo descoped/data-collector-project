@@ -123,6 +123,59 @@ public final class ModelCheckCodes {
     public static final String NOT_AN_ORIGIN = "check.not-an-origin";
 
     /**
+     * A {@code start with n at once} above the {@code at most n at once} of the same block: the limiter never passes
+     * the cap, so it cannot start above it.
+     */
+    public static final String LIMITS_START_ABOVE_CAP = "limits.start-above-cap";
+
+    /**
+     * The origin of a {@code limits for} block, written in full, that is not an origin: an {@code http} or
+     * {@code https} URL with a host and an optional port, and no path, query or fragment.
+     */
+    public static final String LIMITS_NOT_AN_ORIGIN = "limits.not-an-origin";
+
+    /**
+     * A {@code limits for} block whose origin has the host of the source's URL, whose limits are the source's own
+     * {@code limits} block.
+     */
+    public static final String LIMITS_OWN_HOST = "limits.own-host";
+
+    /**
+     * Two {@code limits for} blocks for one host: the limiter is one per host, and a host has one block of limits.
+     */
+    public static final String LIMITS_DUPLICATE_HOST = "limits.duplicate-host";
+
+    /**
+     * A {@code limits for} block whose host, as far as the text says, no request of a run reaches: neither the
+     * source's, nor that of an origin a login lists, nor that of a URL the text writes; hosts are compared, as the
+     * limiter keys its gates, so a scheme or a port does not make another. dc never limits a host it does not send to.
+     */
+    public static final String LIMITS_UNREACHED_ORIGIN = "limits.unreached-origin";
+
+    /**
+     * One status both in {@code busy when status} and in {@code blocked when status} of a block.
+     */
+    public static final String LIMITS_BUSY_AND_BLOCKED = "limits.busy-and-blocked";
+
+    /**
+     * A status 2xx or 3xx in {@code busy when status} or {@code blocked when status}: an answer of a source that
+     * succeeded, or sends dc on, is never its word that it is busy or that it blocked dc.
+     */
+    public static final String LIMITS_SUCCESS_STATUS = "limits.success-status";
+
+    /**
+     * 429 or 503 in {@code busy when status}: dc reads both as busy already.
+     */
+    public static final String LIMITS_BUILT_IN_BUSY = "limits.built-in-busy";
+
+    /**
+     * 401, 404 or 410 in {@code busy when status} or {@code blocked when status}: dc reads them itself, and a text
+     * cannot claim them. A 401 is a login's to decide (it renews the login, or is a refusal after the renewal), and a
+     * 404 or a 410 is an answer: what is asked for is not there.
+     */
+    public static final String LIMITS_RESERVED_STATUS = "limits.reserved-status";
+
+    /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},
      * or an address deeper than {@link ModelChecks#MAX_DEPTH}.
      */

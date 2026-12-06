@@ -28,6 +28,9 @@ server registers, with the parameters, bodies and status codes the code gives th
 | `POST` | `/specifications/dry-run?function={id}` | Try one page of a specification against a saved response | data-collector-server |
 | `GET` | `/language` | List the features of the specification language the server has | data-collector-server |
 | `GET` | `/language/{feature}/{version}` | The JSON document of one feature, for tools | data-collector-server |
+| `GET` | `/limits` | Each host the host limiter holds, with its state | data-collector-server |
+| `GET` | `/limits/{host}` | The state of one host | data-collector-server |
+| `DELETE` | `/limits/{host}` | Clear the block in force of a host | data-collector-server |
 | `GET` | `/health` | Health report | data-collector-server-base |
 | `GET` | `/health/alive` | Liveness | data-collector-server-base |
 | `GET` | `/health/ready` | Readiness | data-collector-server-base |
@@ -263,6 +266,7 @@ A specification is refused for:
 | `spec.*` | The text does not conform to its `uses` line: no `uses` line first, a word of a feature the line does not name, or a feature or a version the server does not have (`spec.unknown-feature`, `spec.unknown-version`, whose messages name the features the server has): [core and features](language/README.md). |
 | `model.*` | The text parses, but the model cannot hold it, for example a name written twice: [what the model cannot hold](developer-guide.md#reading-a-text-into-the-model). |
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](language/api.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
+| `limits.*` | The limits of the source do not fit together: a `start with` above its cap, a status both busy and blocked, a status dc reads itself (2xx, 3xx, 401, 404, 410; 429 and 503 as busy), a `limits for` that is not for an origin, is for the source's host or another block's, or for an origin no request goes to ([Limits](language/api.md#limits)). |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
 | `function.*`, `signer.*`, `fetch.*`, `query.*` | A value or a query a run evaluates is wrong: a call of a function its provider does not give (`function.unknown`) or with another number of arguments than it takes (`function.arguments`), a signer its provider does not give (`signer.unknown`) or with an argument it lacks or does not take (`signer.arguments`), a fetcher dc does not have or `http` named (`fetch.unknown`), its options wrong (`fetch.options`), a request through it with a login, a signer or a secret header (`fetch.credentials`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
 | `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](language/api.md#a-variable-that-is-not-set)). |
@@ -556,6 +560,7 @@ The answer of a page:
 | `ends` | whether the feed ends at the page: its `next` is `null`, or its `stop when` holds; `null` for a request function, or when the page ended the stream or failed |
 | `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](language/api.md#page-documents)), its `page` and `next` `****` when the paging value's name is secret, or `null` |
 | `failure` | the failure that ended the steps, its message and those of its causes, one per line, as a run reports them; `null` when none. What the steps did before it is in the other fields |
+| `limits` | the limits that would hold for the host of the function's request if a run sent it now ([Limits](language/api.md#limits)), or `null` when the request was not made: `host` (`****` when the URL as shown masks it); `atOnce` and `spacingMillis`, the caps of the text's block for the host combined with those of the tasks running on it, the strictest of each (`atOnce` at most the threads of them together), `null` for none; `start`, where the limiter would start the host, or `null` when it holds the host already; `busyWhen` and `blockedWhen`, the statuses the text reads as busy (besides `429` and `503`) and as a block; `blockedUnderBytes`, the size under which a `2xx` answer is a block page, or `null`; `state`, the host as [`GET /limits/{host}`](#get-limitshost) shows it, or `null` when the limiter holds nothing for it or the host is masked |
 | `diagnostics` | the warnings of the check |
 
 A value whose name is secret (a header, an argument of a call, the next paging value, a value of a state; the names of
@@ -597,6 +602,16 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
   "ends" : false,
   "keptPage" : "{\"feed\":\"enheter\",\"values\":\"eb5f171d84bbe62d\",\"page\":0,\"next\":1}",
   "failure" : null,
+  "limits" : {
+    "host" : "data.brreg.no",
+    "atOnce" : 6,
+    "spacingMillis" : null,
+    "start" : 6,
+    "busyWhen" : [ ],
+    "blockedWhen" : [ ],
+    "blockedUnderBytes" : null,
+    "state" : null
+  },
   "diagnostics" : [ ]
 }
 ```
@@ -699,6 +714,62 @@ published beside it ([The JSON documents](language/README.md#the-json-documents)
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/language/api/1
+```
+
+## Limits
+
+The state of dc's host limiter, which the server's tasks share ([Limits](language/api.md#limits)): one entry per
+host a task reaches, by its name alone. The state is in memory: a restart of the server forgets it. Every answer holds
+host names and numbers only, never a URL, a header or a body.
+
+### GET /limits
+
+| | |
+|---|---|
+| Response | `200 OK`, `{"hosts": [...]}`: each host the limiter holds, by name, as below |
+| | `400 Bad Request`: another method than `GET` and `DELETE`, or a path below a host. Empty body. |
+
+A host:
+
+| Field | Meaning |
+|---|---|
+| `host` | the host's name, in lower case |
+| `limit` | the most requests in flight at once now |
+| `inFlight` | the requests in flight |
+| `waiting` | the requests waiting for a place or a start time |
+| `spacingMillis` | the time between two starts |
+| `pauseMillis` | how long the host is still paused, as a `Retry-After` asked; `0` when it is not |
+| `block` | `null`, or the block in force: `why` (`BLOCKED` for a block page or a status the text says is a block, `REFUSED` for refusals), `endsInMillis` and `count`, the how many-th block of the host |
+| `tasks` | the tasks that use the host |
+| `tasksEnded` | those whose work on the host its blocks ended (`data.collector.limits.blocks-per-run`): each of their requests to it fails at once |
+
+A host no task uses is dropped after `data.collector.limits.idle`. The health section `host-limits` holds the same.
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" -i localhost:9990/limits
+```
+
+### GET /limits/{host}
+
+| | |
+|---|---|
+| Response | `200 OK`, the host as above |
+| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host |
+
+### DELETE /limits/{host}
+
+Clears the block in force of a host now, as its cool-down would: the next attempt to the host probes it, one at
+once. The limit the block set stays, and a task whose work on the host its blocks ended stays ended. The server logs
+it at INFO, by the host's name.
+
+| | |
+|---|---|
+| Response | `200 OK`, the host as above, without its block |
+| | `409 Conflict`, `{"message": ...}`: the host has no block in force |
+| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host |
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/limits/www.example.no
 ```
 
 ## Health

@@ -4,22 +4,29 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Limits;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostEvents;
 import io.descoped.dc.core.limits.HostLimiters;
+import io.descoped.dc.core.limits.HostPreview;
+import io.descoped.dc.core.limits.HostRules;
 import io.descoped.dc.core.limits.RunLimits;
-import io.descoped.dc.core.signing.RequestSigning;
-import io.descoped.dc.core.signing.SignerProviders;
-import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.signing.RequestSigning;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
@@ -28,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
@@ -334,11 +342,21 @@ public final class ModelEngine {
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
-        // every attempt of the run passes the limiter of its host; what the source allows is the caps of the host of
-        // its URL. A dry run sends nothing, and waits for nothing. Made last, after what can refuse the run, so a run
-        // that never starts never joins a host (it would hold its caps there for good)
-        RunLimits limits = rehearsal == null ? RunLimits.of(setup.limiters(), caps(setup.model().source(), source),
-                settings.places(), settings.limits(), new LimitEvents(events)) : RunLimits.NONE;
+        // every attempt of the run passes the limiter of its host; what the text says of each host is its rules there,
+        // filled in once from the source's URL as filled above. A dry run sends nothing, and waits for nothing: it is
+        // given the rules, or why they cannot be had, to show. Made last, after what can refuse the run, so a run that
+        // never starts never joins a host (it would hold its caps there for good)
+        RunLimits limits = RunLimits.NONE;
+        if (rehearsal == null) {
+            limits = RunLimits.of(setup.limiters(), rules(setup.model().source(), source, values, setup.parameters()),
+                    settings.places(), settings.limits(), new LimitEvents(events));
+        } else {
+            try {
+                rehearsal.hostRules(rules(setup.model().source(), source, values, setup.parameters()), null);
+            } catch (ExecutionException e) {
+                rehearsal.hostRules(Map.of(), e.getMessage());
+            }
+        }
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
                 limits, fetchers);
@@ -351,16 +369,72 @@ public final class ModelEngine {
         return new Parts(logins, functions, secrets, fetchers, limits);
     }
 
-    // what a source allows (at most n at once, at most n per second or minute) as the caps of the host of its URL
-    static Map<String, Caps> caps(Source source, String url) {
-        String host = RunLimits.host(url);
-        if (source == null || host == null || (source.atOnce() == null && source.rate() == null)) {
+    // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits
+    // for block for the host of its origin, filled in from the specification's parameters, once. A host the run never
+    // sends to joins no gate, so what the text says of it never limits it. Throws an ExecutionException when an origin
+    // of a limits for block, filled in, is not an origin, is for the host of the source's URL, or for the host of
+    // another such block
+    private static Map<String, HostRules> rules(Source source, String url, Values values,
+                                                Map<String, Object> parameters) {
+        if (source == null) {
             return Map.of();
         }
-        Rate rate = source.rate();
+        Map<String, HostRules> rules = new LinkedHashMap<>();
+        String own = RunLimits.host(url);
+        if (own != null && source.limits() != null) {
+            rules.put(own, rules(source.limits()));
+        }
+        for (int i = 0; i < source.limitsFor().size(); i++) {
+            LimitsFor limits = source.limitsFor().get(i);
+            String what = "The limits for block " + (i + 1) + " of the source";
+            String filled = values.fill(limits.origin(), parameters, "source.limitsFor[" + i + "].origin");
+            if (!Origin.isOrigin(filled)) {
+                throw new ExecutionException(what + " is for what is not an origin: http:// or https://, a host and"
+                        + " an optional port, with no path, query or fragment");
+            }
+            String host = Origin.of(filled).host();
+            if (host.equals(own)) {
+                throw new ExecutionException(what + " is for the host of the source's URL, whose limits are the"
+                        + " source's own limits block");
+            }
+            if (rules.putIfAbsent(host, rules(limits.limits())) != null) {
+                throw new ExecutionException(what + " is for the host of another limits for block: a host has one"
+                        + " block of limits");
+            }
+        }
+        return rules;
+    }
+
+    /**
+     * The limits that would hold for the host of a request if a run sent it now ({@link HostLimiters#preview}): what
+     * the text says of the host, as a dry run filled it in ({@link Rehearsal.Outcome#hostRules()}), with the places of
+     * a run of the configuration. Nothing is filled in again.
+     *
+     * @param rules         what the text says of each host, by host
+     * @param configuration the configuration a run reads its places from
+     * @param masking       what decides that a value is secret
+     * @param url           the URL of the request, filled in
+     * @param registry      the registry of the hosts
+     * @return the limits, or {@code null} when the URL has no host
+     */
+    public static HostPreview preview(Map<String, HostRules> rules, ConfigurationMap configuration, Masking masking,
+                                      String url, HostLimiters registry) {
+        String host = RunLimits.host(url);
+        if (host == null) {
+            return null;
+        }
+        return registry.preview(host, rules.getOrDefault(host, HostRules.NONE),
+                Settings.of(configuration, masking).places());
+    }
+
+    // a block of limits as the rules of its host: its caps, its start and its signals
+    private static HostRules rules(Limits limits) {
+        Rate rate = limits.rate();
         Duration spacing = rate == null ? null
                 : Duration.ofNanos(rate.per().getDuration().toNanos() / rate.requests());
-        return Map.of(host, new Caps(source.atOnce(), spacing, null, null));
+        Signals signals = new Signals(Set.copyOf(limits.busyWhen()), Set.copyOf(limits.blockedWhen()),
+                limits.blockedUnder() == null ? 0 : limits.blockedUnder() * 1024L);
+        return new HostRules(new Caps(limits.atOnce(), spacing, null, null), limits.startWith(), signals);
     }
 
     // the limiter's events, told as the run's

@@ -85,11 +85,17 @@ public final class PrintCodes {
     public static final String NOT_IN_USES = "print.not-in-uses";
 
     /**
+     * One status twice in the <code>busy when status</code> or the <code>blocked when status</code> of a block of
+     * limits: the text names each status once in each.
+     */
+    public static final String DUPLICATE_LIMIT = "print.duplicate-limit";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE, INEXACT_DURATION,
             OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT,
-            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES);
+            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT);
 
     private PrintCodes() {
     }

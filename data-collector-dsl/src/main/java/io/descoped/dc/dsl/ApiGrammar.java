@@ -7,6 +7,13 @@ import io.descoped.dc.dsl.language.ApiFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Accept;
+import io.descoped.dc.dsl.syntax.AtMost;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
+import io.descoped.dc.dsl.syntax.BusyStatus;
+import io.descoped.dc.dsl.syntax.LimitLine;
+import io.descoped.dc.dsl.syntax.Limits;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.Argument;
 import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -61,7 +68,6 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Sign;
 import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.State;
@@ -122,9 +128,15 @@ final class ApiGrammar {
             };
             case ApiFeature.SOURCE -> switch (word.word()) {
                 case HEADER -> headerLine();
-                case ApiFeature.LIMIT -> limit();
+                case ApiFeature.LIMITS -> limits();
                 case ApiFeature.SIGNED -> signedBy();
                 default -> certificate();
+            };
+            case ApiFeature.LIMITS -> switch (word.word()) {
+                case ApiFeature.AT -> atMost();
+                case ApiFeature.START -> startWith();
+                case ApiFeature.BUSY -> busyStatus();
+                default -> blocked();
             };
             case ApiFeature.IDENTITY -> jwtLine();
             case ApiFeature.AUTH -> switch (word.word()) {
@@ -195,8 +207,72 @@ final class ApiGrammar {
         });
     }
 
+    // limits { ... }, or limits for origin { ... }
+    private Limits limits() {
+        return p.statement((sink, first) -> {
+            boolean forOrigin = false;
+            Value origin = null;
+            Token open;
+            try {
+                if (p.isWord(ApiFeature.FOR)) {
+                    p.advance();
+                    forOrigin = true;
+                    origin = p.value("an origin (a string, setting '...' or a call) after 'for'");
+                }
+                open = p.openBlock(Parser.TO_OPEN + ApiFeature.LIMITS);
+            } catch (Failure failure) {
+                open = p.skipToOpen(failure);
+            }
+            List<LimitLine> lines = new ArrayList<>();
+            p.wordLines(open, first, ApiFeature.LIMITS, "the limits", line -> lines.add((LimitLine) line));
+            Leading close = p.closeBlock(sink);
+            return new Limits(p.span(first), sink.trivia(), forOrigin, origin, lines, close);
+        });
+    }
+
+    // start with n at once
+    private StartWith startWith() {
+        return p.statement((sink, first) -> {
+            p.expectWord("with", "after 'start'");
+            IntegerLiteral count = p.number("the requests at once (a whole number) after 'with'");
+            p.expectWord("at", "after the requests at once");
+            p.expectWord("once", "after 'at'");
+            return new StartWith(p.span(first), sink.trivia(), count);
+        });
+    }
+
+    // busy when status n
+    private BusyStatus busyStatus() {
+        return p.statement((sink, first) -> {
+            p.expectWord("when", "after 'busy'");
+            p.expectWord("status", "after 'when'");
+            IntegerLiteral status = p.number("a status code (a whole number) after 'status'");
+            return new BusyStatus(p.span(first), sink.trivia(), status);
+        });
+    }
+
+    // blocked when status n, blocked when body under n KB
+    private LimitLine blocked() {
+        return p.statement((sink, first) -> {
+            p.expectWord("when", "after 'blocked'");
+            if (p.isWord("status")) {
+                p.advance();
+                IntegerLiteral status = p.number("a status code (a whole number) after 'status'");
+                return new BlockedStatus(p.span(first), sink.trivia(), status);
+            }
+            if (!p.isWord("body")) {
+                throw p.fail("'status' or 'body' after 'when'");
+            }
+            p.advance();
+            p.expectWord("under", "after 'body'");
+            IntegerLiteral size = p.number("a size (a whole number) after 'under'");
+            p.expectWord("KB", "after the size");
+            return new BlockedBody(p.span(first), sink.trivia(), size);
+        });
+    }
+
     // at most n at once, at most n per second, at most n per minute
-    private SourceLimit limit() {
+    private AtMost atMost() {
         return p.statement((sink, first) -> {
             p.expectWord("most", "after 'at'");
             IntegerLiteral count = p.number("the most requests (a whole number) after 'most'");
@@ -218,7 +294,7 @@ final class ApiGrammar {
             } else {
                 throw p.fail("'at once' or 'per' after the most requests");
             }
-            return new SourceLimit(p.span(first), sink.trivia(), count, kind);
+            return new AtMost(p.span(first), sink.trivia(), count, kind);
         });
     }
 

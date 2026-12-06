@@ -30,7 +30,10 @@ import java.util.stream.Collectors;
  *       task) or where the function already sees a value of that name; a URL starts with {@code /} and the
  *       specification has no source; a request signed by a signer of its own in a specification without a source; a
  *       URL that, as far as its text says, goes to an origin its login or its own signer is not for; an origin a login
- *       lists that is not one; the model is larger than the checks follow;</li>
+ *       lists that is not one; a block of the source's limits that starts above its cap, has a status both busy and
+ *       blocked, reads a status 2xx or 3xx as either, or 429 or 503 as busy; a {@code limits for} block that is not
+ *       for an origin, is for the host of the source's URL or of another such block, or, as far as the text says, for
+ *       an origin no request goes to (codes {@code limits.*}); the model is larger than the checks follow;</li>
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
  *       request, or of the source, have names that differ only in upper and lower case.</li>
  * </ul>
@@ -91,6 +94,7 @@ public final class ModelChecks {
         FunctionShape shape = new FunctionShape(parameters, model.parameters().keySet(), model.source() != null,
                 identityIds, loginIds, hosts, findings);
         shape.headers(model.sourceHeaders(), null, "the source");
+        LimitChecks.check(model, findings);
         parameterNames(model, findings);
         model.logins().forEach(shape::check);
         model.functions().values().forEach(shape::check);

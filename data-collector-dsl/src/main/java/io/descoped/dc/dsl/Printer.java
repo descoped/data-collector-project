@@ -56,7 +56,13 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.SourceLimit;
+import io.descoped.dc.dsl.syntax.AtMost;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
+import io.descoped.dc.dsl.syntax.BusyStatus;
+import io.descoped.dc.dsl.syntax.LimitLine;
+import io.descoped.dc.dsl.syntax.Limits;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
@@ -431,6 +437,7 @@ final class Printer {
             case Function function -> function(function);
             case RequestLine line -> requestLine(line);
             case SourceLine line -> sourceLine(line);
+            case LimitLine line -> limitLine(line);
             case FeedLine line -> feedLine(line);
             case Step step -> step(step);
             case ItemVariable variable -> line(variable.trivia(),
@@ -509,8 +516,29 @@ final class Printer {
             case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
             case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
                     .word(certificate.bundle().written()));
-            case SourceLimit limit -> line(limit.trivia(), new Line().word("at").word("most")
+            case Limits limits -> {
+                Line open = new Line().word("limits");
+                if (limits.forOrigin()) {
+                    open.word("for").value(required(limits.origin(), "the origin of the limits"));
+                }
+                open(limits.trivia(), open.word(OPEN));
+                block(limits.trivia(), limits.lines(), limits.close());
+            }
+        }
+    }
+
+    private void limitLine(LimitLine line) {
+        switch (line) {
+            case AtMost limit -> line(limit.trivia(), new Line().word("at").word("most")
                     .word(limit.count().written()).word(limit.kind().words()));
+            case StartWith start -> line(start.trivia(), new Line().word("start").word("with")
+                    .word(start.count().written()).word("at").word("once"));
+            case BusyStatus busy -> line(busy.trivia(), new Line().word("busy").word("when").word("status")
+                    .word(busy.status().written()));
+            case BlockedStatus blocked -> line(blocked.trivia(), new Line().word("blocked").word("when")
+                    .word("status").word(blocked.status().written()));
+            case BlockedBody blocked -> line(blocked.trivia(), new Line().word("blocked").word("when").word("body")
+                    .word("under").word(blocked.kilobytes().written()).word("KB"));
         }
     }
 

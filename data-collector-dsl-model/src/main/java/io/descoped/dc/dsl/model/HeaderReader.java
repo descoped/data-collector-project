@@ -2,7 +2,8 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.Limits;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Template;
@@ -12,15 +13,12 @@ import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
-import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.SignedBy;
-import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Topic;
 
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -30,9 +28,10 @@ import java.util.Map;
 /**
  * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, the
  * identities and the logins, each by a name of its own. In the block of the source, the <code>header</code> lines of
- * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is each kind
- * of limit: <code>at most n at once</code>, and <code>at most n per second</code> or <code>per minute</code>, and
- * <code>signed by</code>, once.
+ * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is
+ * <code>signed by</code>, and the <code>limits</code> block of the source's own host ({@link LimitsReader}); each
+ * <code>limits for</code> block is read in order, whether its origin is one and its host another is for the checks of
+ * the model.
  */
 final class HeaderReader {
 
@@ -113,10 +112,10 @@ final class HeaderReader {
         Value url = ValueReader.value(reading, line.url());
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         Map<String, Span> lines = new HashMap<>();
-        Map<String, Span> limits = new HashMap<>();
         String certificate = null;
-        Integer atOnce = null;
-        Rate rate = null;
+        Limits limits = null;
+        Span own = null;
+        List<LimitsFor> limitsFor = new ArrayList<>();
         Signer signer = null;
         for (SourceLine sourceLine : line.lines()) {
             switch (sourceLine) {
@@ -138,41 +137,26 @@ final class HeaderReader {
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
                 }
-                case SourceLimit limit -> {
-                    boolean atOnceLimit = limit.kind() == LimitKind.AT_ONCE;
-                    String key = atOnceLimit ? SourceMap.Key.AT_ONCE : SourceMap.Key.RATE;
-                    if (!limits.containsKey(key)) {
-                        limits.put(key, limit.span());
-                        reading.put(SourceMap.Key.of(key), limit.span());
-                        int count = count(limit);
-                        if (atOnceLimit) {
-                            atOnce = count;
+                case io.descoped.dc.dsl.syntax.Limits block -> {
+                    if (!block.forOrigin()) {
+                        if (own == null) {
+                            own = block.span();
+                            reading.put(SourceMap.Key.of(SourceMap.Key.LIMITS), block.span());
+                            limits = LimitsReader.read(reading, block.lines());
                         } else {
-                            rate = new Rate(count, limit.kind() == LimitKind.PER_SECOND ? ChronoUnit.SECONDS
-                                    : ChronoUnit.MINUTES);
+                            reading.report(ModelCodes.DUPLICATE_LIMITS, block.span(), "a second limits block of the"
+                                    + " source without for; the first is at " + own.line() + ":" + own.column());
                         }
-                    } else {
-                        Span before = limits.get(key);
-                        reading.report(ModelCodes.DUPLICATE_LIMIT, limit.span(), "a second limit of the source that"
-                                + (atOnceLimit ? " counts the requests at once" : " counts the requests in a time")
-                                + "; the first is at " + before.line() + ":" + before.column());
+                    } else if (block.origin() != null) {
+                        reading.put(new SourceMap.Key(SourceMap.Key.LIMITS, null, null, limitsFor.size() + 1),
+                                block.span());
+                        limitsFor.add(new LimitsFor(ValueReader.value(reading, block.origin()),
+                                LimitsReader.read(reading, block.lines())));
                     }
                 }
             }
         }
-        source = new Source(url, headers, certificate, atOnce, rate, signer);
-    }
-
-    // the most requests of a limit, from 1; a stand-in of 1 when it is out of range, which is reported
-    private int count(SourceLimit limit) {
-        long count = limit.count().value();
-        if (count < 1 || count > Integer.MAX_VALUE) {
-            reading.report(ModelCodes.OUT_OF_RANGE, limit.count().span(), "the most requests of a limit of the"
-                    + " source, " + Reading.shown(limit.count().written()) + ", is not from 1 to "
-                    + Integer.MAX_VALUE);
-            return 1;
-        }
-        return (int) count;
+        source = new Source(url, headers, certificate, limits, limitsFor, signer);
     }
 
     private void identity(Identity line) {

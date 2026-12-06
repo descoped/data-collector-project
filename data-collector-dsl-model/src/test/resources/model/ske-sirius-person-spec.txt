@@ -19,8 +19,8 @@ Specification
         "accept"
           Template "application/xml"
       certificate "ske-test-certs"
-      atOnce null
-      rate null
+      limits null
+      limitsFor []
       signer null
   identities []
   logins []

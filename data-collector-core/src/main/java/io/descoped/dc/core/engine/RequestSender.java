@@ -25,6 +25,7 @@ import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
 import io.descoped.dc.core.limits.RetryAfter;
 import io.descoped.dc.core.limits.RunLimits;
+import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
@@ -79,15 +80,18 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>
  * Every attempt passes the limiter of its host ({@link RunLimits}) before it is sent, and holds a place there until
  * its answer is in or it is given up; its answer is told to the limiter as its kind ({@link Outcomes}), whatever
- * {@code accept} and {@code retry while} make of it. A {@code 429} or a {@code 503} that neither {@code accept} nor
- * {@code retry while} takes is a busy source: with a {@code Retry-After} (seconds or an HTTP date) the limiter pauses
+ * {@code accept} and {@code retry while} make of it, read with the signals the text gives the host
+ * ({@code busy when status}, {@code blocked when status}, {@code blocked when body under}). A {@code 429}, a
+ * {@code 503} or a status the text says is busy, that neither {@code accept} nor {@code retry while} takes, is a busy
+ * source: with a {@code Retry-After} (seconds or an HTTP date) the limiter pauses
  * the host until then, and the next attempt waits for that at the limiter; a wait longer than
  * {@code data.collector.http.retry-after.max} fails the request at once, saying so. Without one, the request backs
  * off, from {@code data.collector.http.backoff.first}, doubled after each attempt, to
  * {@code data.collector.http.backoff.max}, each wait between none and all of that (full jitter). Either wait is in
  * place of the nap, and the attempt counts as every other. A failed attempt is tried again only when the host's retry
  * budget allows; a refused retry fails the request, saying so. An answer that is a block page ({@code cf-mitigated},
- * or HTML to a request that accepts only JSON or XML) fails the request at once, and the host's later attempts fail
+ * HTML to a request that accepts only JSON or XML, a status or a size the text says is a block) fails the request at
+ * once, and the host's later attempts fail
  * while the block holds ({@link HostBlockedException}); a {@code 401} that renews the request's login is the login's
  * expiry, no refusal of the host, while one after the login was renewed is a refusal.
  * <p>
@@ -290,7 +294,7 @@ final class RequestSender {
         fill(own, variables, function.headers(), "headers");
         String url = url(values.fill(function.url(), variables, "url"));
         if (ofALogin) {
-            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null);
+            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request; neither
@@ -315,7 +319,7 @@ final class RequestSender {
             signer = sourceSigner;
         }
         return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer, own,
-                variables));
+                variables), false);
     }
 
     // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
@@ -476,12 +480,14 @@ final class RequestSender {
         private final Signer signer;
         // the fetch through another fetcher than http, or null for http
         private final Fetching fetching;
+        // whether it is a request of a login, which the size of a block page never reads
+        private final boolean ofALogin;
         // the bytes of the body as a signer or a fetcher reads them, read once for every attempt of the request
         private byte[] bodyBytes;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
                  List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
-                 Signer signer, Fetching fetching) {
+                 Signer signer, Fetching fetching, boolean ofALogin) {
             this.function = function;
             this.variables = variables;
             this.body = body;
@@ -490,6 +496,7 @@ final class RequestSender {
             this.url = url;
             this.signer = signer;
             this.fetching = fetching;
+            this.ofALogin = ofALogin;
         }
 
         // the bytes of the body, read once; empty for a request without one
@@ -629,11 +636,17 @@ final class RequestSender {
                 return;
             }
             int status = response.statusCode();
-            if (moreAttempts && (status == TOO_MANY_REQUESTS || status == UNAVAILABLE) && !acceptance.takes(status)
+            if (moreAttempts && isBusy(status) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
                 busy = busyWait(response, status);
             }
             acceptance.check(request, response, variables);
+        }
+
+        // 429, 503, or a status the text says its host answers to say it is busy (busy when status)
+        private boolean isBusy(int status) {
+            return status == TOO_MANY_REQUESTS || status == UNAVAILABLE
+                    || limits.signals(request.url()).busy().contains(status);
         }
 
         // with Retry-After, none here: the host is paused until then, and the next attempt waits for it at the limiter;
@@ -785,8 +798,25 @@ final class RequestSender {
                     .flatMap(header -> header.getValue().stream()).toList();
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
-            return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), accepts, renews,
-                    Instant.now());
+            Signals signals = limits.signals(request.url());
+            return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
+                    accepts, renews, prepared.ofALogin ? signals.ofALogin() : signals, Instant.now());
+        }
+
+        // the size of an answer's body: of its body, or of the file of an item stream it was written to
+        private long size(Response response) {
+            byte[] body = response.body();
+            if (body != null && body.length > 0) {
+                return body.length;
+            }
+            if (file == null || file.getFile() == null) {
+                return 0;
+            }
+            try {
+                return Files.size(file.getFile());
+            } catch (IOException _) {
+                return 0;
+            }
         }
 
         // the first bytes of an answer: of its body, or of the file of an item stream it was written to

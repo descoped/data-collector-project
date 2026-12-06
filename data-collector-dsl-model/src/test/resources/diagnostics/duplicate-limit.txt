@@ -1,2 +1,5 @@
-8:5 [133-150] model.duplicate-limit: a second limit of the source that counts the requests at once; the first is at 6:5
-9:5 [155-177] model.duplicate-limit: a second limit of the source that counts the requests in a time; the first is at 7:5
+9:7 [152-169] model.duplicate-limit: a second at most n at once in one block of limits; the first is at 7:7
+10:7 [176-198] model.duplicate-limit: a second at most n in a time in one block of limits; the first is at 8:7
+12:7 [232-252] model.duplicate-limit: the status 420 a second time in busy when status of one block of limits; the first is at 11:7
+14:7 [289-312] model.duplicate-limit: the status 451 a second time in blocked when status of one block of limits; the first is at 13:7
+16:7 [354-382] model.duplicate-limit: a second blocked when body under in one block of limits; the first is at 15:7

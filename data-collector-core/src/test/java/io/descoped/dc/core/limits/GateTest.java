@@ -37,8 +37,9 @@ class GateTest {
     }
 
     static RunLimits run(HostLimiters registry, Integer atOnce, LimitSettings settings, HostEvents events) {
-        Map<String, Caps> caps = atOnce == null ? Map.of() : Map.of(HOST, new Caps(atOnce, null, null, null));
-        return RunLimits.of(registry, caps, 4, settings, events);
+        Map<String, HostRules> rules = atOnce == null ? Map.of()
+                : Map.of(HOST, new HostRules(new Caps(atOnce, null, null, null), null, Signals.NONE));
+        return RunLimits.of(registry, rules, 4, settings, events);
     }
 
     static HostState state(HostLimiters registry) {
