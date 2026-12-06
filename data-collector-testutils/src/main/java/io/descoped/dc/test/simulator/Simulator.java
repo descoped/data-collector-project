@@ -27,6 +27,7 @@ public final class Simulator {
     private static final AltinnSimulator ALTINN = new AltinnSimulator(MASKINPORTEN);
     private static final MoveItSimulator MOVEIT = new MoveItSimulator();
     private static final ScriptedSource SCRIPTED = new ScriptedSource();
+    private static final OAuthProvider OAUTH = new OAuthProvider();
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
@@ -35,7 +36,8 @@ public final class Simulator {
             SiriusSimulator.NAME, SIRIUS,
             AltinnSimulator.NAME, ALTINN,
             MoveItSimulator.NAME, MOVEIT,
-            ScriptedSource.NAME, SCRIPTED);
+            ScriptedSource.NAME, SCRIPTED,
+            OAuthProvider.NAME, OAUTH);
 
     private Simulator() {
     }
@@ -101,6 +103,15 @@ public final class Simulator {
      */
     public static ScriptedSource scripted() {
         return SCRIPTED;
+    }
+
+    /**
+     * The OAuth 2.0 authorization server a test scripts, for the logins of {@code auth 1}.
+     *
+     * @return the provider
+     */
+    public static OAuthProvider oauth() {
+        return OAUTH;
     }
 
     /**
