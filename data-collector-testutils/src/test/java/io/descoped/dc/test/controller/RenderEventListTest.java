@@ -26,7 +26,6 @@ class RenderEventListTest {
     void renderXmlList() {
         StringWriter output = listResource.renderTemplate("event-list-xml.ftl", listResource.getListDataModel(1, 10, -1));
         String xml = listResource.compactXml(output.toString());
-        System.out.printf("%s%n", xml);
         assertEquals(10, xml.split("<entry>", -1).length - 1);
     }
 
@@ -35,7 +34,6 @@ class RenderEventListTest {
         StringWriter output = listResource.renderTemplate("event-list-item-xml.ftl", itemResource.getItemDataModel(1, true, 250, 8, 200));
         String xml = listResource.compactXml(output.toString());
         xml = AbstractResource.prettyXml(xml);
-        System.out.printf("%s%n", xml);
         assertTrue(xml.contains("<id>1</id>"), xml);
     }
 
@@ -44,7 +42,6 @@ class RenderEventListTest {
         StringWriter output = listResource.renderTemplate("event-list-json.ftl", listResource.getListDataModel(1, 10, -1));
         String json = output.toString();
         json = listResource.compactJson(json);
-        System.out.printf("%s%n", json);
         assertEquals(10, JsonParser.createJsonParser().fromJson(json, ArrayNode.class).size());
     }
 
@@ -53,7 +50,6 @@ class RenderEventListTest {
         StringWriter output = listResource.renderTemplate("event-list-item-json.ftl", itemResource.getItemDataModel(1, true, 250, 8, 200));
         String json = output.toString();
         json = listResource.compactJson(json);
-        System.out.printf("%s%n", json);
         assertEquals("1", JsonParser.createJsonParser().fromJson(json, JsonNode.class).get("id").asText());
     }
 }
