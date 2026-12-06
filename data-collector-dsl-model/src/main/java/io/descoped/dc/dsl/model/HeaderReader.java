@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -10,11 +11,14 @@ import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Topic;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -24,7 +28,8 @@ import java.util.Map;
 /**
  * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, the
  * identities and the logins, each by a name of its own. In the block of the source, the <code>header</code> lines of
- * the same name collect into that name's list, in order, and <code>certificate</code> is there once.
+ * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is each kind
+ * of limit: <code>at most n at once</code>, and <code>at most n per second</code> or <code>per minute</code>.
  */
 final class HeaderReader {
 
@@ -107,7 +112,10 @@ final class HeaderReader {
         Value url = ValueReader.value(reading, line.url());
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         Map<String, Span> lines = new HashMap<>();
+        Map<String, Span> limits = new HashMap<>();
         String certificate = null;
+        Integer atOnce = null;
+        Rate rate = null;
         for (SourceLine sourceLine : line.lines()) {
             switch (sourceLine) {
                 case HeaderLine header -> {
@@ -122,9 +130,41 @@ final class HeaderReader {
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
                 }
+                case SourceLimit limit -> {
+                    boolean atOnceLimit = limit.kind() == LimitKind.AT_ONCE;
+                    String key = atOnceLimit ? SourceMap.Key.AT_ONCE : SourceMap.Key.RATE;
+                    if (!limits.containsKey(key)) {
+                        limits.put(key, limit.span());
+                        reading.put(SourceMap.Key.of(key), limit.span());
+                        int count = count(limit);
+                        if (atOnceLimit) {
+                            atOnce = count;
+                        } else {
+                            rate = new Rate(count, limit.kind() == LimitKind.PER_SECOND ? ChronoUnit.SECONDS
+                                    : ChronoUnit.MINUTES);
+                        }
+                    } else {
+                        Span before = limits.get(key);
+                        reading.report(ModelCodes.DUPLICATE_LIMIT, limit.span(), "a second limit of the source that"
+                                + (atOnceLimit ? " counts the requests at once" : " counts the requests in a time")
+                                + "; the first is at " + before.line() + ":" + before.column());
+                    }
+                }
             }
         }
-        source = new Source(url, headers, certificate);
+        source = new Source(url, headers, certificate, atOnce, rate);
+    }
+
+    // the most requests of a limit, from 1; a stand-in of 1 when it is out of range, which is reported
+    private int count(SourceLimit limit) {
+        long count = limit.count().value();
+        if (count < 1 || count > Integer.MAX_VALUE) {
+            reading.report(ModelCodes.OUT_OF_RANGE, limit.count().span(), "the most requests of a limit of the"
+                    + " source, " + Reading.shown(limit.count().written()) + ", is not from 1 to "
+                    + Integer.MAX_VALUE);
+            return 1;
+        }
+        return (int) count;
     }
 
     private void identity(Identity line) {

@@ -192,12 +192,13 @@ class ModelLimitsTest {
         assertDiagnostic(LimitCodes.RETRY_NOT_TAKEN, StepAddress.of("send"), "retry", only(specification(post)));
     }
 
+    // any status code from 100 to 599 is one dc takes, 429 and a code without a name among them
     @Test
-    void anAcceptOfACodeDcDoesNotKnow() {
-        Accept accept = new Accept(List.of(new StatusRange(200, 200), new StatusRange(429, 429)), null);
+    void anAcceptOfAnyStatusCode() {
+        Accept accept = new Accept(List.of(new StatusRange(100, 199), new StatusRange(429, 429),
+                new StatusRange(599, 599)), null);
         Request get = request(PAGE, Method.GET, null, null, List.of(accept));
-        assertDiagnostic(LimitCodes.UNKNOWN_STATUS, StepAddress.of(PAGE).part("accept").index(0), "codes",
-                only(specification(get)));
+        assertEquals(List.of(), SpecificationCheck.of(specification(get)).diagnostics());
     }
 
     @Test

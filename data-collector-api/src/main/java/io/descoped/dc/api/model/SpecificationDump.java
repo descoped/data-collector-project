@@ -92,6 +92,14 @@ public final class SpecificationDump {
         node(field, URL, source.url(), this::value);
         valueLists(field, HEADERS, source.headers());
         property(field, "certificate", source.certificate());
+        property(field, "atOnce", source.atOnce());
+        node(field, "rate", source.rate(), this::rate);
+    }
+
+    private void rate(Rate rate, int depth) {
+        line(depth, "Rate");
+        property(depth + 1, "requests", rate.requests());
+        property(depth + 1, "per", rate.per());
     }
 
     private void identity(JwtIdentity identity, int depth) {

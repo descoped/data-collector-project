@@ -3,6 +3,7 @@ package io.descoped.dc.api.model;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -65,7 +66,8 @@ class ModelSecretsTest {
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
-                new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(), new Reference("argument"),
+                new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
+                specification.source().rate(), new Reference("argument"),
                 specification.uses().get("api")));
         records.addAll(request.steps());
         return records;
@@ -99,7 +101,8 @@ class ModelSecretsTest {
                 new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)));
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
-                new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates"), List.of(identity),
+                new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates", 2,
+                        new Rate(1, ChronoUnit.MINUTES)), List.of(identity),
                 List.of(login),
                 Models.functions(request, feed), REQUEST);
     }

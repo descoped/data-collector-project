@@ -126,8 +126,8 @@ final class CaseFaults {
         if (requests.accept() != Accept.NONE) {
             return shape;
         }
-        return withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
-                requests.baseVariable(), requests.retry(), random.nextBoolean() ? Accept.CODES : Accept.WHEN));
+        return withRequests(shape, requests.withRules(requests.retry(),
+                random.nextBoolean() ? Accept.CODES : Accept.WHEN));
     }
 
     private static CaseShape withRetry(CaseShape shape, SplittableRandom random) {
@@ -137,8 +137,7 @@ final class CaseFaults {
         }
         // only a get retries while a status lasts (lower.retry-not-taken)
         Retry retry = shape.item().depth() > 0 && shape.item().method() == Method.GET && random.nextBoolean() ? Retry.DOCUMENT : Retry.PAGE;
-        return withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
-                requests.baseVariable(), retry, requests.accept()));
+        return withRequests(shape, requests.withRules(retry, requests.accept()));
     }
 
     // ---- the cases allowed ----

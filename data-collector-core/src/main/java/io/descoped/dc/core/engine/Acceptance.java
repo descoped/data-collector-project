@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The answers a request accepts: without {@code accept}, a 200 only; with it, each known status code of its ranges,
+ * The answers a request accepts: without {@code accept}, a 200 only; with it, each status code of its ranges,
  * either whatever the body, or when a query of the body gives one of the values of its {@code when}. A code one
  * {@code accept} takes without a {@code when} is accepted whatever another one says. Any other answer fails the
  * attempt with an {@link HttpErrorException}, whose message masks the URL's query and the secret headers and gives
@@ -45,10 +45,10 @@ final class Acceptance {
         Set<Integer> whateverTheBody = new LinkedHashSet<>();
         for (Accept accept : accepts) {
             for (StatusRange range : accept.codes()) {
-                for (HttpStatus status : HttpStatus.range(range.from(), range.to())) {
-                    List<AcceptWhen> conditions = accepted.computeIfAbsent(status.code(), _ -> new ArrayList<>());
+                for (int code = range.from(); code <= range.to(); code++) {
+                    List<AcceptWhen> conditions = accepted.computeIfAbsent(code, _ -> new ArrayList<>());
                     if (accept.when() == null) {
-                        whateverTheBody.add(status.code());
+                        whateverTheBody.add(code);
                     } else {
                         conditions.add(accept.when());
                     }
@@ -100,7 +100,7 @@ final class Acceptance {
 
     // the message reaches logs and /health: secret headers are masked, and the body is given by length and type only
     private HttpErrorException refused(Request request, Response response, int status) {
-        // a server may answer with a code HttpStatus does not list: it is reported with its number
+        // a code without a name is reported with its number
         String reason = HttpStatus.find(status).map(HttpStatus::reason).orElse("Unknown status");
         if (LOG.isDebugEnabled()) {
             LOG.debug("Body of the response with status {} from {}:\n{}", status, Masking.url(response.url()),

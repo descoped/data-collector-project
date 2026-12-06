@@ -1,6 +1,5 @@
 package io.descoped.dc.core.compile;
 
-import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
@@ -18,7 +17,6 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
@@ -168,19 +166,12 @@ final class ModelLimits {
         }
     }
 
-    // each accept's when query, then its ranges
+    // each accept's when query; every status code of its ranges is one dc takes
     private void accepts(List<Accept> accepts, StepAddress at) {
         for (int i = 0; i < accepts.size(); i++) {
             Accept accept = accepts.get(i);
-            StepAddress acceptAt = at.part("accept").index(i);
             if (accept.when() != null) {
-                query(accept.when().query(), acceptAt.part("when").part("query"));
-            }
-            for (StatusRange range : accept.codes()) {
-                if (HttpStatus.range(range.from(), range.to()).isEmpty()) {
-                    error(LimitCodes.UNKNOWN_STATUS, acceptAt, "codes", "The range " + range.from() + ".."
-                            + range.to() + " holds no status code dc knows");
-                }
+                query(accept.when().query(), at.part("accept").index(i).part("when").part("query"));
             }
         }
     }

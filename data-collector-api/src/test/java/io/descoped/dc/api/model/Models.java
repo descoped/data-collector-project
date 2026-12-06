@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ final class Models {
                 new Next("page", jq(".page.number"), 1L), null);
 
         return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1))), new Template("enhetsregister"),
-                Map.of(), new Source(new Template("https://data.brreg.no/enhetsregisteret/api"),
+                Map.of(), Source.unlimited(new Template("https://data.brreg.no/enhetsregisteret/api"),
                 ordered(entry("accept", List.of(new Template("application/json")))), null), List.of(), List.of(),
                 functions(enheter), "enheter");
     }
@@ -91,7 +92,7 @@ final class Models {
 
         return new Specification("ALTINN-TEST", "Altinn 3", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
                 new Template("altinn-test"), parameters,
-                new Source(new Template("https://platform.tt02.altinn.no"), Map.of(), null),
+                Source.unlimited(new Template("https://platform.tt02.altinn.no"), Map.of(), null),
                 List.of(maskinporten), List.of(altinn), functions(page, downloadFile), "page");
     }
 
@@ -176,7 +177,7 @@ final class Models {
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),
                                 new Literal(2L), new Literal(true), new Template("x"), new Setting("trace.key")))))),
-                "client-certs"), List.of(signer), List.of(login),
+                "client-certs", 4, new Rate(10, ChronoUnit.SECONDS)), List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
     }
 

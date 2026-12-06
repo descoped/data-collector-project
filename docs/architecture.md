@@ -185,8 +185,8 @@ find; the warnings of an earlier step come first:
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
    input (`lower.input-not-taken`); a query of a language that reads its input (a regular expression) without one
    (`lower.input-missing`); bindings on a language that takes none (regex, CSS: `lower.bindings-not-taken`); a body on a `get` or a `delete`
-   (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a range of an accept
-   that holds no status code dc knows (`lower.unknown-status`); a part of a multipart body that names a charset the
+   (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a part of a multipart
+   body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
    an `int` holds, of one time unit (`lower.out-of-range`); a claim of an identity named as one of the identity's
    fields (`lower.reserved-name`). Every function and every
@@ -336,13 +336,22 @@ calls, to any depth, runs under its place, so a holder of a place never waits fo
 itself up, also with one place. A page takes no place: a page read ahead can be asked for beside the items of the page
 before it. Places are taken in the order they are asked for.
 
+**What a source allows.** A source's limits (`at most 4 at once`, `at most 10 per second`) are held by `HostLimits`,
+one for the run, for the host of the source's URL: every attempt of every request to that host, from any page, item
+or login, takes a place among those at once (a fair semaphore) before it is sent and gives it back when its answer is
+in or it is given up, and takes the next free time to send (one each `1 s / n`, in the order the attempts come). The
+places of items and the places of a source are apart: an item holds its place while its request waits for one of the
+source's, and a request that waits for its place holds nothing of the source's; once it has its place, it waits for its time to
+send within it (so with `at most 2 at once` and a slow rate, a waiting attempt keeps its place until its time). Every wait is on the thread of the request and ends
+on its interrupt, so a stop ends them at once. A dry run has no limits.
+
 The parts of the engine, each in a class of its own:
 
 | Class | Does |
 |---|---|
 | `ModelEngine` | the run: the start function, in the run's group, with the parameters' values; the parameters' values and the topic, which `build()` and a dry run call; the names a specification makes secret, in the run and in each function (`Secrets`) |
 | `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](language/api.md#steps)); with the task's `debug`, each response it fetches is logged |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers (the source's, filled from the parameters, then the login's, then its own), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner`, `RetryAfter`, `HostLimits` | one request: its headers (the source's, filled from the parameters, then the login's, then its own, then dc's `User-Agent` when none of them sets one), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once; a `429` or `503` it does not take waits as its `Retry-After` says, or backs off, before the next attempt; each attempt to the source's host within the source's limits |
 | `Logins` | the logins of a run ([Logins](language/api.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
 | `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](language/api.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |

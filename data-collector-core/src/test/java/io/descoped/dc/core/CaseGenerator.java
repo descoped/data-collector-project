@@ -66,6 +66,7 @@ final class CaseGenerator {
     static final String CASE_PROPERTY = "comparison.case";
 
     private final SplittableRandom random;
+    private final SplittableRandom limits;
 
     /**
      * The seed of this run of cases: {@code -Dcomparison.seed}, or {@link #SEED}.
@@ -101,6 +102,7 @@ final class CaseGenerator {
 
     private CaseGenerator(long seed, int number) {
         this.random = new SplittableRandom(seed * 0x9E3779B97F4A7C15L + number);
+        this.limits = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0xC2B2AE3D27D4EB4FL);
     }
 
     /**
@@ -178,7 +180,11 @@ final class CaseGenerator {
     private Requests requests(Item item) {
         Retry retry = chance(40) ? (item.depth() > 0 && item.method() == Method.GET && random.nextBoolean() ? Retry.DOCUMENT : Retry.PAGE) : Retry.NONE;
         Accept accept = item.depth() > 0 && chance(50) ? (random.nextBoolean() ? Accept.CODES : Accept.WHEN) : Accept.NONE;
-        return new Requests(chance(40), chance(40), random.nextBoolean(), retry, accept);
+        // the limits of the source come from a random of their own, so the rest of each case is as it was before
+        // sources had limits
+        int atOnce = limits.nextInt(100) < 25 ? 1 + limits.nextInt(3) : 0;
+        int perSecond = limits.nextInt(100) < 10 ? 200 : 0;
+        return new Requests(chance(40), chance(40), random.nextBoolean(), retry, accept, atOnce, perSecond);
     }
 
     private boolean chance(int percent) {

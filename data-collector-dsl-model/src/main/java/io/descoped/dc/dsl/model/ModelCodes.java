@@ -59,8 +59,8 @@ public final class ModelCodes {
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
-     * A number outside its range: a status code that is not from 100 to 599, or a duration of zero or one too long to
-     * hold.
+     * A number outside its range: a status code that is not from 100 to 599, a duration of zero or one too long to
+     * hold, or a limit of the source below 1 or above the largest an <code>int</code> holds.
      */
     public static final String OUT_OF_RANGE = "model.out-of-range";
 
@@ -68,6 +68,12 @@ public final class ModelCodes {
      * A range of status codes whose first code is above its last.
      */
     public static final String REVERSED_RANGE = "model.reversed-range";
+
+    /**
+     * Two limits of the source of the same kind: two <code>at most n at once</code> lines, or two that count in a time
+     * (<code>per second</code>, <code>per minute</code>).
+     */
+    public static final String DUPLICATE_LIMIT = "model.duplicate-limit";
 
     /**
      * A term that takes no input after a <code>|</code>: <code>body</code>, <code>json-items</code> or
@@ -99,7 +105,8 @@ public final class ModelCodes {
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
             DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
-            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, MISPLACED_TERM, ESCAPED_PLACEHOLDER,
+            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT, MISPLACED_TERM,
+            ESCAPED_PLACEHOLDER,
             NOT_PLAIN_TEXT, BLANK_TEXT);
 
     private ModelCodes() {

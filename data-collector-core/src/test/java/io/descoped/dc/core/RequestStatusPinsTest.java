@@ -101,10 +101,10 @@ class RequestStatusPinsTest {
     // F12, D1, F19: without an accept line only 200 passes. Any other status, a redirect too, fails the attempt; the
     // request is tried three times in all and the run fails with "No response received", the last refusal as its
     // cause. The refusal names the URL the request was sent to (after the host mapping), the status and its reason
-    // as the engine's own table names it (302 is "Temporary Redirect" there), after a no-break space. A redirect is
+    // as RFC 9110 names it (302 is "Found"), after a no-break space. A redirect is
     // not followed: its target is never asked for
     @ParameterizedTest
-    @CsvSource({"201, Created", "302, Temporary Redirect", "404, Not Found", "500, Internal Server Error"})
+    @CsvSource({"201, Created", "302, Found", "404, Not Found", "500, Internal Server Error"})
     @Timeout(60)
     void thatAStatusOtherThan200FailsEachOfThreeAttemptsAndTheRun(int status, String reason) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {

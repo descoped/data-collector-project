@@ -306,8 +306,10 @@ public final class ModelEngine {
         RequestSender.Shown shown = rehearsal == null ? null : new RequestSender.Shown(rehearsal,
                 source == null ? null : Values.masked(setup.model().source().url(), setup.parameters(),
                         secrets.masking()::isSecret, "source.url"), secrets);
+        // what the source allows holds for the run's requests; a dry run sends nothing, and waits for nothing
+        HostLimits limits = rehearsal == null ? HostLimits.of(setup.model().source(), source) : HostLimits.NONE;
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
-                setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, events, shown);
+                setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, events, shown, limits);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());

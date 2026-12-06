@@ -95,7 +95,7 @@ final class CheckModels {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), new Source(new Template("https://example.org"), headers, null), identities, List.of(), byId, start);
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers, null), identities, List.of(), byId, start);
     }
 
     static Specification specification(Map<String, Value> parameters, Source source, Function... functions) {

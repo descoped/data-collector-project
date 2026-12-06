@@ -72,7 +72,8 @@ defines:
 header     = source | identity | auth ;
 source     = "source" value [ "{" { source-line } "}" ] ;
 source-line
-           = "header" data-name "=" value | "certificate" string ;
+           = "header" data-name "=" value | "certificate" string
+           | "at" "most" integer ( "at" "once" | "per" ( "second" | "minute" ) ) ;
 identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
 jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
            | "claim" data-name "=" value ;
@@ -120,7 +121,8 @@ query language.
 
 ## The rules of a text
 
-The order of the grammar is a rule: headers before functions, a source's `header` lines before its `certificate`, a
+The order of the grammar is a rule: headers before functions, a source's `header` lines before its `certificate` and
+its `certificate` before its limits (`at most`), a
 request's lines before its steps, the `var` lines of an items block before its steps, in a feed its request lines,
 then `start`, its steps, `next` and last `stop`, the requests of a login before its headers, and a login request's
 lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the same). A request of a login has no
@@ -128,7 +130,8 @@ lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the
 
 **What a block must have, and what stands once.** An identity has each of `bundle`, `issuer`, `audience`, `scope` and
 `ttl` once. A login has at least one request and one `header`. A feed has its `start` and its `next`, and at most one
-`stop`. A source has at most one `certificate`; a request at most one `auth`, `body` and `retry`, and a `body` or
+`stop`. A source has at most one `certificate`, and at most one limit of each kind: one `at most n at once`, and one
+`at most n per second` or `per minute` (`model.duplicate-limit`); a request at most one `auth`, `body` and `retry`, and a `body` or
 `part` lines, never both; a request of a login at most one `expires`. Steps may repeat: two `items` in one request
 parse. The [table of words](#words) says it for each word.
 
@@ -169,6 +172,24 @@ makes relative fails its request. The source's URL is a template the parameters 
   (`WorkerBuilder.header`) are sent instead, as written.
 - Its **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
   [Client certificates](../developer-guide.md#client-certificates).
+- Its **limits** say what the source allows, as facts of the source, and dc holds them:
+
+  ```
+  source "https://api.example.no" {
+    at most 4 at once
+    at most 10 per second
+  }
+  ```
+
+  `at most n at once` is the most requests to the host of the source's URL (the host name alone: its scheme and port
+  do not make another host) in flight at one time: from when a request
+  is sent until its answer is in, or it is given up. `at most n per second` (or `per minute`) is the most sent in that
+  time, spaced evenly: one each second divided by `n`. `n` is a whole number from 1 (`model.out-of-range`). Both hold
+  for every request of the run to that host, whatever function, page or item sends it, the requests of a login and of
+  a feed's `start` too, and each attempt of a request counts as a request; a request to another host is not held by
+  them. A request waits for its turn, in the order the requests come, and the wait ends at once when the run is
+  stopped. A source without limits sends as many requests at once as the run works on items
+  (`data.collector.worker.threads`), as fast as they come. A dry run sends nothing, and waits for no limit.
 
 ### Requests
 
@@ -183,9 +204,9 @@ that fails ends the function there, and the steps after it do not run.
   template under `name`. **`part`** lines make one multipart body (`multipart/form-data`, a random boundary): a value
   and a file name are filled in as every value is, a text part is sent in UTF-8 whatever charset it names, and a file
   part has no `Content-Type` of its own. A `put` sends its body as a `post` does; a `get` and a `delete` send none.
-- **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges that dc knows
-  (200 to 206, 300 to 305, 400 to 415 and 500 to 505), either whatever the body, or, with `when query is "a", "b"`,
-  when the query of the body gives one of the values. A code that one `accept` takes without a `when` is accepted
+- **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges, any whole
+  number from 100 to 599 (`accept 200, 429`, `accept 200..299`), either whatever the body, or, with
+  `when query is "a", "b"`, when the query of the body gives one of the values. A code that one `accept` takes without a `when` is accepted
   whatever another says. Any other answer fails the attempt with an `HttpErrorException`, whose message masks the
   URL's query and the secret headers and gives the body by its size and type only.
 - **Attempts.** An attempt that fails (no answer within `data.collector.http.request.timeout.seconds`, a refused
@@ -193,8 +214,22 @@ that fails ends the function there, and the steps after it do not run.
   up to `data.collector.http.request.retryCount` attempts; then the request fails with `No response received` and the
   last failure as its cause. An attempt that is not waited for any more (a timeout, a stop, a failure of the run) is
   aborted: its connection is closed.
+- **A busy source.** An answer `429` or `503` that neither `accept` nor `retry while` takes says the source is busy,
+  and dc waits before the next attempt, in place of the nap, without a word in the text. With a `Retry-After` header,
+  whole seconds or an HTTP date, it waits as told; a wait longer than `data.collector.http.retry-after.max` (5
+  minutes) fails the request at once, with a message that names that key. Without one, it backs off: the wait after
+  the first attempt is `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
+  `data.collector.http.backoff.max` (1 minute), and each wait is between half and all of that, at random, so requests
+  that were refused together do not come back together. Either wait counts against the request's attempts: a source
+  that is still busy at the last attempt fails the request as any refused answer does. A `429` or `503` the text names
+  itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source: the text's rule decides, and
+  a `Retry-After` is not read. Every other status is an attempt that fails, as above.
+- **`User-Agent`.** Every request names dc: `User-Agent: data-collector/<version>`, or the configuration's
+  `data.collector.http.user-agent`, unless the source's headers, the headers of its login or its own set one. A dry
+  run shows the headers the text gives, without it.
 - **`retry while status every duration`** (a `get` only) sends the request again after the wait while its answer has
-  that status, with no limit. Every request under a `get` with `retry while`, to any depth, follows the rule too,
+  that status, any from 100 to 599, with no limit; a `retry while 429` or `503` takes that status from the rules of a
+  busy source. Every request under a `get` with `retry while`, to any depth, follows the rule too,
   whatever its method.
 - When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
   are read from. The file is deleted when the steps of its function have ended, however they end, and when the
@@ -620,6 +655,9 @@ What a dry run cannot do:
 - **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
   its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
   any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
+- **Nothing of politeness applies**: a dry run sends nothing, so it waits for no limit of the source, and a `429` or a
+  `503` in the saved response is refused at once as any answer `accept` does not take, whatever its `Retry-After`.
+  The request it tells has the headers the text gives, without dc's `User-Agent`.
 
 ## Positions and the content stream
 
@@ -695,6 +733,10 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.http.client.timeout.seconds` | `20` | HTTP connect timeout. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | `150` | Pause after a failed attempt, in milliseconds. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for, an ISO-8601 duration; a longer one fails the request. |
+| `data.collector.http.backoff.first` | `PT1S` | The wait after the first `429` or `503` without a `Retry-After`, doubled after each attempt after it. |
+| `data.collector.http.backoff.max` | `PT1M` | The longest wait of the back-off. |
+| `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
@@ -720,7 +762,7 @@ tests of data-collector-core.
 | [`ske-freg-bulk-uttrekk-spec.dc`](../../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-spec.dc`](../../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
-| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; a made-up source |
+| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`); a made-up source |
 
 [`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
 server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's
@@ -739,7 +781,7 @@ is the word and what follows it, in the notation of the [grammar](#grammar), wit
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `source` | The headers every request sends and the certificate bundle of its TLS. | the headers, then the certificate |  |
+| `source` | The headers every request sends, the certificate bundle of its TLS, and what the source allows: how many requests at once and how many in a time. | the headers, then the certificate, then the limits |  |
 | `identity` | The lines of a JWT grant: bundle, issuer, audience, scope and ttl, each once, and claims. | the lines |  |
 | `auth` | The requests of a login, at least one, then the headers it gives. | the requests, then the headers | a request |
 | `auth-request` | The lines of a request of a login, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
@@ -760,7 +802,7 @@ Besides [the core's](core.md#slots):
 | `query` | Terms joined by \|, each giving its value to the next: a query language's word and its text, body, json-items, xml-items, or a name alone; or a whole number, true or false alone, which gives itself. |
 | `binding` | A value of the run a query reads as $name: name, or name = variable. |
 | `argument` | An argument of a call: name = query, or a name alone, which passes the value of that name. |
-| `code` | A status code, or a range of them: 200, 200..206. |
+| `code` | A status code from 100 to 599, or a range of them: 200, 429, 200..299; every code of a range counts. |
 | `comparison` | =, !=, &lt;, &lt;=, > or >=; a text that reads as a number compares as one. |
 <!-- end generated slots -->
 
@@ -769,7 +811,7 @@ Besides [the core's](core.md#slots):
 <!-- generated words -->
 | Word | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|
-| `source` | `specification`, the headers | `"source" value [ "{" source-block "}" ]` | once | Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers go with every request. |
+| `source` | `specification`, the headers | `"source" value [ "{" source-block "}" ]` | once | Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers go with every request, and what it allows holds for every request to its host. |
 | `identity` | `specification`, the headers | `"identity" name "jwt" "{" identity-block "}"` |  | An identity that signs a JWT grant, as Maskinporten takes it. |
 | `auth` | `specification`, the headers | `"auth" name "{" auth-block "}"` |  | A login: the requests that get a token, and the headers the token gives to the requests that name the login. |
 | `get` | `specification`, the functions | `"get" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one GET request and runs its steps on the response; the first function of the text is where a run starts. |
@@ -779,6 +821,7 @@ Besides [the core's](core.md#slots):
 | `feed` | `specification`, the functions | `"feed" name [ "(" name { "," name } ")" ] value "{" feed-block "}"` |  | A function that asks for a source page by page: one request for each page, its steps on each page, and the paging value moved on from page to page; dc resumes it. |
 | `header` | `source`, the headers | `"header" data-name "=" value` |  | A header sent with every request, the requests of a login too. |
 | `certificate` | `source`, the certificate | `"certificate" string` | once | The certificate bundle the HTTP client uses for TLS. |
+| `at` | `source`, the limits | `"at" "most" number ( "at" "once" \| "per" ( "second" \| "minute" ) )` |  | What the source allows: at most so many requests to the host of its URL in flight at once, or sent in a second or a minute, each kind once; dc holds it for every request of the run to that host, those of the logins too. |
 | `bundle` | `identity`, the lines | `"bundle" string` | required; once | The bundle whose key signs the grant and whose certificates its header holds. |
 | `issuer` | `identity`, the lines | `"issuer" value` | required; once | The issuer of the grant, its iss. |
 | `audience` | `identity`, the lines | `"audience" value` | required; once | The audience of the grant, its aud. |
@@ -854,9 +897,10 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `model.duplicate-state` | Two entries of the with block of a store with the same name. |
 | `model.duplicate-item-variable` | Two var lines of an items block with the same name. |
 | `model.duplicate-next` | Two next lines of one login with the same name. |
-| `model.out-of-range` | A status code that is not from 100 to 599, or a duration of zero, below zero or too long. |
+| `model.out-of-range` | A status code that is not from 100 to 599, a duration of zero, below zero or too long, or a limit of the source below 1 or too large. |
 | `model.reversed-range` | A range of status codes whose first is above its last. |
 | `model.misplaced-term` | A term that takes no input after a \|. |
+| `model.duplicate-limit` | Two limits of the source of the same kind: two at once, or two in a time. |
 | `check.no-start-function` | The start of the specification is not one of its functions. |
 | `check.unknown-function` | A call names a function the specification does not have. |
 | `check.cycle` | Functions the start function reaches call each other in a cycle. |
@@ -879,7 +923,6 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `check.too-large` | A model larger than the checks follow. |
 | `lower.body-not-sent` | A get or a delete with a body. |
 | `lower.retry-not-taken` | A retry on a request that is not a get. |
-| `lower.unknown-status` | A range of status codes of an accept with no code dc knows. |
 | `lower.unknown-charset` | A part that names a charset the JDK does not have. |
 | `lower.out-of-range` | A wait of a retry that does not fit a whole number of one unit. |
 | `lower.reserved-name` | A claim named as one of the fields of its identity. |

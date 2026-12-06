@@ -21,6 +21,8 @@ Specification
         Template "https://moveitapitest.ssb.no"
       headers {}
       certificate null
+      atOnce null
+      rate null
   identities []
   logins
     Login

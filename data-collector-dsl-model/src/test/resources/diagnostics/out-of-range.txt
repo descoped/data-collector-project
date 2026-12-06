@@ -1,5 +1,7 @@
-6:17 [129-131] model.out-of-range: the status code 99 is not from 100 to 599
-6:26 [138-140] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
-7:17 [157-160] model.out-of-range: the status code 600 is not from 100 to 599
-16:27 [373-390] model.out-of-range: the duration 9999999999999999h is too long
-21:27 [479-482] model.out-of-range: the duration -5s is negative; a retry waits longer than zero
+6:13 [99-100] model.out-of-range: the most requests of a limit of the source, 0, is not from 1 to 2147483647
+7:13 [121-131] model.out-of-range: the most requests of a limit of the source, 3000000000, is not from 1 to 2147483647
+11:17 [223-225] model.out-of-range: the status code 99 is not from 100 to 599
+11:26 [232-234] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
+12:17 [251-254] model.out-of-range: the status code 600 is not from 100 to 599
+21:27 [467-484] model.out-of-range: the duration 9999999999999999h is too long
+26:27 [573-576] model.out-of-range: the duration -5s is negative; a retry waits longer than zero

@@ -1,0 +1,6 @@
+[
+  {"method": "GET", "target": "/books?page=1", "status": 200, "headers": {"Content-Type": ["text/html; charset=utf-8"]}, "body": "page-1.html"},
+  {"method": "GET", "target": "/books?page=2", "status": 429, "headers": {"Content-Type": ["text/plain; charset=utf-8"], "Retry-After": ["1"]}},
+  {"method": "GET", "target": "/books?page=2", "status": 200, "headers": {"Content-Type": ["text/html; charset=utf-8"]}, "body": "page-2.html"},
+  {"method": "GET", "target": "/books?page=3", "status": 200, "headers": {"Content-Type": ["text/html; charset=utf-8"]}, "body": "page-3.html"}
+]

@@ -17,6 +17,8 @@ Specification
         Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/api/brsv/v1"
       headers {}
       certificate null
+      atOnce null
+      rate null
   identities
     JwtIdentity
       id "maskinporten"

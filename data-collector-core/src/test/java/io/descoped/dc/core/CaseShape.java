@@ -119,9 +119,22 @@ record CaseShape(Format format, Split split, Key key, Paging paging, List<Intege
      *                            to it
      * @param retry               which function has {@code retry while 503}
      * @param accept              the accept lines of the document's function
+     * @param atOnce              the source's {@code at most n at once}, or 0 for none
+     * @param perSecond           the source's {@code at most n per second}, or 0 for none
      */
     record Requests(boolean specificationHeader, boolean functionHeader, boolean baseVariable, Retry retry,
-                    Accept accept) {
+                    Accept accept, int atOnce, int perSecond) {
+
+        /**
+         * The requests with other rules, the limits of the source kept.
+         *
+         * @param retry  which function has {@code retry while 503}
+         * @param accept the accept lines of the document's function
+         * @return the requests
+         */
+        Requests withRules(Retry retry, Accept accept) {
+            return new Requests(specificationHeader, functionHeader, baseVariable, retry, accept, atOnce, perSecond);
+        }
     }
 
     /**

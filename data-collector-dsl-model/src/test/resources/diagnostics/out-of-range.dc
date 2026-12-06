@@ -2,6 +2,11 @@ specification S "s" {
   uses api 1, jq 1
   topic "t"
 
+  source "https://example.org" {
+    at most 0 at once
+    at most 3000000000 per second
+  }
+
   feed loop "https://example.org/items?page=${fromPage}" {
     retry while 99 every 0s
     accept 200, 600

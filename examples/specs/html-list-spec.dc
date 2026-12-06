@@ -4,6 +4,8 @@ specification HTML-LIST "Collect the books of an HTML list" {
 
   source "https://books.example.test" {
     header accept = "text/html"
+    at most 2 at once
+    at most 10 per second
   }
 
   feed books "${page}" {

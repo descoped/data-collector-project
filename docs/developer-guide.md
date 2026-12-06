@@ -750,6 +750,10 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | 150 | Pause between attempts, in milliseconds. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for; a longer one fails the request. |
+| `data.collector.http.backoff.first` | `PT1S` | The first wait after a `429` or `503` without a `Retry-After`, doubled after each attempt. |
+| `data.collector.http.backoff.max` | `PT1M` | The longest wait of the back-off. |
+| `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | `items` split by a query waits for the items it started after this many items. |
 
 The whole map is also passed to the content store provider; a specification reads its `spec.` keys as settings,
@@ -1084,8 +1088,8 @@ Most lines map to one record each, as their names say. Where the text alone does
 part of the model it was read with, so that a later finding about the model can point into the text. A place gives
 itself as a diagnostic's `origin()` and `range()`.
 
-- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`,
-  `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
+- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`, `atOnce()` and
+  `rate()` (the limits of the source), `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
   line the author wrote; the `uses` line by `uses()`, and each feature on it by `use(feature)`.
 - A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
   index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the

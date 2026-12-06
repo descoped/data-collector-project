@@ -51,6 +51,7 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
@@ -454,6 +455,8 @@ final class Printer {
             case HeaderLine header -> headerLine(header);
             case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
                     .word(certificate.bundle().written()));
+            case SourceLimit limit -> line(limit.trivia(), new Line().word("at").word("most")
+                    .word(limit.count().written()).word(limit.kind().words()));
         }
     }
 

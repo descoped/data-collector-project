@@ -14,12 +14,15 @@ import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +33,7 @@ import java.util.Set;
  * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
  * {@link IdentityReader}, in the order <code>topic</code>, <code>parameter</code>, <code>source</code>,
  * <code>identity</code>, <code>auth</code> ({@link LoginWriter}): the source with a block of its <code>header</code>
- * lines and its <code>certificate</code> when it has either, and an identity with its lines in the order of the
+ * lines, its <code>certificate</code> and its limits when it has any, and an identity with its lines in the order of the
  * model's fields, its claims last. A field of the specification or of an identity has no address in a
  * diagnostic, only its field.
  */
@@ -80,7 +83,7 @@ final class HeaderWriter {
         return lines;
     }
 
-    // the source, with a block when it has a header or a certificate
+    // the source, with a block when it has a header, a certificate or a limit
     private io.descoped.dc.dsl.syntax.Source source(Source source) {
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, source.url(), null, SOURCE,
                 "the URL of the source");
@@ -89,6 +92,15 @@ final class HeaderWriter {
         if (source.certificate() != null) {
             lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
                     source.certificate(), null, SOURCE, "the certificate")));
+        }
+        if (source.atOnce() != null) {
+            lines.add(new SourceLimit(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(source.atOnce()),
+                    LimitKind.AT_ONCE));
+        }
+        if (source.rate() != null) {
+            lines.add(new SourceLimit(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    Printing.integer(source.rate().requests()), source.rate().per() == ChronoUnit.SECONDS
+                    ? LimitKind.PER_SECOND : LimitKind.PER_MINUTE));
         }
         return new io.descoped.dc.dsl.syntax.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
                 lines.isEmpty() ? null : Leading.NONE);

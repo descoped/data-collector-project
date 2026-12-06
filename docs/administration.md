@@ -199,6 +199,10 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.http.request.timeout.seconds` | `15` | How long to wait for each response. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request, counting the first. |
 | `data.collector.http.request.napOnRetryInMillis` | `150` | Pause between attempts, in milliseconds. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a source's `Retry-After` may ask for, on a `429` or a `503` the request does not take; an ISO-8601 duration. A request that is asked to wait longer fails at once, with a message that names this key. See [A busy source](language/api.md#requests). |
+| `data.collector.http.backoff.first` | `PT1S` | The wait before the next attempt after a `429` or a `503` without a `Retry-After`; doubled after each attempt after it, each wait between half and all of it, at random. An ISO-8601 duration. |
+| `data.collector.http.backoff.max` | `PT1M` | The longest wait of that back-off; not shorter than `data.collector.http.backoff.first`. An ISO-8601 duration. |
+| `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of every request whose source, login and own headers set none. |
 | `data.collector.parallel.queueBuffer.threshold` | not set (off) | A value above `0` makes `items` wait for the entries it started to finish after every this many entries of a page, for a page split by a query. `json-items` and `xml-items` wait after every thousand entries, whatever the value. |
 | `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, parameters, arguments and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
 | `data.collector.secret-headers` | not set | Further secret headers, comma-separated, for services whose security schemes use headers of their own. See [Secrets in logs, messages and health](#secrets-in-logs-messages-and-health). |

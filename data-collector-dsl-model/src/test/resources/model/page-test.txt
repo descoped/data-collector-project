@@ -21,6 +21,8 @@ Specification
         "accept"
           Template "application/xml"
       certificate null
+      atOnce null
+      rate null
   identities []
   logins []
   functions

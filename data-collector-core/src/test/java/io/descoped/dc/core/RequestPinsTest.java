@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the request line, the headers as the test server sees them, and the body. The scripted source records each request
  * as Undertow gives it: a header's name in the case Undertow keeps for it, and the headers in no order the wire had
  * (Undertow's header map does not keep it), so the headers are compared as a sorted map. The headers the JDK's HTTP
- * client adds on its own (Connection, HTTP2-Settings, Host, Upgrade, User-Agent, Content-Length) are part of what a
- * source receives, so they are pinned too.
+ * client adds on its own (Connection, HTTP2-Settings, Host, Upgrade, Content-Length), and dc's User-Agent, are part of
+ * what a source receives, so they are pinned too.
  *
  * Signed bodies are pinned in SigningPinsTest; what the source's statuses do in RequestStatusPinsTest.
  */
@@ -51,12 +51,12 @@ class RequestPinsTest {
     @Inject
     TestServer testServer;
 
-    // the headers of a request, sorted by name as the test server sees it; the client's User-Agent and the h2c
-    // settings are given as what they start with and that they are there, since the JDK writes its version there
+    // the headers of a request, sorted by name as the test server sees it; dc's User-Agent and the h2c settings are
+    // given as what they start with and that they are there, since dc and the JDK write their versions there
     static Map<String, List<String>> headers(Received request) {
         Map<String, List<String>> headers = new TreeMap<>(request.headers());
         headers.computeIfPresent(USER_AGENT, (name, values) -> values.stream()
-                .map(value -> value.startsWith("Java-http-client/") ? "Java-http-client/<version>" : value).toList());
+                .map(value -> value.startsWith("data-collector/") ? "data-collector/<version>" : value).toList());
         headers.computeIfPresent(HTTP2_SETTINGS, (name, values) -> values.stream()
                 .map(value -> value.isEmpty() ? value : "<settings>").toList());
         return headers;
@@ -70,7 +70,7 @@ class RequestPinsTest {
         headers.put(HTTP2_SETTINGS, List.of("<settings>"));
         headers.put(HOST, List.of(URI.create(testServer.testURL("/")).getAuthority()));
         headers.put(UPGRADE, List.of("h2c"));
-        headers.put(USER_AGENT, List.of("Java-http-client/<version>"));
+        headers.put(USER_AGENT, List.of("data-collector/<version>"));
         return headers;
     }
 

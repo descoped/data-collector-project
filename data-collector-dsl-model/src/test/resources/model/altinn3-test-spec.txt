@@ -19,6 +19,8 @@ Specification
         Template "https://platform.tt02.altinn.no"
       headers {}
       certificate null
+      atOnce null
+      rate null
   identities
     JwtIdentity
       id "maskinporten"

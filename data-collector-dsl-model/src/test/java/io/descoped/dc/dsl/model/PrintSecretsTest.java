@@ -79,7 +79,7 @@ class PrintSecretsTest {
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Setting(BROKEN),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
-        return new Specification("S", PLAIN, new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1), "sign", FeatureVersion.of(1))), new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), new Source(new Template("https://example.org"), Map.of("h", List.of(new Template(BROKEN_TEMPLATE),
+        return new Specification("S", PLAIN, new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1), "sign", FeatureVersion.of(1))), new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), Source.unlimited(new Template("https://example.org"), Map.of("h", List.of(new Template(BROKEN_TEMPLATE),
                 new FunctionCall("sign", "hmac", List.of(new Template(BROKEN))))), PLAIN),
                 List.of(new JwtIdentity("grant", PLAIN, new Setting(BROKEN), new Template(BROKEN_TEMPLATE),
                         new Template(BROKEN_TEMPLATE), new Setting(BROKEN), Map.<String, Value>of("c",
