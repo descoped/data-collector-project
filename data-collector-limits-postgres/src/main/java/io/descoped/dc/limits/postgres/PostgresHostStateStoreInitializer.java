@@ -53,8 +53,10 @@ public class PostgresHostStateStoreInitializer implements HostStateStoreInitiali
             throw new IllegalStateException("The password of the store of host state postgres is missing ("
                     + e.getClass().getSimpleName() + ")");
         }
-        if (password.length() == 0) {
-            password.close();
+        if (password == null || password.length() == 0) {
+            if (password != null) {
+                password.close();
+            }
             secrets.close();
             throw new IllegalStateException("The password of the store of host state postgres is empty");
         }
