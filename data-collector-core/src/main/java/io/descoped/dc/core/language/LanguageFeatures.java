@@ -20,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The features of the language dc has, each with its version: the core and {@code api}, which dc builds in, every
@@ -177,6 +176,14 @@ public final class LanguageFeatures {
         return new Version(version.major(), version.minor());
     }
 
+    // the version of a provider the caller took from the providers' own names; none is a mistake of dc's
+    private static Version installed(FeatureVersion version, String kind, String name) {
+        if (version == null) {
+            throw new IllegalArgumentException("No " + kind + " provider gives the name '" + name + "'");
+        }
+        return version(version);
+    }
+
     private static Feature queryLanguage(QueryLanguage language) {
         List<DiagnosticCode> codes = new ArrayList<>();
         codes.add(new DiagnosticCode("query.syntax", "A query the language does not read."));
@@ -208,7 +215,8 @@ public final class LanguageFeatures {
     private static Feature functions(String name, FunctionProviders functions) {
         List<FeatureFunction> schema = new ArrayList<>();
         functions.schema(name).forEach((function, provided) -> schema.add(function(function, provided)));
-        return Feature.functions(name, version(functions.version(name)), functions.meaning(name), schema, List.of(
+        return Feature.functions(name, installed(functions.version(name), "function", name), functions.meaning(name),
+                schema, List.of(
                 new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
                 new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
                         + " function takes.")));
@@ -217,7 +225,8 @@ public final class LanguageFeatures {
     private static Feature signers(String name, SignerProviders signers) {
         List<FeatureSigner> schema = new ArrayList<>();
         signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
-        return Feature.signers(name, version(signers.version(name)), signers.meaning(name), schema, List.of(
+        return Feature.signers(name, installed(signers.version(name), "signer", name), signers.meaning(name), schema,
+                List.of(
                 new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
                 new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
                         + " one it does not take.")));

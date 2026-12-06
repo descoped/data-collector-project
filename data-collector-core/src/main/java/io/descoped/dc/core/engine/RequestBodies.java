@@ -16,8 +16,10 @@ import java.io.ByteArrayOutputStream;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
@@ -105,6 +107,40 @@ final class RequestBodies {
             } catch (java.util.concurrent.ExecutionException | TimeoutException e) {
                 throw new ExecutionException("The body of the request could not be read to sign it", e);
             }
+        }
+
+        /**
+         * Whether the other is a body with the same publisher, {@code Content-Type} and bytes.
+         *
+         * @param other the other
+         * @return whether they are equal
+         */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Body(var otherPublisher, var otherContentType, var otherBytes)
+                    && Objects.equals(publisher, otherPublisher) && Objects.equals(contentType, otherContentType)
+                    && Arrays.equals(bytes, otherBytes);
+        }
+
+        /**
+         * The hash of the publisher, the {@code Content-Type} and the bytes.
+         *
+         * @return the hash
+         */
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(publisher, contentType) + Arrays.hashCode(bytes);
+        }
+
+        /**
+         * The {@code Content-Type} and the size of the bytes; the bytes, which may hold a signed grant, are not shown.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "Body[contentType=" + contentType + ", bytes="
+                    + (bytes == null ? "from its publisher" : bytes.length + " bytes") + "]";
         }
     }
 
