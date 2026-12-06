@@ -16,8 +16,9 @@ import java.util.Objects;
 /**
  * The fetchers of one run: each a provider gives is opened the first time a request of the run fetches through it,
  * once, with the run's {@link FetcherContext}, and every one opened is closed when the run ends. A fetcher that cannot
- * be opened fails the request; one that fails to close is logged by its name and the class of the failure, never its
- * message, which may hold a secret, and the others are closed still.
+ * be opened fails the request, and every later request of the run through it at once, without opening it again; one
+ * that fails to close is logged by its name and the class of the failure, never its message, which may hold a secret,
+ * and the others are closed still.
  */
 final class RunFetchers implements AutoCloseable {
 
@@ -27,6 +28,8 @@ final class RunFetchers implements AutoCloseable {
     private final ConfigurationMap configuration;
     private final Settings settings;
     private final Map<String, Fetcher> open = new LinkedHashMap<>();
+    // the fetchers whose provider failed to open them in this run, with what the failure says
+    private final Map<String, String> failed = new LinkedHashMap<>();
     private boolean closed;
 
     /**
@@ -47,7 +50,8 @@ final class RunFetchers implements AutoCloseable {
      *
      * @param name the name of the fetcher
      * @return the fetcher
-     * @throws ExecutionException when no provider gives the name, the run has ended, or the provider fails to open it
+     * @throws ExecutionException when no provider gives the name, the run has ended, or the provider fails, or failed
+     *                            earlier in the run, to open it
      */
     synchronized Fetcher fetcher(String name) {
         if (closed) {
@@ -57,6 +61,10 @@ final class RunFetchers implements AutoCloseable {
         if (fetcher != null) {
             return fetcher;
         }
+        String failure = failed.get(name);
+        if (failure != null) {
+            throw new ExecutionException(failure);
+        }
         FetcherProvider provider = providers.find(name);
         if (provider == null) {
             throw new ExecutionException("No provider gives the fetcher " + name);
@@ -65,8 +73,9 @@ final class RunFetchers implements AutoCloseable {
             fetcher = Objects.requireNonNull(provider.open(context()), "the fetcher");
         } catch (RuntimeException e) {
             // the provider's message is not shown, nor kept as the cause: it may hold a value of the configuration
-            throw new ExecutionException("The fetcher " + name + " could not be opened: it failed with "
-                    + e.getClass().getName());
+            failure = "The fetcher " + name + " could not be opened: it failed with " + e.getClass().getName();
+            failed.put(name, failure);
+            throw new ExecutionException(failure);
         }
         open.put(name, fetcher);
         return fetcher;

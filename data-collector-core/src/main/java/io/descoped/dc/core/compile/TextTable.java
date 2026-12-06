@@ -175,16 +175,17 @@ final class TextTable {
     /**
      * Checks a {@code fetch with}: it names a fetcher the uses line names and dc has, never {@code http}; it gives
      * every option the fetcher requires and no other, each of its type, and the fetcher's own check finds nothing
-     * wrong with those the text writes; and the request has no login and no signer, nor goes, as its text says, to a
-     * source that signs. The problems with the options are one diagnostic.
+     * wrong with those the text writes; and the request has no login, no signer and no secret header of its own, nor
+     * goes, as its text says, to a source that signs. The problems with the options are one diagnostic.
      *
-     * @param at          the address of the request
-     * @param fetch       the fetch, or {@code null}
-     * @param credentials whether the request names a login or a signer of its own
-     * @param sourceSigns whether the request goes to the source's origin, as its URL starts with {@code /}, and the
-     *                    source has a signer
+     * @param at            the address of the request
+     * @param fetch         the fetch, or {@code null}
+     * @param credentials   whether the request names a login or a signer of its own
+     * @param sourceSigns   whether the request goes to the source's origin, as its URL starts with {@code /}, and the
+     *                      source has a signer
+     * @param secretHeaders the names of the request's own headers that are secret, by their names or by what they hold
      */
-    void fetch(StepAddress at, Fetch fetch, boolean credentials, boolean sourceSigns) {
+    void fetch(StepAddress at, Fetch fetch, boolean credentials, boolean sourceSigns, List<String> secretHeaders) {
         if (fetch == null) {
             return;
         }
@@ -209,6 +210,10 @@ final class TextTable {
                     + (credentials ? "names a login or a signer" : "goes to the source, whose signer would sign it")
                     + ": a fetcher may make requests of its own, which dc cannot sign; such a request fetches"
                     + " through http");
+        } else if (!secretHeaders.isEmpty()) {
+            report(at, FETCH, FetchCodes.CREDENTIALS, null, "A request through the fetcher " + name + " has the"
+                    + " secret header " + String.join(", ", secretHeaders) + ": no secret goes to another fetcher"
+                    + " than http, which may send it on to another origin; such a request fetches through http");
         }
         List<String> problems = optionProblems(name, fetch);
         if (!problems.isEmpty()) {

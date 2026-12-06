@@ -652,17 +652,25 @@ get page "https://site.example/items.json" {
   take, and a value the text writes of another type than the option's, and then what the fetcher's own check finds
   wrong with the options the text writes (`fetch.options`, one diagnostic with every problem). An option given as a
   name or a setting is checked by the fetcher in the run.
-- **No credentials go through another fetcher.** A fetcher may make requests of its own (a browser fetches a page's
-  scripts and images), which dc cannot sign. A request through another fetcher than `http` that names a login
-  (`auth`) or a signer (`signed by`) is refused before the run (`fetch.credentials`), and so is one whose URL starts
-  with `/` when the source has a signer; one that the source's signer would sign as the run fills its URL in fails
-  at the request, before it is sent. The source's headers go to the fetcher as they go with any request to the
-  origin of the source's URL ([Where credentials go](#where-credentials-go)).
+- **No secret goes through another fetcher.** A fetcher may make requests of its own (a browser fetches a page's
+  scripts and images), which dc cannot sign and whose origins dc does not choose. A request through another fetcher
+  than `http` that names a login (`auth`) or a signer (`signed by`) is refused before the run (`fetch.credentials`),
+  and so is one whose URL starts with `/` when the source has a signer; one that the source's signer would sign as
+  the run fills its URL in fails at the request, before it is sent.
+- **Only the request's own headers go to it.** The fetcher is given the request's own `header` lines, its body's
+  `Content-Type` and dc's `User-Agent`: never the source's headers or the worker's, which go only with requests
+  through `http` ([Where credentials go](#where-credentials-go)). A header of the request's own that is secret, by its
+  name (`Authorization`, `Cookie`, a name with `key`, `token`, `secret`, `signature` or `password` in it) or by what it
+  holds (a setting, a call, a secret name), is refused before the run (`fetch.credentials`), and a header a
+  deployment's `data.collector.secret-headers` makes secret fails the request before it is sent. A fetcher sends the
+  headers it is given only to the origin of the request's URL, never with a redirect or a sub-resource to another.
 - **Around the fetch nothing changes.** The headers, where they go, the source's limits (`at most`), the attempts and
   their waits, a busy source, `accept` and `retry while` are dc's and act on what any fetcher gives. A fetcher is
-  given each attempt with the request's method, URL, headers, body and the values of its options; an attempt that
-  takes longer than `data.collector.http.request.timeout.seconds` is cancelled and counts as failed, as one that
-  throws does. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's
+  given each attempt with the request's method, URL, own headers, body and the values of its options; an attempt
+  that takes longer than `data.collector.http.request.timeout.seconds` is cancelled and counts as failed, as one that
+  throws does, and the file of an answer that still comes after is deleted. A fetcher that its provider cannot open
+  fails the request at once, with no more attempts, and every later request of the run through it, without being
+  opened again. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's
   `401` act only on a fetch with one.
 - **What is stored.** The body a fetcher gives is stored as `http`'s is, with the content type the fetcher gives, or
   its `Content-Type` header, or `application/octet-stream`. The manifest of a document fetched through another fetcher
@@ -1035,7 +1043,7 @@ Besides [the core's](core.md#slots):
 | `header` | `request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
 | `auth` | `request`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
-| `fetch` | `request`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it. |
+| `fetch` | `request`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's. |
 | `body` | `request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
 | `part` | `request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
 | `retry` | `request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
@@ -1048,7 +1056,7 @@ Besides [the core's](core.md#slots):
 | `header` | `feed`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
 | `auth` | `feed`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `feed`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
-| `fetch` | `feed`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it. |
+| `fetch` | `feed`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's. |
 | `retry` | `feed`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
 | `accept` | `feed`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
 | `start` | `feed`, the start | `"start" name "=" ( value \| "get" value query )` | required; once | The paging value of the first page, or a request that finds it; a feed that resumes starts where it stopped instead. |
@@ -1120,7 +1128,7 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `check.header-case` | Two headers whose names differ only in case; a warning. |
 | `check.too-large` | A model larger than the checks follow. |
 | `fetch.unknown` | A fetch with that names http, which is never named, or a name that is not a fetcher dc has. |
-| `fetch.credentials` | A request through another fetcher than http that names a login or a signer, or that the source's signer would sign. |
+| `fetch.credentials` | A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own. |
 | `lower.body-not-sent` | A get or a delete with a body. |
 | `lower.retry-not-taken` | A retry on a request that is not a get. |
 | `lower.unknown-charset` | A part that names a charset the JDK does not have. |

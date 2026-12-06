@@ -15,7 +15,9 @@ import java.io.IOException;
 public interface Fetcher extends AutoCloseable {
 
     /**
-     * Fetches one attempt of a request.
+     * Fetches one attempt of a request. The headers of the request ({@link FetchRequest#headers()}) go only to the
+     * origin of its URL: a fetcher never sends them with a redirect, or with a request of its own for a sub-resource,
+     * to another origin.
      *
      * @param request the attempt
      * @return what was fetched

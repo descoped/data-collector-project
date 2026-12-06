@@ -859,7 +859,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it.",
+      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's.",
       "codes": ["fetch.unknown", "fetch.credentials", "model.duplicate-argument"]
     },
     {
@@ -1179,7 +1179,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it.",
+      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's.",
       "codes": ["fetch.unknown", "fetch.credentials", "model.duplicate-argument"]
     },
     {
@@ -1757,7 +1757,7 @@
     {"code": "check.header-case", "meaning": "Two headers whose names differ only in case; a warning."},
     {"code": "check.too-large", "meaning": "A model larger than the checks follow."},
     {"code": "fetch.unknown", "meaning": "A fetch with that names http, which is never named, or a name that is not a fetcher dc has."},
-    {"code": "fetch.credentials", "meaning": "A request through another fetcher than http that names a login or a signer, or that the source's signer would sign."},
+    {"code": "fetch.credentials", "meaning": "A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own."},
     {"code": "lower.body-not-sent", "meaning": "A get or a delete with a body."},
     {"code": "lower.retry-not-taken", "meaning": "A retry on a request that is not a get."},
     {"code": "lower.unknown-charset", "meaning": "A part that names a charset the JDK does not have."},

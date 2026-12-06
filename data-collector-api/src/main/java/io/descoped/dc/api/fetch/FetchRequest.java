@@ -74,7 +74,10 @@ public final class FetchRequest {
     }
 
     /**
-     * The headers by name, in the order dc sends them.
+     * The headers by name, in the order dc sends them: the request's own {@code header} lines, its body's
+     * {@code Content-Type} and dc's {@code User-Agent}, never the source's or the worker's headers, a login's or a
+     * signature, and none that is secret. A fetcher sends them only to the origin of the request's URL, never to a
+     * redirect or a sub-resource on another origin.
      *
      * @return an unmodifiable map
      */

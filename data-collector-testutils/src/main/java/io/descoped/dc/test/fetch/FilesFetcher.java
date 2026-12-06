@@ -101,9 +101,16 @@ public final class FilesFetcher implements FetcherProvider {
             if (!(request.options().get(ROOT) instanceof String written)) {
                 throw new IOException("The fetcher files is given no root");
             }
-            Path root = Path.of(written).toAbsolutePath().normalize();
             String path = request.url().getPath();
-            Path file = root.resolve(path.startsWith("/") ? path.substring(1) : path).normalize();
+            Path root;
+            Path file;
+            try {
+                // the real paths, so that neither a .. nor a link leads out of the folder
+                root = Path.of(written).toRealPath();
+                file = root.resolve(path.startsWith("/") ? path.substring(1) : path).toRealPath();
+            } catch (IOException _) {
+                throw new IOException("The fetcher files has no file for the path of the request");
+            }
             if (!file.startsWith(root) || !Files.isRegularFile(file)) {
                 throw new IOException("The fetcher files has no file for the path of the request");
             }

@@ -982,9 +982,11 @@ public final class FilesFetcher implements FetcherProvider {
 - **The context** (`FetcherContext`) has the timeout of an attempt (`data.collector.http.request.timeout.seconds`),
   dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
   configuration may be a secret: never log one.
-- **An attempt** (`FetchRequest`) has the method, the URL, every header dc sends with it (the source's, the request's
-  own and dc's `User-Agent`, as far as they go to the URL's origin), the body's bytes, the values of the options by
-  their names (a setting that is not set is `null`) and which attempt it is, from 1. dc keeps everything around it:
+- **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
+  dc's `User-Agent` (never the source's or the worker's headers, and none that is secret), the body's bytes, the
+  values of the options by their names (a setting that is not set is `null`) and which attempt it is, from 1. A
+  fetcher sends the headers only to the origin of the request's URL, never with a redirect or a sub-resource to
+  another origin. dc keeps everything around it:
   the order of the requests, where headers go, the source's limits, the attempts and their waits, `accept` and
   `retry while`, and what is stored. A fetcher never writes the stream.
 - **What it gives** (`Fetched`): the URL it ended at, the status when the source gave one (`OptionalInt.empty()` for
@@ -994,11 +996,14 @@ public final class FilesFetcher implements FetcherProvider {
   itself, and records the fetcher's name and the final URL beside it.
 - **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
   attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
-  the timeout, so a fetcher stops when interrupted. A fetcher is called from many threads at once, and dc closes it
+  the timeout, so a fetcher stops when interrupted; a file it still gives after is deleted. A provider whose `open`
+  throws fails every request of the run through it, at once, and is not asked again in that run. A fetcher is called from many threads at once, and dc closes it
   (`close()`, nothing by default) when the run ends.
-- **No credentials.** A request through another fetcher than `http` has no login and no signer, and the source's
-  signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its own, which dc
-  cannot sign. A dry run never calls a fetcher.
+- **No credentials.** A request through another fetcher than `http` has no login, no signer and no secret header,
+  and the source's signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its
+  own, which dc cannot sign. A dry run never calls a fetcher. `ScriptedFetcher` (`scripted 1`, data-collector-testutils)
+  answers as its options say (a status, a body as a file, a delay, failures) and keeps a journal of what it was
+  given, for tests; `FetchAttemptsTest` runs it.
 
 Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and
 `META-INF/services/io.descoped.dc.api.fetch.FetcherProvider`, with a public constructor without parameters. The engine

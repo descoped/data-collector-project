@@ -338,7 +338,8 @@ public final class ApiFeature {
                             sign("("), option(repeat(slot("fetch-option", "an option of the fetcher"))), sign(")"))
                     .means("The fetcher the request fetches through, with its options, in place of http, dc's own;"
                             + " without the line a request fetches through http. A request through another fetcher"
-                            + " has no login and no signer, and the source's signer does not sign it.")
+                            + " has no login, no signer and no secret header, the source's signer does not sign it,"
+                            + " and only its own headers go to the fetcher, never the source's.")
                     .codes("fetch.unknown", "fetch.credentials", "model.duplicate-argument").build());
         }
         lines.add(word("body", in, REQUEST_LINE, 0).once().excludes("part")
@@ -513,7 +514,8 @@ public final class ApiFeature {
                 new DiagnosticCode("fetch.unknown", "A fetch with that names http, which is never named, or a name"
                         + " that is not a fetcher dc has."),
                 new DiagnosticCode("fetch.credentials", "A request through another fetcher than http that names a"
-                        + " login or a signer, or that the source's signer would sign."),
+                        + " login or a signer, that the source's signer would sign, or that has a secret header of its"
+                        + " own."),
                 new DiagnosticCode("lower.body-not-sent", "A get or a delete with a body."),
                 new DiagnosticCode("lower.retry-not-taken", "A retry on a request that is not a get."),
                 new DiagnosticCode("lower.unknown-charset", "A part that names a charset the JDK does not have."),

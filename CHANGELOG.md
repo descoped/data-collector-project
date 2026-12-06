@@ -310,8 +310,11 @@ may change. Every such change is listed here.
   the fetch nothing changes: headers, the source's limits, attempts and waits, `accept` and `retry while`, which act
   only on a fetch with a status; a fetch without one is a success. Before the run: `fetch.unknown` (`http` named, or
   no such fetcher), `fetch.options` (an option missing, unknown, of another type, or refused by the fetcher's check),
-  `fetch.credentials` (a request through another fetcher with a login or a signer, the source's too). A dry run calls
-  no fetcher. The provider's JSON document is `<name>-<version>.json` (kind `fetcher`, member `options` in
+  `fetch.credentials` (a request through another fetcher with a login or a signer, the source's too, or with a secret
+  header of its own). Security: no secret reaches another fetcher than `http`. It is given only the request's own
+  `header` lines, never the source's or the worker's headers, and none of them is secret; it sends them only to the
+  origin of the request's URL. A fetcher that cannot be opened fails every request of the run through it at once, and
+  the file of an answer that comes after its attempt was cancelled is deleted. A dry run calls no fetcher. The provider's JSON document is `<name>-<version>.json` (kind `fetcher`, member `options` in
   `docs/language/feature.schema.json`), and `GET /language` lists it after the signers. The test fetcher
   `FilesFetcher` (`files 1`, data-collector-testutils) answers from a folder of files. See
   [Fetchers](docs/language/api.md#fetchers) and [the developer guide](docs/developer-guide.md#fetchers).

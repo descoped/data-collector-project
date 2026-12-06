@@ -19,9 +19,9 @@ public final class FetchCodes {
     public static final String OPTIONS = "fetch.options";
 
     /**
-     * A request through another fetcher than {@code http} that names a login or a signer, or whose URL, as its text
-     * says, goes to the source when the source has a signer: a fetcher may make requests of its own, which dc cannot
-     * sign.
+     * A request through another fetcher than {@code http} that names a login or a signer, whose URL, as its text says,
+     * goes to the source when the source has a signer, or that has a header of its own that is secret, by its name or
+     * by what it holds: a fetcher may make requests of its own, which dc cannot sign, and no secret goes to it.
      */
     public static final String CREDENTIALS = "fetch.credentials";
 

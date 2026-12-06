@@ -91,12 +91,14 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>
  * A request fetches through {@code http}, dc's own fetcher, the {@link Client}, unless it names another
  * ({@code fetch with}): then each attempt is given to that fetcher of the run ({@link RunFetchers}) as a
- * {@link FetchRequest}, with the request's method, URL, headers, body and the values of the options, and everything
- * around the attempt is as for {@code http}: the headers and where they go, the source's limits, the waits and the
- * attempts. A fetcher's attempt that takes longer than the request timeout is cancelled, its thread interrupted. A
- * fetch without a status is a success: {@code accept}, {@code retry while}, a busy source's wait and a login's
- * {@code 401} act only on a fetch with one. A request through another fetcher that a signer would sign, the source's,
- * fails before it is sent. What a fetch gives is recorded as {@link FetchInfo}: for {@code http} as before, the status
+ * {@link FetchRequest}, with the request's method, URL, body, the values of the options and its own headers only:
+ * neither the source's headers nor the worker's go to such a fetcher, as no login and no signer does, so no secret of
+ * the source reaches it. Everything around the attempt is as for {@code http}: the source's limits, the waits and the
+ * attempts. A fetcher's attempt that takes longer than the request timeout is cancelled, its thread interrupted, and a
+ * file it still gives after is deleted. A fetch without a status is a success: {@code accept}, {@code retry while}, a
+ * busy source's wait and a login's {@code 401} act only on a fetch with one. A request through another fetcher that a
+ * signer would sign, the source's, or with a secret header of its own, fails before it is sent; so does every request
+ * through a fetcher that could not be opened in the run, without another attempt. What a fetch gives is recorded as {@link FetchInfo}: for {@code http} as before, the status
  * and the masked headers; for another fetcher its name, the URL it ended at, its status when it has one and what it
  * reports.
  * <p>
@@ -273,9 +275,10 @@ final class RequestSender {
             return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null);
         }
         boolean toSource = credentials.origins().toSource(url);
-        // the source's headers go to its origin only; without a source, the worker's go with every request
+        // the source's headers go to its origin only; without a source, the worker's go with every request; neither
+        // goes through another fetcher than http
         List<Map.Entry<String, String>> shared = new ArrayList<>();
-        if (toSource || source == null) {
+        if ((toSource || source == null) && function.fetch() == null) {
             if (!sourceHeaders.isEmpty()) {
                 fill(shared, parameters, sourceHeaders, "the source's headers");
             } else {
@@ -293,7 +296,7 @@ final class RequestSender {
         if (signer == null && toSource) {
             signer = sourceSigner;
         }
-        return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer,
+        return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer, own,
                 variables));
     }
 
@@ -301,7 +304,7 @@ final class RequestSender {
     // which answers with the saved response. A request that a signer would sign, or with a login, fails: a fetcher
     // may make requests of its own, which dc cannot sign
     private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer,
-                               Map<String, Object> variables) {
+                               List<Map.Entry<String, String>> own, Map<String, Object> variables) {
         Fetch fetch = function.fetch();
         if (fetch == null || fetchers == null) {
             return null;
@@ -310,6 +313,14 @@ final class RequestSender {
             throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has a login or a"
                     + " signer, the source's or its own: a fetcher may make requests of its own, which dc cannot"
                     + " sign");
+        }
+        // a header that is secret by its name, or by what it holds (the run's masking knows both), never goes to a
+        // fetcher of a provider: it may send it on to another origin
+        for (Map.Entry<String, String> header : own) {
+            if (settings.masking().isSecret(header.getKey())) {
+                throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has the secret"
+                        + " header " + header.getKey() + ": no secret goes to another fetcher than http");
+            }
         }
         Map<String, Object> options = new LinkedHashMap<>();
         fetch.options().forEach((name, option) -> options.put(name, values.argument(option, variables,
@@ -328,6 +339,45 @@ final class RequestSender {
         @Override
         public String toString() {
             return "Fetching[" + fetcher + ", options=" + options.keySet() + "]";
+        }
+    }
+
+    /**
+     * The attempt of a fetcher of a provider, run on a thread of its own. When it is not waited for any more (a timeout,
+     * a stop) it is cancelled; what the fetcher still gives after, or gave just as it was abandoned, has its file
+     * deleted, by the task when the cancel came first and by {@link #abandon()} when the answer did.
+     */
+    private static final class FetchTask extends FutureTask<io.descoped.dc.api.fetch.Fetched> {
+
+        FetchTask(java.util.concurrent.Callable<io.descoped.dc.api.fetch.Fetched> fetch) {
+            super(fetch);
+        }
+
+        @Override
+        protected void set(io.descoped.dc.api.fetch.Fetched fetched) {
+            super.set(fetched);
+            if (isCancelled()) {
+                delete(fetched);
+            }
+        }
+
+        // cancels the attempt; an answer that came before the cancel is not read, and its file is deleted
+        void abandon() {
+            if (!cancel(true) && state() == State.SUCCESS) {
+                delete(resultNow());
+            }
+        }
+
+        // deletes the file of what a fetcher gave, when it gave one
+        static void delete(io.descoped.dc.api.fetch.Fetched fetched) {
+            Path given = fetched == null ? null : fetched.file().orElse(null);
+            if (given != null) {
+                try {
+                    Files.deleteIfExists(given);
+                } catch (IOException _) {
+                    LOG.warn("A file a fetcher gave could not be deleted: {}", given.getFileName());
+                }
+            }
         }
     }
 
@@ -706,20 +756,27 @@ final class RequestSender {
         // request timeout; its body to the file of an item stream, or into memory, and a file it gave deleted
         private Response fetched() {
             Fetching fetching = prepared.fetching;
-            Fetcher fetcher = fetchers.fetcher(fetching.fetcher());
+            Fetcher fetcher;
+            try {
+                fetcher = fetchers.fetcher(fetching.fetcher());
+            } catch (RuntimeException e) {
+                // a fetcher that could not be opened is not tried again
+                noMoreAttempts = true;
+                throw e;
+            }
             FetchRequest fetchRequest = new FetchRequest(request.method().name(), URI.create(request.url()),
                     request.headers().asMap(), prepared.bodyBytes(), fetching.options(), attempt);
-            FutureTask<io.descoped.dc.api.fetch.Fetched> task = new FutureTask<>(() -> fetcher.fetch(fetchRequest));
+            FetchTask task = new FetchTask(() -> fetcher.fetch(fetchRequest));
             Thread.ofVirtual().name("dc-fetch-" + fetching.fetcher()).start(task);
             io.descoped.dc.api.fetch.Fetched fetched;
             try {
                 fetched = task.get(settings.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
-                task.cancel(true);
+                task.abandon();
                 Thread.currentThread().interrupt();
                 throw new ExecutionException(e);
             } catch (TimeoutException e) {
-                task.cancel(true);
+                task.abandon();
                 throw new ExecutionException(e);
             } catch (java.util.concurrent.ExecutionException e) {
                 throw unchecked(e.getCause());
@@ -756,13 +813,7 @@ final class RequestSender {
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             } finally {
-                if (given != null) {
-                    try {
-                        Files.deleteIfExists(given);
-                    } catch (IOException _) {
-                        LOG.warn("A file a fetcher gave could not be deleted: {}", given.getFileName());
-                    }
-                }
+                FetchTask.delete(fetched);
             }
         }
 

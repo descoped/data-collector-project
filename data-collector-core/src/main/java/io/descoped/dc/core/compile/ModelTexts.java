@@ -1,8 +1,10 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -25,11 +27,13 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.value.FunctionProviders;
-import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionProviders;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,6 +84,8 @@ final class ModelTexts {
     private final TextTable table;
     private final Set<String> reached = new LinkedHashSet<>();
     private final Set<String> logins = new LinkedHashSet<>();
+    // the names the specification makes secret, made when a fetch with first needs them
+    private Secrets secrets;
 
     private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions,
                        SignerProviders signers, FetcherProviders fetchers, LanguageFeatures features) {
@@ -137,8 +143,21 @@ final class ModelTexts {
         sending(request.url(), request.headers(), request.body(), request.accept(), at);
         table.signer(at, SIGNER, request.signer());
         table.fetch(at, request.fetch(), request.login() != null || request.signer() != null,
-                toSigningSource(request.url()));
+                toSigningSource(request.url()), secretHeaders(request.fetch(), request.id(), request.headers()));
         steps(request.steps(), at);
+    }
+
+    // the names of a function's own headers that are secret, by their names (the secret headers dc knows without a
+    // configuration) or by what they hold (a setting, a call, a secret name), when it fetches through a fetcher
+    private List<String> secretHeaders(Fetch fetch, String function, Map<String, List<Value>> headers) {
+        if (fetch == null || headers.isEmpty()) {
+            return List.of();
+        }
+        if (secrets == null) {
+            secrets = Secrets.of((ConfigurationMap) null, model);
+        }
+        Masking masking = secrets.in(function);
+        return headers.keySet().stream().filter(masking::isSecret).toList();
     }
 
     // whether a URL goes, as its text says, to the source's origin (it starts with /) and the source has a signer
@@ -235,7 +254,8 @@ final class ModelTexts {
         sending(feed.url(), feed.headers(), null, feed.accept(), at);
         table.signer(at, SIGNER, feed.signer());
         table.fetch(at, feed.fetch(), feed.login() != null || feed.signer() != null,
-                toSigningSource(feed.url()) || (start.isRequest() && toSigningSource(start.url())));
+                toSigningSource(feed.url()) || (start.isRequest() && toSigningSource(start.url())),
+                secretHeaders(feed.fetch(), feed.id(), feed.headers()));
         steps(feed.steps(), at);
         query(feed.next().query(), at.part("next").part("query"), false);
         if (feed.stop() != null) {

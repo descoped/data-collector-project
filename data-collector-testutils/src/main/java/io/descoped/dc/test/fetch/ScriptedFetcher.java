@@ -1,0 +1,277 @@
+package io.descoped.dc.test.fetch;
+
+import io.descoped.dc.api.fetch.FetchRequest;
+import io.descoped.dc.api.fetch.Fetched;
+import io.descoped.dc.api.fetch.Fetcher;
+import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.function.ArgumentType;
+import io.descoped.dc.api.model.FeatureVersion;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * A test fetcher, {@code scripted 1}, whose options say how it answers each request: with a status or none, a body in
+ * memory or as a file, after a delay, after failing its first calls with an {@link IOException}. It writes what it is
+ * given and what it does in a {@link Journal}, which a test names in the worker's configuration
+ * ({@value #JOURNAL_KEY}) and reads after the run. It is registered where a test wants it, as {@link FilesFetcher} is.
+ * <pre>
+ * uses api 1, jq 1, scripted 1
+ * get page "https://site.example/items" {
+ *   fetch with scripted(status = '429, 200', retryAfter = 1, body = '{"items": []}')
+ *   ...
+ * }
+ * </pre>
+ * The options, all optional:
+ * <ul>
+ *     <li>{@code status}: the status of each call of a URL, in order, the last for every later call, as
+ *     {@code '429, 200'}; without it the answer has no status;</li>
+ *     <li>{@code retryAfter}: the seconds of a {@code Retry-After} header on a {@code 429} or a {@code 503};</li>
+ *     <li>{@code body}: the body, {@code {}} without it; {@code contentType}: its type, {@code application/json}
+ *     without it;</li>
+ *     <li>{@code file}: {@code true} gives the body as a file, in {@code folder} when it is given;</li>
+ *     <li>{@code delay}: the milliseconds it waits before it answers; with {@code stubborn = true} it waits them out
+ *     even when its thread is interrupted, and answers after;</li>
+ *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException}.</li>
+ * </ul>
+ * With {@value #FAIL_OPEN_KEY} {@code true} in the configuration, its provider fails to open it.
+ */
+public final class ScriptedFetcher implements FetcherProvider {
+
+    /**
+     * The name of the fetcher.
+     */
+    public static final String NAME = "scripted";
+
+    /**
+     * The key of the configuration that names the journal of a run.
+     */
+    public static final String JOURNAL_KEY = "scripted.journal";
+
+    /**
+     * The key of the configuration that, {@code true}, makes the provider fail to open the fetcher.
+     */
+    public static final String FAIL_OPEN_KEY = "scripted.fail-open";
+
+    private static final Map<String, Journal> JOURNALS = new ConcurrentHashMap<>();
+
+    /**
+     * Creates the provider, as the service loader does.
+     */
+    public ScriptedFetcher() {
+        // the fetcher holds nothing until it is opened
+    }
+
+    /**
+     * The journal of a name, made the first time it is asked for.
+     *
+     * @param name the name, as the configuration gives it under {@value #JOURNAL_KEY}
+     * @return the journal
+     */
+    public static Journal journal(String name) {
+        return JOURNALS.computeIfAbsent(name, _ -> new Journal());
+    }
+
+    @Override
+    public String name() {
+        return NAME;
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "Answers each request as its options say, for the tests of dc's fetchers.";
+    }
+
+    @Override
+    public List<FetcherOption> options() {
+        return List.of(
+                new FetcherOption("status", ArgumentType.TEXT, "the status of each call of a URL, in order", false),
+                new FetcherOption("retryAfter", ArgumentType.WHOLE_NUMBER, "the seconds of a Retry-After", false),
+                new FetcherOption("body", ArgumentType.TEXT, "the body", false),
+                new FetcherOption("contentType", ArgumentType.TEXT, "the type of the body", false),
+                new FetcherOption("file", ArgumentType.BOOLEAN, "whether the body is given as a file", false),
+                new FetcherOption("folder", ArgumentType.TEXT, "the folder of the files", false),
+                new FetcherOption("delay", ArgumentType.WHOLE_NUMBER, "the milliseconds before the answer", false),
+                new FetcherOption("stubborn", ArgumentType.BOOLEAN, "whether the delay outlasts an interrupt", false),
+                new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false));
+    }
+
+    @Override
+    public Fetcher open(FetcherContext context) {
+        Journal journal = journal(context.configuration(JOURNAL_KEY).orElse("default"));
+        journal.opens.incrementAndGet();
+        if (context.configuration(FAIL_OPEN_KEY).map(Boolean::parseBoolean).orElse(false)) {
+            throw new IllegalStateException("the scripted fetcher is told not to open");
+        }
+        return new Scripted(journal);
+    }
+
+    /**
+     * What the fetchers of a run were given and did.
+     */
+    public static final class Journal {
+
+        private final AtomicInteger opens = new AtomicInteger();
+        private final AtomicInteger closes = new AtomicInteger();
+        private final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
+        private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
+
+        private Journal() {
+        }
+
+        /**
+         * How many times a provider was asked to open the fetcher, also when it failed to.
+         *
+         * @return the count
+         */
+        public int opens() {
+            return opens.get();
+        }
+
+        /**
+         * How many times the fetcher was closed.
+         *
+         * @return the count
+         */
+        public int closes() {
+            return closes.get();
+        }
+
+        /**
+         * Each call of the fetcher, in the order they came.
+         *
+         * @return a copy of the calls
+         */
+        public List<Call> calls() {
+            synchronized (calls) {
+                return List.copyOf(calls);
+            }
+        }
+
+        /**
+         * Each file the fetcher gave, or made before it was interrupted.
+         *
+         * @return a copy of the paths
+         */
+        public List<Path> files() {
+            synchronized (files) {
+                return List.copyOf(files);
+            }
+        }
+    }
+
+    /**
+     * One call of the fetcher.
+     *
+     * @param url     the URL
+     * @param headers the headers it was given
+     * @param attempt the attempt, as dc counts it
+     * @param nanos   when it came, by {@link System#nanoTime()}
+     */
+    public record Call(String url, Map<String, List<String>> headers, int attempt, long nanos) {
+    }
+
+    // the fetcher of a run: each URL has its count of calls, which picks the status and the failures
+    private static final class Scripted implements Fetcher {
+
+        private final Journal journal;
+        private final Map<String, AtomicInteger> counts = new ConcurrentHashMap<>();
+
+        Scripted(Journal journal) {
+            this.journal = journal;
+        }
+
+        @Override
+        public Fetched fetch(FetchRequest request) throws IOException, InterruptedException {
+            String url = request.url().toString();
+            journal.calls.add(new Call(url, request.headers(), request.attempt(), System.nanoTime()));
+            int call = counts.computeIfAbsent(url, _ -> new AtomicInteger()).getAndIncrement();
+            Map<String, Object> options = request.options();
+            if (call < whole(options.get("failures"), 0)) {
+                throw new IOException("The scripted fetcher fails call " + (call + 1));
+            }
+            byte[] body = (options.get("body") instanceof String text ? text : "{}")
+                    .getBytes(StandardCharsets.UTF_8);
+            String contentType = options.get("contentType") instanceof String type ? type : "application/json";
+            Path file = null;
+            if (Boolean.TRUE.equals(options.get("file"))) {
+                file = options.get("folder") instanceof String folder
+                        ? Files.createTempFile(Path.of(folder), "scripted-", ".body")
+                        : Files.createTempFile("scripted-", ".body");
+                Files.write(file, body);
+                journal.files.add(file);
+            }
+            pause(whole(options.get("delay"), 0), Boolean.TRUE.equals(options.get("stubborn")));
+            OptionalInt status = status(options.get("status"), call);
+            Map<String, List<String>> headers = new LinkedHashMap<>();
+            headers.put("Content-Type", List.of(contentType));
+            int retryAfter = whole(options.get("retryAfter"), -1);
+            if (retryAfter >= 0 && status.isPresent() && (status.getAsInt() == 429 || status.getAsInt() == 503)) {
+                headers.put("Retry-After", List.of(String.valueOf(retryAfter)));
+            }
+            Map<String, String> details = Map.of("call", String.valueOf(call + 1));
+            return file == null
+                    ? Fetched.bytes(request.url(), status, headers, contentType, body, details)
+                    : Fetched.file(request.url(), status, headers, contentType, file, details);
+        }
+
+        @Override
+        public void close() {
+            journal.closes.incrementAndGet();
+        }
+
+        // the delay; a stubborn one is waited out, and the interrupt it outlasted is kept
+        private static void pause(int millis, boolean stubborn) throws InterruptedException {
+            if (millis <= 0) {
+                return;
+            }
+            if (!stubborn) {
+                TimeUnit.MILLISECONDS.sleep(millis);
+                return;
+            }
+            long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
+            boolean interrupted = false;
+            for (long left = end - System.nanoTime(); left > 0; left = end - System.nanoTime()) {
+                try {
+                    TimeUnit.NANOSECONDS.sleep(left);
+                } catch (InterruptedException _) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        // the status of a call: the one at its place in the list, or the last
+        private static OptionalInt status(Object written, int call) {
+            if (!(written instanceof String text) || text.isBlank()) {
+                return OptionalInt.empty();
+            }
+            String[] statuses = text.split(",");
+            return OptionalInt.of(Integer.parseInt(statuses[Math.min(call, statuses.length - 1)].strip()));
+        }
+
+        private static int whole(Object value, int otherwise) {
+            return value instanceof Long number ? number.intValue() : otherwise;
+        }
+    }
+}
