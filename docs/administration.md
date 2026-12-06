@@ -54,7 +54,7 @@ services:
 
 Every key is listed in `GET /health?config`, with its value masked: configuration values never reach health output. A specification reads only the keys that start with
 `spec.`, without that prefix: `spec.maskinporten.clientId` is `setting 'maskinporten.clientId'` (see [Specification
-language](specification-language.md#values)). Values a specification needs, client ids and credentials of the services
+language](language/core.md#values)). Values a specification needs, client ids and credentials of the services
 it
 reads included, are configured under `spec.`; nothing else is visible to it.
 
@@ -769,7 +769,7 @@ rawdata.encryption.salt=<name of the secret with the salt>
 ## Client certificates
 
 Specifications that call services with client certificates (business certificates, Maskinporten) name a certificate
-bundle with `certificate` and the `bundle` of an identity (see [Specification language](specification-language.md#identities)). The server loads bundles
+bundle with `certificate` and the `bundle` of an identity (see [Specification language](language/api.md#identities)). The server loads bundles
 in one of two ways, each time a task starts.
 
 ### From a directory

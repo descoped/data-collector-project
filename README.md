@@ -46,7 +46,7 @@ make stop-filesystem-dev
 | Guide | Contents |
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
-| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar, the mistakes the parser reports, and what each part does when it runs: requests, paging, items, queries, values, positions |
+| [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |

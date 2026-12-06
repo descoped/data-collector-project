@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * formats to itself again ({@link FormatCheck}); each rule of the layout has a pair of golden files,
  * {@code src/test/resources/formatting/input/<rule>.dc} and its formatted text
  * {@code src/test/resources/formatting/output/<rule>.dc}, named for the rule's number and name in
- * {@code docs/specification-language.md}; a text with names written as strings and the escapes of a string has its
+ * {@code docs/language/core.md}; a text with names written as strings and the escapes of a string has its
  * pair too, {@code src/test/resources/strings/names-and-escapes.dc} and
  * {@code src/test/resources/formatting/output/names-and-escapes.dc}, and prints them as written; a text with mistakes
  * is not formatted; and the limits hold.
@@ -123,7 +123,7 @@ class FormatterTest {
 
     private static String formattingSection() {
         try {
-            String document = Files.readString(GrammarTest.repository().resolve("docs/specification-language.md"));
+            String document = Files.readString(GrammarTest.repository().resolve(GrammarTest.CORE));
             return document.split("## Formatting", 2)[1].split("\n## ", 2)[0];
         } catch (IOException e) {
             throw new UncheckedIOException(e);

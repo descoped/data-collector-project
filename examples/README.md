@@ -10,7 +10,7 @@ it. The `Makefile` drives both: it starts a setup, submits a specification, and 
 - [Make targets](#make-targets)
 
 For how the server is configured, see [Administration](../docs/administration.md). For the text of a specification, see
-[Specification language](../docs/specification-language.md).
+[Specification language](../docs/language/README.md).
 
 ## Requirements
 
@@ -67,7 +67,7 @@ pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which
 
 ## Specifications
 
-`specs/` holds specifications for real APIs, in the [specification language](../docs/specification-language.md),
+`specs/` holds specifications for real APIs, in the [specification language](../docs/language/README.md),
 the text the server takes as the body of `PUT /tasks`. The tests run each of them: core's golden runs replay every one
 against a recording, and the server checks that each is valid.
 

@@ -23,13 +23,13 @@ may change. Every such change is listed here.
   every comment and the blank lines between statements. The parser never throws for a mistake in the text, reports
   each mistake once and goes on, never shows the text of a string, a query or an expression in a message, nests
   blocks at most 64 deep and reports at most 100 mistakes. See
-  [Specification language](docs/specification-language.md).
+  [Specification language](docs/language/README.md).
 - **The text language has a formatter.** `SpecificationFormatter.format(file, text)` (`data-collector-dsl`) prints
   a specification in one fixed layout, whatever the layout of the text: two spaces per block level, one statement
   per line, the `=` of `var` lines lined up, and a blank line between functions. Every comment is kept, and a blank
   line where the author wrote one or more. A text with mistakes is not formatted: the result has its diagnostics and
   no text. It has no options. The rules are in
-  [Specification language](docs/specification-language.md#formatting).
+  [Specification language](docs/language/core.md#formatting).
 - **The model of a specification as an author writes it.** The new package `io.descoped.dc.api.model`
   (`data-collector-api`) holds it as plain records: a specification with its topic, headers, variables and
   identities, its functions (`Request`, and `Paginate` with one cursor), and the steps of a page (`Items` with one
@@ -44,7 +44,7 @@ may change. Every such change is listed here.
   with a `model.` code. The source map gives the place in the text of each function, step and field of the model. The
   start function is the first function in the text. The reader never throws for anything in the text and never shows
   the text of a string, a query or an expression in a message. The server reads the body of `PUT /tasks` with it.
-  See [Specification language](docs/specification-language.md#reading-a-text-into-the-model).
+  See [Developer guide](docs/developer-guide.md#reading-a-text-into-the-model).
 - **A model can be printed as text.** `SpecificationPrinter.print(model)` (`data-collector-dsl-model`) gives the
   text of a specification's model, in the layout of the formatter, and the text reads back to the same model, with
   the start function first. What the text cannot say (an id or the name of a variable that is not a name of the
@@ -53,7 +53,7 @@ may change. Every such change is listed here.
   text. A message never shows the text of a template, an expression or a query. `Tokens` (`data-collector-dsl`)
   writes a text as a name, a string, an expression or a raw literal, and the name of a header, a claim, a part or a
   state entry as a word or a string, as the lexer reads it back. Nothing uses the printer yet.
-  See [Specification language](docs/specification-language.md#printing-a-model).
+  See [Developer guide](docs/developer-guide.md#printing-a-model).
 - **The model of a specification is checked before it runs.** `ModelChecks.check(model)`
   (`data-collector-api`, package `io.descoped.dc.api.plan`) finds where the records of a model do not fit together,
   from the model's structure alone: a start or a call that names no function, a cycle of calls, a body signed by an
@@ -64,7 +64,7 @@ may change. Every such change is listed here.
   `check.` code at the step's address, with the call path where the finding depends on it. A function nothing reaches
   and two header names that differ only in case are warnings. The check of a specification runs them first and
   compiles nothing more when they give an error. The 15 example texts give no diagnostic. See
-  [Specification language](docs/specification-language.md#checks-on-the-model).
+  [Specification language](docs/language/api.md#checks-on-the-model).
 - **A worker takes the model of a specification:** `WorkerBuilder.specification(model)`, as `SpecificationReader`
   reads it from a text. `build()` checks the model and compiles its texts and queries, and refuses it with a
   `PlanException` when the check finds an error. The server runs a task from the model of its text.
@@ -101,7 +101,7 @@ may change. Every such change is listed here.
   with a `process` step or a signed body, and a saved status that its `retry while` sends again for, are refused with
   a message that says why. The dry run reads none of the server's configuration as `ENV`, and logs nothing of its
   body. In Java it is `DryRun.run` (`io.descoped.dc.core.executor`). See
-  [Specification language](docs/specification-language.md#a-dry-run-of-one-page) and
+  [Specification language](docs/language/api.md#a-dry-run-of-one-page) and
   [REST API](docs/rest-api.md#post-specificationsdry-run).
 - **A specification that reads a variable no path to it sets is refused before it runs.** The check of a
   specification follows every call path from the start function, as the engine runs it, and refuses a read of a
@@ -116,7 +116,7 @@ may change. Every such change is listed here.
   (`WorkerBuilder.variable`), and `WorkerBuilder.build()` uses it. The Altinn example's paginate never paged (its
   `until` read a name its page did not set, so it ended after the first page): the token exchange now calls the page
   function directly, and collects what it collected. See
-  [Specification language](docs/specification-language.md#a-variable-that-is-not-set).
+  [Specification language](docs/language/api.md#a-variable-that-is-not-set).
 - **CSS selectors for HTML.** The new module `data-collector-query-css` (`io.descoped.dc.query.css`, jsoup 1.24.1)
   adds the query language `css`, and the server image ships it. `items css 'ul.books > li'` splits an HTML page into
   the elements the selector finds, each an item of its own, stored as its HTML (`text/html`); `css 'h2'` gives the
@@ -124,7 +124,7 @@ may change. Every such change is listed here.
   is not there gives `null`. HTML is parsed as a browser parses it, and nothing in it is run or fetched. A new example,
   `examples/specs/html-list-spec.dc`, collects a made-up list of books page by page, following the next link, and
   has a golden run against a recorded, made-up source. See
-  [Specification language](docs/specification-language.md#queries).
+  [Specification language](docs/language/api.md#queries).
 - **Query languages are plug-ins.** A query language is a provider of `QueryLanguage` (`io.descoped.dc.api.query`),
   found by its name with `ServiceLoader`: it compiles a query's text, splits a document into items, gives one value
   with its type, and writes an item as the bytes that are stored. jq, XPath and regex are providers in core, with the
@@ -153,7 +153,7 @@ may change. Every such change is listed here.
   them out, and the source map places a diagnostic of a login (`auth name:requests[0]:...`). The MoveIt, Altinn,
   Toll and the two SKE BRSV examples declare their logins: their crawls start where the data is, and no request
   repeats a token header or a `require` for it; their golden runs are unchanged. See
-  [Specification language](docs/specification-language.md#logins).
+  [Specification language](docs/language/api.md#logins).
 - **A task has settings.** `PUT /tasks?limit=…&read-ahead=…&debug=…` gives a task its entry limit, how many
   positions its feeds read ahead, and whether it logs each response it fetches; each is optional, and one the request
   does not give is the server's default, `data.collector.task.limit` (none), `data.collector.task.read-ahead` (0) and
@@ -174,7 +174,7 @@ may change. Every such change is listed here.
   /specifications/validate` reads its query as `PUT /tasks` does, the settings apart and a name given twice refused,
   and the dry run takes the values as `parameters`. The topic is a
   template the parameters fill (`topic "sirius-person-${event}"`), so one text collects to one topic for each value.
-  See [Specification language](docs/specification-language.md#the-specification).
+  See [Specification language](docs/language/core.md#parameters-and-the-topic).
 - **A specification has a source.** `source "https://api.example.org" { header ..., certificate ... }` holds the
   base URL, the headers sent with every request and the certificate bundle. A URL that starts with `/` once filled
   in is relative to the source's URL; any other URL is used as it is, so `"${url}"` is relative or absolute as its
@@ -196,7 +196,7 @@ may change. Every such change is listed here.
   is a query that gives itself, `stop when jq '.count' = 0`. Comparisons are in `stop when` only. The model has
   `Setting`, `FunctionCall` with its `FunctionArgument`s, `Literal` as a query, and `Next.add`; the syntax tree has
   `Placeholder`, `SettingValue`, `CallValue`, `CallArgument`, `LiteralTerm` and `Offset`. See
-  [Specification language](docs/specification-language.md#values).
+  [Specification language](docs/language/core.md#values).
 - **Functions a deployment gives.** A provider of `io.descoped.dc.api.function.FunctionProvider` gives a name and its
   functions by name, each a `ValueFunction` from the values of its arguments to a value; it is registered with
   `provides` and `META-INF/services` and loaded once with the `ServiceLoader`. A specification calls one as a value or
@@ -227,7 +227,7 @@ may change. Every such change is listed here.
   (`spec.unknown-version`: a version reads a text of its major written for its minor or an earlier one), and a model
   whose `uses` does not name `api` (at the `uses` line). A specification that fails its conformance is checked no further. The model holds
   the line (`Specification.uses`, a `FeatureVersion` per feature), and the printer writes it, or reports
-  `print.not-in-uses`. See [Specification language](docs/specification-language.md#core-and-features).
+  `print.not-in-uses`. See [Specification language](docs/language/README.md).
 - **Each feature declares its words as data, and the parser reads blocks from those tables.** The new package
   `io.descoped.dc.dsl.language` holds the tables: per word its block, what follows it, its section, whether the block
   must have it, may repeat it, which words it may not stand with, what holds without it, what it means and its
@@ -236,6 +236,27 @@ may change. Every such change is listed here.
   each other (`syntax.excluded`) come from the same tables. No feature takes a word of the core or of another
   feature: dc refuses a query language or a provider of functions named as a word of the core or of `api`, a word
   kept for later, `core` or `api`, and a query language and a provider of functions that give one name.
+- **Each feature of the language has a JSON document for tools, and the server gives it.** The document of a feature
+  version (`core-1.json`, `api-1.json`, `jq-1.json`, `xpath-1.json`, `regex-1.json`, `css-1.json` in `docs/language`,
+  and one for each provider of functions) says what the feature is and, for each word, the block it stands in, its
+  place in the order, what follows it (a name, a string, a value, a query, a block ...), whether it is required, may
+  repeat or excludes another, its default, its meaning and its codes; for a query language what a query reads and
+  gives, whether it takes bindings and whether it splits; for a provider each function with its arguments; and every
+  code with its meaning. It is written from the tables the parser reads (`FeatureDocument`, data-collector-dsl, with
+  nothing but the JDK), never by hand, and its form is a JSON Schema 2020-12, `docs/language/feature.schema.json`,
+  which the tests check every document against. `GET /language` lists the features and versions a server has, the
+  query languages and providers it loaded included, and `GET /language/<feature>/<version>` gives one document; a
+  feature or a version the server does not have is 404 with the list. See
+  [The specification language](docs/language/README.md) and [REST API](docs/rest-api.md#language).
+- **The language's documents are one per spec.** `docs/specification-language.md` is split into
+  `docs/language/core.md`, `api.md`, `jq.md`, `xpath.md`, `regex.md` and `css.md`, each with its version, grammar,
+  rules, codes and examples, and `docs/language/README.md`, which says how the specs are governed (a minor only adds,
+  a major may remove, a new feature or major needs the owner) and lists them. The tables of words, blocks, slots and
+  codes in each are written from the tables of the language, and a test fails when they differ. The Java API of the
+  parser, the formatter, the reader, the printer and the checks is in the
+  [developer guide](docs/developer-guide.md#the-language-in-java). The old path is not kept.
+- **A query language says whether its queries split.** `QueryLanguage.splits()` (data-collector-api) is `false` for a
+  language whose every query gives one value (`regex`), and goes into its document.
 - **A query language and a provider of functions say what they are.** `QueryLanguage` gives its `version()`, what a
   query reads (`meaning()`) and what it gives (`gives()`); `FunctionProvider` gives its `version()`, `meaning()` and
   its functions as `ProvidedFunction`s, each with what it means, its arguments (name, `ArgumentType`: `TEXT`,
@@ -258,7 +279,7 @@ may change. Every such change is listed here.
   text, a whole number without a fraction (`5`, never `5.0`), and a boolean `true` or `false`, so the examples send
   the same requests and write the same stream. `cast.toLong`, `toInteger`, `toFloat` and `toDouble` read a number as
   well as a text. The examples drop each `cast.toLong(...)` the types make needless. A dry run gives a number as a
-  JSON number. See [Specification language](docs/specification-language.md#queries).
+  JSON number. See [Specification language](docs/language/api.md#queries).
 - **The Descoped libraries are at their latest releases**, and no dependency is a SNAPSHOT: rawdata-client 3.2.1
   (was 3.2.0-SNAPSHOT), service-provider-api 3.1.1 (was 3.0.1), dynamic-configuration 3.2.0 (was 3.1.0) and
   secrets-client 3.1.0 (was 3.0.0). encryption-util stays at 3.0.1, so the content key is derived as before and
@@ -339,7 +360,7 @@ may change. Every such change is listed here.
   `WorkerService.createOrRejectTask` takes the model of a specification, and throws a
   `RefusedSpecificationException` with the diagnostics.
 - **The server takes a specification as text.** The body of `PUT /tasks` and of `POST /specifications/validate` is
-  the text of the [specification language](docs/specification-language.md), as UTF-8; JSON and YAML are not read.
+  the text of the [specification language](docs/language/README.md), as UTF-8; JSON and YAML are not read.
   The text is read into the model, and a mistake of the text (`syntax.*`, `model.*`) is answered with the reader's
   diagnostics; otherwise the model is checked and compiled, and the answer holds every diagnostic, errors and
   warnings. A warning alone does not stop a task. No answer and no log line shows the text of the body.
@@ -478,7 +499,7 @@ may change. Every such change is listed here.
   the `start`; `variable.paging-unread`, a feed whose URL does not read its paging value; and `variable.unset` for a
   `start`, `next` or `stop` that reads a value no call path sets. Every example in `examples/specs` and `page-test.dc`
   is a feed now; the fresh golden runs are unchanged. See
-  [Specification language](docs/specification-language.md#feeds).
+  [Specification language](docs/language/api.md#feeds).
 - **Resuming is dc's.** Each complete page of a feed is kept in `<topic>-pages` under its page mark, a JSON object of
   the feed's id, a hash of the values its request reads besides its paging value, the page's paging value and the
   next one (`{"feed":"enheter","values":"…","page":4,"next":5}`); the content key stays `page`. The values are the

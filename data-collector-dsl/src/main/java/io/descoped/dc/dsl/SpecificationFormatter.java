@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * Prints a specification in the one layout of the text language. The layout does not depend on how the text was laid
  * out: the same tokens give the same text. Every comment is kept, and a blank line where the author wrote one or more
- * between two statements. The rules are in {@code docs/specification-language.md}, section "Formatting".
+ * between two statements. The rules are in {@code docs/language/core.md}, section "Formatting".
  * <p>
  * It has no options. It formats only a text without mistakes, in time linear in the length of the text, and its
  * recursion is no deeper than the {@value SpecificationParser#MAX_NESTING} nested blocks the parser allows.

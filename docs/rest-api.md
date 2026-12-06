@@ -9,6 +9,7 @@ server registers, with the parameters, bodies and status codes the code gives th
 - [Submitting and running a task](#submitting-and-running-a-task)
 - [Tasks](#tasks)
 - [Specifications](#specifications)
+- [Language](#language)
 - [Health](#health)
 - [Ping](#ping)
 - [Metrics](#metrics)
@@ -25,6 +26,8 @@ server registers, with the parameters, bodies and status codes the code gives th
 | `DELETE` | `/tasks/{taskId}` | Cancel a running task | data-collector-server |
 | `POST` | `/specifications/validate` | Check a specification without running it | data-collector-server |
 | `POST` | `/specifications/dry-run?function={id}` | Try one page of a specification against a saved response | data-collector-server |
+| `GET` | `/language` | List the features of the specification language the server has | data-collector-server |
+| `GET` | `/language/{feature}/{version}` | The JSON document of one feature, for tools | data-collector-server |
 | `GET` | `/health` | Health report | data-collector-server-base |
 | `GET` | `/health/alive` | Liveness | data-collector-server-base |
 | `GET` | `/health/ready` | Readiness | data-collector-server-base |
@@ -125,7 +128,7 @@ method and the full path itself.
 | A controller gets a method or path it does not handle | `400`, empty body |
 | A specification sent to `PUT /tasks` is refused | `400` with the diagnostics as JSON ([PUT /tasks](#put-tasks)) |
 | The body of `PUT /tasks`, `POST /specifications/validate` or `POST /specifications/dry-run` is larger than `http.max-body-bytes` (16 MiB when not set) | `413` with `{"message":"The body is larger than the server reads for a specification"}`; the body is not read further, and nothing of it is in the answer or the log |
-| An exception escapes the task, specification, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
+| An exception escapes the task, specification, language, health, metrics or integrity check controller | Undertow's handling of an unhandled exception: `500` when the response has not started |
 | An exception in the recovery controller, including a path or method it has no binding for | `400`, empty body; the error is logged |
 
 ## Submitting and running a task
@@ -196,7 +199,7 @@ Start a task.
 | Path parameters | none |
 | Query parameters | each at most once, each optional: the task's settings, `limit`, `read-ahead` and `debug`, and the values of the specification's parameters, every other name (below) |
 | Headers | none are read; `Content-Type: text/plain; charset=utf-8` is customary |
-| Request body | the text of a specification, in the [specification language](specification-language.md), read as UTF-8 whatever the request says. Send a file with `curl --data-binary`, which keeps its line ends; `-d` drops them, and a `//` comment then runs to the end of the body. |
+| Request body | the text of a specification, in the [specification language](language/README.md), read as UTF-8 whatever the request says. Send a file with `curl --data-binary`, which keeps its line ends; `-d` drops them, and a `//` comment then runs to the end of the body. |
 | Response body | none, except for a refused specification: the diagnostics, as JSON |
 
 | Status | When |
@@ -241,7 +244,7 @@ The server reads the body in steps, and each step runs only when the ones before
 1. A body that is empty or holds only white space is one error, `specification.empty`.
 2. The text is read into the model. A mistake of the text is answered with the reader's diagnostics alone: those of
    the parser (`syntax.*`) or, when the parser found none, what the model cannot hold (`model.*`).
-3. The model is checked ([Specification language](specification-language.md#checks-on-the-model)) and compiled
+3. The model is checked ([Specification language](language/api.md#checks-on-the-model)) and compiled
    ([the check of a specification](architecture.md#the-check-of-a-specification)), the check of
    `POST /specifications/validate`. The answer holds every diagnostic of the check, errors and warnings; the limits
    of dc are looked at only when the checks found no error, and the texts and queries only when the limits found
@@ -256,13 +259,13 @@ A specification is refused for:
 | Code | When |
 |---|---|
 | `specification.empty` | The body is empty or holds only white space. |
-| `syntax.*` | The text does not parse: [the parser's mistakes](specification-language.md#mistakes). |
-| `spec.*` | The text does not conform to its `uses` line: no `uses` line first, a word of a feature the line does not name, or a feature or a version the server does not have (`spec.unknown-feature`, `spec.unknown-version`, whose messages name the features the server has): [core and features](specification-language.md#core-and-features). |
-| `model.*` | The text parses, but the model cannot hold it, for example a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
-| `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
+| `syntax.*` | The text does not parse: [the parser's mistakes](language/core.md#mistakes). |
+| `spec.*` | The text does not conform to its `uses` line: no `uses` line first, a word of a feature the line does not name, or a feature or a version the server does not have (`spec.unknown-feature`, `spec.unknown-version`, whose messages name the features the server has): [core and features](language/README.md). |
+| `model.*` | The text parses, but the model cannot hold it, for example a name written twice: [what the model cannot hold](developer-guide.md#reading-a-text-into-the-model). |
+| `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](language/api.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
 | `function.*`, `query.*` | A value or a query a run evaluates is wrong: a call of a function its provider does not give (`function.unknown`) or with another number of arguments than it takes (`function.arguments`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
-| `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](specification-language.md#a-variable-that-is-not-set)). |
+| `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](language/api.md#a-variable-that-is-not-set)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.secrets.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
 
@@ -502,7 +505,7 @@ nothing sent and nothing stored, and see what a run would do with that response:
 items with their positions and what each would store, the calls its steps make, and for a feed its next paging value,
 whether the feed ends at the page, and the page mark the page would be kept under. The engine runs the function's own steps, so what a dry run says a page gives is what a run gives for it. How
 an author uses it, and what it cannot do, is in
-[Specification language](specification-language.md#a-dry-run-of-one-page).
+[Specification language](language/api.md#a-dry-run-of-one-page).
 
 | | |
 |---|---|
@@ -550,7 +553,7 @@ The answer of a page:
 | `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
 | `endOfStream` | `true` when the page found no items, which ends the stream |
 | `ends` | whether the feed ends at the page: its `next` is `null`, or its `stop when` holds; `null` for a request function, or when the page ended the stream or failed |
-| `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](specification-language.md#page-documents)), its `page` and `next` `****` when the paging value's name is secret, or `null` |
+| `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](language/api.md#page-documents)), its `page` and `next` `****` when the paging value's name is secret, or `null` |
 | `failure` | the failure that ended the steps, its message and those of its causes, one per line, as a run reports them; `null` when none. What the steps did before it is in the other fields |
 | `diagnostics` | the warnings of the check |
 
@@ -613,6 +616,87 @@ always present:
 | `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of a query (`query.*`), the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the limits has none |
 | `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the model is at the part its address and field name in the text, or else at the step or the function its address names; a diagnostic of a text or a query is at that text (a wrong URL at the URL, a wrong key of a store at the key); one with a call path in its address is at its place in the last function of the path. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
 | `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string or a raw literal; a diagnostic of the compile shows a query that does not compile, as the specification has it, never a value. |
+
+## Language
+
+The features of the [specification language](language/README.md) the server has, for tools: an editor, a language
+server or a web form reads what each word of each feature is, and checks a text with
+[`POST /specifications/validate`](#post-specificationsvalidate). The server has the core and `api`, the query
+languages it loaded (`jq`, `xpath` and `regex` in data-collector-core, `css` in data-collector-query-css, which the
+image ships) and the providers of functions a deployment added. Neither endpoint shows anything a request sends.
+
+### GET /language
+
+List the features the server has, each with its version and the path of its document.
+
+| | |
+|---|---|
+| Path parameters | none |
+| Query parameters | none |
+| Response | `200 OK`, `Content-Type: application/json`: `{"features":[...]}`, the core and `api` first, then the query languages by name, then the providers of functions by name |
+
+| Field of a feature | Meaning |
+|---|---|
+| `feature` | its name, as a `uses` line names it |
+| `version` | its version, as a `uses` line writes it: `1`, or `1.2` when the minor is not 0 |
+| `kind` | `core`, `domain`, `query-language` or `functions` |
+| `title` | its title, for people |
+| `document` | the path of its document, `/language/{feature}/{version}` |
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/language
+```
+
+```json
+{
+  "features" : [ {
+    "feature" : "core",
+    "version" : "1",
+    "kind" : "core",
+    "title" : "The core",
+    "document" : "/language/core/1"
+  }, {
+    "feature" : "api",
+    "version" : "1",
+    "kind" : "domain",
+    "title" : "Collecting from an API",
+    "document" : "/language/api/1"
+  }, {
+    "feature" : "css",
+    "version" : "1",
+    "kind" : "query-language",
+    "title" : "CSS query",
+    "document" : "/language/css/1"
+  } ]
+}
+```
+
+(The answer is shortened: the image also has `jq`, `regex` and `xpath`.)
+
+### GET /language/{feature}/{version}
+
+The JSON document of one feature in one version: its blocks, kinds of slot and words, each word with the block it
+stands in, its place in the order, what follows it, whether it is required, may repeat or excludes another, its
+default, its meaning and its codes; for a query language what its queries read and give; for a provider of functions
+its functions; and its codes. Its form is the JSON Schema
+[`docs/language/feature.schema.json`](language/feature.schema.json), and the documents of dc's own features are
+published beside it ([The JSON documents](language/README.md#the-json-documents)).
+
+| | |
+|---|---|
+| Path parameters | `feature`, a name the list gives; `version`, the version the server has, written `1` or `1.0` alike |
+| Query parameters | none |
+| Response | `200 OK`, `Content-Type: application/json`: the document |
+
+| Status | When |
+|---|---|
+| `200 OK` | The server has the feature in that version. |
+| `404 Not Found` | The server has no feature of that name, or has it in another version, or the path is not `/language/{feature}/{version}`: `{"features":[...],"message":"..."}`, the list of `GET /language` and a message that says so. A server has one version of each feature, and a text written for an earlier minor of the same major reads on it ([conformance](language/core.md#the-uses-line-and-conformance)); its document is the one of the version it has. |
+| `400 Bad Request` | Another method than `GET`. Empty body. |
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/language/api/1
+```
 
 ## Health
 
