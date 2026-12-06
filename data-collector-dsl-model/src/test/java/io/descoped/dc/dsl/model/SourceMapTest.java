@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The source map: one test for each kind of lookup, each checking the text at the place it gives, and a test over the
- * 16 documents that every function and every step of the model has a place that starts with its word.
+ * 15 documents that every function and every step of the model has a place that starts with its word.
  */
 class SourceMapTest {
 
@@ -45,11 +45,13 @@ class SourceMapTest {
     private static final String TEXT = """
             specification S "s" {
               topic "t"
-              certificate "certs"
-              header Accept = "application/json"
-              header Accept = "text/xml"
-              var baseURL = "https://example.org"
-              var nextPage
+              parameter baseURL = "https://example.org"
+              parameter nextPage = 1
+              source "https://example.org" {
+                certificate "certs"
+                header Accept = "application/json"
+                header Accept = "text/xml"
+              }
 
               identity grant jwt {
                 bundle   "keys"
@@ -76,12 +78,12 @@ class SourceMapTest {
               feed loop "${baseURL}/items?page=${fromPage}" {
                 header X-Feed = "f"
                 start fromPage = get "${baseURL}/first" jq '.first'
-                call page(token = body) require baseURL
+                call page(token = body, fromPage)
                 next fromPage = jq '.next'
                 stop when jq '.page' >= jq '.pages'
               }
 
-              post page "${baseURL}/items?page=${fromPage}" {
+              post page(token, fromPage) "${baseURL}/items?page=${fromPage}" {
                 header Authorization = "Bearer ${token}"
                 part a = "x"
                 part b file "f" = "y" charset "UTF-8"
@@ -99,7 +101,7 @@ class SourceMapTest {
                 process "p" yields q
               }
 
-              get detail "${baseURL}/${id}" {
+              get detail(id) "/${id}" {
                 auth api
                 body text "t"
                 store detail
@@ -136,8 +138,11 @@ class SourceMapTest {
         assertEquals("certificate \"certs\"", text(map.certificate()));
         assertEquals("header Accept = \"text/xml\"", text(map.header("Accept", 1)));
         assertTrue(map.header("Accept", 2).isEmpty());
-        assertEquals("var nextPage", text(map.variable("nextPage")));
-        assertTrue(map.variable(MISSING).isEmpty());
+        assertEquals("parameter nextPage = 1", text(map.parameter("nextPage")));
+        assertTrue(map.parameter(MISSING).isEmpty());
+        assertTrue(text(map.source()).startsWith("source \"https://example.org\" {"));
+        assertTrue(text(map.source()).endsWith("}"));
+        assertEquals("\"https://example.org\"", text(map.sourceUrl()));
     }
 
     @Test
@@ -187,7 +192,7 @@ class SourceMapTest {
         assertTrue(text(MAP.step(PAGE_ID, 0, 0)).startsWith("store entry with {"));
         assertEquals("call detail(id = jq '$x' with { x = name })", text(MAP.step(PAGE_ID, 0, 1, 0)));
         assertEquals("process \"p\" yields q", text(MAP.step(PAGE_ID, 1)));
-        assertEquals("call page(token = body) require baseURL", text(MAP.step(LOOP_ID, 0)));
+        assertEquals("call page(token = body, fromPage)", text(MAP.step(LOOP_ID, 0)));
         assertEquals(MAP.step(PAGE_ID, 0, 1, 0), MAP.find(ITEMS.step(STEPS, 1).step(STEPS, 0)));
         assertTrue(MAP.step(PAGE_ID, 2).isEmpty());
         assertTrue(MAP.step(LOOP_ID, 1).isEmpty());
@@ -211,7 +216,11 @@ class SourceMapTest {
         assertEquals("jq '.code' is \"A\"", find(accept.part(WHEN)));
         assertEquals("jq '.code'", find(accept.part(WHEN).part("query")));
         assertEquals("\"A\"", find(accept.part(WHEN).part("values").index(0)));
+        assertEquals("token", find(PAGE.part("parameters").index(0)));
+        assertEquals("fromPage", find(PAGE.part("parameters").index(1)));
+        assertTrue(MAP.find(PAGE.part("parameters").index(2)).isEmpty());
         StepAddress detail = StepAddress.of(DETAIL);
+        assertEquals("\"/${id}\"", find(detail.part("url")));
         assertEquals("body text \"t\"", find(detail.part(BODY)));
         assertEquals("\"t\"", find(detail.part(BODY).part("value")));
         assertTrue(MAP.find(detail.part("retry")).isEmpty());
@@ -226,7 +235,7 @@ class SourceMapTest {
         assertEquals("fromPage", find(start.part(NAME)));
         assertEquals("\"${baseURL}/first\"", find(start.part("url")));
         assertEquals("jq '.first'", find(start.part("query")));
-        assertEquals("call page(token = body) require baseURL", find(LOOP.step(STEPS, 0)));
+        assertEquals("call page(token = body, fromPage)", find(LOOP.step(STEPS, 0)));
         StepAddress next = LOOP.part("next");
         assertEquals("next fromPage = jq '.next'", find(next));
         assertEquals("fromPage", find(next.part(NAME)));
@@ -242,7 +251,7 @@ class SourceMapTest {
         StepAddress call = LOOP.step(STEPS, 0);
         assertEquals(PAGE_ID, find(call.part("target")));
         assertEquals(BODY, find(call.part(ARGUMENTS).key("token")));
-        assertEquals("baseURL", find(call.part("require").index(0)));
+        assertEquals("fromPage", find(call.part(ARGUMENTS).key("fromPage")));
         assertTrue(MAP.find(call.part(ARGUMENTS).key("other")).isEmpty());
     }
 
@@ -298,8 +307,9 @@ class SourceMapTest {
             int places = 0;
             for (Function function : specification.functions().values()) {
                 String word = function instanceof Request request ? request.method().name().toLowerCase() : "feed";
-                assertTrue(at(text, result.sourceMap().function(function.id())).startsWith(word + " "
-                        + function.id() + " "), function.id());
+                String head = word + " " + function.id();
+                String at = at(text, result.sourceMap().function(function.id()));
+                assertTrue(at.startsWith(head + " ") || at.startsWith(head + "("), function.id());
                 assertEquals(function.id(), at(text, result.sourceMap().functionName(function.id())));
                 places += steps(text, result.sourceMap(), function.id(), new ArrayList<>(), steps(function));
             }

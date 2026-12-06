@@ -74,6 +74,40 @@ public final class ModelCheckCodes {
     public static final String HEADER_NAME = "check.header-name";
 
     /**
+     * A call does not give a parameter of the function it calls: a function sees only what it is given.
+     */
+    public static final String MISSING_ARGUMENT = "check.missing-argument";
+
+    /**
+     * A call gives an argument the function it calls does not take.
+     */
+    public static final String UNKNOWN_ARGUMENT = "check.unknown-argument";
+
+    /**
+     * The start function takes parameters, which nothing calls it to give.
+     */
+    public static final String START_PARAMETERS = "check.start-parameters";
+
+    /**
+     * A name that means something else where it stands: {@code key}, the key of an item, as a parameter, a paging value
+     * or a variable of an item; or {@code limit}, {@code read-ahead} or {@code debug}, the settings of a task, as a
+     * parameter of the specification.
+     */
+    public static final String RESERVED_NAME = "check.reserved-name";
+
+    /**
+     * A parameter of a function, a paging value or a variable of an item has the name of another value the function
+     * already sees: a parameter of the specification, a parameter of its function, or its feed's paging value. One
+     * name is one value.
+     */
+    public static final String NAME_TAKEN = "check.name-taken";
+
+    /**
+     * A URL that starts with {@code /} in a specification without a {@code source}, which it would be relative to.
+     */
+    public static final String NO_SOURCE = "check.no-source";
+
+    /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},
      * or an address deeper than {@link ModelChecks#MAX_DEPTH}.
      */

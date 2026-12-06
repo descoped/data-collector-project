@@ -1,0 +1,29 @@
+specification SKE-SIRIUS-PERSON "Collect Sirius" {
+  topic "sirius-person-${event}"
+  parameter event = "utkast"
+
+  source "https://api-at.sits.no/api/formueinntekt/skattemelding/${event}" {
+    header accept = "application/xml"
+    certificate "ske-test-certs"
+  }
+
+  feed events "/hendelser/?fraSekvensnummer=${sequence}&antall=100" {
+    start sequence = 1
+    items xpath '/hendelser/hendelse' key xpath '/hendelse/sekvensnummer' {
+      store entry
+      call melding(
+        identifikator = xpath '/hendelse/identifikator',
+        periode = xpath '/hendelse/gjelderPeriode',
+        tidspunkt = xpath '/hendelse/registreringstidspunkt'
+      )
+    }
+    next sequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' as lastSequence | ${cast.toLong(lastSequence) + 1}
+  }
+
+  get melding(identifikator, periode, tidspunkt) "/ssb/${periode}/${identifikator}?gjelderPaaTidspunkt=${tidspunkt}" {
+    accept 200
+    accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"
+    accept 410 when xpath '/feil/kode' is "SM-013"
+    store skattemelding
+  }
+}

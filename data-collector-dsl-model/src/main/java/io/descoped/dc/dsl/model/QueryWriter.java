@@ -3,6 +3,7 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
@@ -14,6 +15,7 @@ import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
@@ -28,7 +30,8 @@ import java.util.Set;
  * Queries, the mirror of {@link QueryReader}: a query and its inputs are a pipeline, the innermost input first, so
  * {@code c} with the input {@code b}, whose input is {@code a}, is <code>a | b | c</code>. {@code Eval(t, n, e)} is
  * <code>t as n | ${e}</code>, and {@code Eval(null, null, e)} a lone <code>${e}</code>. A binding of a variable to its
- * own name is <code>with { a }</code>. The inputs are walked in a loop, however many there are.
+ * own name is <code>with { a }</code>, and a {@link Reference} is its name. The inputs are walked in a loop, however
+ * many there are.
  */
 final class QueryWriter {
 
@@ -67,7 +70,7 @@ final class QueryWriter {
         return switch (query) {
             case LanguageQuery language -> language.input();
             case Eval eval -> eval.input();
-            case ResponseBody _, StreamItems _ -> null;
+            case ResponseBody _, StreamItems _, Reference _ -> null;
         };
     }
 
@@ -78,7 +81,19 @@ final class QueryWriter {
             case ResponseBody _ -> new BodyTerm(Printing.NO_SPAN, as);
             case StreamItems items -> items.format() == StreamFormat.JSON ? new JsonItemsTerm(Printing.NO_SPAN, as)
                     : new XmlItemsTerm(Printing.NO_SPAN, as);
+            case Reference reference -> new NameTerm(Printing.NO_SPAN, reference(printing, reference, place), as);
         };
+    }
+
+    // a name the text reads alone as a name: not body, json-items or xml-items, and not a word that starts a statement
+    private static Name reference(Printing printing, Reference reference, Place place) {
+        if (Tokens.isName(reference.name()) && !Tokens.isNameTerm(reference.name())) {
+            printing.report(PrintCodes.NOT_A_NAME, place.address(), "name", "the name '" + reference.name()
+                    + "' is a term of a query or a word that starts a statement in the text, never a name a query"
+                    + " reads alone: write ${" + reference.name() + "}");
+            return Printing.STAND_IN_NAME;
+        }
+        return name(printing, reference.name(), place, "name", "the name of the value");
     }
 
     private static LanguageTerm language(Printing printing, LanguageQuery query, Name as, Place place) {

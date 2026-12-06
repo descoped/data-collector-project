@@ -26,9 +26,10 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Sends one request of a function: the headers (the specification's, filled in, or else
- * the worker's as given, then those of the request's login ({@link Logins}), then the request's own, filled in), the
- * URL filled in, the body made once. An attempt that
+ * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
+ * the worker's as given, then those
+ * of the request's login ({@link Logins}), then the request's own, filled in), the URL filled in, and, when it then
+ * starts with {@code /}, after the source's URL, the body made once. An attempt that
  * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
  * up to the configured count; then the request fails with "No response received", the last failure its cause. With
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
@@ -52,7 +53,11 @@ final class RequestSender {
 
     private final Client client;
     private final Settings settings;
-    private final Map<String, List<Value>> specificationHeaders;
+    // the URL of the source, filled in, or null when the specification has none
+    private final String source;
+    private final Map<String, List<Value>> sourceHeaders;
+    // the specification's parameters, which the source's headers read
+    private final Map<String, Object> parameters;
     private final Map<String, List<String>> workerHeaders;
     private final Expressions expressions;
     private final RequestBodies bodies;
@@ -60,12 +65,14 @@ final class RequestSender {
     private final Logins logins;
     private final EngineEvents events;
 
-    RequestSender(Client client, Settings settings, Map<String, List<Value>> specificationHeaders,
-                  Map<String, List<String>> workerHeaders, Expressions expressions, RequestBodies bodies,
-                  QueryRunner queries, Logins logins, EngineEvents events) {
+    RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
+                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Expressions expressions,
+                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events) {
         this.client = client;
         this.settings = settings;
-        this.specificationHeaders = specificationHeaders;
+        this.source = source;
+        this.sourceHeaders = sourceHeaders;
+        this.parameters = parameters;
         this.workerHeaders = workerHeaders;
         this.expressions = expressions;
         this.bodies = bodies;
@@ -133,8 +140,20 @@ final class RequestSender {
             case DELETE -> builder.DELETE();
         }
         headers(builder, variables, session, function.headers());
-        builder.url(expressions.fill(function.url(), variables, "url"));
+        builder.url(url(expressions.fill(function.url(), variables, "url")));
         return builder.build();
+    }
+
+    // a URL that starts with '/' is relative to the source: the source's URL followed by it
+    private String url(String filled) {
+        if (!filled.startsWith("/")) {
+            return filled;
+        }
+        if (source == null) {
+            throw new IllegalArgumentException("The URL starts with /, which is relative to the source, and the"
+                    + " specification has no source");
+        }
+        return source + filled;
     }
 
     // the attempts of the request; the file of an item stream is deleted when the request fails
@@ -165,12 +184,12 @@ final class RequestSender {
                 masking.headers(sent.headers()), masking.headers(response.headers()), duration), attempts.file);
     }
 
-    // the specification's headers, each a template, or else the worker's, as given; then the login's, filled in
-    // already; then the request's own
+    // the source's headers, each a template the specification's parameters fill, or else the worker's, as given; then
+    // the login's, filled in already; then the request's own, which the request's names fill
     private void headers(Request.Builder builder, Map<String, Object> variables, Logins.Session session,
                          Map<String, List<Value>> own) {
-        if (!specificationHeaders.isEmpty()) {
-            fill(builder, variables, specificationHeaders, "the specification's headers");
+        if (!sourceHeaders.isEmpty()) {
+            fill(builder, parameters, sourceHeaders, "the source's headers");
         } else {
             workerHeaders.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
         }

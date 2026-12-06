@@ -1,19 +1,15 @@
 specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
   topic "freg-brsv-konsument-test"
+  parameter base = "https://folkeregisteret-api-konsument.sits.no"
 
-  var clientId                    = ${ENV.'ssb.ske.freg.clientId'}
-  var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
-  var ProdusentTestURL            = "https://folkeregisteret-api-ekstern.sits.no"
-  var KonsumentTestURL            = "https://folkeregisteret-api-konsument.sits.no"
-  var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no"
-  var PlaygroundURL               = "https://folkeregisteret-api-konsument-playground.sits.no"
+  source "${base}/folkeregisteret/api/brsv/v1"
 
   identity maskinporten jwt {
     bundle   "ssb-test-certs"
-    issuer   ${clientId}
+    issuer   ${ENV.'ssb.ske.freg.clientId'}
     audience "https://ver2.maskinporten.no/"
     scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-    ttl      ${jwtGrantTimeToLiveInSeconds}
+    ttl      ${ENV.'ssb.jwtGrant.expiration'}
   }
 
   auth maskinporten {
@@ -26,18 +22,18 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
     header Authorization = "Bearer ${accessToken}"
   }
 
-  feed events "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/hendelser/feed/?seq=${sequence}" {
+  feed events "/hendelser/feed/?seq=${sequence}" {
     auth maskinporten
     header accept = "application/xml"
     start sequence = 1
     items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
       store entry
-      call person-document(personId = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
+      call person(id = xpath '/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator')
     }
     next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }
 
-  get person-document "${KonsumentTestURL}/folkeregisteret/api/brsv/v1/personer/${personId}?part=historikk" {
+  get person(id) "/personer/${id}?part=historikk" {
     auth maskinporten
     header accept = "application/xml"
     store person

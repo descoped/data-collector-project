@@ -20,13 +20,15 @@ class SecretsTest {
     void noMessageShowsTheTextOfAStringARawLiteralOrAnExpression() {
         String text = """
                 specification S "s" {
-                  var token = "Bearer s3cr3t-1" "s3cr3t-2"
-                  var key = ${s3cr3t.three} ${s3cr3t.four}
-                  header "s3cr3t-5 ${s3cr3t}" = "x"
-                  header ${s3cr3t.six} = "x"
-                  var escaped = "s3cr3t\\q-7"
-                  var open = "Bearer s3cr3t-8
-                  var openExpression = ${s3cr3t.nine
+                  parameter token = "Bearer s3cr3t-1" "s3cr3t-2"
+                  parameter key = ${s3cr3t.three} ${s3cr3t.four}
+                  source "u" {
+                    header "s3cr3t-5 ${s3cr3t}" = "x"
+                    header ${s3cr3t.six} = "x"
+                  }
+                  parameter escaped = "s3cr3t\\q-7"
+                  parameter open = "Bearer s3cr3t-8
+                  parameter openExpression = ${s3cr3t.nine
                   feed f "u" {
                     header Authorization = "Bearer s3cr3t-10" 's3cr3t-11'
                     start n = ${s3cr3t} ${s3cr3t}
@@ -51,7 +53,7 @@ class SecretsTest {
     void aTokenIsNamedByItsKind() {
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
                 "specification S \"s\" {\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n  get f \"u\" {}\n}").diagnostics();
-        assertEquals("expected a header (topic, certificate, header, var, identity, auth) or a function (get,"
+        assertEquals("expected a header (topic, parameter, source, identity, auth) or a function (get,"
                 + " post, put, delete, feed), found a string", diagnostics.getFirst().message());
     }
 }

@@ -16,25 +16,31 @@ import java.util.Set;
 
 /**
  * The body of {@code POST /specifications/dry-run}, one JSON object: the text of the specification, the saved
- * response, and the variables of the dry run.
+ * response, the values of the specification's parameters, as a task gives them, and the arguments of the function
+ * tried, as a call gives them.
  * <pre>
  * {
  *   "specification": "specification ... { ... }",
  *   "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "body": "..."},
- *   "variables": {"nextPage": "3"}
+ *   "parameters": {"event": "fastsatt"},
+ *   "arguments": {"folderId": "42", "page": "3"}
  * }
  * </pre>
  * The response's {@code status} is a whole number, 100 to 599, and 200 when it is left out; a header's value is a
  * text or a list of texts; the body is {@code body}, a text sent as UTF-8, or {@code bodyBase64}, its bytes in
- * base64, for a body that is not text (a gzip file), or neither, for an empty body. {@code variables} may be left out;
- * a variable's value is a text, a number, a boolean or {@code null}. A body that is not such an object is refused
- * with a message of the dry run's own, which never shows a part of the body.
+ * base64, for a body that is not text (a gzip file), or neither, for an empty body. {@code parameters} may be left
+ * out; a parameter's value is a text, a whole number or a boolean, which is read as its text, as a task's query
+ * parameter is. {@code arguments} may be left out; they give the function's own parameters, and a feed's paging value
+ * under its name, and an argument's value is a text, a number, a boolean or {@code null}. A body that is not such an
+ * object is refused with a message of the dry run's own, which never shows a part of the body.
  *
  * @param specification the text of the specification
  * @param response      the saved response
- * @param variables     the variables
+ * @param parameters    the values of the specification's parameters, as text
+ * @param arguments     the arguments of the function
  */
-record DryRunBody(String specification, DryRun.SavedResponse response, Map<String, Object> variables) {
+record DryRunBody(String specification, DryRun.SavedResponse response, Map<String, String> parameters,
+                  Map<String, Object> arguments) {
 
     /**
      * The name the text of the specification is read under: the file of the origin of its diagnostics.
@@ -44,12 +50,13 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String SPECIFICATION = "specification";
     private static final String RESPONSE = "response";
-    private static final String VARIABLES = "variables";
+    private static final String PARAMETERS = "parameters";
+    private static final String ARGUMENTS = "arguments";
     private static final String STATUS = "status";
     private static final String HEADERS = "headers";
     private static final String BODY = "body";
     private static final String BODY_BASE64 = "bodyBase64";
-    private static final Set<String> FIELDS = Set.of(SPECIFICATION, RESPONSE, VARIABLES);
+    private static final Set<String> FIELDS = Set.of(SPECIFICATION, RESPONSE, PARAMETERS, ARGUMENTS);
     private static final Set<String> RESPONSE_FIELDS = Set.of(STATUS, HEADERS, BODY, BODY_BASE64);
 
     /**
@@ -87,7 +94,8 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         if (specification == null || !specification.isTextual()) {
             throw new Unreadable("'specification' is missing, or is not a text");
         }
-        return new DryRunBody(specification.textValue(), response(body.get(RESPONSE)), variables(body.get(VARIABLES)));
+        return new DryRunBody(specification.textValue(), response(body.get(RESPONSE)),
+                parameters(body.get(PARAMETERS)), arguments(body.get(ARGUMENTS)));
     }
 
     private static void unknown(JsonNode object, Set<String> known, String where) {
@@ -169,15 +177,36 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         return new byte[0];
     }
 
-    private static Map<String, Object> variables(JsonNode variables) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        if (variables == null || variables.isNull()) {
+    private static Map<String, String> parameters(JsonNode parameters) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (parameters == null || parameters.isNull()) {
             return map;
         }
-        if (!variables.isObject()) {
-            throw new Unreadable("'variables' is not an object");
+        if (!parameters.isObject()) {
+            throw new Unreadable("'parameters' is not an object");
         }
-        for (Map.Entry<String, JsonNode> variable : variables.properties()) {
+        for (Map.Entry<String, JsonNode> parameter : parameters.properties()) {
+            JsonNode value = parameter.getValue();
+            if (value.isTextual()) {
+                map.put(parameter.getKey(), value.textValue());
+            } else if (value.isIntegralNumber() && value.canConvertToLong() || value.isBoolean()) {
+                map.put(parameter.getKey(), value.asText());
+            } else {
+                throw new Unreadable("A value of 'parameters' is not a text, a whole number or a boolean");
+            }
+        }
+        return map;
+    }
+
+    private static Map<String, Object> arguments(JsonNode arguments) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (arguments == null || arguments.isNull()) {
+            return map;
+        }
+        if (!arguments.isObject()) {
+            throw new Unreadable("'arguments' is not an object");
+        }
+        for (Map.Entry<String, JsonNode> variable : arguments.properties()) {
             JsonNode value = variable.getValue();
             if (value.isTextual()) {
                 map.put(variable.getKey(), value.textValue());
@@ -190,7 +219,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
             } else if (value.isNull()) {
                 map.put(variable.getKey(), null);
             } else {
-                throw new Unreadable("A variable of 'variables' is not a text, a number, a boolean or null");
+                throw new Unreadable("A value of 'arguments' is not a text, a number, a boolean or null");
             }
         }
         return map;

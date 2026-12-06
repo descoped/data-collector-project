@@ -92,8 +92,10 @@ class RequestPinsTest {
             Ending ending = engineCase.run("""
                     specification requests "a GET" {
                       topic "requests"
-                      header x-spec = "spec ${a}"
-                      var a = "A"
+                      source "https://source.test" {
+                        header x-spec = "spec ${a}"
+                      }
+                      parameter a = "A"
 
                       get list "https://source.test/items?q=${a}" {
                         header x-pin = "pin"
@@ -104,7 +106,7 @@ class RequestPinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);
@@ -130,7 +132,7 @@ class RequestPinsTest {
             Ending ending = engineCase.run("""
                     specification requests "a POST" {
                       topic "requests"
-                      var a = "a b&c=d"
+                      parameter a = "a b&c=d"
 
                       post send "https://source.test/send" {
                         body text "hello ${a} æ\\n"
@@ -182,7 +184,7 @@ class RequestPinsTest {
             Ending ending = engineCase.run("""
                     specification requests "a multipart POST" {
                       topic "requests"
-                      var a = "A"
+                      parameter a = "A"
 
                       post send "https://source.test/send" {
                         part name = "v ${a} æ" charset "ISO-8859-1"

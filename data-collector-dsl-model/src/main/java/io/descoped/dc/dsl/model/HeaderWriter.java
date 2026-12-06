@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.syntax.Audience;
@@ -16,7 +17,8 @@ import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
-import io.descoped.dc.dsl.syntax.Var;
+import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.SourceLine;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -26,16 +28,17 @@ import java.util.Set;
 
 /**
  * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
- * {@link IdentityReader}, in the order <code>topic</code>, <code>header</code>, <code>certificate</code>,
- * <code>var</code>, <code>identity</code>, <code>auth</code> ({@link LoginWriter}): a variable without a value is
- * <code>var name</code>, and an identity has its lines in the
- * order of the model's fields, its claims last. A field of the specification or of an identity has no address in a
+ * {@link IdentityReader}, in the order <code>topic</code>, <code>parameter</code>, <code>source</code>,
+ * <code>identity</code>, <code>auth</code> ({@link LoginWriter}): the source with a block of its <code>header</code>
+ * lines and its <code>certificate</code> when it has either, and an identity with its lines in the order of the
+ * model's fields, its claims last. A field of the specification or of an identity has no address in a
  * diagnostic, only its field.
  */
 final class HeaderWriter {
 
     private static final String IDENTITIES = "identities";
-    private static final String VARIABLES = "variables";
+    private static final String PARAMETERS = "parameters";
+    private static final String SOURCE = "source";
     private static final String IDENTITY = "identity";
 
     private final Printing printing;
@@ -47,18 +50,15 @@ final class HeaderWriter {
     List<Header> headers(Specification specification) {
         List<Header> lines = new ArrayList<>();
         lines.add(new Topic(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                ValueWriter.plain(printing, specification.topic(), null, "topic", "the topic")));
-        RequestLineWriter.headers(printing, specification.headers(), null, "headers", lines);
-        if (specification.certificate() != null) {
-            lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
-                    specification.certificate(), null, "certificate", "the certificate")));
+                ValueWriter.template(printing, specification.topic(), null, "topic", "the topic")));
+        for (Map.Entry<String, Value> parameter : specification.parameters().entrySet()) {
+            String name = parameter.getKey();
+            lines.add(new Parameter(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    printing.name(name, null, PARAMETERS, "the parameter"), ValueWriter.value(printing,
+                    parameter.getValue(), null, PARAMETERS, "the default of " + Printing.named("parameter", name))));
         }
-        for (Map.Entry<String, Value> variable : specification.variables().entrySet()) {
-            String name = variable.getKey();
-            lines.add(new Var(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                    printing.name(name, null, VARIABLES, "the variable"), variable.getValue() == null ? null
-                    : ValueWriter.value(printing, variable.getValue(), null, VARIABLES, "the value of "
-                    + Printing.named("variable", name))));
+        if (specification.source() != null) {
+            lines.add(source(specification.source()));
         }
         Set<String> ids = new HashSet<>();
         for (JwtIdentity identity : specification.identities()) {
@@ -78,6 +78,20 @@ final class HeaderWriter {
             lines.add(logins.login(login));
         }
         return lines;
+    }
+
+    // the source, with a block when it has a header or a certificate
+    private io.descoped.dc.dsl.syntax.Source source(Source source) {
+        io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, source.url(), null, SOURCE,
+                "the URL of the source");
+        List<SourceLine> lines = new ArrayList<>();
+        RequestLineWriter.headers(printing, source.headers(), null, SOURCE, lines);
+        if (source.certificate() != null) {
+            lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
+                    source.certificate(), null, SOURCE, "the certificate")));
+        }
+        return new io.descoped.dc.dsl.syntax.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
+                lines.isEmpty() ? null : Leading.NONE);
     }
 
     private Identity identity(JwtIdentity identity) {

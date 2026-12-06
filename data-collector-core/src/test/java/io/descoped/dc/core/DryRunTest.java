@@ -48,11 +48,13 @@ class DryRunTest {
     static final String PAGES = """
             specification DRY "a dry run" {
               topic "dry"
-              header accept = "application/json"
-              header Authorization = "Bearer ${token}"
+              source "https://source.test" {
+                header accept = "application/json"
+                header Authorization = "Bearer ${token}"
+              }
 
-              var token = "t0k3n-4711"
-              var more  = "1"
+              parameter token = "t0k3n-4711"
+              parameter more  = "1"
 
               feed page "https://source.test/list?from=${from}" {
                 start from = ${more}
@@ -66,7 +68,7 @@ class DryRunTest {
                 next from = jq '.next'
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id, apiKey) "https://source.test/doc/${id}" {
                 store document
               }
             }
@@ -81,7 +83,7 @@ class DryRunTest {
     }
 
     static DryRun.Result dryRun(String text, String function, DryRun.SavedResponse response) {
-        return DryRun.run(TextModels.read(text), function, response, Map.of(), Map.of());
+        return DryRun.run(TextModels.read(text), function, response, Map.of(), Map.of(), Map.of());
     }
 
     static String sha256(String text) {
@@ -138,13 +140,14 @@ class DryRunTest {
                 + (next == null ? "null" : "\"" + next + "\"") + "}";
     }
 
-    // a variable the start reads, or the paging value itself, given as a variable tries a later page
+    // a parameter the start reads, given as a task gives it, or the paging value itself, given as an argument, tries a
+    // later page
     @Test
     @Timeout(60)
-    void thatAVariableTriesAnotherPage() {
+    void thatAParameterOrThePagingValueTriesAnotherPage() {
         Specification model = TextModels.read(PAGES);
-        DryRun.Result byVariable = DryRun.run(model, PAGE, json(200, LIST), Map.of("more", "21"), Map.of());
-        DryRun.Result byAlias = DryRun.run(model, PAGE, json(200, LIST), Map.of("from", "31"), Map.of());
+        DryRun.Result byVariable = DryRun.run(model, PAGE, json(200, LIST), Map.of("more", "21"), Map.of(), Map.of());
+        DryRun.Result byAlias = DryRun.run(model, PAGE, json(200, LIST), Map.of(), Map.of("from", "31"), Map.of());
 
         assertEquals("https://source.test/list?from=21", byVariable.request().url());
         assertEquals(mark("21", "3"), byVariable.keptPage());
@@ -283,11 +286,11 @@ class DryRunTest {
         assertNull(result.keptPage());
     }
 
-    // a variable that another function's process step gives is not there: the page fails and names it; given as a
-    // variable, the page runs
+    // a parameter of the function is given as an argument of the dry run, as its call gives it: without it the dry
+    // run refuses and names it; given, the page runs
     @Test
     @Timeout(60)
-    void thatAVariableOfAProcessElsewhereIsGivenByTheCaller() {
+    void thatAParameterOfTheFunctionIsGivenAsAnArgument() {
         String text = """
                 specification TOKEN "a token from a processor" {
                   topic "token"
@@ -297,7 +300,7 @@ class DryRunTest {
                     call list(token = jq '.token')
                   }
 
-                  get list "https://source.test/list?token=${token}" {
+                  get list(token) "https://source.test/list?token=${token}" {
                     items jq '.items[]' key jq '.id' {
                       store item
                     }
@@ -308,12 +311,14 @@ class DryRunTest {
         String list = """
                 {"items": [{"id": "1"}]}""";
 
-        DryRun.Result without = DryRun.run(model, "list", json(200, list), Map.of(), Map.of());
-        DryRun.Result with = DryRun.run(model, "list", json(200, list), Map.of("token", "abc"), Map.of());
+        DryRunRefusedException without = assertThrows(DryRunRefusedException.class,
+                () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of(), Map.of()));
+        DryRun.Result with = DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc"), Map.of());
 
-        assertNull(without.request(), "the URL could not be filled");
-        assertNotNull(without.failure());
-        assertTrue(without.failure().contains("variable 'token' is undefined"), without.failure());
+        assertEquals("The function 'list' takes the parameter token, and no argument gives it", without.getMessage());
+        assertThrows(DryRunRefusedException.class,
+                () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc", "other", "x"),
+                        Map.of()));
         assertNull(with.failure(), with.failure());
         assertEquals("https://source.test/list?token=abc", with.request().url());
         assertEquals(List.of("1"), with.items().stream().map(DryRun.Item::position).toList());
@@ -331,7 +336,7 @@ class DryRunTest {
                     call pages(from = jq '.first')
                   }
 
-                  feed pages "https://source.test/page?at=${at}" {
+                  feed pages(from) "https://source.test/page?at=${at}" {
                     start at = ${from}
                     items jq '.items[]' key jq '.id' {
                       store item
@@ -415,7 +420,7 @@ class DryRunTest {
                     call list(accessToken = jq '.access_token')
                   }
 
-                  get list "https://source.test/list" {
+                  get list(accessToken) "https://source.test/list" {
                     header Authorization = "Bearer ${accessToken}"
                     items jq '.items[]' key jq '.id' {
                       store item
@@ -429,18 +434,20 @@ class DryRunTest {
                 }
                 """;
         messages.put("a signed body", refusal(signing, "token", ok));
-        messages.put("a call of a function that signs", refusal(signing, "list", ok));
+        messages.put("a call of a function that signs", assertThrows(DryRunRefusedException.class,
+                () -> DryRun.run(TextModels.read(signing), "list", ok, Map.of(), Map.of("accessToken", "t"), Map.of()))
+                .getMessage());
 
         assertEquals(List.of(
                         "The specification has no function 'missing'",
                         "The start of the feed 'page' is a request, and a dry run has one answer, the page's: give the"
-                                + " paging value as the variable from",
+                                + " paging value as the argument from",
                         "The saved response has the status 404, which the retry while of the function 'list' answers by"
                                 + " sending the request again after PT15S: a dry run has one answer; save the answer"
                                 + " that ends the retry",
                         "The function 'list' has a process step ('io.descoped.Reader'): a dry run runs no processor,"
-                                + " which is code dc does not see into and could send or store; try a function without"
-                                + " one, and give what a processor yields as variables",
+                                + " which is code dc does not see into and could send or store; try a function it"
+                                + " calls, with what the processor yields given as its arguments",
                         "The function 'token' signs its body with the grant of identity 'grant': a dry run loads no"
                                 + " certificate bundle and signs nothing",
                         "The function 'list' calls 'refresh', whose request 'refresh' signs its body with the grant of"

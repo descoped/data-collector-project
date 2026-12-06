@@ -529,7 +529,7 @@ final class EngineCase implements AutoCloseable {
     }
 
     /**
-     * What a caller gives the worker beside the text of a specification: headers, variables, a topic, processors, a
+     * What a caller gives the worker beside the text of a specification: headers, parameters, a topic, processors, a
      * directory of certificate bundles, observers, more configuration, more origins sent to the test server's simulated
      * sources, and whether a run closes its topics at its end. A case without settings runs a text as the server does,
      * but that its topics stay open, so that a test can read them.
@@ -541,7 +541,7 @@ final class EngineCase implements AutoCloseable {
         private final Map<String, String> configuration = new LinkedHashMap<>();
         private final List<String> routes = new ArrayList<>();
         private final Map<String, String> headers = new LinkedHashMap<>();
-        private final Map<String, Object> variables = new LinkedHashMap<>();
+        private final Map<String, String> parameters = new LinkedHashMap<>();
         private final List<Class<? extends Processor>> processors = new ArrayList<>();
         private final List<Observer> observers = new ArrayList<>();
         private String topic;
@@ -590,14 +590,14 @@ final class EngineCase implements AutoCloseable {
         }
 
         /**
-         * Gives the worker a variable of its own.
+         * Gives a parameter of the specification a value, as a task does: as text.
          *
-         * @param name  the variable's name
-         * @param value its value
+         * @param name  the parameter's name
+         * @param value its value, given as its text
          * @return these settings
          */
-        Settings variable(String name, Object value) {
-            variables.put(name, value);
+        Settings parameter(String name, Object value) {
+            parameters.put(name, String.valueOf(value));
             return this;
         }
 
@@ -710,7 +710,7 @@ final class EngineCase implements AutoCloseable {
 
         void applyTo(Worker.WorkerBuilder builder) {
             headers.forEach(builder::header);
-            variables.forEach(builder::variable);
+            parameters.forEach(builder::parameter);
             processors.forEach(builder::processor);
             for (Observer observer : observers) {
                 builder.workerObserver(new WorkerObserver(observable -> observer.start().run(),

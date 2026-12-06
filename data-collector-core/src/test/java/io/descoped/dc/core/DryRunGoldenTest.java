@@ -87,7 +87,7 @@ class DryRunGoldenTest {
     @Timeout(60)
     void thatThePageOfEnhetsregisteretIsWhatItsGoldenRunPublished() throws IOException {
         DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-test"), "enheter",
-                recorded("brreg-enheter", "/enhetsregisteret/api/enheter/?page=0&size=20"), Map.of(), Map.of());
+                recorded("brreg-enheter", "/enhetsregisteret/api/enheter/?page=0&size=20"), Map.of(), Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());
         assertEquals("https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20", result.request().url());
@@ -112,7 +112,7 @@ class DryRunGoldenTest {
     @Timeout(60)
     void thatTheDownloadOfEnhetsregisteretIsWhatItsGoldenRunPublished() throws IOException {
         DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-download"), "enheter-download",
-                recorded("brreg-download", "/enhetsregisteret/api/enheter/lastned"), Map.of(), Map.of());
+                recorded("brreg-download", "/enhetsregisteret/api/enheter/lastned"), Map.of(), Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());
         assertEquals(golden("enhetsregisteret-download", "stream.txt"), dryRunContents(result));

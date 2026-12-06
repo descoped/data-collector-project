@@ -44,6 +44,15 @@ final class ModelCollections {
         return copy;
     }
 
+    // a list of names, none of them blank and none twice
+    static List<String> uniqueNames(List<String> names, String what) {
+        List<String> copy = names(names, what);
+        if (new java.util.HashSet<>(copy).size() != copy.size()) {
+            throw new IllegalArgumentException(what + " holds a name twice");
+        }
+        return copy;
+    }
+
     // a map from names to values, without a null value
     static <V> Map<String, V> map(Map<String, V> map, String what) {
         Map<String, V> copy = mapWithNulls(map, what);

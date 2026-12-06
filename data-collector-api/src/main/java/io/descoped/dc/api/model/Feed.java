@@ -11,7 +11,9 @@ import java.util.Objects;
  * page before it. A feed ends when its next value is {@code null}, when a page has no items, or when its {@link Stop}
  * holds.
  *
- * @param id      the function's id
+ * @param id         the function's id
+ * @param parameters the names of its parameters, in the order written; a run resumes the feed only for the same
+ *                   values of them
  * @param url     the URL of a page, which reads the paging value
  * @param login   the id of the {@link Login} whose headers each page sends, or {@code null} for none
  * @param headers the feed's own headers, the values by header name, in the order written: a name written twice has
@@ -23,13 +25,15 @@ import java.util.Objects;
  * @param next    the paging value of the page after a page, read from its answer
  * @param stop    the comparison that ends the feed at a page, or {@code null} for none
  */
-public record Feed(String id, Value url, String login, Map<String, List<Value>> headers, Retry retry,
-                   List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop) implements Function {
+public record Feed(String id, List<String> parameters, Value url, String login, Map<String, List<Value>> headers,
+                   Retry retry, List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop)
+        implements Function {
 
     /**
      * Creates the feed, with unmodifiable copies of its maps and lists, in the order given.
      *
-     * @param id      the function's id
+     * @param id         the function's id
+     * @param parameters the names of its parameters
      * @param url     the URL
      * @param login   the id of the login, or {@code null}
      * @param headers the feed's own headers
@@ -40,10 +44,12 @@ public record Feed(String id, Value url, String login, Map<String, List<Value>> 
      * @param next    the paging value of the next page
      * @param stop    the comparison that ends the feed, or {@code null}
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
-     * @throws IllegalArgumentException if the id, the login or a header's name is blank, or if a header has no value
+     * @throws IllegalArgumentException if the id, a parameter, the login or a header's name is blank, a
+     *                                  parameter is named twice, or if a header has no value
      */
     public Feed {
         ModelCollections.name(id, "id");
+        parameters = ModelCollections.uniqueNames(parameters, "parameters");
         Objects.requireNonNull(url, "url");
         ModelCollections.optionalName(login, "login");
         headers = ModelCollections.mapOfLists(headers, "headers");
@@ -70,7 +76,7 @@ public record Feed(String id, Value url, String login, Map<String, List<Value>> 
      * @return the request
      */
     public Request page() {
-        return new Request(id, Method.GET, url, login, headers, null, retry, accept, steps);
+        return new Request(id, parameters, Method.GET, url, login, headers, null, retry, accept, steps);
     }
 
     /**
@@ -80,19 +86,19 @@ public record Feed(String id, Value url, String login, Map<String, List<Value>> 
      * @return the request, or {@code null} when the start is a value
      */
     public Request startRequest() {
-        return start.isRequest() ? new Request(id, Method.GET, start.url(), login, headers, null, retry, accept,
-                List.of()) : null;
+        return start.isRequest() ? new Request(id, parameters, Method.GET, start.url(), login, headers, null, retry,
+                accept, List.of()) : null;
     }
 
     /**
-     * The id, the login, the names of the headers and the name of the paging value, without the URL or a header's
-     * value: each may hold a secret.
+     * The id, the parameters, the login, the names of the headers and the name of the paging value, without the URL or
+     * a header's value: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + (login == null ? "" : ", login=" + login) + ", headers=" + headers.keySet()
-                + ", paging=" + start.name() + "]";
+        return kind() + "[id=" + id + ", parameters=" + parameters + (login == null ? "" : ", login=" + login)
+                + ", headers=" + headers.keySet() + ", paging=" + start.name() + "]";
     }
 }

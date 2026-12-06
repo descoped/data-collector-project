@@ -41,8 +41,8 @@ class QueryPinsTest {
     static final String JSON_SPECIFICATION = """
             specification queries "queries" {
               topic "queries"
-              var want = "b"
-              var none
+              parameter want = "b"
+              parameter none = ${null}
 
               get list "https://source.test/items" {
                 items jq '.items[]' key %s {
@@ -51,7 +51,7 @@ class QueryPinsTest {
                 }
               }
 
-              post send "https://source.test/send" {
+              post send(v) "https://source.test/send" {
                 body text "[${v}]"
               }
             }
@@ -65,8 +65,8 @@ class QueryPinsTest {
     static final String XML_SPECIFICATION = """
             specification queries "queries" {
               topic "queries"
-              var want = "b"
-              var none
+              parameter want = "b"
+              parameter none = ${null}
 
               get list "https://source.test/items" {
                 items xpath '/feed/entry' key xpath '/entry/id' {
@@ -75,7 +75,7 @@ class QueryPinsTest {
                 }
               }
 
-              post send "https://source.test/send" {
+              post send(v) "https://source.test/send" {
                 body text "[${v}]"
               }
             }

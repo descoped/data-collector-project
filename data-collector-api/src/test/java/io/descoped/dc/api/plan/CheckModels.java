@@ -13,6 +13,7 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
@@ -57,21 +58,26 @@ final class CheckModels {
     }
 
     static Call call(String target) {
-        return new Call(target, Map.of(), List.of());
+        return new Call(target, Map.of());
     }
 
     static Request get(String id, Step... steps) {
         return request(id, Map.of(), null, steps);
     }
 
+    static Request get(String id, List<String> parameters, Step... steps) {
+        return new Request(id, parameters, Method.GET, new Template("https://example.test/" + id), null, Map.of(), null,
+                null, List.of(), List.of(steps));
+    }
+
     static Request request(String id, Map<String, List<Value>> headers, RequestBody body, Step... steps) {
-        return new Request(id, Method.GET, new Template("https://example.test/" + id), null, headers, body, null, List.of(),
+        return new Request(id, List.of(), Method.GET, new Template("https://example.test/" + id), null, headers, body, null, List.of(),
                 List.of(steps));
     }
 
     // a feed whose paging value is from
     static Feed feed(String id, Step... steps) {
-        return new Feed(id, new Template("https://example.test/" + id + "?from=${from}"), null, Map.of(), null, List.of(),
+        return new Feed(id, List.of(), new Template("https://example.test/" + id + "?from=${from}"), null, Map.of(), null, List.of(),
                 Start.of(FROM, new Literal(0L)), List.of(steps), new Next(FROM, jq(".next")), null);
     }
 
@@ -89,7 +95,16 @@ final class CheckModels {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", headers, Map.of(), null, identities, List.of(), byId, start);
+        return new Specification("test", "test", new Template("topic"), Map.of(), new Source(new Template("https://example.org"), headers, null), identities, List.of(), byId, start);
+    }
+
+    static Specification specification(Map<String, Value> parameters, Source source, Function... functions) {
+        Map<String, Function> byId = new LinkedHashMap<>();
+        for (Function function : functions) {
+            byId.put(function.id(), function);
+        }
+        return new Specification("test", "test", new Template("topic"), parameters, source, List.of(), List.of(), byId,
+                functions[0].id());
     }
 
     // the address of a step in a function by its index path

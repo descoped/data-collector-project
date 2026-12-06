@@ -32,13 +32,15 @@ class WorkManagerTest {
     TestServer testServer;
 
     // pages through the mock feed to stopAt; -1 never stops
-    Worker.WorkerBuilder worker(String specificationId, int stopAt) {
+    Worker worker(String specificationId, int stopAt) {
         String text = """
                 specification %s "pages" {
                   topic "%s"
-                  header accept = "application/xml"
+                  source "%s" {
+                    header accept = "application/xml"
+                  }
 
-                  feed loop "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
+                  feed loop "/api/events?position=${fromPosition}&pageSize=10&stopAt=%d" {
                     start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
@@ -46,11 +48,12 @@ class WorkManagerTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(specificationId, specificationId, testServer.testURL("/api/events"), stopAt);
+                """.formatted(specificationId, specificationId, testServer.testURL(""), stopAt);
         return Worker.newBuilder()
                 .specification(SpecificationTexts.read(text))
                 .readAhead(5)
-                .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"));
+                .configuration(Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory"))
+                .build();
     }
 
     // #45: the future of a worker that succeeds completes normally, not with a NullPointerException

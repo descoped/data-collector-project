@@ -38,7 +38,7 @@ class WorkerPageTopicTest {
     static final String SPECIFICATION = """
             specification page-topic "page topic" {
               topic "page-topic"
-              var first = "1"
+              parameter first = "1"
 
               get start "https://source.test/events?position=1&pageSize=1" {
                 accept 201
@@ -50,7 +50,7 @@ class WorkerPageTopicTest {
                 next fromPosition = jq '.next'
               }
 
-              get page "https://source.test/events?position=${fromPosition}&pageSize=1" {
+              get page(fromPosition) "https://source.test/events?position=${fromPosition}&pageSize=1" {
               }
             }
             """;

@@ -33,8 +33,10 @@ class RunStartEventTest {
     private static final String TEXT = """
             specification start-event "the event of a run's start" {
               topic "start-topic"
-              header Authorization = "Bearer not-shown"
-              header Accept = "application/json"
+              source "https://source.test" {
+                header Authorization = "Bearer not-shown"
+                header Accept = "application/json"
+              }
               feed loop "https://source.test/events?from=${from}" {
                 start from = 0
                 items jq '.items[]' key jq '.id' {
@@ -96,7 +98,9 @@ class RunStartEventTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification start-event "a run without a feed" {
                       topic "start-topic"
-                      header Accept = "application/json"
+                      source "https://source.test" {
+                        header Accept = "application/json"
+                      }
 
                       get page "https://source.test/events" {
                         items jq '.items[]' key jq '.id' {

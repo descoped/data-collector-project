@@ -1,20 +1,22 @@
 specification TEST "paging" {
   topic "topic"
-  header accept = "application/xml"
+  parameter base = "http://0.0.0.0:PORT"
 
-  var baseURL = "http://0.0.0.0:PORT"
+  source "${base}" {
+    header accept = "application/xml"
+  }
 
-  feed events "${baseURL}/api/events?position=${position}&pageSize=10" {
+  feed events "/api/events?position=${position}&pageSize=10" {
     accept 200..206
     start position = 1
     items xpath '/feed/entry' key xpath '/entry/id' {
       store entry
-      call event-doc(eventId = xpath '/entry/event-id')
+      call event(id = xpath '/entry/event-id')
     }
     next position = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
   }
 
-  get event-doc "${baseURL}/api/events/${eventId}?type=event" {
+  get event(id) "/api/events/${id}?type=event" {
     store event-doc
   }
 }

@@ -61,9 +61,11 @@ class BaselineTest {
         Specification specification = TextModels.read("""
                 specification baseline-durable "pages" {
                   topic "baseline-durable"
-                  header accept = "application/xml"
+                  source "http://localhost" {
+                    header accept = "application/xml"
+                  }
 
-                  var nextPosition = 1
+                  parameter nextPosition = 1
 
                   feed loop "%s" {
                     start fromPosition = ${nextPosition}

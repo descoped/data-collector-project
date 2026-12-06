@@ -1,2 +1,2 @@
-8:5 [184-187] syntax.unclosed-block: expected '}' to close the request of the login opened at 6:29, found 'get'
-13:3 [290-293] syntax.unclosed-block: expected '}' to close the login 'login' opened at 5:14, found 'get'
+8:5 [190-193] syntax.unclosed-block: expected '}' to close the request of the login opened at 6:29, found 'get'
+13:3 [296-299] syntax.unclosed-block: expected '}' to close the login 'login' opened at 5:14, found 'get'

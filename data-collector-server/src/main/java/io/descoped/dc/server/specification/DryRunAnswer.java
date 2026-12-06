@@ -39,7 +39,7 @@ final class DryRunAnswer {
      * Answers {@code 400 Bad Request} with {@code {"message": ...}}.
      *
      * @param exchange the exchange
-     * @param message  what the dry run cannot do, and why
+     * @param message  what the request cannot do, and why
      */
     static void refused(HttpServerExchange exchange, String message) {
         ObjectNode answer = JSON.createObjectNode();

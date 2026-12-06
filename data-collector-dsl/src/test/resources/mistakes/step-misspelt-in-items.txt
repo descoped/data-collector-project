@@ -1,1 +1,1 @@
-16:7 [387-392] syntax.expected: expected var, a step (call, items, each, store, process) or '}', found 'stroe'
+16:7 [393-398] syntax.expected: expected var, a step (call, items, each, store, process) or '}', found 'stroe'

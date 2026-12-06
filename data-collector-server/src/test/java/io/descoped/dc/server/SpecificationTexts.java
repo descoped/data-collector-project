@@ -63,12 +63,12 @@ public final class SpecificationTexts {
         return """
                 specification WORKER-TEST "feed of the mock service" {
                   topic "topic"
-                  header accept = "application/xml"
-                  header origin = "http://localhost"
+                  source "%s" {
+                    header accept = "application/xml"
+                    header origin = "http://localhost"
+                  }
 
-                  var baseURL = "%s"
-
-                  feed page-loop "${baseURL}/api/events?position=${fromPosition}&pageSize=10%s" {
+                  feed page-loop "/api/events?position=${fromPosition}&pageSize=10%s" {
                     accept 200..299
                     start fromPosition = 1
                     items xpath '/feed/entry' key xpath '/entry/id' {
@@ -78,7 +78,7 @@ public final class SpecificationTexts {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
 
-                  get event-doc "${baseURL}/api/events/${eventId}%s" {
+                  get event-doc(eventId) "/api/events/${eventId}%s" {
                     store event-doc
                   }
                 }

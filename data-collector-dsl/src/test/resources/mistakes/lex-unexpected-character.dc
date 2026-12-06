@@ -1,7 +1,7 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes"
   # a hash is no comment
-  var baseURL = "https://example.org/api"
+  parameter baseURL = "https://example.org/api"
 
   identity grant jwt {
     bundle "certs"

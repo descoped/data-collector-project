@@ -1,17 +1,15 @@
 specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
   topic "freg-brsv-uttrekk-komplett"
+  parameter fromFeedSequence = 0
 
-  var clientId                    = ${ENV.'ssb.ske.freg.prod.clientId'}
-  var jwtGrantTimeToLiveInSeconds = ${ENV.'ssb.jwtGrant.expiration'}
-  var ProduksjonURL               = "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
-  var fromFeedSequence            = 0
+  source "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/api/brsv/v1"
 
   identity maskinporten jwt {
     bundle   "ske-p12-certs"
-    issuer   ${clientId}
+    issuer   ${ENV.'ssb.ske.freg.prod.clientId'}
     audience "https://maskinporten.no/"
     scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-    ttl      ${jwtGrantTimeToLiveInSeconds}
+    ttl      ${ENV.'ssb.jwtGrant.expiration'}
   }
 
   auth maskinporten {
@@ -24,23 +22,23 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
     header Authorization = "Bearer ${accessToken}"
   }
 
-  get create-job "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
+  get create-job "/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}" {
     auth maskinporten
-    call batches(jobId = jq '.jobbId') require jobId
+    call batches(jobId = jq '.jobbId')
   }
 
-  feed batches "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${batch}" {
+  feed batches(jobId) "/uttrekk/${jobId}/batch/${batch}" {
     auth maskinporten
     retry while 404 every 15s
     start batch = 0
     items jq '.dokumentidentifikator[]' key jq '.' {
       store entry
-      call person-document(personDocumentId = jq '.')
+      call person(id = key)
     }
     next batch = ${batch + 1}
   }
 
-  get person-document "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk" {
+  get person(id) "/personer/arkiv/${id}?part=historikk" {
     auth maskinporten
     header Accept = "application/xml"
     store person

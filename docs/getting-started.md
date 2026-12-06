@@ -132,8 +132,10 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?limit=
 ```
 
 The server answers `201 Created` with no body; the response does not carry the task id. A second `PUT` of the same specification while it runs is answered with `409 Conflict`:
-the server runs one task per specification `id` (here `Enhetsregisteret`). `make collect-enheter-test` sends the same
-request.
+a topic has one writer, and the server runs one task on a topic (here `enhetsregister`). A specification whose topic
+reads a parameter runs for each value at once: `ske-sirius-person-spec.dc` collects to `sirius-person-utkast` by
+default and to `sirius-person-fastsatt` with `PUT /tasks?event=fastsatt`. `make collect-enheter-test` sends the
+same request.
 
 List the running tasks:
 

@@ -19,13 +19,16 @@ import java.util.List;
 
 /**
  * Functions, the mirror of {@link FunctionReader}: the start function first, since the text starts at its first
- * function, then the others in their order; a request with its lines ({@link RequestLineWriter}) and its steps, and a
- * feed with its request lines, its start, its steps, its next and, when it has one, its stop.
+ * function, then the others in their order, each with its parameters; a request with its lines
+ * ({@link RequestLineWriter}) and its steps, and a feed with its request lines, its start, its steps, its next and,
+ * when it has one, its stop.
  */
 final class FunctionWriter {
 
     private static final String START = "start";
     private static final String QUERY = "query";
+    private static final String PARAMETERS = "parameters";
+    private static final String THE_PARAMETER = "the parameter";
 
     private final Printing printing;
 
@@ -66,10 +69,11 @@ final class FunctionWriter {
     private io.descoped.dc.dsl.syntax.Request request(Request request) {
         StepAddress at = StepAddress.of(request.id());
         Name name = printing.name(request.id(), at, "id", "the function");
+        List<Name> parameters = printing.names(request.parameters(), at, PARAMETERS, THE_PARAMETER);
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, request.url(), at, "url",
                 "the URL of " + Printing.named("function", request.id()));
         return new io.descoped.dc.dsl.syntax.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request.method()),
-                name, url, new RequestLineWriter(printing, at, Printing.named("function", request.id()))
+                name, parameters, url, new RequestLineWriter(printing, at, Printing.named("function", request.id()))
                         .lines(request.login(), request.headers(), request.body(), request.retry(), request.accept()),
                 new StepWriter(printing).steps(request.steps(), at, 0), Leading.NONE);
     }
@@ -78,6 +82,7 @@ final class FunctionWriter {
         StepAddress at = StepAddress.of(feed.id());
         String named = Printing.named("feed", feed.id());
         Name name = printing.name(feed.id(), at, "id", "the function");
+        List<Name> parameters = printing.names(feed.parameters(), at, PARAMETERS, THE_PARAMETER);
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, feed.url(), at, "url", "the URL of " + named);
         List<FeedLine> paging = new ArrayList<>(3);
         paging.add(start(feed.start(), at.part(START), named));
@@ -92,7 +97,7 @@ final class FunctionWriter {
                     comparison(feed.stop().comparison()),
                     QueryWriter.query(printing, feed.stop().right(), stop.part("right"))));
         }
-        return new io.descoped.dc.dsl.syntax.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url,
+        return new io.descoped.dc.dsl.syntax.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)
                         .lines(feed.login(), feed.headers(), null, feed.retry(), feed.accept()),
                 paging, new StepWriter(printing).steps(feed.steps(), at, 0), Leading.NONE);

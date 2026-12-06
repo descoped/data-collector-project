@@ -29,10 +29,10 @@ class TypedValuesTest {
     static final String JQ_PAGE = """
             specification TYPES "values with types" {
               topic "types"
-              var perPage = 5
-              var below   = -1
-              var flag    = true
-              var limit   = 2
+              parameter perPage = 5
+              parameter below   = -1
+              parameter flag    = true
+              parameter wanted  = 2
 
               get page "https://source.test/items?size=${perPage}&below=${below}&flag=${flag}" {
                 items jq '.items[]' key jq '.id' {
@@ -53,16 +53,16 @@ class TypedValuesTest {
                   sum = ${perPage + below},
                   sizeValue = ${perPage},
                   flagValue = ${flag},
-                  found = jq '.items[] | select(.count == $limit) | .id' with { limit },
+                  found = jq '.items[] | select(.count == $limit) | .id' with { limit = wanted },
                   digits = jq '.whole' | regex '[0-9]+'
                 )
               }
 
-              get doc "https://source.test/doc?count=${count}" {
+              get doc(count, plus, id) "https://source.test/doc?count=${count}" {
                 store doc
               }
 
-              get values "https://source.test/values" {
+              get values(whole, decimal, wholeDecimal, yes, text, nothing, object, array, plus, sum, sizeValue, flagValue, found, digits) "https://source.test/values" {
               }
             }
             """;
@@ -83,7 +83,7 @@ class TypedValuesTest {
                 )
               }
 
-              get values "https://source.test/values" {
+              get values(sequence, plus, joined, digits) "https://source.test/values" {
               }
             }
             """;
@@ -95,7 +95,7 @@ class TypedValuesTest {
 
     static DryRun.Result dryRun(String text, String function, String contentType, String body) {
         return DryRun.run(TextModels.read(text), function, new DryRun.SavedResponse(200,
-                Map.of("Content-Type", List.of(contentType)), body.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of());
+                Map.of("Content-Type", List.of(contentType)), body.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
     }
 
     // a whole number and a boolean of the text are a Long and a Boolean, written into the URL as 5, -1 and true; an

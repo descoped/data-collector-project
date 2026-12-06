@@ -1,5 +1,5 @@
-SpecificationFile 0-565 1:1
-  specification Specification 0-564 1:1
+SpecificationFile 0-505 1:1
+  specification Specification 0-504 1:1
     id Name 14-24 1:15 text="TOLL-TVINN" written="TOLL-TVINN"
     name StringLiteral 25-40 1:26 written="\"Collect Tvinn\""
       parts
@@ -9,78 +9,73 @@ SpecificationFile 0-565 1:1
         topic StringLiteral 51-63 2:9 written="\"tvinn-test\""
           parts
             TextPart 52-62 2:10 written="tvinn-test" text="tvinn-test"
-      HeaderLine 66-105 3:3
-        name Name 73-85 3:10 text="Content-Type" written="Content-Type"
-        value StringLiteral 88-105 3:25 written="\"application/xml\""
-          parts
-            TextPart 89-104 3:26 written="application/xml" text="application/xml"
-      Certificate 108-137 4:3
-        bundle StringLiteral 120-137 4:15 written="\"toll-test-certs\""
-          parts
-            TextPart 121-136 4:16 written="toll-test-certs" text="toll-test-certs"
-      Var 141-187 6:3
+      Source 67-184 4:3
         trivia blankLines=1
-        name Name 145-152 6:7 text="TestURL" written="TestURL"
-        value StringLiteral 161-187 6:23 written="\"https://api-test.toll.no\""
+        url StringLiteral 74-100 4:10 written="\"https://api-test.toll.no\""
           parts
-            TextPart 162-186 6:24 written="https://api-test.toll.no" text="https://api-test.toll.no"
-      Var 190-234 7:3
-        name Name 194-207 7:7 text="ProduksjonURL" written="ProduksjonURL"
-        value StringLiteral 210-234 7:23 written="\"https://mp-sit.toll.no\""
-          parts
-            TextPart 211-233 7:24 written="https://mp-sit.toll.no" text="https://mp-sit.toll.no"
+            TextPart 75-99 4:11 written="https://api-test.toll.no" text="https://api-test.toll.no"
+        lines
+          HeaderLine 107-146 5:5
+            name Name 114-126 5:12 text="Content-Type" written="Content-Type"
+            value StringLiteral 129-146 5:27 written="\"application/xml\""
+              parts
+                TextPart 130-145 5:28 written="application/xml" text="application/xml"
+          Certificate 151-180 6:5
+            bundle StringLiteral 163-180 6:17 written="\"toll-test-certs\""
+              parts
+                TextPart 164-179 6:18 written="toll-test-certs" text="toll-test-certs"
     functions
-      Feed 238-562 9:3
+      Feed 188-502 9:3
         trivia blankLines=1
-        name Name 243-255 9:8 text="declarations" written="declarations"
-        url StringLiteral 256-360 9:21 written="\"${TestURL}/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=25&direction=forward\""
+        name Name 193-205 9:8 text="declarations" written="declarations"
+        parameters []
+        url StringLiteral 206-300 9:21 written="\"/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=25&direction=forward\""
           parts
-            Expression 257-267 9:22 written="${TestURL}" source="TestURL"
-            TextPart 267-323 9:32 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
-            Expression 323-332 9:88 written="${marker}" source="marker"
-            TextPart 332-359 9:97 written="&limit=25&direction=forward" text="&limit=25&direction=forward"
+            TextPart 207-263 9:22 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
+            Expression 263-272 9:78 written="${marker}" source="marker"
+            TextPart 272-299 9:87 written="&limit=25&direction=forward" text="&limit=25&direction=forward"
         lines []
         paging
-          Start 367-388 10:5
-            name Name 373-379 10:11 text="marker" written="marker"
-            value StringLiteral 382-388 10:20 written="\"last\""
+          Start 307-328 10:5
+            name Name 313-319 10:11 text="marker" written="marker"
+            value StringLiteral 322-328 10:20 written="\"last\""
               parts
-                TextPart 383-387 10:21 written="last" text="last"
+                TextPart 323-327 10:21 written="last" text="last"
             url null
             query null
-          Next 471-558 14:5
-            name Name 476-482 14:10 text="marker" written="marker"
-            query Query 485-558 14:19
+          Next 411-498 14:5
+            name Name 416-422 14:10 text="marker" written="marker"
+            query Query 425-498 14:19
               terms
-                LanguageTerm 485-526 14:19
-                  language Name 485-490 14:19 text="xpath" written="xpath"
-                  text RawLiteral 491-526 14:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
+                LanguageTerm 425-466 14:19
+                  language Name 425-430 14:19 text="xpath" written="xpath"
+                  text RawLiteral 431-466 14:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
                   bindings []
                   as null
-                LanguageTerm 529-558 14:63
-                  language Name 529-534 14:63 text="regex" written="regex"
-                  text RawLiteral 535-558 14:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
+                LanguageTerm 469-498 14:63
+                  language Name 469-474 14:63 text="regex" written="regex"
+                  text RawLiteral 475-498 14:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
                   bindings []
                   as null
         steps
-          Items 393-466 11:5
-            split Query 399-418 11:11
+          Items 333-406 11:5
+            split Query 339-358 11:11
               terms
-                LanguageTerm 399-418 11:11
-                  language Name 399-404 11:11 text="xpath" written="xpath"
-                  text RawLiteral 405-418 11:17 written="'/feed/entry'" text="/feed/entry"
+                LanguageTerm 339-358 11:11
+                  language Name 339-344 11:11 text="xpath" written="xpath"
+                  text RawLiteral 345-358 11:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
                   as null
-            key Query 423-440 11:35
+            key Query 363-380 11:35
               terms
-                LanguageTerm 423-440 11:35
-                  language Name 423-428 11:35 text="xpath" written="xpath"
-                  text RawLiteral 429-440 11:41 written="'/entry/id'" text="/entry/id"
+                LanguageTerm 363-380 11:35
+                  language Name 363-368 11:35 text="xpath" written="xpath"
+                  text RawLiteral 369-380 11:41 written="'/entry/id'" text="/entry/id"
                   bindings []
                   as null
             variables []
             steps
-              Store 449-460 12:7
-                name Name 455-460 12:13 text="entry" written="entry"
+              Store 389-400 12:7
+                name Name 395-400 12:13 text="entry" written="entry"
                 value null
                 state null

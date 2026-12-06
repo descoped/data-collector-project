@@ -1,5 +1,5 @@
-SpecificationFile 0-1260 1:1
-  specification Specification 0-1259 1:1
+SpecificationFile 0-851 1:1
+  specification Specification 0-850 1:1
     id Name 14-33 1:15 text="SKE-FREG-PLAYGROUND" written="SKE-FREG-PLAYGROUND"
     name StringLiteral 34-48 1:35 written="\"Collect FREG\""
       parts
@@ -9,139 +9,124 @@ SpecificationFile 0-1260 1:1
         topic StringLiteral 59-76 2:9 written="\"freg-playground\""
           parts
             TextPart 60-75 2:10 written="freg-playground" text="freg-playground"
-      HeaderLine 79-112 3:3
-        name Name 86-92 3:10 text="accept" written="accept"
-        value StringLiteral 95-112 3:19 written="\"application/xml\""
-          parts
-            TextPart 96-111 3:20 written="application/xml" text="application/xml"
-      Certificate 115-143 4:3
-        bundle StringLiteral 127-143 4:15 written="\"ske-test-certs\""
-          parts
-            TextPart 128-142 4:16 written="ske-test-certs" text="ske-test-certs"
-      Var 147-215 6:3
+      Source 80-267 4:3
         trivia blankLines=1
-        name Name 151-167 6:7 text="ProdusentTestURL" written="ProdusentTestURL"
-        value StringLiteral 170-215 6:26 written="\"https://folkeregisteret-api-ekstern.sits.no\""
+        url StringLiteral 87-190 4:10 written="\"https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1\""
           parts
-            TextPart 171-214 6:27 written="https://folkeregisteret-api-ekstern.sits.no" text="https://folkeregisteret-api-ekstern.sits.no"
-      Var 218-288 7:3
-        name Name 222-238 7:7 text="KonsumentTestURL" written="KonsumentTestURL"
-        value StringLiteral 241-288 7:26 written="\"https://folkeregisteret-api-konsument.sits.no\""
-          parts
-            TextPart 242-287 7:27 written="https://folkeregisteret-api-konsument.sits.no" text="https://folkeregisteret-api-konsument.sits.no"
-      Var 291-359 8:3
-        name Name 295-308 8:7 text="ProduksjonURL" written="ProduksjonURL"
-        value StringLiteral 314-359 8:26 written="\"https://folkeregisteret.api.skatteetaten.no\""
-          parts
-            TextPart 315-358 8:27 written="https://folkeregisteret.api.skatteetaten.no" text="https://folkeregisteret.api.skatteetaten.no"
-      Var 362-443 9:3
-        name Name 366-379 9:7 text="PlaygroundURL" written="PlaygroundURL"
-        value StringLiteral 385-443 9:26 written="\"https://folkeregisteret-api-konsument-playground.sits.no\""
-          parts
-            TextPart 386-442 9:27 written="https://folkeregisteret-api-konsument-playground.sits.no" text="https://folkeregisteret-api-konsument-playground.sits.no"
+            TextPart 88-189 4:11 written="https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1" text="https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1"
+        lines
+          HeaderLine 197-230 5:5
+            name Name 204-210 5:12 text="accept" written="accept"
+            value StringLiteral 213-230 5:21 written="\"application/xml\""
+              parts
+                TextPart 214-229 5:22 written="application/xml" text="application/xml"
+          Certificate 235-263 6:5
+            bundle StringLiteral 247-263 6:17 written="\"ske-test-certs\""
+              parts
+                TextPart 248-262 6:18 written="ske-test-certs" text="ske-test-certs"
     functions
-      Feed 447-997 11:3
+      Feed 271-731 9:3
         trivia blankLines=1
-        name Name 452-458 11:8 text="events" written="events"
-        url StringLiteral 459-554 11:15 written="\"${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${sequence}\""
+        name Name 276-282 9:8 text="events" written="events"
+        parameters []
+        url StringLiteral 283-317 9:15 written="\"/hendelser/feed/?seq=${sequence}\""
           parts
-            Expression 460-476 11:16 written="${PlaygroundURL}" source="PlaygroundURL"
-            TextPart 476-542 11:32 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq="
-            Expression 542-553 11:98 written="${sequence}" source="sequence"
+            TextPart 284-305 9:16 written="/hendelser/feed/?seq=" text="/hendelser/feed/?seq="
+            Expression 305-316 9:37 written="${sequence}" source="sequence"
         lines []
         paging
-          Start 561-579 12:5
-            name Name 567-575 12:11 text="sequence" written="sequence"
-            value IntegerLiteral 578-579 12:22 written="1" value=1
+          Start 324-342 10:5
+            name Name 330-338 10:11 text="sequence" written="sequence"
+            value IntegerLiteral 341-342 10:22 written="1" value=1
             url null
             query null
-          Next 911-993 18:5
-            name Name 916-924 18:10 text="sequence" written="sequence"
-            query Query 927-993 18:21
+          Next 645-727 16:5
+            name Name 650-658 16:10 text="sequence" written="sequence"
+            query Query 661-727 16:21
               terms
-                LanguageTerm 927-964 18:21
-                  language Name 927-932 18:21 text="xpath" written="xpath"
-                  text RawLiteral 933-964 18:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
+                LanguageTerm 661-698 16:21
+                  language Name 661-666 16:21 text="xpath" written="xpath"
+                  text RawLiteral 667-698 16:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
                   as null
-                LanguageTerm 967-993 18:61
-                  language Name 967-972 18:61 text="regex" written="regex"
-                  text RawLiteral 973-993 18:67 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
+                LanguageTerm 701-727 16:61
+                  language Name 701-706 16:61 text="regex" written="regex"
+                  text RawLiteral 707-727 16:67 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
                   bindings []
                   as null
         steps
-          Items 584-906 13:5
-            split Query 590-609 13:11
+          Items 347-640 11:5
+            split Query 353-372 11:11
               terms
-                LanguageTerm 590-609 13:11
-                  language Name 590-595 13:11 text="xpath" written="xpath"
-                  text RawLiteral 596-609 13:17 written="'/feed/entry'" text="/feed/entry"
+                LanguageTerm 353-372 11:11
+                  language Name 353-358 11:11 text="xpath" written="xpath"
+                  text RawLiteral 359-372 11:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
                   as null
-            key Query 614-665 13:35
+            key Query 377-428 11:35
               terms
-                LanguageTerm 614-665 13:35
-                  language Name 614-619 13:35 text="xpath" written="xpath"
-                  text RawLiteral 620-665 13:41 written="'/entry/content/lagretHendelse/sekvensnummer'" text="/entry/content/lagretHendelse/sekvensnummer"
+                LanguageTerm 377-428 11:35
+                  language Name 377-382 11:35 text="xpath" written="xpath"
+                  text RawLiteral 383-428 11:41 written="'/entry/content/lagretHendelse/sekvensnummer'" text="/entry/content/lagretHendelse/sekvensnummer"
                   bindings []
                   as null
             variables []
             steps
-              Store 674-685 14:7
-                name Name 680-685 14:13 text="entry" written="entry"
+              Store 437-448 12:7
+                name Name 443-448 12:13 text="entry" written="entry"
                 value null
                 state null
-              Call 692-787 15:7
-                function Name 697-711 15:12 text="event-document" written="event-document"
+              Call 455-536 13:7
+                function Name 460-465 13:12 text="event" written="event"
                 arguments
-                  Argument 712-786 15:27
-                    name Name 712-719 15:27 text="eventId" written="eventId"
-                    query Query 722-786 15:37
+                  Argument 466-535 13:18
+                    name Name 466-468 13:18 text="id" written="id"
+                    query Query 471-535 13:23
                       terms
-                        LanguageTerm 722-786 15:37
-                          language Name 722-727 15:37 text="xpath" written="xpath"
-                          text RawLiteral 728-786 15:43 written="'/entry/content/lagretHendelse/hendelse/hendelsesdokument'" text="/entry/content/lagretHendelse/hendelse/hendelsesdokument"
+                        LanguageTerm 471-535 13:23
+                          language Name 471-476 13:23 text="xpath" written="xpath"
+                          text RawLiteral 477-535 13:29 written="'/entry/content/lagretHendelse/hendelse/hendelsesdokument'" text="/entry/content/lagretHendelse/hendelse/hendelsesdokument"
                           bindings []
                           as null
-                require []
-              Call 794-900 16:7
-                function Name 799-814 16:12 text="person-document" written="person-document"
+              Call 543-634 14:7
+                function Name 548-554 14:12 text="person" written="person"
                 arguments
-                  Argument 815-899 16:28
-                    name Name 815-823 16:28 text="personId" written="personId"
-                    query Query 826-899 16:39
+                  Argument 555-633 14:19
+                    name Name 555-557 14:19 text="id" written="id"
+                    query Query 560-633 14:24
                       terms
-                        LanguageTerm 826-899 16:39
-                          language Name 826-831 16:39 text="xpath" written="xpath"
-                          text RawLiteral 832-899 16:45 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
+                        LanguageTerm 560-633 14:24
+                          language Name 560-565 14:24 text="xpath" written="xpath"
+                          text RawLiteral 566-633 14:30 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                           bindings []
                           as null
-                require []
-      Request 1001-1126 21:3 method=GET
+      Request 735-789 19:3 method=GET
         trivia blankLines=1
-        name Name 1005-1019 21:7 text="event-document" written="event-document"
-        url StringLiteral 1020-1104 21:22 written="\"${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}\""
+        name Name 739-744 19:7 text="event" written="event"
+        parameters
+          Name 745-747 19:13 text="id" written="id"
+        url StringLiteral 749-767 19:17 written="\"/hendelser/${id}\""
           parts
-            Expression 1021-1037 21:23 written="${PlaygroundURL}" source="PlaygroundURL"
-            TextPart 1037-1093 21:39 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/"
-            Expression 1093-1103 21:95 written="${eventId}" source="eventId"
+            TextPart 750-761 19:18 written="/hendelser/" text="/hendelser/"
+            Expression 761-766 19:29 written="${id}" source="id"
         lines []
         steps
-          Store 1111-1122 22:5
-            name Name 1117-1122 22:11 text="event" written="event"
+          Store 774-785 20:5
+            name Name 780-785 20:11 text="event" written="event"
             value null
             state null
-      Request 1130-1257 25:3 method=GET
+      Request 793-848 23:3 method=GET
         trivia blankLines=1
-        name Name 1134-1149 25:7 text="person-document" written="person-document"
-        url StringLiteral 1150-1234 25:23 written="\"${PlaygroundURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}\""
+        name Name 797-803 23:7 text="person" written="person"
+        parameters
+          Name 804-806 23:14 text="id" written="id"
+        url StringLiteral 808-825 23:18 written="\"/personer/${id}\""
           parts
-            Expression 1151-1167 25:24 written="${PlaygroundURL}" source="PlaygroundURL"
-            TextPart 1167-1222 25:40 written="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/" text="/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/"
-            Expression 1222-1233 25:95 written="${personId}" source="personId"
+            TextPart 809-819 23:19 written="/personer/" text="/personer/"
+            Expression 819-824 23:29 written="${id}" source="id"
         lines []
         steps
-          Store 1241-1253 26:5
-            name Name 1247-1253 26:11 text="person" written="person"
+          Store 832-844 24:5
+            name Name 838-844 24:11 text="person" written="person"
             value null
             state null

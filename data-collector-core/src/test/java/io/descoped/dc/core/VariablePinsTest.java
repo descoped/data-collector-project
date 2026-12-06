@@ -62,7 +62,7 @@ class VariablePinsTest {
                       get b "https://source.test/b" {
                       }
 
-                      get c "https://source.test/c/${x}" {
+                      get c(x) "https://source.test/c/${x}" {
                       }
                     }
                     """);
@@ -118,7 +118,7 @@ class VariablePinsTest {
             Ending ending = engineCase.run("""
                     specification VARIABLES "a page with a call first" {
                       topic "variables"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -154,22 +154,22 @@ class VariablePinsTest {
             Ending ending = engineCase.run("""
                     specification VARIABLES "given back" {
                       topic "variables"
-                      var v = "unset"
-                      var name = "unset"
+                      parameter v = "unset"
+                      parameter name = "unset"
 
                       get start "https://source.test/start" {
-                        call a(name = jq '.name')
+                        call a(n = jq '.name')
                         call b()
                       }
 
-                      get a "https://source.test/a/${name}" {
-                        call d(v = jq '.v')
+                      get a(n) "https://source.test/a/${n}" {
+                        call d(w = jq '.v')
                       }
 
                       get b "https://source.test/b/${v}/${name}" {
                       }
 
-                      get d "https://source.test/d/${v}" {
+                      get d(w) "https://source.test/d/${w}" {
                       }
                     }
                     """);
@@ -192,18 +192,18 @@ class VariablePinsTest {
             Ending ending = engineCase.run("""
                     specification VARIABLES "each" {
                       topic "variables"
-                      var v = "unset"
+                      parameter v = "unset"
 
                       get start "https://source.test/start" {
                         each jq '.parts[]' {
-                          call a(name = jq '.name')
+                          call a(n = jq '.name')
                           call b()
                         }
                         call c()
                       }
 
-                      get a "https://source.test/a/${name}" {
-                        call d(v = jq '.v')
+                      get a(n) "https://source.test/a/${n}" {
+                        call d(w = jq '.v')
                       }
 
                       get b "https://source.test/b/${v}" {
@@ -212,7 +212,7 @@ class VariablePinsTest {
                       get c "https://source.test/c/${v}" {
                       }
 
-                      get d "https://source.test/d/${v}" {
+                      get d(w) "https://source.test/d/${w}" {
                       }
                     }
                     """);

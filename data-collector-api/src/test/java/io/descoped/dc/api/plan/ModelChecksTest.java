@@ -8,12 +8,15 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
@@ -111,11 +114,11 @@ class ModelChecksTest {
 
     @Test
     void aRequestThatNamesALoginTheSpecificationDoesNotHave() {
-        Request page = new Request(PAGE, Method.GET, new Template("https://example.test/page"), "nobody", Map.of(),
+        Request page = new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), "nobody", Map.of(),
                 null, null, List.of(), List.of(items(store())));
         assertError(ModelCheckCodes.UNKNOWN_AUTH, StepAddress.of(PAGE), "login", only(specification(page)));
         Specification withLogin = withLogins(List.of(login(GRANT, Map.of(), null, jq(".token"))),
-                new Request(PAGE, Method.GET, new Template("https://example.test/page"), GRANT, Map.of(), null, null,
+                new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), GRANT, Map.of(), null, null,
                         List.of(), List.of(items(store()))));
         assertEquals(List.of(), ModelChecks.check(withLogin));
     }
@@ -143,7 +146,7 @@ class ModelChecksTest {
     }
 
     private static Specification withLogins(List<Login> logins, Request start) {
-        return new Specification("test", "test", "topic", Map.of(), Map.of(), null, List.of(), logins,
+        return new Specification("test", "test", new Template("topic"), Map.of(), null, List.of(), logins,
                 Map.of(start.id(), start), start.id());
     }
 
@@ -174,7 +177,7 @@ class ModelChecksTest {
     @Test
     void aNextOfAnotherNameThanTheStart() {
         Feed feed = feed(LOOP, items(store()));
-        Feed other = new Feed(LOOP, feed.url(), null, Map.of(), null, List.of(), feed.start(), feed.steps(),
+        Feed other = new Feed(LOOP, List.of(), feed.url(), null, Map.of(), null, List.of(), feed.start(), feed.steps(),
                 new Next(CheckModels.NEXT, jq(".next")), null);
         Diagnostic finding = only(specification(other));
         assertError(ModelCheckCodes.NEXT_NAME, StepAddress.of(LOOP).part("next"), "name", finding);
@@ -213,17 +216,78 @@ class ModelChecksTest {
                 only(specification(get(PAGE, new Each(json, List.of())))));
         Feed feed = feed(PAGE, items(store()));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
-                only(specification(new Feed(PAGE, feed.url(), null, Map.of(), null, List.of(), feed.start(),
+                only(specification(new Feed(PAGE, List.of(), feed.url(), null, Map.of(), null, List.of(), feed.start(),
                         feed.steps(), new Next(CheckModels.FROM, json), null))));
-        Call call = new Call(PAGE, Map.of("argument", xml), List.of());
+        Call call = new Call(PAGE, Map.of("argument", xml));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
-                only(specification(get(LIST, call), get(PAGE))));
+                only(specification(get(LIST, call), get(PAGE, List.of("argument")))));
         LanguageQuery afterStream = new LanguageQuery("regex", "[0-9]+", json, Map.of());
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(PAGE, 0), SPLIT,
                 only(specification(get(PAGE, items(afterStream, store())))));
         List<Diagnostic> nested = ModelChecks.check(specification(get(PAGE, items(items(json, store())))));
         assertEquals(List.of(ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.NESTED_ITEMS),
                 nested.stream().map(Diagnostic::code).toList());
+    }
+
+    @Test
+    void aCallGivesEveryParameterOfItsFunctionAndNothingElse() {
+        Call one = new Call(PAGE, Map.of(A, jq(".a")));
+        assertError(ModelCheckCodes.MISSING_ARGUMENT, step(LIST, 0), "arguments",
+                only(specification(get(LIST, one), get(PAGE, List.of(A, B)))));
+        Call two = new Call(PAGE, Map.of(A, jq(".a"), B, jq(".b")));
+        assertError(ModelCheckCodes.UNKNOWN_ARGUMENT, step(LIST, 0), "arguments",
+                only(specification(get(LIST, two), get(PAGE, List.of(A)))));
+        Call bare = new Call(PAGE, Map.of(A, new Reference(A)));
+        assertEquals(List.of(), ModelChecks.check(specification(get(LIST, bare), get(PAGE, List.of(A)))));
+    }
+
+    @Test
+    void theStartFunctionTakesNoParameter() {
+        assertError(ModelCheckCodes.START_PARAMETERS, StepAddress.of(PAGE), "parameters",
+                only(specification(get(PAGE, List.of(A)))));
+    }
+
+    @Test
+    void keyAndTheSettingsOfATaskAreNoNamesToDeclare() {
+        assertError(ModelCheckCodes.RESERVED_NAME, StepAddress.of(PAGE), "parameters",
+                only(specification(get(LIST, new Call(PAGE, Map.of("key", jq(".k")))), get(PAGE, List.of("key")))));
+        assertError(ModelCheckCodes.RESERVED_NAME, step(PAGE, 0).part("variables").key("key"), null,
+                only(specification(get(PAGE, new Items(jq(".items[]"), jq(".id"), Map.of("key", jq(".k")),
+                        List.of(store()))))));
+        for (String name : List.of("key", "limit", "read-ahead", "debug")) {
+            assertError(ModelCheckCodes.RESERVED_NAME, null, "parameters[" + name + "]",
+                    only(specification(Map.of(name, new Literal(1L)), null, get(PAGE))));
+        }
+    }
+
+    @Test
+    void aNameAFunctionSeesIsOneValue() {
+        Map<String, Value> parameters = Map.of(A, new Literal(1L));
+        assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(PAGE), "parameters",
+                only(specification(parameters, null, get(LIST, new Call(PAGE, Map.of(A, jq(".a")))),
+                        get(PAGE, List.of(A)))));
+        Feed feed = feed(LOOP, items(store()));
+        Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, Map.of(), null,
+                List.of(), feed.start(), feed.steps(), feed.next(), null);
+        assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(LOOP).part("start"), "name",
+                only(specification(get(LIST, new Call(LOOP, Map.of(CheckModels.FROM, jq(".f")))),
+                        takesItsPagingValue)));
+        assertError(ModelCheckCodes.NAME_TAKEN, step(PAGE, 0).part("variables").key(A), null,
+                only(specification(parameters, null, get(PAGE, new Items(jq(".items[]"), jq(".id"),
+                        Map.of(A, jq(".a")), List.of(store()))))));
+    }
+
+    @Test
+    void aUrlThatStartsWithASlashNeedsASource() {
+        Request relative = new Request(PAGE, List.of(), Method.GET, new Template("/items"), null, Map.of(), null,
+                null, List.of(), List.of());
+        assertError(ModelCheckCodes.NO_SOURCE, StepAddress.of(PAGE), "url",
+                only(specification(Map.of(), null, relative)));
+        Source source = new Source(new Template("https://example.org"), Map.of(), null);
+        assertEquals(List.of(), ModelChecks.check(specification(Map.of(), source, relative)));
+        Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, Map.of(), null,
+                null, List.of(), List.of());
+        assertEquals(List.of(), ModelChecks.check(specification(Map.of("url", new Template("u")), null, filled)));
     }
 
     @Test

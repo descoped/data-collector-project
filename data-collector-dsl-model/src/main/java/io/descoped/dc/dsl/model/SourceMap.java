@@ -15,13 +15,14 @@ import java.util.Set;
 /**
  * Where the parts of a model are in the text it was read from. It is plain data and cannot be changed.
  * <p>
- * The parts of the specification are found by kind: {@link #topic()}, {@link #header(String, int)},
- * {@link #variable(String)}, {@link #identity(String)} and the others; each gives the line the author wrote. The
- * functions, their steps and the fields of both are found by a {@link StepAddress}, as a compiler's diagnostic names
- * them ({@link #find(StepAddress)}), or by the function's id and the step's index path ({@link #step(String, int,
- * int...)}):
+ * The parts of the specification are found by kind: {@link #topic()}, {@link #parameter(String)},
+ * {@link #source()}, {@link #header(String, int)}, {@link #identity(String)} and the others; each gives the line the
+ * author wrote. The functions, their steps and the fields of both are found by a {@link StepAddress}, as a
+ * compiler's diagnostic names them ({@link #find(StepAddress)}), or by the function's id and the step's index path
+ * ({@link #step(String, int, int...)}):
  * <ul>
- *   <li>a function is {@code StepAddress.of(id)}, its whole text;</li>
+ *   <li>a function is {@code StepAddress.of(id)}, its whole text; its parameters are
+ *       {@code .part("parameters").index(i)}, each the name;</li>
  *   <li>a step is {@code .step("steps", i)} in a request, a feed, an {@code Items} or an {@code Each}; the text of
  *       the step, from its first word;</li>
  *   <li>a field of a function or a step is {@code .part(field)}, with the name of the model record's component, an
@@ -87,7 +88,25 @@ public final class SourceMap {
     }
 
     /**
-     * The <code>certificate</code> line.
+     * The <code>source</code>, from its first word to the end of its URL, or of its block when it has one.
+     *
+     * @return the place, or empty when the text has none
+     */
+    public Optional<SourcePlace> source() {
+        return get(Key.of(Key.SOURCE));
+    }
+
+    /**
+     * The URL of the <code>source</code>.
+     *
+     * @return the place, or empty when the text has no source
+     */
+    public Optional<SourcePlace> sourceUrl() {
+        return get(Key.of(Key.SOURCE_URL));
+    }
+
+    /**
+     * The <code>certificate</code> line of the source.
      *
      * @return the place, or empty when the text has none
      */
@@ -96,7 +115,7 @@ public final class SourceMap {
     }
 
     /**
-     * A <code>header</code> line of the specification.
+     * A <code>header</code> line of the source.
      *
      * @param name  the header's name, as written
      * @param index the index of the line among the lines of that name, from 0: the index of its value in the model
@@ -107,13 +126,13 @@ public final class SourceMap {
     }
 
     /**
-     * The <code>var</code> line of a variable of the specification.
+     * The <code>parameter</code> line of a parameter of the specification.
      *
-     * @param name the variable's name
-     * @return the place, or empty when there is no such variable
+     * @param name the parameter's name
+     * @return the place, or empty when there is no such parameter
      */
-    public Optional<SourcePlace> variable(String name) {
-        return get(new Key(Key.VARIABLE, name, null, 0));
+    public Optional<SourcePlace> parameter(String name) {
+        return get(new Key(Key.PARAMETER, name, null, 0));
     }
 
     /**
@@ -236,9 +255,11 @@ public final class SourceMap {
 
         static final String SPECIFICATION = "specification";
         static final String TOPIC = "topic";
+        static final String SOURCE = "source";
+        static final String SOURCE_URL = "source-url";
         static final String CERTIFICATE = "certificate";
         static final String HEADER = "header";
-        static final String VARIABLE = "variable";
+        static final String PARAMETER = "parameter";
         static final String IDENTITY = "identity";
         static final String CLAIM = "claim";
         static final String FUNCTION_NAME = "function";

@@ -1,28 +1,29 @@
 Specification
   id "ALTINN-TEST"
   name "Altinn 3"
-  topic "altinn-test"
-  headers {}
-  variables
+  topic
+    Template "altinn-test"
+  parameters
     "appId"
       Expression "ENV.'ssb.altinn.appId'"
-    "clientId"
-      Expression "ENV.'maskinporten.clientId'"
-    "jwtGrantTimeToLiveInSeconds"
-      Expression "ENV.'maskinporten.jwtGrant.expiration'"
-  certificate null
+  source
+    Source
+      url
+        Template "https://platform.tt02.altinn.no"
+      headers {}
+      certificate null
   identities
     JwtIdentity
       id "maskinporten"
       bundle "ssb-test-certs"
       issuer
-        Expression "clientId"
+        Expression "ENV.'maskinporten.clientId'"
       audience
         Template "https://ver2.maskinporten.no/"
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
       timeToLive
-        Expression "jwtGrantTimeToLiveInSeconds"
+        Expression "ENV.'maskinporten.jwtGrant.expiration'"
       claims
         "resource"
           Template "https://tt02.altinn.no/maskinporten-api/"
@@ -63,7 +64,7 @@ Specification
         LoginRequest
           method GET
           url
-            Template "https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten"
+            Template "/authentication/api/v1/exchange/maskinporten"
           headers
             "Content-Type"
               Template "plain/text"
@@ -84,9 +85,10 @@ Specification
   functions
     Request
       id "page"
+      parameters []
       method GET
       url
-        Template "https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}"
+        Template "/storage/api/v1/instances?org=ssb&appId=${appId}"
       login "altinn"
       headers {}
       body null
@@ -126,9 +128,9 @@ Specification
                 "ownerPartyId"
                   Expression "ownerPartyId"
                 "instanceGuid"
-                  Expression "position"
+                  Expression "key"
                 "ackURL"
-                  Template "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${position}"
+                  Template "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
             Each
               split
                 LanguageQuery
@@ -138,26 +140,28 @@ Specification
                   bindings {}
               steps
                 Call
-                  target "download-file"
+                  target "download"
                   arguments
-                    "dataId"
-                      LanguageQuery
-                        language "jq"
-                        text ".id"
-                        input null
-                        bindings {}
+                    "ownerPartyId"
+                      Reference "ownerPartyId"
                     "instanceGuid"
                       LanguageQuery
                         language "jq"
                         text ".instanceGuid"
                         input null
                         bindings {}
-                  require []
+                    "dataId"
+                      LanguageQuery
+                        language "jq"
+                        text ".id"
+                        input null
+                        bindings {}
     Request
-      id "download-file"
+      id "download"
+      parameters ["ownerPartyId", "instanceGuid", "dataId"]
       method GET
       url
-        Template "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
+        Template "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
       login "altinn"
       headers
         "Accept"

@@ -1,7 +1,7 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes
 
-  var baseURL = "https://example.org/api"
+  parameter baseURL = "https://example.org/api"
 
   feed page "${baseURL}/items?page=${fromPage}" {
     header Authorization = "Bearer ${accessToken}"
@@ -12,7 +12,7 @@ specification MISTAKE "Mistakes" {
     next fromPage = jq '.page' as p | ${cast.toLong(p) + 1}
   }
 
-  get detail "${baseURL}/items/${position}" {
+  get detail "${baseURL}/items/${key}" {
     store detail
   }
 }

@@ -1,16 +1,17 @@
 Specification
   id "MOVEIT-TEST"
   name "MoveIt Test"
-  topic "moveit-test"
-  headers {}
-  variables
-    "baseURL"
-      Template "https://moveitapitest.ssb.no"
+  topic
+    Template "moveit-test"
+  parameters
     "rootFolder"
       Template "/Home/moveitapi"
-    "pageSize"
-      Literal 5
-  certificate null
+  source
+    Source
+      url
+        Template "https://moveitapitest.ssb.no"
+      headers {}
+      certificate null
   identities []
   logins
     Login
@@ -19,7 +20,7 @@ Specification
         LoginRequest
           method POST
           url
-            Template "${baseURL}/api/v1/token"
+            Template "/api/v1/token"
           headers {}
           body
             Text
@@ -49,9 +50,10 @@ Specification
   functions
     Request
       id "find-root-folder"
+      parameters []
       method GET
       url
-        Template "${baseURL}/api/v1/folders"
+        Template "/api/v1/folders"
       login "moveit"
       headers {}
       body null
@@ -68,11 +70,11 @@ Specification
                 input null
                 bindings
                   "rootFolder" "rootFolder"
-          require []
     Feed
       id "files"
+      parameters ["folderId"]
       url
-        Template "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp"
+        Template "/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp"
       login "moveit"
       headers {}
       retry null
@@ -105,27 +107,12 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "download-file"
+              target "download"
               arguments
-                "name"
-                  LanguageQuery
-                    language "jq"
-                    text ".name"
-                    input null
-                    bindings {}
-                "path"
-                  LanguageQuery
-                    language "jq"
-                    text ".path"
-                    input null
-                    bindings {}
-                "uploadStamp"
-                  LanguageQuery
-                    language "jq"
-                    text ".uploadStamp"
-                    input null
-                    bindings {}
-              require ["folderId"]
+                "folderId"
+                  Reference "folderId"
+                "file"
+                  Reference "key"
       next
         Next
           name "page"
@@ -156,10 +143,11 @@ Specification
               input null
               bindings {}
     Request
-      id "download-file"
+      id "download"
+      parameters ["folderId", "file"]
       method GET
       url
-        Template "${baseURL}/api/v1/folders/${folderId}/files/${position}/download"
+        Template "/api/v1/folders/${folderId}/files/${file}/download"
       login "moveit"
       headers {}
       body null

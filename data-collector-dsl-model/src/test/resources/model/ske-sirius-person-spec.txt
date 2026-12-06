@@ -1,27 +1,27 @@
 Specification
-  id "SKE-SIRIUS-UTKAST"
+  id "SKE-SIRIUS-PERSON"
   name "Collect Sirius"
-  topic "sirius-person-utkast"
-  headers
-    "accept"
-      Template "application/xml"
-  variables
-    "baseURL"
-      Template "https://api-at.sits.no"
-    "rettighetspakke"
-      Template "ssb"
-    "hentAntallMeldingerOmGangen"
-      Literal 100
-    "hendelse"
+  topic
+    Template "sirius-person-${event}"
+  parameters
+    "event"
       Template "utkast"
-  certificate "ske-test-certs"
+  source
+    Source
+      url
+        Template "https://api-at.sits.no/api/formueinntekt/skattemelding/${event}"
+      headers
+        "accept"
+          Template "application/xml"
+      certificate "ske-test-certs"
   identities []
   logins []
   functions
     Feed
       id "events"
+      parameters []
       url
-        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/hendelser/?fraSekvensnummer=${sequence}&antall=${hentAntallMeldingerOmGangen}"
+        Template "/hendelser/?fraSekvensnummer=${sequence}&antall=100"
       login null
       headers {}
       retry null
@@ -54,27 +54,26 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "utkast-melding"
+              target "melding"
               arguments
-                "utkastIdentifikator"
+                "identifikator"
                   LanguageQuery
                     language "xpath"
                     text "/hendelse/identifikator"
                     input null
                     bindings {}
-                "gjelderPeriode"
+                "periode"
                   LanguageQuery
                     language "xpath"
                     text "/hendelse/gjelderPeriode"
                     input null
                     bindings {}
-                "registreringstidspunkt"
+                "tidspunkt"
                   LanguageQuery
                     language "xpath"
                     text "/hendelse/registreringstidspunkt"
                     input null
                     bindings {}
-              require []
       next
         Next
           name "sequence"
@@ -91,10 +90,11 @@ Specification
                 Expression "cast.toLong(lastSequence) + 1"
       stop null
     Request
-      id "utkast-melding"
+      id "melding"
+      parameters ["identifikator", "periode", "tidspunkt"]
       method GET
       url
-        Template "${baseURL}/api/formueinntekt/skattemelding/${hendelse}/${rettighetspakke}/${gjelderPeriode}/${utkastIdentifikator}?gjelderPaaTidspunkt=${registreringstidspunkt}"
+        Template "/ssb/${periode}/${identifikator}?gjelderPaaTidspunkt=${tidspunkt}"
       login null
       headers {}
       body null

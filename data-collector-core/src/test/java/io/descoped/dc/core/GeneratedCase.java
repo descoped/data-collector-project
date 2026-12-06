@@ -136,13 +136,13 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
 
     private void requests(List<String> features) {
         if (shape.requests().specificationHeader()) {
-            features.add("specification header");
+            features.add("source header");
         }
         if (shape.requests().functionHeader()) {
             features.add("function header");
         }
         if (shape.requests().baseVariable()) {
-            features.add("specification variable");
+            features.add("source parameter");
         }
         if (shape.requests().retry() != Retry.NONE) {
             features.add("retry while on the " + shape.requests().retry().name().toLowerCase(Locale.ROOT));

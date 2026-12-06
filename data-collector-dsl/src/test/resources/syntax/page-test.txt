@@ -1,5 +1,5 @@
-SpecificationFile 0-559 1:1
-  specification Specification 0-558 1:1
+SpecificationFile 0-555 1:1
+  specification Specification 0-554 1:1
     id Name 14-18 1:15 text="TEST" written="TEST"
     name StringLiteral 19-27 1:20 written="\"paging\""
       parts
@@ -9,102 +9,107 @@ SpecificationFile 0-559 1:1
         topic StringLiteral 38-45 2:9 written="\"topic\""
           parts
             TextPart 39-44 2:10 written="topic" text="topic"
-      HeaderLine 48-81 3:3
-        name Name 55-61 3:10 text="accept" written="accept"
-        value StringLiteral 64-81 3:19 written="\"application/xml\""
+      Parameter 48-86 3:3
+        name Name 58-62 3:13 text="base" written="base"
+        value StringLiteral 65-86 3:20 written="\"http://0.0.0.0:PORT\""
           parts
-            TextPart 65-80 3:20 written="application/xml" text="application/xml"
-      Var 85-120 5:3
+            TextPart 66-85 3:21 written="http://0.0.0.0:PORT" text="http://0.0.0.0:PORT"
+      Source 90-150 5:3
         trivia blankLines=1
-        name Name 89-96 5:7 text="baseURL" written="baseURL"
-        value StringLiteral 99-120 5:17 written="\"http://0.0.0.0:PORT\""
+        url StringLiteral 97-106 5:10 written="\"${base}\""
           parts
-            TextPart 100-119 5:18 written="http://0.0.0.0:PORT" text="http://0.0.0.0:PORT"
-    functions
-      Feed 124-467 7:3
-        trivia blankLines=1
-        name Name 129-135 7:8 text="events" written="events"
-        url StringLiteral 136-192 7:15 written="\"${baseURL}/api/events?position=${position}&pageSize=10\""
-          parts
-            Expression 137-147 7:16 written="${baseURL}" source="baseURL"
-            TextPart 147-168 7:26 written="/api/events?position=" text="/api/events?position="
-            Expression 168-179 7:47 written="${position}" source="position"
-            TextPart 179-191 7:58 written="&pageSize=10" text="&pageSize=10"
+            Expression 98-105 5:11 written="${base}" source="base"
         lines
-          Accept 199-214 8:5
+          HeaderLine 113-146 6:5
+            name Name 120-126 6:12 text="accept" written="accept"
+            value StringLiteral 129-146 6:21 written="\"application/xml\""
+              parts
+                TextPart 130-145 6:22 written="application/xml" text="application/xml"
+    functions
+      Feed 154-478 9:3
+        trivia blankLines=1
+        name Name 159-165 9:8 text="events" written="events"
+        parameters []
+        url StringLiteral 166-212 9:15 written="\"/api/events?position=${position}&pageSize=10\""
+          parts
+            TextPart 167-188 9:16 written="/api/events?position=" text="/api/events?position="
+            Expression 188-199 9:37 written="${position}" source="position"
+            TextPart 199-211 9:48 written="&pageSize=10" text="&pageSize=10"
+        lines
+          Accept 219-234 10:5
             codes
-              Code 206-214 8:12
-                from IntegerLiteral 206-209 8:12 written="200" value=200
-                to IntegerLiteral 211-214 8:17 written="206" value=206
+              Code 226-234 10:12
+                from IntegerLiteral 226-229 10:12 written="200" value=200
+                to IntegerLiteral 231-234 10:17 written="206" value=206
             when null
             values []
         paging
-          Start 219-237 9:5
-            name Name 225-233 9:11 text="position" written="position"
-            value IntegerLiteral 236-237 9:22 written="1" value=1
+          Start 239-257 11:5
+            name Name 245-253 11:11 text="position" written="position"
+            value IntegerLiteral 256-257 11:22 written="1" value=1
             url null
             query null
-          Next 376-463 14:5
-            name Name 381-389 14:10 text="position" written="position"
-            query Query 392-463 14:21
+          Next 387-474 16:5
+            name Name 392-400 16:10 text="position" written="position"
+            query Query 403-474 16:21
               terms
-                LanguageTerm 392-429 14:21
-                  language Name 392-397 14:21 text="xpath" written="xpath"
-                  text RawLiteral 398-429 14:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
+                LanguageTerm 403-440 16:21
+                  language Name 403-408 16:21 text="xpath" written="xpath"
+                  text RawLiteral 409-440 16:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
                   as null
-                LanguageTerm 432-463 14:61
-                  language Name 432-437 14:61 text="regex" written="regex"
-                  text RawLiteral 438-463 14:67 written="'(?<=[?&]position=)[^&]*'" text="(?<=[?&]position=)[^&]*"
+                LanguageTerm 443-474 16:61
+                  language Name 443-448 16:61 text="regex" written="regex"
+                  text RawLiteral 449-474 16:67 written="'(?<=[?&]position=)[^&]*'" text="(?<=[?&]position=)[^&]*"
                   bindings []
                   as null
         steps
-          Items 242-371 10:5
-            split Query 248-267 10:11
+          Items 262-382 12:5
+            split Query 268-287 12:11
               terms
-                LanguageTerm 248-267 10:11
-                  language Name 248-253 10:11 text="xpath" written="xpath"
-                  text RawLiteral 254-267 10:17 written="'/feed/entry'" text="/feed/entry"
+                LanguageTerm 268-287 12:11
+                  language Name 268-273 12:11 text="xpath" written="xpath"
+                  text RawLiteral 274-287 12:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
                   as null
-            key Query 272-289 10:35
+            key Query 292-309 12:35
               terms
-                LanguageTerm 272-289 10:35
-                  language Name 272-277 10:35 text="xpath" written="xpath"
-                  text RawLiteral 278-289 10:41 written="'/entry/id'" text="/entry/id"
+                LanguageTerm 292-309 12:35
+                  language Name 292-297 12:35 text="xpath" written="xpath"
+                  text RawLiteral 298-309 12:41 written="'/entry/id'" text="/entry/id"
                   bindings []
                   as null
             variables []
             steps
-              Store 298-309 11:7
-                name Name 304-309 11:13 text="entry" written="entry"
+              Store 318-329 13:7
+                name Name 324-329 13:13 text="entry" written="entry"
                 value null
                 state null
-              Call 316-365 12:7
-                function Name 321-330 12:12 text="event-doc" written="event-doc"
+              Call 336-376 14:7
+                function Name 341-346 14:12 text="event" written="event"
                 arguments
-                  Argument 331-364 12:22
-                    name Name 331-338 12:22 text="eventId" written="eventId"
-                    query Query 341-364 12:32
+                  Argument 347-375 14:18
+                    name Name 347-349 14:18 text="id" written="id"
+                    query Query 352-375 14:23
                       terms
-                        LanguageTerm 341-364 12:32
-                          language Name 341-346 12:32 text="xpath" written="xpath"
-                          text RawLiteral 347-364 12:38 written="'/entry/event-id'" text="/entry/event-id"
+                        LanguageTerm 352-375 14:23
+                          language Name 352-357 14:23 text="xpath" written="xpath"
+                          text RawLiteral 358-375 14:29 written="'/entry/event-id'" text="/entry/event-id"
                           bindings []
                           as null
-                require []
-      Request 471-556 17:3 method=GET
+      Request 482-552 19:3 method=GET
         trivia blankLines=1
-        name Name 475-484 17:7 text="event-doc" written="event-doc"
-        url StringLiteral 485-530 17:17 written="\"${baseURL}/api/events/${eventId}?type=event\""
+        name Name 486-491 19:7 text="event" written="event"
+        parameters
+          Name 492-494 19:13 text="id" written="id"
+        url StringLiteral 496-526 19:17 written="\"/api/events/${id}?type=event\""
           parts
-            Expression 486-496 17:18 written="${baseURL}" source="baseURL"
-            TextPart 496-508 17:28 written="/api/events/" text="/api/events/"
-            Expression 508-518 17:40 written="${eventId}" source="eventId"
-            TextPart 518-529 17:50 written="?type=event" text="?type=event"
+            TextPart 497-509 19:18 written="/api/events/" text="/api/events/"
+            Expression 509-514 19:30 written="${id}" source="id"
+            TextPart 514-525 19:35 written="?type=event" text="?type=event"
         lines []
         steps
-          Store 537-552 18:5
-            name Name 543-552 18:11 text="event-doc" written="event-doc"
+          Store 533-548 20:5
+            name Name 539-548 20:11 text="event-doc" written="event-doc"
             value null
             state null

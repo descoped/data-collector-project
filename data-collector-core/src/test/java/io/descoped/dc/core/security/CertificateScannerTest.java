@@ -218,7 +218,9 @@ class CertificateScannerTest {
                 .specification(TextModels.read("""
                         specification test "secured" {
                           topic "topic"
-                          certificate "%s"
+                          source "https://localhost" {
+                            certificate "%s"
+                          }
 
                           get page "https://localhost/" {
                           }

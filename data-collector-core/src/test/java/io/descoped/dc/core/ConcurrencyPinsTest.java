@@ -69,7 +69,7 @@ class ConcurrencyPinsTest {
                 }
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;
@@ -79,7 +79,7 @@ class ConcurrencyPinsTest {
     static final String PAGES = """
             specification concurrency "pages" {
               topic "concurrency"
-              var next = "0"
+              parameter next = "0"
 
               feed loop "https://source.test/items?page=${p}" {
                 start p = ${next}
@@ -90,7 +90,7 @@ class ConcurrencyPinsTest {
                 next p = %s
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;

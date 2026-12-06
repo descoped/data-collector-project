@@ -60,7 +60,7 @@ class PaginationPinsTest {
     static final String FEED = """
             specification PAGINATION "read-ahead" {
               topic "pagination"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -71,7 +71,7 @@ class PaginationPinsTest {
                 next fromPage = jq '.next'
               }
 
-              get doc "https://source.test/doc/${id}" {
+              get doc(id) "https://source.test/doc/${id}" {
               }
             }
             """;
@@ -203,7 +203,7 @@ class PaginationPinsTest {
             EngineCase.Run run = engineCase.start("""
                     specification PAGINATION "steps after the items" {
                       topic "pagination"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -216,7 +216,7 @@ class PaginationPinsTest {
                         next fromPage = jq '.next'
                       }
 
-                      get link "https://source.test/link/${name}" {
+                      get link(name) "https://source.test/link/${name}" {
                       }
                     }
                     """);
@@ -273,7 +273,7 @@ class PaginationPinsTest {
             Ending ending = engineCase.run("""
                     specification PAGINATION "after a feed" {
                       topic "pagination"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       get start "https://source.test/start" {
                         call loop()
@@ -303,7 +303,7 @@ class PaginationPinsTest {
     static final String WITHOUT_ITEMS = """
             specification PAGINATION "a page without items" {
               topic "pagination"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -354,7 +354,7 @@ class PaginationPinsTest {
             String text = """
                     specification PAGINATION "a call after the items" {
                       topic "pagination"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
                         start fromPage = ${nextPage}
@@ -366,7 +366,7 @@ class PaginationPinsTest {
                         next fromPage = jq '.next'
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
 
                       get other "https://source.test/other" {
@@ -395,7 +395,7 @@ class PaginationPinsTest {
     static final String STORES_NOTHING = """
             specification PAGINATION "an item that stores nothing" {
               topic "pagination"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -749,13 +749,13 @@ class PaginationPinsTest {
             Ending ending = engineCase.run("""
                     specification PAGINATION "feed arguments" {
                       topic "pagination"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       get start "https://source.test/start" {
                         call loop(x = jq '.y')
                       }
 
-                      feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
+                      feed loop(x) "https://source.test/items?page=${fromPage}&x=${x}" {
                         start fromPage = ${nextPage}
                         items jq '.items[]' key jq '.id' {
                           store item
@@ -779,7 +779,7 @@ class PaginationPinsTest {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "no response for the argument" {
                       topic "pagination"
-                      var nextPage = "0"
+                      parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
                         start fromPage = ${nextPage}

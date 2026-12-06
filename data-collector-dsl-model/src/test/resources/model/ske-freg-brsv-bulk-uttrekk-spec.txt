@@ -1,30 +1,29 @@
 Specification
   id "SKE-FREG-BRSV-UTTREKK-BATCH"
   name "Collect FREG BRSV Bulk Uttrekk"
-  topic "freg-brsv-uttrekk-komplett"
-  headers {}
-  variables
-    "clientId"
-      Expression "ENV.'ssb.ske.freg.prod.clientId'"
-    "jwtGrantTimeToLiveInSeconds"
-      Expression "ENV.'ssb.jwtGrant.expiration'"
-    "ProduksjonURL"
-      Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret"
+  topic
+    Template "freg-brsv-uttrekk-komplett"
+  parameters
     "fromFeedSequence"
       Literal 0
-  certificate null
+  source
+    Source
+      url
+        Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/api/brsv/v1"
+      headers {}
+      certificate null
   identities
     JwtIdentity
       id "maskinporten"
       bundle "ske-p12-certs"
       issuer
-        Expression "clientId"
+        Expression "ENV.'ssb.ske.freg.prod.clientId'"
       audience
         Template "https://maskinporten.no/"
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
       timeToLive
-        Expression "jwtGrantTimeToLiveInSeconds"
+        Expression "ENV.'ssb.jwtGrant.expiration'"
       claims {}
   logins
     Login
@@ -66,9 +65,10 @@ Specification
   functions
     Request
       id "create-job"
+      parameters []
       method GET
       url
-        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
+        Template "/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
       login "maskinporten"
       headers {}
       body null
@@ -84,11 +84,11 @@ Specification
                 text ".jobbId"
                 input null
                 bindings {}
-          require ["jobId"]
     Feed
       id "batches"
+      parameters ["jobId"]
       url
-        Template "${ProduksjonURL}/api/brsv/v1/uttrekk/${jobId}/batch/${batch}"
+        Template "/uttrekk/${jobId}/batch/${batch}"
       login "maskinporten"
       headers {}
       retry
@@ -124,15 +124,10 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "person-document"
+              target "person"
               arguments
-                "personDocumentId"
-                  LanguageQuery
-                    language "jq"
-                    text "."
-                    input null
-                    bindings {}
-              require []
+                "id"
+                  Reference "key"
       next
         Next
           name "batch"
@@ -144,10 +139,11 @@ Specification
                 Expression "batch + 1"
       stop null
     Request
-      id "person-document"
+      id "person"
+      parameters ["id"]
       method GET
       url
-        Template "${ProduksjonURL}/api/brsv/v1/personer/arkiv/${personDocumentId}?part=historikk"
+        Template "/personer/arkiv/${id}?part=historikk"
       login "maskinporten"
       headers
         "Accept"

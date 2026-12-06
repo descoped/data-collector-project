@@ -93,7 +93,9 @@ class MaskingPinsTest {
             PlanException refusal = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification MASKING "a refused text" {
                       topic "masking"
-                      header Authorization = "Bearer s3cr3t-header"
+                      source "https://secret.example" {
+                        header Authorization = "Bearer s3cr3t-header"
+                      }
 
                       post list "https://secret.example/api?api_key=k3y-in-url" {
                         header x-secret = "s3cr3t-request-header"
@@ -126,7 +128,9 @@ class MaskingPinsTest {
                 ending = engineCase.start("""
                         specification MASKING "a secret header" {
                           topic "masking"
-                          header Authorization = "Bearer s3cr3t-token"
+                          source "https://source.test" {
+                            header Authorization = "Bearer s3cr3t-token"
+                          }
 
                           get list "https://source.test/list" {
                             items jq '.items[]' key jq '.id' {

@@ -1,1 +1,1 @@
-12:27 [287-289] syntax.expected: expected a duration, such as 15s, after 'every', found the number 15
+12:27 [293-295] syntax.expected: expected a duration, such as 15s, after 'every', found the number 15

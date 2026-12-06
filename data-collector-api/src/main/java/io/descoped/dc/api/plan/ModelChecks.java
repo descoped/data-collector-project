@@ -5,7 +5,9 @@ import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,9 +25,12 @@ import java.util.stream.Collectors;
  *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
  *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
  *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
- *       not a token of HTTP; the model is larger than the checks follow;</li>
+ *       not a token of HTTP; a call misses a parameter of its function or gives one it does not take; the start
+ *       function takes parameters; a name is used where it means something else ({@code key}, a setting of a
+ *       task) or where the function already sees a value of that name; a URL starts with {@code /} and the
+ *       specification has no source; the model is larger than the checks follow;</li>
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
- *       request, or of the specification, have names that differ only in upper and lower case.</li>
+ *       request, or of the source, have names that differ only in upper and lower case.</li>
  * </ul>
  * An address is in the model's terms, as the source map of a text reads it: a function's id, then the index path of
  * the step through the {@code steps} of the function and of the items and each steps it is in; a part of a feed is
@@ -56,6 +61,9 @@ public final class ModelChecks {
      */
     public static final int MAX_DEPTH = 1_000;
 
+    // the settings of a task, which a task gives beside the parameters of the specification
+    private static final Set<String> TASK_SETTINGS = Set.of("limit", "read-ahead", "debug");
+
     static final String TOO_DEEP = "The checks follow addresses at most " + MAX_DEPTH
             + " segments deep, and the specification nests its steps or its calls deeper";
 
@@ -75,8 +83,12 @@ public final class ModelChecks {
         CheckFindings findings = new CheckFindings();
         Set<String> identityIds = model.identities().stream().map(JwtIdentity::id).collect(Collectors.toSet());
         Set<String> loginIds = model.logins().stream().map(Login::id).collect(Collectors.toSet());
-        FunctionShape shape = new FunctionShape(model.functions().keySet(), identityIds, loginIds, findings);
-        shape.headers(model.headers(), null, "the specification");
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        model.functions().values().forEach(function -> parameters.put(function.id(), function.parameters()));
+        FunctionShape shape = new FunctionShape(parameters, model.parameters().keySet(), model.source() != null,
+                identityIds, loginIds, findings);
+        shape.headers(model.sourceHeaders(), null, "the source");
+        parameterNames(model, findings);
         model.logins().forEach(shape::check);
         model.functions().values().forEach(shape::check);
         Function start = model.functions().get(model.start());
@@ -84,6 +96,11 @@ public final class ModelChecks {
             findings.error(ModelCheckCodes.NO_START_FUNCTION, null, "start",
                     "The specification starts at the function " + model.start() + ", which it does not have");
             return findings.sorted();
+        }
+        if (!start.parameters().isEmpty()) {
+            findings.error(ModelCheckCodes.START_PARAMETERS, StepAddress.of(start.id()), "parameters",
+                    "The start function " + start.id() + " takes parameters, and nothing calls it to give them: a"
+                    + " value a task gives is a parameter of the specification");
         }
         Set<String> reached = CallPaths.follow(model.functions(), start, findings);
         if (!findings.isTooLarge()) {
@@ -96,5 +113,19 @@ public final class ModelChecks {
             }
         }
         return findings.sorted();
+    }
+
+    // a parameter of the specification is not named key, the key of an item, nor as a setting of a task
+    private static void parameterNames(Specification model, CheckFindings findings) {
+        for (String name : model.parameters().keySet()) {
+            if (FunctionShape.KEY.equals(name)) {
+                findings.error(ModelCheckCodes.RESERVED_NAME, null, "parameters[" + name + "]", FunctionShape.keyTaken(
+                        "the parameter " + name + " of the specification"));
+            } else if (TASK_SETTINGS.contains(name)) {
+                findings.error(ModelCheckCodes.RESERVED_NAME, null, "parameters[" + name + "]", "The parameter " + name
+                        + " of the specification has the name of a setting of a task (limit, read-ahead, debug),"
+                        + " which a task gives beside the parameters");
+            }
+        }
     }
 }

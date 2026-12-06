@@ -1,14 +1,15 @@
 specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
-  topic "every-kind"
-  header Accept = "application/json"
-  header Accept = ${accept}
-  certificate "client-certs"
-  var baseURL   = "https://example.org/api"
-  var firstPage = ${1 + 0}
-  var token
-  var pageSize  = 20
-  var below     = -9223372036854775808
-  var verbose   = true
+  topic "every-kind-${host}"
+  parameter host      = "example.org"
+  parameter firstPage = ${1 + 0}
+  parameter pageSize  = 20
+  parameter below     = -9223372036854775808
+  parameter verbose   = true
+  source "https://${host}/api" {
+    header Accept = "application/json"
+    header Accept = ${accept}
+    certificate "client-certs"
+  }
   identity grant jwt {
     bundle   "jwt-certs"
     issuer   ${clientId}
@@ -18,38 +19,38 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     claim resource = "https://example.org/resource"
   }
 
-  post grant "${baseURL}/token" {
+  post grant "/token" {
     body form sign grant as JWT
       "grant_type=jwt&assertion=${JWT}"
-    call loop(accessToken = jq '.access_token')
+    call loop(token = jq '.access_token')
   }
 
-  feed loop "${baseURL}/items?page=${fromPage}" {
+  feed loop(token) "/items?page=${fromPage}" {
     header Authorization = "Bearer ${token}"
     retry while 503 every 1s
     accept 200, 404
     start fromPage = ${firstPage}
-    call page() require token
+    call page(token, fromPage)
     next fromPage = jq '.page' as page | ${page + 1}
     stop when jq '.page' >= jq '.pages'
   }
 
   feed links ${nextURL} {
-    start nextURL = get "${baseURL}/first" jq '.next'
+    start nextURL = get "/first" jq '.next'
     items jq '.items[]' key jq '.id' {
       store entry
     }
     next nextURL = jq '.next'
   }
 
-  get page "${baseURL}/items?page=${fromPage}" {
+  get page(token, fromPage) "/items?page=${fromPage}" {
     header Authorization = "Bearer ${token}"
     accept 200..206
     accept 404, 410 when xpath '/error/code' is "E-1", "it's \"quoted\""
     items jq '.items[]' key jq '.id' | regex '[0-9]+' {
       var name = jq '.name'
       store entry with {
-        id = ${position}
+        id = ${key}
       }
       store "file-${id}"
       store "true" with {
@@ -60,8 +61,11 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
         call part(
           body = body,
           sum = jq '.x | $v + $w' with { v, w = token } as x | ${x + 1},
-          one = ${1}
-        ) require token, id
+          one = ${1},
+          name,
+          token,
+          id = key
+        )
       }
       process "processor" yields one, two
     }
@@ -70,20 +74,20 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
   get download ${downloadURL} {
     retry while 503 every 15s
     items json-items key jq '.id' {
-      store ${'file-' + position}
+      store ${'file-' + key}
     }
     items xml-items key xpath '/entry/@id' {
       store entry
     }
   }
 
-  put upload "${baseURL}/upload" {
+  put upload "/upload" {
     part file file "a.txt" = "content" charset "UTF-8"
     part note = ${note}
     retry while 429 every 1500ms
   }
 
-  delete remove "${baseURL}/items" {
+  delete remove "https://${host}/items" {
     body text "{\"all\": true}"
     retry while 503 every 2h
   }

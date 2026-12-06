@@ -32,7 +32,7 @@ class NestedFetchTest {
     static final String FEED = """
             specification NESTED "nested fetches" {
               topic "nested"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/entities?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -43,17 +43,17 @@ class NestedFetchTest {
                 next fromPage = jq '.next'
               }
 
-              get document "https://source.test/documents/${id}" {
+              get document(id) "https://source.test/documents/${id}" {
                 store document
                 call referral(ref = jq '.referral')
               }
 
-              get referral "https://source.test/referrals/${ref}" {
+              get referral(ref) "https://source.test/referrals/${ref}" {
                 store referral
                 call referred(doc = jq '.document')
               }
 
-              get referred "https://source.test/documents/${doc}" {
+              get referred(doc) "https://source.test/documents/${doc}" {
                 store referred
               }
             }

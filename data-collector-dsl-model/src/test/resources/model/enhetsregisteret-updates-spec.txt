@@ -1,25 +1,27 @@
 Specification
   id "ENHETSREGISTERET-UPDATE"
   name "Collect Enhetsregiseret Updates"
-  topic "enhetsregister-update"
-  headers
-    "accept"
-      Template "application/json"
-  variables
-    "baseURL"
-      Template "https://data.brreg.no/enhetsregisteret/api"
-    "offsetDate"
+  topic
+    Template "enhetsregister-update"
+  parameters
+    "since"
       Template "2021-03-11T00:00:00.000Z"
-    "pageSize"
-      Literal 20
-  certificate null
+  source
+    Source
+      url
+        Template "https://data.brreg.no/enhetsregisteret/api"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
   identities []
   logins []
   functions
     Feed
       id "updates"
+      parameters []
       url
-        Template "${baseURL}/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=${pageSize}"
+        Template "/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20"
       login null
       headers {}
       retry null
@@ -29,7 +31,7 @@ Specification
           name "id"
           value null
           url
-            Template "${baseURL}/oppdateringer/enheter?dato=${offsetDate}&page=0&size=1"
+            Template "/oppdateringer/enheter?dato=${since}&page=0&size=1"
           query
             LanguageQuery
               language "jq"
@@ -57,15 +59,14 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "event-document"
+              target "event"
               arguments
-                "eventURL"
+                "url"
                   LanguageQuery
                     language "jq"
                     text "._links.enhet.href"
                     input null
                     bindings {}
-              require ["position"]
       next
         Next
           name "id"
@@ -82,10 +83,11 @@ Specification
                 Expression "lastUpdateId + 1"
       stop null
     Request
-      id "event-document"
+      id "event"
+      parameters ["url"]
       method GET
       url
-        Expression "eventURL"
+        Template "${url}"
       login null
       headers {}
       body null

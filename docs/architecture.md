@@ -133,8 +133,9 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 A specification is a text of the [specification language](specification-language.md). `SpecificationReader`
 (`data-collector-dsl-model`) reads it into the model of `io.descoped.dc.api.model`: the specification with its topic,
-headers, variables, identities and logins (`Login`, its `LoginRequest`s and its headers), its functions (`Request`, and
-`Feed` with its `Start`, `Next` and `Stop`) and the steps (`Items` with one split and one key, `Store`, `Call`, `Each`,
+parameters, source (`Source`: a URL, headers and a certificate), identities and logins (`Login`, its `LoginRequest`s
+and its headers), its functions (`Request`, and `Feed` with its `Start`, `Next` and `Stop`, each with the names of its
+parameters) and the steps (`Items` with one split and one key, `Store`, `Call`, `Each`,
 `ProcessStep`), as records in
 sealed families that depend on nothing but the JDK. The start function is the first function of the text. A model is
 immutable data: no run writes to it, so one model can be run any number of times, also by several workers at once.
@@ -157,7 +158,7 @@ flowchart LR
 
 `SpecificationCheck.of(model)` (`io.descoped.dc.core.executor`) is the check of a specification: the compile of the
 model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not exported). `SpecificationCheck.of(model,
-names)` checks it for a worker that is given variables of those names, which the run then has. It builds no worker,
+parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
 has four steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
@@ -168,7 +169,9 @@ find; the warnings of an earlier step come first:
    function and the target of each call are functions of the specification, no cycle of calls, a signed body names an
    identity of the specification, a request's `auth` names a login of it, at most one `items` in a function and none inside `items` or `each`, a `next`
    directly in its function, a `store` inside `items` on every call path, `json-items` and `xml-items` only as the
-   split of `items` directly in a request). A function nothing reaches and header names that differ only in case are
+   split of `items` directly in a request, each call gives the parameters of its function and nothing else, the start
+   function takes none, no name is two values, `key` and the settings of a task are no parameter's name, and a URL
+   written with `/` first has a source). A function nothing reaches and header names that differ only in case are
    warnings. See [Specification language](specification-language.md#checks-on-the-model).
 2. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
    although the records fit together. A query language no provider has (`query.unknown-language`, the one code of
@@ -178,36 +181,41 @@ find; the warnings of an earlier step come first:
    (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a range of an accept
    that holds no status code dc knows (`lower.unknown-status`); a part of a multipart body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
-   an `int` holds, of one time unit (`lower.out-of-range`); a variable of items named `position`, which is the key, or
-   a claim of an identity named as one of the identity's fields (`lower.reserved-name`). Every function and every
+   an `int` holds, of one time unit (`lower.out-of-range`); a claim of an identity named as one of the identity's
+   fields (`lower.reserved-name`). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
 3. **The texts and queries a run evaluates** (`ModelTexts`, codes `expression.*` and `query.*`), compiled into the
    tables a run reads: `CompiledTexts` (`io.descoped.dc.core.el`) and `CompiledQueries` (`io.descoped.dc.core.query`).
    The functions compiled are those the start function reaches, each once, then the logins they use, then the
-   specification's headers and variables. Each query is compiled by its language ([Query languages](#query-languages)).
+   topic, the source's URL and headers, and the parameters' defaults. Each query is compiled by its language ([Query languages](#query-languages)).
 
-4. **The variables a run reads** (`ModelVariables`, codes `variable.unset` and `variable.paging-unread` of
-   `VariableCodes`): every expression of a text, every binding and `require` name, and the `start`, `next` and `stop`
-   of every feed, checked against the variables that every call path from the start function to it sets, as the
-   engine sets them; a page of a feed sees its paging value too, which `start` sets, and a feed's URL must read it. What an expression reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so
-   a read JEXL protects (`${x ?? 'a'}`) is not one; the bound names are never findings, and nothing after a `process`
-   step on its path is. Each login a reached request uses is checked once, in its own scope: the run's variables and
-   the `next` values of its requests before. See
-   [Specification language](specification-language.md#a-variable-that-is-not-set).
+4. **The names a run reads** (`ModelVariables`, codes of `VariableCodes`): the values a task gives, each a parameter
+   of the specification (`variable.unknown-parameter`) read as the type of its default (`variable.parameter-type`);
+   the topic, the source and each parameter's default, against the parameters (a default against those written before
+   it); then each function the start function reaches, once, on its own: every expression of a text, every binding
+   and every name alone in a query, and the `start`, `next` and `stop` of a feed, against what the function sees (the
+   specification's parameters and its own, a feed's paging value, an item's `key` and `var` lines, nothing of its
+   caller) (`variable.unset`); a feed's URL must read its paging value (`variable.paging-unread`). What an expression
+   reads is what JEXL fails on when the name is not set (`CompiledTemplate.variables()`), so a read JEXL protects
+   (`${x ?? 'a'}`) is not one; the bound names are never findings, and nothing after a `process` step in its function
+   is. Each login a reached request uses is checked once, in its own scope: the specification's parameters and the
+   `next` values of its requests before. See [Specification language](specification-language.md#a-variable-that-is-not-set).
 
 | Code | When |
 |---|---|
-| `expression.syntax` | an expression of a text a run evaluates, or of a header or a variable of the specification, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem |
+| `expression.syntax` | an expression of a text a run evaluates, or of the topic, the source or a parameter's default, is empty (`${}`) or JEXL does not parse it; the range is the character where JEXL found the problem |
 | `expression.unterminated` | a `${` that nothing closes; the range runs from the `${` to the end of the text |
 | `query.unknown-language` | a query names a language no provider has (found with the limits of dc, step 2); the field is `language`, and the message names the languages dc has |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
 | `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; an expression); the address is the step's, the field `split` |
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
 | `query.binding-name` | a binding of a query has a name the query cannot read as `$name` (a letter or an underscore, then letters, digits and underscores); the field is `bindings` |
-| `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the run's variables, has bindings; the field is `bindings` |
-| `variable.unset` | a variable is read where a call path from the start function does not set it, also by a feed's `start`, `next` or `stop`; the address is that of what reads it, with the call path when more than one path reaches its function, and the field that of the text, the binding (`bindings`) or the `require` |
+| `query.binding-out-of-scope` | the split of an `each`, or a query under it, which is evaluated without the step's names, has bindings; the field is `bindings` |
+| `variable.unset` | a name is read where it is not seen, also by a feed's `start`, `next` or `stop`, the topic, the source or a parameter's default; the address is that of what reads it (none for the specification's lines), and the field that of the text or the binding (`bindings`) |
 | `variable.paging-unread` | the URL of a feed does not read its paging value, the name its `start` sets: every page would ask for the same URL; the address is the feed's, the field `url` |
+| `variable.unknown-parameter` | a value is given for a name the specification has no parameter of; the field is `parameters` |
+| `variable.parameter-type` | a value given for a parameter does not read as the type of its default (a whole number, `true` or `false`); the field is `parameters[name]`, and the message names the type, never the value |
 
 A `Diagnostic` has a severity (`ERROR`, `WARNING`), a code, an address (`StepAddress`, or none for the whole
 specification), the field, an offset range in the field's text, a message, and an origin (file, line, column) that a
@@ -216,8 +224,8 @@ of its function and of the `items` and `each` steps it is in (`list#0.1`), then 
 (`list#0:split`), and for a finding that depends on the call path, the calls on it (`list#1/document#0`). The source
 map of the text finds each address, so the server places each diagnostic at its text: a wrong URL at the URL, a wrong
 key of a store at the key. A message names ids, kinds and fields, never a text of the specification, except the text
-of a wrong expression and of a query that does not compile. A variable given to the worker is a value the caller
-gave, which is never compiled, and no part of it is shown.
+of a wrong expression and of a query that does not compile. A parameter value given to the worker is a value the
+caller gave, which is never compiled, and no part of it is shown.
 
 The compile is a pure function of the model: it looks at each record a bounded number of times, also for a model whose
 functions call each other very often, and loads nothing by name. `WorkerBuilder.build()` runs the same check; when it
@@ -246,7 +254,11 @@ takes the model with `specification(model)`; `build()` prepares the run:
    connect timeout and, when a certificate bundle is selected, its `SSLContext`. A bundle name that is not among the
    bundles loaded fails `build()` with an `UnresolvedNameException` (code `security.unknown-bundle`). The client is
    wrapped in an `ObservedClient`. See [The HTTP client](developer-guide.md#the-http-client).
-5. Resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's. It is the topic of
+5. Evaluates the specification's parameters, once, in the written order: a value given with
+   `WorkerBuilder.parameter(name, text)` is read as the type of the parameter's default and wins, never evaluated; a
+   default that fails to evaluate fails `build()` with an `IllegalArgumentException` that names the parameter. Then
+   resolves the topic: the one given to `WorkerBuilder.topic(String)`, else the specification's, filled with the
+   parameters. It is the topic of
    everything the run does: the producers it opens, the page mark and the committed positions it reads, and what it
    publishes.
 6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
@@ -254,7 +266,7 @@ takes the model with `specification(model)`; `build()` prepares the run:
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
    makes its own, and the worker closes it when the run ends. The store is wrapped in an `ObservedContentStore`.
 7. Gives the engine its setup (`ModelEngine.Setup`): the model, the topic, the store, the client, the configuration,
-   the compiled tables, the certificates, the variables and headers given to the worker, the entry limit, the
+   the compiled tables, the certificates, the parameters' values and the headers given to the worker, the entry limit, the
    committed positions and the processors. `ModelEngineRun` holds it, and what the event of the run's start tells.
 
 `Worker.services()` gives the worker's services: the configuration, the content store, the HTTP client, the
@@ -269,9 +281,8 @@ everything around the run itself, in this order:
 2. Tells the engine observers that the run starts (`runStarted`), with its settings.
 3. Opens the producer of the topic, and of the page topic (`<topic>-pages`) when the start function reaches a feed,
    and reads what earlier runs of the topic committed: the last page mark and the last position.
-4. Runs the engine (`ModelEngine.run()`): it evaluates the specification's variables, once, in the written order (a
-   variable given to the worker wins and is not evaluated; a failure fails the run here, before any request), then
-   runs the start function. It returns when nothing of the run runs any more.
+4. Runs the engine (`ModelEngine.run()`): it runs the start function, with the parameters' values `build()` gave it.
+   It returns when nothing of the run runs any more.
 5. Sets the `WorkerStatus`: `COMPLETED`, `CANCELED` when a `TerminationException` ended the run, or `FAILED`, and
    tells the engine observers (`runEnded`). On `FAILED` the health monitor takes a thread dump and keeps the stack
    trace.
@@ -318,9 +329,9 @@ The parts of the engine, each in a class of its own:
 
 | Class | Does |
 |---|---|
-| `ModelEngine` | the run: the specification's variables, then the start function, in the run's group |
+| `ModelEngine` | the run: the start function, in the run's group, with the parameters' values; the evaluation of the parameters and the topic, which `build()` and a dry run call |
 | `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](specification-language.md#steps)); with the task's `debug`, each response it fetches is logged |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers, URL and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)); a `401` to a request with a login renews the login and sends it again once |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers (the source's, filled from the parameters, then the login's, then its own), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)); a `401` to a request with a login renews the login and sends it again once |
 | `Logins` | the logins of a run ([Logins](specification-language.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
 | `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](specification-language.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
@@ -353,7 +364,7 @@ was given their count. A run sees none of it.
 
 **Expressions and queries.** Expressions (`${...}`) are parsed and evaluated in `io.descoped.dc.core.el`, which the
 module exports to JEXL only. Apache Commons JEXL runs in a sandbox (closed-world permissions, no `new`). An expression
-sees a copy of the variables of its step (`ExpressionScope`), `ENV` (the `spec.` keys of the configuration map,
+sees a copy of the names of its step (`ExpressionScope`), `ENV` (the `spec.` keys of the configuration map,
 without the prefix), `cast` (`ELCast`), `convert` (`ELConvert`) and the functions of the `ExpressionFunctions` providers (api,
 `io.descoped.dc.api.el`). `ExpressionCompiler` compiles a text as a `CompiledTemplate` (the literal pieces and the
 parsed expressions between them) or as a `CompiledExpression` (the first expression, or the whole text). A template
@@ -363,8 +374,8 @@ never becomes the text `null`. The compile of the model fills `CompiledTexts`, k
 by the text and its language. The engine finds every text and query it evaluates in the tables; one the tables do not
 hold is compiled when it is asked for and counted (`CompiledTexts.misses()`, `CompiledQueries.misses()`), and the
 golden runs and every run of the engine tests assert that the count stays 0. A value of the run reaches a jq or an
-XPath query through its bindings: `QueryBindings` gives the query each bound variable's value (`QueryBinding`), and
-fails when the run has not set it; the language holds the value typed (jackson-jq's `Scope.setValue`, an
+XPath query through its bindings: `QueryBindings` gives the query each bound name's value (`QueryBinding`), and
+fails when the run has not set it; a name alone in a query (`Reference`) is the value of that name; the language holds the value typed (jackson-jq's `Scope.setValue`, an
 `XPathVariableResolver`). How each part of a specification is evaluated is in
 [Specification language](specification-language.md#expressions).
 
@@ -678,14 +689,18 @@ dispatches, because reading, compiling and building the worker may block. `Speci
 reader's mistakes; otherwise it runs `SpecificationCheck.of(model)` and gives each diagnostic of the check its place
 in the text (`DiagnosticPlaces`, through the reader's `SourceMap`), as its origin. A text with an error is refused
 with every diagnostic, warnings too; otherwise the controller calls `WorkerService.createOrRejectTask` with the model.
-Only one worker may run per specification id; a second is rejected with 409. A processor or a certificate bundle the
+`WorkerService` builds the worker, which opens no topic, to learn its topic, filled with the parameters' values;
+a task whose topic, or page topic, a running task writes to is rejected with 409, so one text runs for two topics at
+once (`PUT /tasks?event=utkast` and `?event=fastsatt`). A default of a parameter that cannot be evaluated is
+answered `400` with a message that names the parameter. A processor or a certificate bundle the
 server does not have makes `build()` refuse it (`UnresolvedNameException`). Each refusal reaches the controller as a
 `RefusedSpecificationException` with its diagnostics, and `DiagnosticsAnswer` writes them as the JSON of the `400`
 answer ([REST API](rest-api.md#put-tasks)). No message of the reader or the checks shows a string, a raw literal or
 an expression of the text, which may hold a credential; the answer and the log show the messages and codes only.
 `SpecificationController` serves `POST /specifications/validate`: it checks the body the same way and answers with
 the same diagnostic objects; it builds no worker. It serves `POST /specifications/dry-run` too: the body is one JSON
-object (`DryRunBody`) with the text, the saved response and the variables; the text is checked the same way, and
+object (`DryRunBody`) with the text, the saved response, the values of the specification's parameters and the
+arguments of the function; the text is checked the same way, with the parameters, and
 `DryRun.run` tries the function, with a configuration that holds the server's secret headers only, so `ENV` holds
 nothing; `DryRunAnswer` writes the result as JSON.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
@@ -735,7 +750,7 @@ added for a while with `EngineObservers.instance().add(observer)` (until `remove
 engine; an `Error` is not caught. The events
 carry ids, the kinds of functions, the request's location, topics, positions, counts and durations; never bodies or request
 headers. The start of a run (`RunEvent`) carries its settings as the health output shows them: the HTTP timeouts, the
-number of items the run works on at once, the certificate bundle's name and the specification's headers, with the
+number of items the run works on at once, the certificate bundle's name and the source's headers, with the
 values of secret headers masked. The worker, run, function and position events carry the worker's id, so that an
 observer can tell the workers of one JVM apart. A function is a `NodeEvent`: its kind (`Feed`, the method of a
 request, or `Items`) and the id of the function. An event

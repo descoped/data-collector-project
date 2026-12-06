@@ -44,11 +44,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * The dry run of one page: a request function or a feed of a specification tried against a saved response, with
  * nothing sent and nothing stored, to see what a run would do with that response.
  * <p>
- * The model is checked first, as a worker checks it ({@link SpecificationCheck}). Then the engine runs the function's
- * steps, the steps a run runs ({@link ModelEngine#rehearse(String)}): the specification's variables are evaluated
- * (the given variables win, and are not evaluated), the function's request is made and answered with the saved
- * response, and its steps run on that response. A feed runs its first page: its paging value is the variable of its
- * name when the variables give one, or else its start's value; then its {@code next} is read, and its {@code stop}.
+ * The model is checked first, as a worker checks it with the values given for its parameters
+ * ({@link SpecificationCheck}), and the defaults of the others are evaluated. Then the engine runs the function's
+ * steps, the steps a run runs ({@link ModelEngine#rehearse(String, Map)}), with the arguments given for the function's
+ * own parameters, as a call gives them: the function's request is made and answered with the saved response, and its
+ * steps run on that response. A feed runs its first page: its paging value is the argument of its name when one is
+ * given, or else its start's value; then its {@code next} is read, and its {@code stop}.
  * What it differs in from a run:
  * <ul>
  *     <li>No request leaves: the HTTP client answers the function's own request with the saved response, once. A
@@ -60,8 +61,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK}, and
  *     the request names its login. A {@code 401} does not renew it.</li>
  * </ul>
- * It refuses ({@link DryRunRefusedException}) a feed whose start is a request and whose paging value the variables
- * do not give (a dry run has one answer, the page's), a function with a
+ * It refuses ({@link DryRunRefusedException}) an argument missing for a parameter of the function, an argument the
+ * function does not take, a feed whose start is a request and whose paging value the arguments do not give (a dry
+ * run has one answer, the page's), a function with a
  * {@code process} step (a processor is code dc does not see into, which could send or store), a function that signs
  * its body or calls one that does (a dry run loads no certificate bundle, and the request a call would send is made
  * with its body), and a saved response whose status the function's {@code retry while} answers by sending the
@@ -172,7 +174,7 @@ public final class DryRun {
      *
      * @param function    the id of the function tried
      * @param request     the function's own request, which the saved response answered, or {@code null} when it was
-     *                    not made: a variable failed, or a value of the request
+     *                    not made: a value of the request failed
      * @param items       the items, in the page's order
      * @param calls       the calls of steps outside the items, in order
      * @param next        the paging value of the feed's next page, masked when the paging value's name is secret, or
@@ -196,28 +198,31 @@ public final class DryRun {
      * @param model         the model of the specification
      * @param function      the id of the request function or the feed
      * @param response      the saved response
-     * @param variables     the variables of the dry run: they win over the specification's, which are then not
-     *                      evaluated
+     * @param parameters    the values given for the specification's parameters, as text, as a task gives them
+     * @param arguments     the values of the function's parameters, as a call gives them, and a feed's paging value
+     *                      under its name
      * @param configuration the configuration the expressions read as {@code ENV}, and the secret headers
      *                      ({@link Masking#SECRET_HEADERS_KEY}) are read from
      * @return what the page would do
-     * @throws PlanException            when the check of the model finds an error
-     * @throws DryRunRefusedException   when the function cannot be tried
+     * @throws PlanException            when the check of the model finds an error, a given parameter among them
+     * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run
+     *                                  does not give cannot be evaluated
      * @throws NullPointerException     if an argument is {@code null}
      */
     public static Result run(Specification model, String function, SavedResponse response,
-                             Map<String, ?> variables, Map<String, String> configuration) {
+                             Map<String, String> parameters, Map<String, ?> arguments,
+                             Map<String, String> configuration) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(function, "function");
         Objects.requireNonNull(response, "response");
-        Objects.requireNonNull(variables, "variables");
+        Objects.requireNonNull(parameters, "parameters");
+        Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
-        // the variables of the dry run are given, as a worker's are: a read of one is not refused
-        SpecificationCheck check = SpecificationCheck.of(model, variables.keySet());
+        SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }
-        refuse(model, function, response, variables.keySet());
+        refuse(model, function, response, arguments.keySet());
 
         Map<String, String> settings = new LinkedHashMap<>(configuration);
         settings.put(RETRY_COUNT, "1");
@@ -228,10 +233,18 @@ public final class DryRun {
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
         // no entry limit, no read-ahead and no log of the response
-        ModelEngine.Setup setup = new ModelEngine.Setup(model, model.topic(), store, client, configurationMap,
-                compiled.texts(), compiled.queries(), null, new LinkedHashMap<>(variables), Map.of(), null,
+        Map<String, Object> values;
+        String topic;
+        try {
+            values = Worker.parameterValues(model, compiled.texts(), configurationMap, parameters);
+            topic = Worker.filledTopic(model, compiled.texts(), configurationMap, values);
+        } catch (ParameterException e) {
+            throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
+        }
+        ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
+                compiled.texts(), compiled.queries(), null, values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
-        Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function);
+        Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         return result(model, function, outcome, client, store, masking);
     }
 
@@ -245,9 +258,25 @@ public final class DryRun {
         if (function == null) {
             throw new DryRunRefusedException("The specification has no function '" + id + "'");
         }
+        List<String> takes = new ArrayList<>(function.parameters());
+        if (function instanceof Feed feed) {
+            takes.add(feed.start().name());
+        }
+        for (String name : function.parameters()) {
+            if (!given.contains(name)) {
+                throw new DryRunRefusedException("The function '" + id + "' takes the parameter " + name
+                        + ", and no argument gives it");
+            }
+        }
+        for (String name : given) {
+            if (!takes.contains(name)) {
+                throw new DryRunRefusedException("The function '" + id + "' takes no parameter " + name
+                        + (takes.isEmpty() ? ": it takes none" : ": it takes " + String.join(", ", takes)));
+            }
+        }
         if (function instanceof Feed feed && feed.start().isRequest() && !given.contains(feed.start().name())) {
             throw new DryRunRefusedException("The start of the feed '" + id + "' is a request, and a dry run has one"
-                    + " answer, the page's: give the paging value as the variable " + feed.start().name());
+                    + " answer, the page's: give the paging value as the argument " + feed.start().name());
         }
         Request request = firstRequest(model, id);
         List<Step> steps = new ArrayList<>();
@@ -256,7 +285,7 @@ public final class DryRun {
             if (step instanceof ProcessStep process) {
                 throw new DryRunRefusedException("The function '" + id + "' has a process step ('" + process.processor()
                         + "'): a dry run runs no processor, which is code dc does not see into and could send or store;"
-                        + " try a function without one, and give what a processor yields as variables");
+                        + " try a function it calls, with what the processor yields given as its arguments");
             }
         }
         Sign sign = sign(request.body());

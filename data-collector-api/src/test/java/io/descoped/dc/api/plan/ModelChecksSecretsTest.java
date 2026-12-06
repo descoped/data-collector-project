@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
@@ -65,7 +66,8 @@ class ModelChecksSecretsTest {
                 ModelCheckCodes.CYCLE, ModelCheckCodes.UNKNOWN_IDENTITY, ModelCheckCodes.MORE_THAN_ONE_ITEMS,
                 ModelCheckCodes.NESTED_ITEMS, ModelCheckCodes.NEXT_NAME, ModelCheckCodes.STORE_OUTSIDE_ITEMS,
                 ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.UNREACHABLE_FUNCTION,
-                ModelCheckCodes.HEADER_CASE));
+                ModelCheckCodes.HEADER_CASE, ModelCheckCodes.MISSING_ARGUMENT, ModelCheckCodes.UNKNOWN_ARGUMENT,
+                ModelCheckCodes.START_PARAMETERS, ModelCheckCodes.RESERVED_NAME, ModelCheckCodes.NAME_TAKEN));
         assertEquals(expected, codes, () -> diagnostics.stream().map(String::valueOf)
                 .collect(Collectors.joining("\n")));
     }
@@ -75,28 +77,28 @@ class ModelChecksSecretsTest {
         headers.put("Authorization", List.of(TEMPLATE));
         headers.put("authorization", List.of(EXPRESSION));
         Eval eval = new Eval(QUERY, "bound", EXPRESSION);
-        Call call = new Call(DOCUMENT, Map.of(ARGUMENT, eval), List.of("required"));
+        Call call = new Call(DOCUMENT, Map.of(ARGUMENT, eval));
         Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
-        Request list = new Request(LIST, Method.POST, TEMPLATE, null, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
+        Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, null, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
                         new Store(TEMPLATE, Map.of("state", EXPRESSION)),
                         new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", eval), List.of(
                                 new Items(QUERY, QUERY, Map.of(), List.of()),
                                 call)),
                         new Items(QUERY, QUERY, Map.of(), List.of()),
-                        new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY), List.of()))),
-                        new Call(LOOP, Map.of(), List.of())));
-        Request document = new Request(DOCUMENT, Method.GET, EXPRESSION, null, Map.of(), null, null, List.of(),
-                List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of(), List.of())))));
-        Feed loop = new Feed(LOOP, TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, eval),
-                List.of(new Call(LIST, Map.of(ARGUMENT, QUERY), List.of())), new Next("next", eval),
+                        new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY)))),
+                        new Call(LOOP, Map.of())));
+        Request document = new Request(DOCUMENT, List.of("needed"), Method.GET, EXPRESSION, null, Map.of(), null, null, List.of(),
+                List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of())))));
+        Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, eval),
+                List.of(new Call(LIST, Map.of(ARGUMENT, QUERY))), new Next("next", eval),
                 new Stop(QUERY, Comparison.EQUAL, eval));
-        Request unused = new Request("unused", Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
+        Request unused = new Request("unused", List.of("key"), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);
         }
-        return new Specification("test", "test", "topic", headers, Map.of("variable", EXPRESSION), null,
+        return new Specification("test", "test", new Template("topic"), Map.of("variable", EXPRESSION), new Source(new Template("https://example.org"), headers, null),
                 List.of(), List.of(), functions, start);
     }
 }

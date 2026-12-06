@@ -4,17 +4,14 @@ import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.core.el.CompiledTemplate;
-import io.descoped.dc.core.el.ExpressionScope;
 import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.PageMark;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,7 +23,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * One run of a feed: its pages, each on a thread of its own, read ahead, and completed in order on the thread that
  * runs the feed.
  * <p>
- * The first page starts from where an earlier run of the same feed, with the same values, stopped
+ * The first page starts from where an earlier run of the same feed, with the same parameters, stopped
  * ({@link CommittedPositions#resume}), or else from the feed's start; a start that gives nothing asks for no page. The
  * next page is asked for once the last page's steps are done, the feed does not end at it and it did not end the
  * stream, and the read-ahead wants it: when a page's items are counted, and again whenever positions are released,
@@ -76,7 +73,7 @@ final class FeedLoop implements Page.Listener {
      * Runs the feed until its paging ends.
      *
      * @param variables   the feed's variables
-     * @param expressions the expressions of the run, which tell what the feed's request reads
+     * @param expressions the expressions of the run, which tell what the feed's secret headers read
      * @throws InterruptedException when the thread is interrupted while it waits for a page
      */
     void run(Map<String, Object> variables, Expressions expressions) throws InterruptedException {
@@ -96,48 +93,32 @@ final class FeedLoop implements Page.Listener {
     }
 
     /**
-     * The hash of the values a feed's request reads besides its paging value, which {@link PageMark#values()} holds.
-     * What counts is read from the texts of the feed's URL and of its own headers, except a header whose name is
-     * secret: each variable they read, by its name and its text ({@code null} when it is not set), and each key of
-     * {@code ENV} they read, by its key and its value ({@code ENV[name]} and a method of {@code ENV} read every key).
-     * A variable or a key whose name is secret ({@link Masking#isSecret}, which holds for every header a login gives)
-     * is left out, so no digest of a secret reaches the stream and a new key or token does not start the feed over.
-     * The paging value, the specification's and the worker's headers, and the bound functions do not count. The same
-     * feed with other such values (another folder, another job) is another feed to a later run.
+     * The hash of the values of a feed's parameters, which {@link PageMark#values()} holds: each parameter the feed
+     * declares, in order, by its name and its value as text ({@code null} for none). A value under a secret name is
+     * left out: a parameter whose name is secret ({@link Masking#isSecret}, which holds for every header a login
+     * gives), and one that a header of the feed whose name is secret reads, so no digest of a secret reaches the
+     * stream and a new key or token does not start the feed over. Nothing else counts: the parameters of the
+     * specification are not the feed's, and a run with other ones resumes the feed as the same, unless its topic reads
+     * them. The same feed with other parameters (another folder, another job) is another feed to a later run.
      *
      * @param feed        the feed
-     * @param variables   the variables the feed starts with
-     * @param expressions the expressions of the run
+     * @param variables   the variables the feed starts with, its parameters among them
+     * @param expressions the expressions of the run, which tell what a header reads
      * @param masking     what tells a secret name
      * @return the hash ({@link PageMark#hash})
      */
     static String values(Feed feed, Map<String, Object> variables, Expressions expressions, Masking masking) {
-        List<CompiledTemplate> texts = new ArrayList<>();
-        texts.add(expressions.template(Expressions.text(feed.url())));
+        Set<String> underASecret = new HashSet<>();
         feed.headers().forEach((header, headerValues) -> {
-            if (!masking.isSecret(header)) {
-                headerValues.forEach(value -> texts.add(expressions.template(Expressions.text(value))));
+            if (masking.isSecret(header)) {
+                headerValues.forEach(value -> underASecret.addAll(
+                        expressions.template(Expressions.text(value)).variables()));
             }
         });
-        Set<String> names = new LinkedHashSet<>();
-        Set<String> keys = new LinkedHashSet<>();
-        Map<String, String> environment = expressions.environment();
-        for (CompiledTemplate text : texts) {
-            names.addAll(text.variables());
-            keys.addAll(text.readsAnyEnvironmentKey() ? environment.keySet() : text.environmentKeys());
-        }
-        names.removeAll(ExpressionScope.boundNames(true));
-        names.remove(feed.start().name());
         Map<String, String> read = new LinkedHashMap<>();
-        for (String name : names) {
-            if (!masking.isSecret(name)) {
+        for (String name : feed.parameters()) {
+            if (!masking.isSecret(name) && !underASecret.contains(name)) {
                 read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
-            }
-        }
-        for (String key : keys) {
-            if (!masking.isSecret(key)) {
-                // a variable's name has no point, so a key of ENV never meets one
-                read.put("ENV." + key, environment.get(key));
             }
         }
         return PageMark.hash(read);

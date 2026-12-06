@@ -42,13 +42,14 @@ class RandomModelsTest {
     private static final String MODEL_PACKAGE = "io.descoped.dc.api.model";
 
     // the fields a model may leave out: null, empty, false or 0
-    private static final Set<String> OPTIONAL = Set.of("Specification.headers",
-            "Specification.variables", "Specification.certificate", "Specification.identities", "Specification.logins",
+    private static final Set<String> OPTIONAL = Set.of("Specification.parameters", "Specification.source",
+            "Source.headers", "Source.certificate", "Request.parameters", "Feed.parameters",
+            "Specification.identities", "Specification.logins",
             "JwtIdentity.claims", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
             "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
             "Form.sign", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
             "Feed.accept", "Feed.steps", "Feed.stop", "Start.value", "Start.url", "Start.query",
-            "Call.arguments", "Call.require", "Items.variables", "Items.steps", "Each.steps", "Store.state",
+            "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "Eval.input", "Eval.bind");
 
     @Test
@@ -113,8 +114,6 @@ class RandomModelsTest {
         }
         assertEquals(fields, coverage.present);
         assertEquals(new TreeSet<>(OPTIONAL), coverage.absent);
-        assertTrue(models().stream().anyMatch(model -> model.variables().containsValue(null)),
-                "no variable without a value");
     }
 
     private static List<Specification> models() {

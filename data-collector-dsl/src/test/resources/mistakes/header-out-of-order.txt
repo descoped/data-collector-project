@@ -1,1 +1,1 @@
-29:3 [625-628] syntax.out-of-order: 'var' belongs before the first function
+29:3 [631-640] syntax.out-of-order: 'parameter' belongs before the first function

@@ -110,11 +110,12 @@ record CaseShape(Format format, Split split, Key key, Paging paging, List<Intege
     }
 
     /**
-     * The headers, variables and rules of the requests.
+     * The headers, the source and the rules of the requests.
      *
-     * @param specificationHeader whether the specification has a header
+     * @param specificationHeader whether the source has a header
      * @param functionHeader      whether each function has a header of its own
-     * @param baseVariable        whether the URLs start with a variable of the specification
+     * @param baseVariable        whether the source's URL is a parameter of the specification, and every URL relative
+     *                            to it
      * @param retry               which function has {@code retry while 503}
      * @param accept              the accept lines of the document's function
      */

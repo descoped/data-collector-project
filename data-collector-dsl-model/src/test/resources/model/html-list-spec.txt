@@ -1,21 +1,25 @@
 Specification
   id "HTML-LIST"
   name "Collect the books of an HTML list"
-  topic "books"
-  headers
-    "accept"
-      Template "text/html"
-  variables
-    "baseURL"
-      Template "https://books.example.test"
-  certificate null
+  topic
+    Template "books"
+  parameters {}
+  source
+    Source
+      url
+        Template "https://books.example.test"
+      headers
+        "accept"
+          Template "text/html"
+      certificate null
   identities []
   logins []
   functions
     Feed
       id "books"
+      parameters []
       url
-        Template "${baseURL}${page}"
+        Template "${page}"
       login null
       headers {}
       retry null

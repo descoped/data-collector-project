@@ -1,23 +1,25 @@
 Specification
   id "Enhetsregisteret"
   name "Collect enhetsregiseret"
-  topic "enhetsregister"
-  headers
-    "accept"
-      Template "application/json"
-  variables
-    "baseURL"
-      Template "https://data.brreg.no/enhetsregisteret/api"
-    "pageSize"
-      Literal 20
-  certificate null
+  topic
+    Template "enhetsregister"
+  parameters {}
+  source
+    Source
+      url
+        Template "https://data.brreg.no/enhetsregisteret/api"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
   identities []
   logins []
   functions
     Feed
       id "enheter"
+      parameters []
       url
-        Template "${baseURL}/enheter/?page=${page}&size=${pageSize}"
+        Template "/enheter/?page=${page}&size=20"
       login null
       headers {}
       retry null

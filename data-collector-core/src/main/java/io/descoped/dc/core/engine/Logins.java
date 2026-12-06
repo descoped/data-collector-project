@@ -197,8 +197,8 @@ final class Logins {
         Map<String, Object> variables = new LinkedHashMap<>(runVariables);
         Instant expires = null;
         for (LoginRequest request : login.requests()) {
-            Request function = new Request(login.id(), request.method(), request.url(), null, request.headers(),
-                    request.body(), request.retry(), request.accept(), List.of());
+            Request function = new Request(login.id(), List.of(), request.method(), request.url(), null,
+                    request.headers(), request.body(), request.retry(), request.accept(), List.of());
             Fetched fetched = sender.send(function, variables, request.method() == Method.GET ? request.retry() : null,
                     false);
             byte[] body = fetched.body();

@@ -48,8 +48,7 @@ public final class LimitCodes {
     public static final String OUT_OF_RANGE = "lower.out-of-range";
 
     /**
-     * A name dc uses for something else: a variable of items named {@code position}, which is the key, or a
-     * claim of an identity named as one of the identity's fields.
+     * A name dc uses for something else: a claim of an identity named as one of the identity's fields.
      */
     public static final String RESERVED_NAME = "lower.reserved-name";
 

@@ -35,12 +35,13 @@ specification as text ([REST API](rest-api.md#put-tasks)).
 ```
 specification Enhetsregisteret "Collect enhetsregiseret" {
   topic "enhetsregister"
-  header accept = "application/json"
+  parameter pageSize = 20
 
-  var baseURL  = "https://data.brreg.no/enhetsregisteret/api"
-  var pageSize = 20
+  source "https://data.brreg.no/enhetsregisteret/api" {
+    header accept = "application/json"
+  }
 
-  feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
+  feed enheter "/enheter/?page=${page}&size=${pageSize}" {
     start page = 0
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet
@@ -82,11 +83,13 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 file       = "specification" name string "{" { header } function { function } "}" ;
 
 header     = "topic" string
-           | "certificate" string
-           | "header" data-name "=" value
-           | "var" name [ "=" value ]
+           | "parameter" name "=" value
+           | source
            | identity
            | auth ;
+source     = "source" value [ "{" { source-line } "}" ] ;
+source-line
+           = "header" data-name "=" value | "certificate" string ;
 identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
 jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
            | "claim" data-name "=" value ;
@@ -96,7 +99,8 @@ auth-request
 auth-step  = next | "expires" "after" query "seconds" ;
 
 function   = request | feed ;
-request    = method name value "{" { request-line } { step } "}" ;
+request    = method name [ parameters ] value "{" { request-line } { step } "}" ;
+parameters = "(" name { "," name } ")" ;
 method     = "get" | "post" | "put" | "delete" ;
 request-line
            = "header" data-name "=" value
@@ -108,14 +112,14 @@ request-line
 codes      = code { "," code } ;
 code       = integer [ ".." integer ] ;
 
-feed       = "feed" name value "{" { request-line } start { step } next [ stop ] "}" ;
+feed       = "feed" name [ parameters ] value "{" { request-line } start { step } next [ stop ] "}" ;
 start      = "start" name "=" ( value | "get" value query ) ;
 stop       = "stop" "when" query comparison query ;
 comparison = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
 
 step       = call | items | each | store | process ;
-call       = "call" name "(" [ argument { "," argument } ] ")" [ "require" name { "," name } ] ;
-argument   = name "=" query ;
+call       = "call" name "(" [ argument { "," argument } ] ")" ;
+argument   = name [ "=" query ] ;
 items      = "items" query "key" query "{" { "var" name "=" query } { step } "}" ;
 each       = "each" query "{" { step } "}" ;
 store      = "store" ( name | value ) [ "with" "{" { data-name "=" value } "}" ] ;
@@ -124,7 +128,7 @@ process    = "process" string [ "yields" name { "," name } ] ;
 
 query      = term { "|" term } ;
 term       = ( name raw [ "with" "{" binding { "," binding } "}" ]
-             | "body" | "json-items" | "xml-items" | expression ) [ "as" name ] ;
+             | "body" | "json-items" | "xml-items" | expression | name ) [ "as" name ] ;
 binding    = name [ "=" name ] ;
 
 value      = string | expression | integer | "true" | "false" ;
@@ -132,7 +136,8 @@ data-name  = name | string ;
 ```
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
-The order the grammar gives is a rule: headers before functions, a request's lines before its steps, the `var` lines
+The order the grammar gives is a rule: headers before functions, a source's `header` lines before its `certificate`,
+a request's lines before its steps, the `var` lines
 of an items block before its steps, in a feed its request lines, then `start`, its steps, `next` and last `stop`, the
 requests of a login before its headers, and a login request's lines before its `next` and `expires` lines. A line out of order is reported and read all the same. A
 file holds one specification. A request of a login has no `auth` line: the parser takes the other request lines
@@ -145,19 +150,19 @@ store's state: dc sends it to another system or that system reads it, so it need
 a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/role" = "reader"`,
 `part "file[]" file "a.txt" = ...`, `with { "a b" = ... }`. Such a string is plain text: it holds no expression (a
 `$` before `{` is written `\$`), it is not empty, and it holds no control character, also none written as an
-escape. Every other name (of a function, a variable, an identity, a paging value, a binding, an argument, a query
-language)
+escape. Every other name (of a function, a parameter, a variable, an identity, a paging value, a binding, an
+argument, a query language)
 is a name as the lexical rules say, and a string there is a mistake.
 
 **The function words in a `with` block and in a login.** An entry of a `with` block starts its line with its name, and
 that name can be `get`, `post`, `put`, `delete` or `feed`. A function word first on its line starts a function,
 and closes the blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is
 an entry. In an `auth` block, a method word that a value follows starts a request of the login, which has no name:
-`post "${baseURL}/token" {`; it also closes a request of the login before it that misses its `}`. In a feed, a `next`
+`post "/token" {`; it also closes a request of the login before it that misses its `}`. In a feed, a `next`
 or a `stop` first on its line closes the items or each block before it that misses its `}`. No other block has a line
 that starts with a name.
 
-The words `fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `param`, `fragment`, `use` and `crawl` are kept for later
+The words `fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use` and `crawl` are kept for later
 versions of the language. Where a statement is expected, each is refused with "not yet supported".
 Elsewhere they are names like any other word.
 
@@ -181,10 +186,11 @@ and column of its start, from 1).
 | Production | Kinds |
 |---|---|
 | file | `SpecificationFile` (the specification and the comments after it), `Specification` |
-| header | `Header`: `Topic`, `Certificate`, `HeaderLine`, `Var`, `Identity`, `Auth` |
+| header | `Header`: `Topic`, `Parameter`, `Source`, `Identity`, `Auth` |
+| source-line | `SourceLine`: `HeaderLine`, `Certificate` |
 | jwt-line | `JwtLine`: `Bundle`, `Issuer`, `Audience`, `Scope`, `TimeToLive`, `Claim` |
 | auth-request, auth-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
-| function | `Function`: `Request` (with its `Method`), `Feed` |
+| function | `Function`: `Request` (with its `Method`), `Feed`, each with its parameters (`Name`s) |
 | request-line | `RequestLine`: `HeaderLine`, `RequestAuth`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
 | codes, code | `Code` |
 | start, next, stop | `FeedLine`: `Start`, `Next`, `Stop` (with its `Comparison`) |
@@ -192,7 +198,7 @@ and column of its start, from 1).
 | argument | `Argument` |
 | `var` in items | `ItemVariable` |
 | `with` of store | `State`, `StateEntry` |
-| query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `ExpressionTerm`; `Binding` |
+| query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `ExpressionTerm`, `NameTerm`; `Binding` |
 | value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Expression`), `Expression`, `IntegerLiteral`, `BooleanLiteral` |
 | leaves | `Name`, `DurationLiteral`, `RawLiteral` |
 
@@ -277,7 +283,7 @@ The text is input from outside, so the parser holds these limits:
 
 ## Formatting
 
-`SpecificationFormatter` prints a specification in one fixed layout, the layout of the 15 documents the language was
+`SpecificationFormatter` prints a specification in one fixed layout, the layout of the documents the language was
 designed with. The layout does not depend on how the text was laid out: the same tokens, comments and blank lines
 give the same text. It has no options and no line width.
 
@@ -312,15 +318,16 @@ The rules:
    the level of that line, also when the block is empty. A statement is on one line however long it is, but for the
    two in rules 4 and 5.
 3. **Spaces.** One space between two tokens, but none before `,` and `)`, none after `(`, none between the function
-   of a call and its `(`, and none around the `..` of a range of codes. The bindings of a query are written
-   `with { a, b = c }`.
-4. **Calls.** A call with two or more arguments has each argument on a line of its own, one level deeper, each but
-   the last followed by `,`, and its `)` on a line of its own at the level of the call, followed by its `require`. A
-   call with no argument or one argument is on one line.
+   of a call and its `(`, none between the name of a function and the `(` of its parameters, and none around the `..`
+   of a range of codes. The bindings of a query are written `with { a, b = c }`.
+4. **Calls.** A call with two or more arguments that each have a query (`name = query`) has each argument on a line
+   of its own, one level deeper, each but the last followed by `,`, and its `)` on a line of its own at the level of
+   the call. Any other call is on one line: no argument, one argument, or arguments that are names alone but for at
+   most one (`call download(folderId, file = key)`).
 5. **Signed bodies.** A `body` with `sign` has its value on the next line, one level deeper.
-6. **Aligned variables.** The `var` lines of a specification that follow one another make a run: their names are
-   padded to the longest name of the run, so that their `=` line up. A blank line, a comment on a line of its own or
-   a line of another kind ends a run. A `var` without a value has no padding, but its name counts.
+6. **Aligned parameters.** The `parameter` lines of a specification that follow one another make a run: their names
+   are padded to the longest name of the run, so that their `=` line up. A blank line, a comment on a line of its own
+   or a line of another kind ends a run.
 7. **Aligned identities.** In an identity, the words `bundle`, `issuer`, `audience`, `scope` and `ttl` are padded to
    the width of `audience`, so that their values line up. Nothing else is aligned: not a `header`, a `claim`, the
    `var` lines of an items block, the entries of a `with` block, the lines of a login, nor the arguments of a call.
@@ -346,9 +353,10 @@ Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 
 ```
 specification EXAMPLE "Example" { topic "example"
-var baseURL="https://example.org/api"
-var pageSize = 20 // per page
-    feed page "${baseURL}/items?page=${page}&size=${pageSize}" { start page = 1 items jq '.items[]' key jq '.id' {
+parameter pageSize = 20 // per page
+parameter sort="name"
+source "https://example.org/api" { header accept="application/json" }
+    feed page "/items?page=${page}&size=${pageSize}&sort=${sort}" { start page = 1 items jq '.items[]' key jq '.id' {
   call item(id=jq '.id', name = jq '.name') }
 next page = // the next page
   jq '.next' } }
@@ -357,10 +365,13 @@ next page = // the next page
 ```
 specification EXAMPLE "Example" {
   topic "example"
-  var baseURL  = "https://example.org/api"
-  var pageSize = 20 // per page
+  parameter pageSize = 20 // per page
+  parameter sort     = "name"
+  source "https://example.org/api" {
+    header accept = "application/json"
+  }
 
-  feed page "${baseURL}/items?page=${page}&size=${pageSize}" {
+  feed page "/items?page=${page}&size=${pageSize}&sort=${sort}" {
     start page = 1
     items jq '.items[]' key jq '.id' {
       call item(
@@ -375,7 +386,7 @@ specification EXAMPLE "Example" {
 ```
 
 Each rule has a pair of golden files in `data-collector-dsl/src/test/resources/formatting`: `input/<rule>.dc` and
-its formatted text `output/<rule>.dc`, named for the rule's number and name here (`06-aligned-variables.dc`).
+its formatted text `output/<rule>.dc`, named for the rule's number and name here (`06-aligned-parameters.dc`).
 
 ## Reading a text into the model
 
@@ -405,6 +416,12 @@ together is checked on the model, after the reading: see [Checks on the model](#
 Most lines map to one record each, as their names say. Where the text alone does not say it:
 
 - **The start function is the first function in the file.** The text has no word for it.
+- **Parameters.** `parameter name = value` is an entry of the specification's `parameters`, in the written order,
+  its value the default. `source "url" { ... }` is the `Source`: its URL, a template, its `header` lines and its
+  `certificate`. The names in `(...)` after a function's id are its `parameters`, in order. A call's argument written
+  as a name alone, `call f(id)`, is the argument `id` with the query `Reference(id)`; so is a term that is a name
+  alone in a query (`id = key`), which reads the value of that name. A name alone cannot be a word that starts a
+  statement (`store`, `call`, `items`, `next`, ...): write `${name}` for such a value.
 - **A string is a `Template`**: its text, with each expression in it written `${...}`. A value that is one
   expression alone, `${...}` outside a string, is an `Expression`. A string that would hold a `${` the author escaped
   (`\${`) is refused, since a template cannot hold it yet.
@@ -418,7 +435,7 @@ Most lines map to one record each, as their names say. Where the text alone does
 - **`store name`** stores under the key `name`, a template of that text. `store "..."` and `store ${...}` have that
   value as the key.
 - **The lines of a request.** The `header` lines of the same name collect into that name's list, in order, both in
-  the specification and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
+  the source and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
   `Accept`: its codes, and its `when` when it has one; a single code is a range of one code. Without an `accept`
   line, only 200 is accepted.
 - **A login.** `auth name { ... }` is a `Login` of the specification's `logins`, in the written order: its requests
@@ -429,9 +446,10 @@ Most lines map to one record each, as their names say. Where the text alone does
   or `get url query`, a request whose answer the query reads), its steps, its `next` a `Next` and its `stop` a `Stop`
   of two queries and a `Comparison`.
 - **Durations.** A duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
-- **Plain text.** The name of the specification, the topic, the certificate, the bundle of an identity, the charset
-  of a part, the processor of a `process` and the values of an `accept ... when` are plain text in the model: a
-  string there holds no expression, and all but the values must not be empty.
+- **Plain text.** The name of the specification, the certificate, the bundle of an identity, the charset of a part,
+  the processor of a `process` and the values of an `accept ... when` are plain text in the model: a string there
+  holds no expression, and all but the values must not be empty. The topic is a template, which the parameters of
+  the specification fill in, and must not be empty either.
 - **A name written as a string** is its text, each escape replaced by its character: `header "X-Api.Version"` is the
   header `X-Api.Version`. The model holds no blank name, so a name of only white space is refused.
 
@@ -443,7 +461,7 @@ twice, the second one.
 | Code | What is wrong |
 |---|---|
 | `model.duplicate-function` | Two functions with the same id. |
-| `model.duplicate-variable` | Two `var` lines of the specification with the same name. |
+| `model.duplicate-parameter` | Two `parameter` lines of the specification, or two parameters of a function, with the same name. |
 | `model.duplicate-identity` | Two identities with the same id. |
 | `model.duplicate-auth` | Two logins (`auth`) with the same name. |
 | `model.duplicate-claim` | Two `claim` lines of an identity with the same name. |
@@ -452,7 +470,7 @@ twice, the second one.
 | `model.duplicate-item-variable` | Two `var` lines of an `items` block with the same name. |
 | `model.duplicate-binding` | Two bindings in the `with` of a query with the same name. |
 | `model.duplicate-next` | Two `next` lines of one login with the same name. |
-| `model.repeated-line` | A second `topic` or `certificate` in the specification; a second `auth`, `body` or `retry` in a request or a feed; a second `expires` in a request of a login; a second `start`, `next` or `stop` in a feed; a second line of a kind but `claim` in an identity. |
+| `model.repeated-line` | A second `topic` or `source` in the specification, a second `certificate` in a source; a second `auth`, `body` or `retry` in a request or a feed; a second `expires` in a request of a login; a second `start`, `next` or `stop` in a feed; a second line of a kind but `claim` in an identity. |
 | `model.body-with-parts` | A request with both a `body` and `part` lines. |
 | `model.missing-topic` | A specification without a `topic`. |
 | `model.missing-line` | A feed without `start` or `next`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
@@ -521,11 +539,15 @@ not compare the order of a map, so the two are equal as records all the same.
 
 Each writing is the mirror of a reading in [What the text means in the model](#what-the-text-means-in-the-model):
 
-- The lines of the specification are in the order `topic`, `header`, `certificate`, `var`, `identity`, `auth`, and
-  those of a request and of a feed in the order `auth`, `header`, `body` or `part`, `retry`, `accept`. A feed has its
-  request lines, then `start`, its steps, `next`, and `stop` when it has one. A login has its requests in order, each
-  with its request lines, then its `next` lines, then its `expires`; then its headers. A variable without a value is
-  `var name`, and a header is one line for each of its values.
+- The lines of the specification are in the order `topic`, `parameter`, `source`, `identity`, `auth`; a source
+  without headers and certificate is one line, `source "url"`, and one with them has its `header` lines, then its
+  `certificate`, in a block. The lines of a request and of a feed are in the order `auth`, `header`, `body` or
+  `part`, `retry`, `accept`. A feed has its request lines, then `start`, its steps, `next`, and `stop` when it has
+  one. A login has its requests in order, each with its request lines, then its `next` lines, then its `expires`;
+  then its headers. A header is one line for each of its values.
+- A function's parameters follow its id in `(...)`; a function without parameters has none. An argument whose query
+  is a `Reference` of its own name is the name alone (`call f(id)`); any other `Reference` is the name
+  (`id = key`).
 - A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, a line feed, a
   carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. An
   `Expression` is `${...}`. Plain text (the name of the specification, the topic, the certificate, a bundle, a
@@ -551,7 +573,7 @@ never shows the text of a template, an expression or a query: it names the field
 
 | Code | What the model holds |
 |---|---|
-| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
+| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a parameter, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a `Reference` to a word that starts a statement, which a name alone in a query cannot be; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
 | `print.line-break` | A line break (`\n`) in the text of a query or in an expression, also an expression of a template: a raw literal and an expression have no escape for it. A string holds one as `\n`. |
 | `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
 | `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
@@ -591,9 +613,15 @@ probably a mistake.
 | `check.next-name` | error | The `next` of a feed names another value than its `start`: a feed has one paging value, which its start sets and its next gives again. The address is the feed's `next`, the field `name`. |
 | `check.store-outside-items` | error | A call path from the start function reaches a `store` outside any `items`: directly in a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and from outside is reported for the path from outside. A function the start function does not reach is not followed: it is reported as unreachable only. |
 | `check.misplaced-stream-items` | error | `json-items` or `xml-items` is somewhere else than as the split of an `items` step directly in a request or a feed: a key, a variable, an argument, an `each`, a feed's `start`, `next` or `stop`, a login's `next`, an `accept ... when`, or the input of another query. The field is the step's field that holds the query. |
-| `check.header-name` | error | A header of a request, or of the specification, has a name that is not a token of HTTP: ASCII letters, digits and the characters ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it. The field is `headers`. |
+| `check.header-name` | error | A header of a request, or of the source, has a name that is not a token of HTTP: ASCII letters, digits and the characters ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it. The field is `headers` (`source.headers` for the source). |
+| `check.missing-argument` | error | A call does not give a parameter of the function it calls: a function sees only what it is given. The field is `arguments`. |
+| `check.unknown-argument` | error | A call gives an argument the function it calls does not take. The address is the argument (`:arguments[name]`). |
+| `check.start-parameters` | error | The start function takes parameters, which nothing calls it to give. |
+| `check.reserved-name` | error | `key`, the key of an item, as a parameter of the specification or of a function, a paging value or a variable of an item; or `limit`, `read-ahead` or `debug`, the settings of a task, as a parameter of the specification. |
+| `check.name-taken` | error | A parameter of a function, a paging value or a variable of an item has the name of another value the function already sees: a parameter of the specification, a parameter of its function, or its feed's paging value. One name is one value. |
+| `check.no-source` | error | A URL written with a `/` first, in a specification without a `source`, which it would be relative to. |
 | `check.unreachable-function` | warning | No call path from the start function reaches a function, so it never runs. |
-| `check.header-case` | warning | Two headers of one request, or of the specification, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |
+| `check.header-case` | warning | Two headers of one request, or of the source, have names that differ only in upper and lower case. HTTP reads them as one header. The field is `headers`. |
 | `check.too-large` | error | The model is larger than the checks follow: more than 100 000 steps along its call paths, or an address more than 1 000 segments deep. |
 
 The address of a finding is in the model's terms, as the source map reads it: the function's id, then the index path
@@ -609,10 +637,10 @@ the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a
 
 The checks never throw for a model the records allow, and they are bounded: a cycle is not followed, the checks walk
 the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
-are reached. The 16 example documents give no diagnostic.
+are reached. The 15 example documents give no diagnostic.
 
-What the checks do not look at: an expression, a template or a query (a variable nothing writes and a `require` name,
-which the check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), a feed whose URL
+What the checks do not look at: an expression, a template or a query (a name that a function does not see, which the
+check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), a feed whose URL
 does not read its paging value, which it finds too), and what dc cannot run although the records fit together, which the check of a specification
 reports with its `lower.` codes ([Architecture](architecture.md#the-check-of-a-specification)).
 
@@ -621,35 +649,44 @@ the text, which the source map finds: the server places it at the text itself. A
 address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language query's
 `text`, an `Eval`'s `expression`, a feed start's `value`); a
 value in a list or a map has an address of its own and no field (a header's value `:headers[name][i]`, a state entry
-`:state[name]`); the issuer and the time to live of the identity of a signed body are at the body's `sign`. A header
-or a variable of the specification has no address, and no place.
+`:state[name]`); the issuer and the time to live of the identity of a signed body are at the body's `sign`. The topic, the
+source's URL and headers and a parameter's default have no address; the field is `topic`, `source.url`,
+`source.headers[name]` or `parameters[name]`, and the server places them through the source map.
 
 ## How a specification runs
 
-A `Worker` (data-collector-core) runs the model of a specification: it evaluates the specification's variables, then
-runs the start function, the first function of the text. How the engine is built is in
+A `Worker` (data-collector-core) runs the model of a specification: it evaluates the specification's parameters and
+fills in its topic, then runs the start function, the first function of the text. How the engine is built is in
 [Architecture](architecture.md#execution-model); this section says what each part of a specification does.
 
 ### The specification
 
-- **`topic`** is the topic the run publishes to; a topic given to the worker (`WorkerBuilder.topic`) replaces it for
-  the whole run: the run reads its page marks from it and publishes to it.
-- **`var`** lines are evaluated once, when the run starts, before the start function, in the written order. A value
-  that holds an expression becomes the value of its first `${...}`, with its type (a number stays a number); a whole
-  number is a `Long` and `true` or `false` a `Boolean` (`var pageSize = 20`); any other value is kept as it is, and a
-  `var` without a value is `null`. An expression reads the variables written before it with their evaluated values,
-  a variable written after it as written (not evaluated: its text, or its number or boolean), the variables given to
-  the worker, `ENV` and the functions; a name that is none of these refuses the specification (`variable.unset`). A variable given to the worker (`WorkerBuilder.variable`) is a value: it is used as it is,
-  never evaluated, and wins over the specification's variable of the same name for the whole run, which is then not
-  evaluated at all. An evaluation that fails fails the run before any request, with an `EvaluationException` that
-  names the variable and shows no value.
-- **`header`** lines of the specification are sent with every request, the requests of a login too, each value a
-  template filled at each request, before the headers of the request's login and the request's own; a header that
-  both have is sent with both values, the specification's first.
-  When the specification has no header, the headers given to the worker (`WorkerBuilder.header`) are sent instead, as
-  written.
-- **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
-  [Client certificates](developer-guide.md#client-certificates).
+- **`parameter name = value`** lines are evaluated once, when the worker is built, before the run, in the written
+  order. A default that holds an expression becomes the value of its first `${...}`, with its type (a number stays a
+  number); a whole number is a `Long` and `true` or `false` a `Boolean` (`parameter pageSize = 20`); any other value
+  is kept as it is. A default reads the parameters written before it, `ENV` and the functions; a name that is none of
+  these refuses the specification (`variable.unset`). A task gives a parameter a value: `PUT /tasks?event=fastsatt`
+  on the server, `WorkerBuilder.parameter(name, text)` in Java. A given value is text, read as the type of the
+  parameter's default (a whole number, `true` or `false`, or any text), never evaluated, and its parameter's default
+  is then not evaluated at all; a name the specification has no parameter of is refused
+  (`variable.unknown-parameter`), and so is a value its type does not take (`variable.parameter-type`). An evaluation
+  that fails fails the build, with a `ParameterException` that names the parameter and shows no value. Every
+  function sees the parameters, and so does every login.
+- **`topic`** is the topic the run publishes to, a template that the parameters fill in when the worker is built
+  (`topic "sirius-person-${event}"`): one text collects to one topic for each value a task gives. A topic given to the
+  worker (`WorkerBuilder.topic`) replaces it for the whole run: the run reads its page marks from it and publishes
+  to it.
+- **`source "url" { ... }`** is where the functions' requests go. A request's URL that starts with `/`, once filled
+  in, is the source's URL followed by it; any other URL is used as it is. So `"${url}"` is relative or absolute as
+  its value is: a next link a source gives whole goes where it says, and a path goes to the source. A URL that is
+  written with `/` first in a specification without a source is refused (`check.no-source`); one that only its value
+  makes relative fails its request. The source's URL is a template the parameters fill in once.
+  - Its **`header`** lines are sent with every request, the requests of a login too, each value a template that the
+    parameters fill in, before the headers of the request's login and the request's own; a header that both have is
+    sent with both values, the source's first. When the source has no header, the headers given to the worker
+    (`WorkerBuilder.header`) are sent instead, as written.
+  - Its **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
+    [Client certificates](developer-guide.md#client-certificates).
 
 ### Requests
 
@@ -687,7 +724,7 @@ A `feed` asks for a source page by page: one request for each page, its steps on
 value, which its URL reads, moved on from page to page. A feed is a function, and is called as any function is.
 
 ```
-feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
+feed enheter "/enheter/?page=${page}&size=${pageSize}" {
   start page = 0
   items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
     store enhet
@@ -702,9 +739,9 @@ feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
 - **`start name = value`** gives the paging value of the first page, with its type: `start page = 0` is the number 0.
   **`start name = get "url" query`** asks for it: the request is sent once, with the feed's request lines, and the
   query reads the first paging value from its answer (Enhetsregisteret's updates start at the first update of a page
-  of one). A start reads the feed's variables, never its paging value. A start that gives `null` asks for no page: the
-  feed has nothing to start from, and ends.
-- **The steps** run on each page's response, as a request's steps do; a page sees the feed's variables and its paging
+  of one). A start reads the parameters, the specification's and the feed's, never its paging value. A start that gives
+  `null` asks for no page: the feed has nothing to start from, and ends.
+- **The steps** run on each page's response, as a request's steps do; a page sees the parameters and its paging
   value, under its name.
 - **`next name = query`** reads the paging value of the next page from the page, with its type. The name is the
   start's: a feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
@@ -718,7 +755,7 @@ feed enheter "${baseURL}/enheter/?page=${page}&size=${pageSize}" {
   - `=` and `!=` compare two numbers as numbers (`"2"` equals `2`), and any other two values as they are: a text
     equals the same text, a boolean the same boolean, `null` only `null`.
 
-  A value that no call path sets refuses the specification (`variable.unset`).
+  A name that the feed does not see refuses the specification (`variable.unset`).
 
 **A feed ends** at the first of these, and only there:
 
@@ -737,14 +774,14 @@ and not yet published, over all pages so far.
 **Every complete page is kept**: its response body is written to `<topic>-pages` (content key `page`) under its page
 mark, from which a later run resumes ([Resuming](#resuming)). A page the entry limit cut is not kept.
 
-**A feed gives nothing back** to its caller. Its variables are those of the call of it: a call's arguments are read
-from the caller's document once, and are the same on every page. A feed that is the start function has no caller, so a
-variable its URL reads that nothing sets refuses the specification (`variable.unset`).
+**A feed gives nothing back** to its caller. Its parameters are given by the call of it: a call's arguments are read
+from the caller's document once, and are the same on every page. A feed that is the start function takes no
+parameter (`check.start-parameters`).
 
 ### Steps
 
 - **`items split key query { ... }`** splits the response into items and gives each its key, read by `key` from the
-  item, as the variable `position`, and its own `var` lines, read from the item. The items are counted first, and
+  item, as the name `key`, and its own `var` lines, read from the item. The items are counted first, and
   then each item's steps run on a thread of its own, at most `data.collector.worker.threads` items at once; the items
   of a response split by a query are waited for after every `data.collector.parallel.queueBuffer.threshold` items
   when that is set, and those of `json-items` or `xml-items` after every thousand. A response without items ends the
@@ -754,28 +791,33 @@ variable its URL reads that nothing sets refuses the specification (`variable.un
   Directly in `items` it stores the item itself, with the state of its `with` block (each value a template); in an
   `each`, or in a function called from the item, it stores the response of its function, without state. An item that stores nothing is no message and holds nothing back. A `store` must be inside `items` on every
   call path ([Checks on the model](#checks-on-the-model)).
-- **`call function(name = query, ...) require names`** runs another function. Each argument is read, in order, from the
-  document of the step the call is in (its function's response, the item, or the element of an `each`), each seeing
-  those before it; then every `require` name must be set: a call path on which one is not refuses the specification
-  (`variable.unset`), and after a `process` step the call fails when one is not. The called function sees the caller's
-  variables and its arguments, and gives nothing back. A request function fetches its own response, and its steps
+- **`call function(name = query, ...)`** runs another function, which says what it takes:
+  `get person(id) "/personer/${id}"`. A call gives each parameter of the function, and nothing else
+  (`check.missing-argument`, `check.unknown-argument`). Each argument is read from the document of the step the call
+  is in (its function's response, the item, or the element of an `each`), with the names the step sees; a name alone,
+  `call person(id)`, passes the value of that name (`id = id`), and `id = key` the item's key. The called function
+  sees its parameters, the specification's, its paging value when it is a feed, and what its login gives: nothing of
+  its caller. It gives nothing back. A request function fetches its own response, and its steps
   read that response, so a call nested to any depth reads what its own function fetched, and a step after a call
   reads its own function's response.
 - **`each split { ... }`** runs its steps for each element of the document of its step, one after the other, on the
-  thread it is on. Its split, and a query under it, is evaluated without the run's variables, so it takes no binding.
+  thread it is on. Its split, and a query under it, is evaluated without the step's names, so it takes no binding.
 - **`process "name" yields names`** runs a processor (`io.descoped.dc.api.Processor`): a new one of the given name
   for each step, made by the worker from a `ProcessorProvider` of that name or a class registered with
   `WorkerBuilder.processor(Class)`; no class is loaded by a name from a specification. The processor is given the
-  response of the step's function and the variables the step sees (`Processor.Input`), and the variables it gives
-  back are variables of the later steps of the function. The step fails when a name it `yields` is not among them.
-  A processor can give back any name, so the check of the variables reads nothing after a `process` step on its path
-  as not set: such a read is neither refused nor warned about, and fails the run when the processor did not set it.
+  response of the step's function and the names the step sees (`Processor.Input`), and the names it gives back are
+  seen by the later steps of the function, and by an argument of their calls. The step fails when a name it `yields`
+  is not among them. A processor can give back any name, so the check reads nothing after a `process` step in its
+  function as not set: such a read is neither refused nor warned about, and fails the run when the processor did not
+  set it. A function the step's function calls sees only what the call gives it.
 
 ### Task settings
 
 Three things are how a run goes, not what it collects, and are settings of the task, not lines of
 the text: `PUT /tasks?limit=…&read-ahead=…&debug=…` ([REST API](rest-api.md#put-tasks)), or the worker's builder
-(`stopAtNumberOfIterations`, `readAhead`, `debug`). What a task does not give is the default of the configuration's
+(`stopAtNumberOfIterations`, `readAhead`, `debug`). Every other query parameter of `PUT /tasks` gives a value for a
+parameter of the specification; a specification cannot have a parameter named `limit`, `read-ahead` or `debug`
+(`check.reserved-name`), so a name is never both. What a task does not give is the default of the configuration's
 `data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`
 ([Administration](administration.md#task-settings)).
 
@@ -784,8 +826,8 @@ the text: `PUT /tasks?limit=…&read-ahead=…&debug=…` ([REST API](rest-api.m
   limit of 26 on pages of 10 writes 24 entries. The page the limit cuts is not kept, so a later run writes the rest of
   it. Without a limit, the stream ends where the source does.
 - **`read-ahead`** is how many positions a feed reads ahead of what is published (above); 0 by default.
-- **`debug`** logs, at INFO, each response a run fetches: its status and URL (masked), the variables (secret values
-  masked) and the document.
+- **`debug`** logs, at INFO, each response a run fetches: its status and URL (masked), the names the step sees
+  (secret values masked) and the document.
 
 ### Queries
 
@@ -838,14 +880,14 @@ value, and so are the input of a regex and the value an `accept ... when` compar
 
 A query's text is never a template: a `${` in the text of a query that reads the document (jq, XPath, CSS) refuses
 the specification (`query.template`). A value of the run reaches a jq or an XPath query through a **binding**,
-`with { name }` or `with { name = variable }`, which the query reads as `$name`; regex and CSS take none (a binding on
+`with { name }` or `with { name = other }`, which the query reads as `$name`; regex and CSS take none (a binding on
 one refuses the specification, `lower.bindings-not-taken`). A bound value keeps its type: in jq a text is a string, a
 number a number, a boolean a boolean, a JSON node itself and `null` is `null`; in XPath a text is a string, a number a
-number and a boolean a boolean, and there is no `null`. Any other value is its text in both. A binding of a variable that a
-call path does not set refuses the specification (`variable.unset`); a query whose bound variable the run has not set
-(after a `process` step), and in XPath one whose bound variable is `null`, fails the step with a message that names
-the binding and the variable, never a value. In moveit's example the folder to download from is a variable of the
-specification, and the query that finds its id binds it:
+number and a boolean a boolean, and there is no `null`. Any other value is its text in both. A binding of a name
+that the function does not see refuses the specification (`variable.unset`); a query whose bound name the run has
+not set (after a `process` step), and in XPath one whose bound name is `null`, fails the step with a message that
+names the binding and the name, never a value. In moveit's example the folder to download from is a parameter of
+the specification, and the query that finds its id binds it:
 
 ```
 call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
@@ -857,18 +899,18 @@ An `identity name jwt { ... }` signs a JWT grant for a `body ... sign name as ..
 is signed with RS256 with the key of the certificate bundle of `bundle`; its header holds `alg` and `x5c`, the
 bundle's certificates, each checked for validity. `iss` is the `issuer` filled in, `aud` the `audience` as written;
 then every `claim` and every line of the identity is sent under its own name, as written; then `iat` (now), `exp` (now
-plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the run's
-variables as they are: no variable is evaluated for the grant.
+plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the names the
+signing request sees, as they are: nothing is evaluated for the grant.
 
 ### Logins
 
 A login says how a source lets a run in, apart from the requests that collect: the requests that get a token, and
 the headers the token gives. A request that needs it names it with one line, `auth name`, and carries no token
-header or `require` of its own.
+header or parameter of its own.
 
 ```
 auth moveit {
-  post "${baseURL}/api/v1/token" {
+  post "/api/v1/token" {
     body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
     next token = jq '.access_token'
     expires after jq '.expires_in' seconds
@@ -876,7 +918,7 @@ auth moveit {
   header Authorization = "Bearer ${token}"
 }
 
-feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}" {
+feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
   auth moveit
   ...
 }
@@ -889,7 +931,7 @@ feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}" {
   only when it names one itself.
 - **When it runs.** Before the first request that uses it, once for the run; every request that uses it is sent with
   the headers it gave. Several requests that need it at once wait for one login: a login runs one at a time, never
-  twice at once. Its requests run in order, each sent as a request function's is, with the specification's headers,
+  twice at once. Its requests run in order, each sent as a request function's is, with the source's headers,
   its attempts and its `accept`. A run that resumes runs its logins again.
 - **Renewal on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
   `retry while` takes, runs the login again and is sent again once with the new headers; that is not one of its
@@ -902,8 +944,7 @@ feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}" {
 - **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
   failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
   it is not sent.
-- **What it sees.** The run's variables only: the specification's `var` lines, the variables given to the worker and
-  `ENV`, never a variable of the request that uses it. A request of a login sees the `next` values of the requests
+- **What it sees.** The parameters of the specification and `ENV` only, never a name of the request that uses it. A request of a login sees the `next` values of the requests
   before it, a `next` and an `expires` those of its own request before it too, and the headers all of them. A `next`
   of a login is set only inside it: no function sees it. The [variable check](#a-variable-that-is-not-set) checks a
   login's reads in that scope.
@@ -917,7 +958,7 @@ feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}" {
 A dry run tries one request function, or one page of a feed, against a response saved from its source, with nothing sent and nothing stored,
 and tells what a run would do with that response. The server answers it at
 [`POST /specifications/dry-run?function=<id>`](rest-api.md#post-specificationsdry-run); in Java it is
-`DryRun.run(model, function, savedResponse, variables, configuration)` (`io.descoped.dc.core.executor`). Save a page
+`DryRun.run(model, function, savedResponse, parameters, arguments, configuration)` (`io.descoped.dc.core.executor`). Save a page
 from the source once (`curl -i`, or a recording of a golden run), then change the text and try it again until the
 page gives what it should, before a run writes anything.
 
@@ -925,11 +966,13 @@ The engine runs the function's own steps, as a run runs them, so what a dry run 
 for that page:
 
 1. The text is read and checked as `PUT /tasks` checks it; a text with an error is answered with its diagnostics.
-2. The specification's variables are evaluated, as at the start of a run; a variable given to the dry run wins and is
-   not evaluated.
-3. A feed runs one page: its paging value is the variable of its name when the dry run gives one, or else its start's
-   value. Give it to try a later page: with `start page = 0`, the variable `page = 3` tries page 3. A feed whose start
-   is a request needs its paging value given: a dry run has one answer, the page's.
+2. The specification's parameters are evaluated, as when a worker is built; the dry run gives values for them as a
+   task does (`parameters`), and the check reads each as the type of its default.
+3. The function is given its parameters as the arguments of the dry run (`arguments`), as a call gives them: one that
+   is not given, and an argument the function does not take, is refused. A feed runs one page: its paging value is the
+   argument of its name when the dry run gives one, or else its start's value. Give it to try a later page: with
+   `start page = 0`, the argument `page = 3` tries page 3. A feed whose start is a request needs its paging value
+   given: a dry run has one answer, the page's.
 4. The function's request is made, as a run makes it, and answered with the saved response. `accept` checks the
    answer; an answer it refuses fails the page at once, without a second attempt.
 5. The steps run on the response: the items are split and keyed, each item's steps run, and what a `store` would
@@ -943,19 +986,17 @@ A step that fails ends the page, as in a run; the dry run tells the failure, wit
 What a dry run cannot do:
 
 - **A `process` step** in the function is refused: a processor is code dc does not see into, which could send or
-  store. A variable that a `process` step of another function gives is not set: give it as a variable of the dry run;
-  a function that reads it without it fails and names it.
+  store. What a `process` step of another function gives reaches the function as an argument of its call: give it as
+  an argument of the dry run.
 - **A signed body** (`body ... sign`) is refused, in the function or in a function it calls: a dry run loads no
   certificate bundle, and the request a call would send is made with its body.
 - **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
   run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
-- **The variables of a call of the function** are not set, since the function runs alone: give them as variables of
-  the dry run.
 - **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
 - **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
   which its requests follow in a run, does not apply.
 - On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
-  `ENV` is given as a variable of the dry run.
+  `ENV` is given as a parameter of the dry run.
 - **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
   its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
   any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
@@ -980,7 +1021,7 @@ as is an expression JEXL does not parse: see [A wrong expression](#a-wrong-expre
 Examples from the shipped specifications:
 
 ```
-"${baseURL}/api/events?position=${fromPosition}&pageSize=10"
+"/api/events?position=${position}&pageSize=10"
 ${ENV.'maskinporten.clientId'}
 ${cast.toLong(lastSequence) + 1}
 ${currentPageNumber + 1}
@@ -1001,11 +1042,12 @@ Each value is evaluated in one of these ways:
 
 | Part | Evaluation | When |
 |---|---|---|
-| `var` of the specification | value, for a value that holds an expression; a number or a boolean is itself; any other value is kept as it is; not for a name a variable given to the worker has | once, when the run starts, in the written order |
-| `header` of the specification | template, in the scope of the request | each request, once before its attempts |
+| `parameter` of the specification | value, for a value that holds an expression; a number or a boolean is itself; any other value is kept as it is; not for a parameter a task gives | once, when the worker is built, in the written order |
+| `topic`, the URL of the `source` | template, over the parameters | once, when the worker is built |
+| `header` of the source | template, over the parameters | each request, once before its attempts |
 | URL and `header` of a request | template | each request, once before its attempts |
 | `body text`, `body form` | template | each request, once before its attempts |
-| `issuer`, `ttl` of an identity | template, over the run's variables as they are | each grant |
+| `issuer`, `ttl` of an identity | template, over the names the signing request sees, as they are | each grant |
 | other lines of an identity, `part` lines | not evaluated | |
 | `start` of a feed | value, for a value that holds an expression; a number or a boolean is itself | once, when the feed starts and resumes from no page mark |
 | `next` and `stop when` of a feed | queries: an expression in them is a value, with its type | each page, when its steps are done |
@@ -1013,25 +1055,26 @@ Each value is evaluated in one of these ways:
 | an expression in a query (`as n \| ${...}`) | value, with its type | each evaluation of the query |
 
 Each text is compiled once per run: `WorkerBuilder.build()` compiles every expression of every text the run
-evaluates, in the functions the start function reaches and in the specification's headers and variables, into a
-table that the threads of the run share. No value a run gives a variable, and no variable or header given to the
-worker, is ever compiled.
+evaluates, in the functions the start function reaches, in the topic, the source and the parameters' defaults, into a
+table that the threads of the run share. No value a run reads, and no parameter value or header given to the worker,
+is ever compiled.
 
 ### A wrong expression
 
 A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`; the
 server answers `PUT /tasks` with the diagnostics, and `POST /specifications/validate` gives them without running
 anything ([REST API](rest-api.md#post-specificationsvalidate)). Every `${...}` of every text a run evaluates is
-checked, also those after the first in a value that uses only the first; a variable or a header given to the worker
-is a value, and its text is not looked at. Each wrong expression is one `Diagnostic`, with
+checked, also those after the first in a value that uses only the first; a parameter value or a header given to the
+worker is a value, and its text is not looked at. Each wrong expression is one `Diagnostic`, with
 
 - the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
   for one JEXL does not parse;
 - the address of the part of the model that holds the text, and the field: the record's component (`url`, `value` of
   a body, `key` of a store, `expression` of an `Eval`, `value` of a feed's start), or, for a value in a list or a map, an
   address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer
-  and the time to live of the identity of a signed body are at the body's `sign`. A header or a variable of the
-  specification has no address, and the field `headers[name]` or `variables[name]`;
+  and the time to live of the identity of a signed body are at the body's `sign`. The topic, the source and a
+  parameter of the specification have no address, and the field `topic`, `source.url`, `source.headers[name]` or
+  `parameters[name]`;
 - the offsets in the text of the character where JEXL found the problem, of the whole expression when the expression
   is empty, or from the `${` to the end of the text when nothing closes it;
 - a message that shows the expression and says what is wrong. An expression that nothing closes is named by its
@@ -1051,7 +1094,7 @@ ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) 
 ```
 
 The message shows the expression, which is the specification's text, and never a value a run gives or any part of
-a variable given to the worker.
+a parameter value given to the worker.
 
 ### A wrong query
 
@@ -1074,7 +1117,7 @@ the query's address and the field `text` (or `bindings`, or `language`):
 - `query.binding-name`: a binding whose name the query cannot read as `$name`. A name is a letter or an underscore,
   then letters, digits and underscores (jq reads `$a-b` as a subtraction).
 - `query.binding-out-of-scope`: a binding on the split of an `each`, or on a query under it, which is evaluated
-  without the run's variables, so its bindings can have no value.
+  without the step's names, so its bindings can have no value.
 
 A query is reported once. For example, the items of the start function `start`
 
@@ -1091,34 +1134,36 @@ ERROR query.syntax start#0:key (text) [4-5]: The jq query ".id ]" does not compi
 
 ### A variable that is not set
 
-`WorkerBuilder.build()` refuses a specification that reads a variable where a call path from the start function to
-that place does not set it, in the same way, with one `Diagnostic` of the code `variable.unset` for each place and
-variable. The check runs when the texts and queries compile, and follows every call path, as the engine runs them.
-What it looks at:
+`WorkerBuilder.build()` refuses a specification that reads a name where it is not seen, in the same way, with one
+`Diagnostic` of the code `variable.unset` for each place and name. Each function is checked once, on its own, since
+it sees only what it is given, whatever calls it. The check runs when the texts and queries compile. What it looks
+at:
 
 - every expression of a template (a URL, a header, a body, the key and the state of a `store`, the issuer and the time
-  to live of an identity, a header of the specification at each request), the expression of a query (`as n | ${...}`)
-  and of a `var` of the specification;
-- every binding of a query and every `require` name;
+  to live of an identity), the expression of a query (`as n | ${...}`), a name alone in a query (`call f(id)`), the
+  topic, the source's URL and headers, and the default of a parameter of the specification;
+- every binding of a query;
 - the `start`, `next` and `stop when` of a feed, and whether its URL reads its paging value (`variable.paging-unread`);
-- each login a request reached from the start function uses, once, in its own scope (below).
+- each login a request reached from the start function uses, once, in its own scope (below);
+- the values a task gives: a name the specification has no parameter of (`variable.unknown-parameter`), and a value
+  its parameter's type does not take (`variable.parameter-type`), at the field `parameters[name]`, with a message
+  that names the type and never shows the value. `SpecificationCheck.of(model, parameters)` takes them;
+  `POST /specifications/validate`, the dry run and `PUT /tasks` give them.
 
-Who sets a variable, as the engine does it:
+What each part sees, as the engine does it:
 
-- the run: every `var` of the specification and every variable given to the worker (`WorkerBuilder.variable`, so
-  `SpecificationCheck.of(model, names)` takes their names; `POST /specifications/validate` and the server's tasks
-  have none). A `var` reads the others: one written after it is its text as written;
-- a feed: its `start` sees the feed's variables, those of the call of it; each page sees them and the paging value,
-  under the start's name, and so do its steps, its `next` and its `stop when`. A feed that is the start function has
-  only the run's variables;
-- a call: its arguments, in order, each seeing those before it; the called function sees its caller's variables and
-  gives nothing back;
-- an item: its `position` and its `var` lines, each seeing those before it;
-- a `process` step: anything. No read after a `process` step on its path is a finding, neither an error nor a
+- the specification: a parameter's default sees the parameters written before it; the topic and the source see the
+  parameters;
+- a function: the parameters of the specification and its own, nothing of its caller;
+- a feed: its `start` sees the parameters, the specification's and its own; each page sees them and the paging
+  value, under the start's name, and so do its steps, its `next` and its `stop when`;
+- a call: its arguments are read with the names its step sees;
+- an item: its `key` and its `var` lines, each seeing those before it;
+- a `process` step: anything. No read after a `process` step in its function is a finding, neither an error nor a
   warning: what a processor gives back cannot be known before the run;
-- a login: it sees the run's variables only, and its requests the `next` values of the requests before them (see
-  [Logins](#logins)). A finding in a login has the login's address (`auth api:requests[0]`), and its message says that
-  a login sees only the run's variables.
+- a login: it sees the parameters of the specification only, and its requests the `next` values of the requests
+  before them (see [Logins](#logins)). A finding in a login has the login's address (`auth api:requests[0]`), and its
+  message says what a login sees.
 
 What an expression reads is what JEXL in strict mode fails on when the name is not set. The bound names (`ENV`,
 `cast`, `convert` and the names of the `ExpressionFunctions` providers) are never findings. A read
@@ -1128,11 +1173,10 @@ or a method follows (`${x.y}`, `${x.length()}`), which gives `null`. `${empty(x)
 whether a run takes them or not.
 
 The diagnostic has the address of the part that holds what reads the variable, and its field, as for a wrong
-expression (`url`, `value` of a body or of a feed's start, `key` of a store, `expression` of an `Eval`, `bindings`,
-`require` of a call), in its function when one call path reaches the function, and with the call path of the first
-path that does not set the variable when more than one does (`start#1/doc`). A header or a variable of the
-specification has no address, and the field `headers[name]` or `variables[name]`. The message names the variable and
-where it is read, never a value or a text. For example, a feed whose start reads a variable nothing sets, and whose
+expression (`url`, `value` of a body or of a feed's start, `key` of a store, `expression` of an `Eval`, `bindings`),
+in its function. The topic, the source and a parameter of the specification have no address, and the field `topic`,
+`source.url`, `source.headers[name]` or `parameters[name]`. The message names the name and where it is read, and
+says what a function sees, never a value or a text. For example, a feed whose start reads a variable nothing sets, and whose
 URL does not read its paging value
 
 ```
@@ -1149,17 +1193,17 @@ is refused with
 
 ```text
 ERROR variable.paging-unread loop (url): The URL of the feed loop does not read its paging value from: every page would ask for the same URL; write ${from} where the page goes
-ERROR variable.unset loop:start (value): The variable never is read by the start of the feed loop, and a call path from the start function to it does not set it
+ERROR variable.unset loop:start (value): The variable never is read by the start of the feed loop: a function sees the parameters of the specification and its own, its paging value in a feed, and the key and the variables of an item; nothing of its caller
 ```
 
 ### Variables
 
-An expression sees the variables of the step it is in: the run's variables, a feed's paging value, a call's
-arguments, an item's `position` and `var` lines, and what a `process` step set. A read of
-a variable that is not set is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)). The
+An expression sees the names of the step it is in: the parameters of the specification and of its function, a
+feed's paging value, an item's `key` and `var` lines, and what a `process` step in its function set. A read of a
+name that is not seen is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)). The
 JEXL engine runs in strict mode: after a `process` step, a variable that is not set fails the evaluation, and the error
-is logged with the text of the expression and the names of the current variables, never their values. The text is
-always one of the specification, never a variable given to the worker or a value the run gave a variable.
+is logged with the text of the expression and the names it could see, never their values. The text is
+always one of the specification, never a parameter value given to the worker or a value the run read.
 
 ### Functions
 
@@ -1222,19 +1266,14 @@ of every page before it, is published. Its position is its **page mark**, a JSON
 ```
 
 - `feed`: the id of the feed;
-- `values`: a hash (16 hex digits of a SHA-256) of the values the feed's request reads besides its paging value, so
-  that the same feed for another folder or another account is another feed. Exactly these count, read from the text
-  of the feed's URL and of its own `header` lines:
-  - each variable they read (an argument of the call, a `var` of the specification, a variable the worker is given),
-    by its name and its value as text, or as unset;
-  - each key of `ENV` they read (`${ENV.'folder'}`), by its key and its value; `ENV[name]` and a method of `ENV` read
-    every key of it.
-
-  Left out: the paging value; a header whose name is secret (`Authorization`, a header a login gives, the
-  [secret headers](administration.md#secrets-in-logs-messages-and-health)) with all it reads; and a variable or a key of
-  `ENV` whose name is secret (it holds `key`, `token`, `secret`, `signature` or `password`, or is a secret header's).
-  So no digest of a secret is written to the stream, and a new key or token resumes the feed instead of starting it
-  over. The specification's and the worker's headers, and an `auth`, do not count;
+- `values`: a hash (16 hex digits of a SHA-256) of the values of the feed's parameters, those it declares
+  (`feed files(folderId) ...`), each by its name and its value as text, in order, so that the same feed for another
+  folder or another account is another feed. A parameter whose name is secret (it holds `key`, `token`, `secret`,
+  `signature` or `password`, or is a secret header's, a header a login gives among them) is left out, so no digest of
+  a secret is written to the stream, and a new key or token resumes the feed instead of starting it over. Nothing
+  else counts: not the paging value, not a parameter of the specification, not `ENV`, not a header. A run with other
+  values of the specification's parameters writes to another topic when its topic reads them
+  (`topic "sirius-person-${event}"`); one whose topic does not read them resumes the feed as the same;
 - `page`: the paging value of the page, with its type (a number is a number, a text a text);
 - `next`: the paging value of the page after it, or `null` when the feed ended at the page.
 
@@ -1298,11 +1337,13 @@ tests of data-collector-core.
 | [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from `ENV` values, a `stop when` that compares two numbers, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
-| [`ske-sirius-person-fastsatt-spec.dc`](../examples/specs/ske-sirius-person-fastsatt-spec.dc) | `accept ... when` |
+| [`ske-sirius-person-spec.dc`](../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
+| [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | A parameter, `base`, for the source's URL |
 | [`toll-tvinn-test-spec.dc`](../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
 | [`html-list-spec.dc`](../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; a made-up source |
 
 [`page-test.dc`](../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
 server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's
-position, and keeps the pages. `baseURL` holds the placeholder `PORT`, which `DockerServerTest` replaces before it
-sends the file to `PUT /tasks`.
+position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder `PORT`,
+which `DockerServerTest` replaces before it sends the file to `PUT /tasks`; a task gives another with
+`PUT /tasks?base=...`.

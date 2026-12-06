@@ -53,7 +53,9 @@ class CrashResumeTest {
         return SpecificationTexts.read("""
                 specification crash "pages" {
                   topic "crash"
-                  header accept = "application/xml"
+                  source "http://localhost" {
+                    header accept = "application/xml"
+                  }
 
                   feed loop "%s?position=${fromPosition}&pageSize=10&stopAt=%d" {
                     start fromPosition = 1

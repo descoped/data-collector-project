@@ -81,7 +81,9 @@ class CheckSpecificationsTest {
         String broken = file("broken.dc", """
                 specification broken "not finished" {
                   topic "broken"
-                  header Authorization = "Bearer %s"
+                  source "http://localhost" {
+                    header Authorization = "Bearer %s"
+                  }
 
                   get list "http://localhost/list" {
                 """.formatted(SECRET)).toString();

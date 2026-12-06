@@ -163,6 +163,27 @@ may change. Every such change is listed here.
   defaults when it starts (`WorkerBuilder.requireTaskDefaults`): a limit below 1, a read-ahead below 0 or a debug other
   than `true` or `false` stops it with a message that names the key, never the value. See
   [REST API](docs/rest-api.md#put-tasks).
+- **A specification has parameters, and a task gives them.** `parameter name = default` declares a value of the
+  specification; a task gives it another, `PUT /tasks?event=fastsatt`, as text, read as the type of the default (a
+  whole number, `true` or `false`, or any text) and never evaluated. A name the specification has no parameter of
+  (`variable.unknown-parameter`) and a value its type does not take (`variable.parameter-type`) refuse the task, with
+  a message that names the type, never the value. The three settings of a task are no parameter's name
+  (`check.reserved-name`), so a query parameter is a setting or a parameter, never both. In Java,
+  `WorkerBuilder.parameter(name, text)` and `SpecificationCheck.of(model, parameters)`; `POST
+  /specifications/validate` reads its query as `PUT /tasks` does, the settings apart and a name given twice refused,
+  and the dry run takes the values as `parameters`. The topic is a
+  template the parameters fill (`topic "sirius-person-${event}"`), so one text collects to one topic for each value.
+  See [Specification language](docs/specification-language.md#the-specification).
+- **A specification has a source.** `source "https://api.example.org" { header ..., certificate ... }` holds the
+  base URL, the headers sent with every request and the certificate bundle. A URL that starts with `/` once filled
+  in is relative to the source's URL; any other URL is used as it is, so `"${url}"` is relative or absolute as its
+  value is. A URL written with `/` first without a source refuses the specification (`check.no-source`). The source's
+  URL and headers read the parameters.
+- **A function says what it takes.** `get person(id) "/personer/${id}"` declares its parameters; a call gives each
+  of them and nothing else (`check.missing-argument`, `check.unknown-argument`), and a name alone passes the value of
+  that name (`call person(id)`, `id = key`). The start function takes none (`check.start-parameters`). A name is one
+  value where a function sees it: a function's parameter, a paging value or an item's variable named as another
+  value it sees is refused (`check.name-taken`), and so is `key` as any of them (`check.reserved-name`).
 
 ### Changed
 
@@ -424,8 +445,49 @@ may change. Every such change is listed here.
 - **A start of `null` asks for no page.** Before, a paginate whose cursor was `null` asked for its first page all the
   same, and failed there, since a `null` cannot be written into a URL.
 
+- **A function sees only what it is given.** Its parameters, the specification's parameters, a feed's paging value,
+  an item's key and variables, and what a `process` step in it set; nothing of its caller. Each function is checked
+  once, on its own, whatever calls it, and `variable.unset` says what a function sees. Before, a called function saw
+  every variable of its caller. The examples pass what each function reads as arguments; their golden streams are
+  unchanged.
+- **An item's key is `key`**, not `position`: `store "${key}"`, `call doc(id = key)`. `position` is a name like any
+  other, and the limit that refused it as an item's variable (`lower.reserved-name`) is gone.
+- **A feed's page mark counts its parameters only.** The `values` of a page mark are the hash of the feed's declared
+  parameters, by name and value, leaving out a parameter whose name is secret and one that a header of a secret name
+  of the feed reads. A key of `ENV` and a variable of the specification the URL reads no longer count: a run with
+  other such values resumes the feed as the same, unless its topic reads them. The golden page topics have new
+  `values` hashes, and the same pages; the golden streams are unchanged.
+- **The server runs one task per topic, not per specification.** A task whose topic, filled with its parameters, or
+  page topic a running task writes to is answered `409`; the same text runs for two topics at once
+  (`?event=utkast`, `?event=fastsatt`). The topic is found without building the worker
+  (`Worker.topic(model, parameters, configuration)`), so a task that is refused builds nothing.
+- **A parameter's default is evaluated when the worker is built**, not when the run starts: one that fails fails
+  `WorkerBuilder.build()` with a `ParameterException` (an `IllegalArgumentException`) that names the parameter and
+  shows no value, and the server answers `PUT /tasks` `400` with that message; a dry run refuses it. No topic is
+  opened. So does a topic that the values fill in with a null, or make no topic name; that message does not show the
+  topic. Any other failure of the build, a wrong `data.collector.*` value among them, is still `500`.
+- **The source's headers read the parameters only.** Before, a header of the specification was filled in the scope
+  of each request, with the request's variables. A header that needs a value of the request is a header of the
+  request. The check finds a source header that reads any other name (`variable.unset`, field
+  `source.headers[<name>]`).
+- **The dry run's body** has `parameters`, the values of the specification's parameters as a task gives them, and
+  `arguments`, the function's arguments and a feed's paging value, in place of `variables`. A parameter of the
+  function no argument gives, and an argument it does not take, refuse the dry run.
+- **The two Sirius examples are one**, `ske-sirius-person-spec.dc`, with `parameter event = "utkast"`; its golden
+  runs run it as it is and with `event=fastsatt`. Every example is written with a source, parameters and functions
+  that say what they take.
+
 ### Removed
 
+- **`var`, `require`, and the header lines of a specification.** `parameter` replaces a `var` of the specification
+  (an item's `var` lines stay), a call gives what a function takes in place of `require`, and the `header` and
+  `certificate` lines of the specification are lines of its `source`. `WorkerBuilder.variable` is gone with them:
+  `WorkerBuilder.parameter` gives a declared parameter a value. The model's `Specification` has `parameters` and a
+  `Source` in place of `variables`, `headers` and `certificate`, and a `Call` has no `require`.
+- **Two odd behaviours of the engine.** A call's argument hid the specification's variable of the same name in the
+  function it called (`ExpressionCallSitePinsTest`, `JwtGrantPinTest`): a name is one value now
+  (`check.name-taken`). And a call that required a name its caller did not set failed only when the run came to it:
+  a name passed alone that the step does not see is refused before the run (`ErrorPinsTest`).
 - **A key or salt in dc's configuration.** `rawdata.encryption.key` and `rawdata.encryption.salt` no longer hold the
   password and the salt themselves, and the keys `rawdata.encryption.provider`, `rawdata.encryption.gcp.projectId` and
   `rawdata.encryption.gcp.serviceAccountKeyPath` are gone.

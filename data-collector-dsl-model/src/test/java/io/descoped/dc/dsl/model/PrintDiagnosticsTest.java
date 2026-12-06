@@ -100,7 +100,7 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.EMPTY_MULTIPART, Models.specification(body(new Multipart(List.of()))),
                         "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
                                 + " writes a multipart body as its part lines"),
-                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", "t", Map.of(), Map.of(), null,
+                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", new Template("t"), Map.of(), null,
                         List.of(), List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
                         + " function; the text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
@@ -213,8 +213,8 @@ class PrintDiagnosticsTest {
     private static Specification notNames() {
         List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
                 new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
-                new io.descoped.dc.api.model.Call("f\ng", Map.of(), List.of()));
-        return Models.specification(new Request("a b", Method.POST, Models.URL, null,
+                new io.descoped.dc.api.model.Call("f\ng", Map.of()));
+        return Models.specification(new Request("a b", List.of(), Method.POST, Models.URL, null,
                 Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
                 null))), null, List.of(), steps));
     }
@@ -222,22 +222,22 @@ class PrintDiagnosticsTest {
     // a line break in an expression, in an expression of a template and in the text of a query; one in the text of a
     // template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, Method.GET, new Expression("a\nb"), null, Map.of("h",
+        return Models.specification(new Request(F, List.of(), Method.GET, new Expression("a\nb"), null, Map.of("h",
                 List.of(new Template("a\n${x\ny}"))), null, null, List.of(),
                 List.of(new Items(Models.jq(".\n"), DOT, Map.of(), List.of()))));
     }
 
     private static Specification unbalanced() {
-        return Models.specification(new Request(F, Method.GET, new Expression("a}b"), null, Map.of("h",
+        return Models.specification(new Request(F, List.of(), Method.GET, new Expression("a}b"), null, Map.of("h",
                 List.of(new Template("x ${a"))), null, null, List.of(), List.of()));
     }
 
     private static Request retry(Duration every) {
-        return new Request(F, Method.GET, Models.URL, null, Map.of(), null, new Retry(503, every), List.of(), List.of());
+        return new Request(F, List.of(), Method.GET, Models.URL, null, Map.of(), null, new Retry(503, every), List.of(), List.of());
     }
 
     private static Request body(RequestBody body) {
-        return new Request(F, Method.POST, Models.URL, null, Map.of(), body, null, List.of(), List.of());
+        return new Request(F, List.of(), Method.POST, Models.URL, null, Map.of(), body, null, List.of(), List.of());
     }
 
     // the login 'api' of one request, which gives the next value of the name
@@ -248,8 +248,7 @@ class PrintDiagnosticsTest {
 
     private static Specification withLogins(List<Login> logins) {
         Specification model = Models.specification(Models.get(F));
-        return new Specification(model.id(), model.name(), model.topic(), model.headers(),
-                model.variables(), model.certificate(), model.identities(), logins, model.functions(), model.start());
+        return new Specification(model.id(), model.name(), model.topic(), model.parameters(), model.source(), model.identities(), logins, model.functions(), model.start());
     }
 
     private static JwtIdentity identity() {
@@ -266,7 +265,6 @@ class PrintDiagnosticsTest {
     }
 
     private static Specification withStart(Specification model, String start) {
-        return new Specification(model.id(), model.name(), model.topic(), model.headers(),
-                model.variables(), model.certificate(), model.identities(), model.logins(), model.functions(), start);
+        return new Specification(model.id(), model.name(), model.topic(), model.parameters(), model.source(), model.identities(), model.logins(), model.functions(), start);
     }
 }

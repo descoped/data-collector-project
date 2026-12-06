@@ -155,8 +155,8 @@ class FormatterTest {
     void aTreeThatLacksAPartIsRefused() {
         Specification specification = Texts.valid("specification S \"s\" { get f \"u\" {} }").tree().specification();
         Request request = (Request) specification.functions().getFirst();
-        Request withoutUrl = new Request(request.span(), request.trivia(), request.method(), request.name(), null,
-                request.lines(), request.steps(), request.close());
+        Request withoutUrl = new Request(request.span(), request.trivia(), request.method(), request.name(),
+                request.parameters(), null, request.lines(), request.steps(), request.close());
         Specification broken = new Specification(specification.span(), specification.trivia(), specification.id(),
                 specification.name(), specification.headers(), List.of(withoutUrl), specification.close());
         SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), broken, Leading.NONE);
@@ -178,8 +178,8 @@ class FormatterTest {
         for (int i = 1; i <= SpecificationParser.MAX_NESTING; i++) {
             step = new Each(each.span(), each.trivia(), each.query(), List.of(step), each.close());
         }
-        Request deep = new Request(request.span(), request.trivia(), request.method(), request.name(), request.url(),
-                request.lines(), List.of(step), request.close());
+        Request deep = new Request(request.span(), request.trivia(), request.method(), request.name(),
+                request.parameters(), request.url(), request.lines(), List.of(step), request.close());
         SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), new Specification(specification.span(),
                 specification.trivia(), specification.id(), specification.name(), specification.headers(),
                 List.of(deep), specification.close()), Leading.NONE);

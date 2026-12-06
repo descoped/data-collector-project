@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  * <p>
  * The items are counted first: a response without items ends the stream, and the function's later steps do not run.
  * The positions an earlier run committed are found in the page now. Then the function's {@code next} values are read,
- * and the items start, each with its key as {@code position} and its own variables, read from the item. The entry
+ * and the items start, each with its key as {@code key} and its own variables, read from the item. The entry
  * limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
  * file twice, once to count and once to start the items, so its items are never all in memory; the items it started
  * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
@@ -250,10 +250,10 @@ final class ItemFanOut {
             }
         }
 
-        // the item's variables: its key as position, then its own, each read from the item
+        // the item's variables: its key as key, then its own, each read from the item
         private Map<String, Object> variables(Doc item) {
             Map<String, Object> variables = new LinkedHashMap<>(frame.variables());
-            variables.put("position", queries.text(items.key(), item, frame.body(), variables));
+            variables.put("key", queries.text(items.key(), item, frame.body(), variables));
             items.variables().forEach((name, query) ->
                     variables.put(name, queries.value(query, item, frame.body(), variables)));
             return variables;

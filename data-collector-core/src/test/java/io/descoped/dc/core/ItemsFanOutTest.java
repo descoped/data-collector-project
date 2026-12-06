@@ -91,7 +91,9 @@ class ItemsFanOutTest {
             EngineCase.Run run = engineCase.start("""
                     specification FAN-OUT "a page" {
                       topic "fan-out"
-                      header accept = "application/xml"
+                      source "https://source.test" {
+                        header accept = "application/xml"
+                      }
 
                       get page "https://source.test/events?position=1" {
                         items xpath '/feed/entry' key xpath '/entry/id' {
@@ -100,7 +102,7 @@ class ItemsFanOutTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                       }
                     }
                     """);
@@ -126,7 +128,9 @@ class ItemsFanOutTest {
     static final String FAILING_ENTRIES = """
             specification FAN-OUT "failing entries" {
               topic "fan-out"
-              header accept = "application/xml"
+              source "https://source.test" {
+                header accept = "application/xml"
+              }
 
               %s
 
@@ -206,8 +210,10 @@ class ItemsFanOutTest {
     static final String LIMITED = """
             specification FAN-OUT "pages" {
               topic "fan-out"
-              header accept = "application/xml"
-              var nextPosition = "1"
+              source "https://source.test" {
+                header accept = "application/xml"
+              }
+              parameter nextPosition = "1"
 
               feed loop "https://source.test/events?position=${fromPosition}" {
                 start fromPosition = ${nextPosition}

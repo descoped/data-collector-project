@@ -1,6 +1,6 @@
 specification WRITTEN "As written" {
   topic "a \"quoted\" \\ \$ text, ${ x }"
-  var a = ${ cast.toLong( x )+1 }
+  parameter a = ${ cast.toLong( x )+1 }
 
   feed page "${ base }/p?q=${q}" {
     retry while 404 every 0500ms

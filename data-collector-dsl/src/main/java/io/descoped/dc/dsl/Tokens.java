@@ -48,6 +48,20 @@ public final class Tokens {
     }
 
     /**
+     * Whether a text is a name that a query reads alone, as the value of that name: a name ({@link #isName}) that is
+     * not {@code body}, {@code json-items} or {@code xml-items}, which are terms of their own, and not a word that
+     * starts a statement, which a query never takes, so that a query that is missing does not take the word of the next
+     * statement. Such a name is read in a query as <code>${name}</code> is.
+     *
+     * @param text the text
+     * @return {@code true} when a query reads the text alone as a name
+     * @throws NullPointerException if the text is {@code null}
+     */
+    public static boolean isNameTerm(String text) {
+        return isName(text) && Parser.isNameTerm(text);
+    }
+
+    /**
      * A text written as a string that holds no expression: a <code>"</code> and a backslash are escaped, and so is a
      * <code>$</code> right before <code>{</code>, which would start an expression; a line feed, a carriage return
      * and a tab are written <code>\n</code>, <code>\r</code> and <code>\t</code>.

@@ -2,28 +2,28 @@ package io.descoped.dc.api.model;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * A specification: what it collects into which topic, the headers and variables its requests share, the identities
- * that sign, the logins its requests use, and its functions, one of which it starts at.
+ * A specification: what it collects into which topic, the parameters a task may give, the source its requests go to,
+ * the identities that sign, the logins its requests use, and its functions, one of which it starts at.
  *
  * @param id          the specification's id
  * @param name        the specification's name, for people
- * @param topic       the topic the specification collects into
- * @param headers     the headers every request sends, the values by header name, in the order written: a name
- *                    written twice has two values
- * @param variables   the variables, the value by name, in the order written; a variable declared without a value
- *                    has {@code null}. Each value is given once, when a run starts, in this order, so a later one
- *                    can read an earlier one
- * @param certificate the name of the bundle of the client certificate the requests use, or {@code null} for none
+ * @param topic       the topic the specification collects into, a template that may read the parameters
+ * @param parameters  the parameters, the default of each by name, in the order written; a task may give another
+ *                    value. Each default is given once, before a run, in this order, so a later one can read an
+ *                    earlier one
+ * @param source      where the requests go and how they reach it, or {@code null} when every URL is absolute and no
+ *                    request shares a header or a certificate
  * @param identities  the identities that sign a body, in the order written
  * @param logins      the logins whose headers a request sends, in the order written
  * @param functions   the functions by id, in the order written; the key of each is its function's id
  * @param start       the id of the function a run starts at
  */
-public record Specification(String id, String name, String topic, Map<String, List<Value>> headers,
-                            Map<String, Value> variables, String certificate, List<JwtIdentity> identities,
-                            List<Login> logins, Map<String, Function> functions, String start) {
+public record Specification(String id, String name, Template topic, Map<String, Value> parameters, Source source,
+                            List<JwtIdentity> identities, List<Login> logins, Map<String, Function> functions,
+                            String start) {
 
     /**
      * Creates the specification, with unmodifiable copies of its maps and lists, in the order given.
@@ -31,26 +31,25 @@ public record Specification(String id, String name, String topic, Map<String, Li
      * @param id          the specification's id
      * @param name        the specification's name
      * @param topic       the topic
-     * @param headers     the headers every request sends
-     * @param variables   the variables, a value {@code null} for a variable without a value
-     * @param certificate the name of the bundle of the client certificate, or {@code null}
+     * @param parameters  the parameters, the default of each by name
+     * @param source      the source, or {@code null}
      * @param identities  the identities
      * @param logins      the logins
      * @param functions   the functions by id
      * @param start       the id of the function a run starts at
-     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list, a header's list of
-     *                                  values or the map of functions holds {@code null}
-     * @throws IllegalArgumentException if the id, the name, the topic, the certificate, the start or a name in a map
-     *                                  is blank, a header has no value, or a function
-     *                                  is under a key that is not its id
+     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list or a map holds
+     *                                  {@code null}
+     * @throws IllegalArgumentException if the id, the name, the topic, the start or a name in a map is blank, or a
+     *                                  function is under a key that is not its id
      */
     public Specification {
         ModelCollections.name(id, "id");
         ModelCollections.name(name, "name");
-        ModelCollections.name(topic, "topic");
-        headers = ModelCollections.mapOfLists(headers, "headers");
-        variables = ModelCollections.mapWithNulls(variables, "variables");
-        ModelCollections.optionalName(certificate, "certificate");
+        Objects.requireNonNull(topic, "topic");
+        if (topic.text().isBlank()) {
+            throw new IllegalArgumentException("the topic is blank");
+        }
+        parameters = ModelCollections.map(parameters, "parameters");
         identities = ModelCollections.list(identities, "identities");
         logins = ModelCollections.list(logins, "logins");
         functions = ModelCollections.map(functions, "functions");
@@ -63,16 +62,33 @@ public record Specification(String id, String name, String topic, Map<String, Li
     }
 
     /**
-     * The id, the name, the topic, the names of the headers and variables, the ids of the identities, logins and
-     * functions, and the start, without a header's or a variable's value: a value may hold a secret.
+     * The headers every request sends: those of the source.
+     *
+     * @return the headers by name, empty without a source
+     */
+    public Map<String, List<Value>> sourceHeaders() {
+        return source == null ? Map.of() : source.headers();
+    }
+
+    /**
+     * The name of the bundle of the client certificate every request uses: that of the source.
+     *
+     * @return the name, or {@code null} for none
+     */
+    public String certificate() {
+        return source == null ? null : source.certificate();
+    }
+
+    /**
+     * The id, the name, the names of the parameters, the source, the ids of the identities, logins and functions, and
+     * the start, without the topic, a parameter's default or the source's URL: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return "Specification[id=" + id + ", name=" + name + ", topic=" + topic + ", headers=" + headers.keySet()
-                + ", variables=" + variables.keySet() + ", identities="
-                + identities.stream().map(JwtIdentity::id).toList() + ", logins="
+        return "Specification[id=" + id + ", name=" + name + ", parameters=" + parameters.keySet() + ", source="
+                + source + ", identities=" + identities.stream().map(JwtIdentity::id).toList() + ", logins="
                 + logins.stream().map(Login::id).toList() + ", functions=" + functions.keySet()
                 + ", start=" + start + "]";
     }

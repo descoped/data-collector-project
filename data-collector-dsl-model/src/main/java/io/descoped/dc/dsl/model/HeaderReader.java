@@ -2,15 +2,18 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.Source;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Topic;
-import io.descoped.dc.dsl.syntax.Var;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,9 +22,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The headers of the specification: <code>topic</code> and <code>certificate</code> once each,
- * the <code>header</code> lines of the same name collected into that name's list, in order, the variables, the
- * identities and the logins, each by a name of its own.
+ * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, the
+ * identities and the logins, each by a name of its own. In the block of the source, the <code>header</code> lines of
+ * the same name collect into that name's list, in order, and <code>certificate</code> is there once.
  */
 final class HeaderReader {
 
@@ -29,15 +32,14 @@ final class HeaderReader {
 
     private final Reading reading;
     private final Map<String, Span> seen = new HashMap<>();
-    private final Map<String, Span> variableNames = new HashMap<>();
+    private final Map<String, Span> parameterNames = new HashMap<>();
     private final Map<String, Span> identityIds = new HashMap<>();
     private final Map<String, Span> loginIds = new HashMap<>();
-    private final Map<String, List<Value>> headers = new LinkedHashMap<>();
-    private final Map<String, Value> variables = new LinkedHashMap<>();
+    private final Map<String, Value> parameters = new LinkedHashMap<>();
     private final List<JwtIdentity> identities = new ArrayList<>();
     private final List<Login> logins = new ArrayList<>();
-    private String topic;
-    private String certificate;
+    private Template topic;
+    private Source source;
 
     HeaderReader(Reading reading) {
         this.reading = reading;
@@ -47,29 +49,24 @@ final class HeaderReader {
         for (Header line : lines) {
             switch (line) {
                 case Topic topicLine -> topic(topicLine);
-                case Certificate certificateLine -> certificate(certificateLine);
-                case HeaderLine header -> header(header);
-                case Var variable -> variable(variable);
+                case Parameter parameter -> parameter(parameter);
+                case io.descoped.dc.dsl.syntax.Source sourceLine -> source(sourceLine);
                 case Identity identity -> identity(identity);
                 case Auth auth -> login(auth);
             }
         }
     }
 
-    String topic() {
+    Template topic() {
         return topic;
     }
 
-    String certificate() {
-        return certificate;
+    Map<String, Value> parameters() {
+        return parameters;
     }
 
-    Map<String, List<Value>> headers() {
-        return headers;
-    }
-
-    Map<String, Value> variables() {
-        return variables;
+    Source source() {
+        return source;
     }
 
     List<JwtIdentity> identities() {
@@ -80,32 +77,54 @@ final class HeaderReader {
         return logins;
     }
 
+    // the topic is a template, which may read the parameters, and not blank
     private void topic(Topic line) {
         if (first("topic", line.span(), SourceMap.Key.TOPIC)) {
-            topic = ValueReader.name(reading, line.topic(), "the topic");
+            Template read = ValueReader.template(reading, line.topic());
+            if (read.text().isBlank()) {
+                reading.report(ModelCodes.BLANK_TEXT, line.topic().span(), "the topic is empty or blank");
+                // a stand-in, which the model holds while the text has an error
+                read = new Template("-");
+            }
+            topic = read;
         }
     }
 
-    private void certificate(Certificate line) {
-        if (first("certificate", line.span(), SourceMap.Key.CERTIFICATE)) {
-            certificate = ValueReader.name(reading, line.bundle(), "the certificate");
+    private void parameter(Parameter line) {
+        Value value = ValueReader.value(reading, line.value());
+        if (reading.unique(parameterNames, line.name(), ModelCodes.DUPLICATE_PARAMETER, "the parameter")) {
+            reading.put(new SourceMap.Key(SourceMap.Key.PARAMETER, line.name().text(), null, 0), line.span());
+            parameters.put(line.name().text(), value);
         }
     }
 
-    private void header(HeaderLine line) {
-        String name = reading.stringOrName(line.name(), "the name of the header");
-        List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
-        reading.put(new SourceMap.Key(SourceMap.Key.HEADER, name, null, values.size()), line.span());
-        values.add(ValueReader.value(reading, line.value()));
-    }
-
-    // a variable declared without a value has null
-    private void variable(Var line) {
-        Value value = line.value() == null ? null : ValueReader.value(reading, line.value());
-        if (reading.unique(variableNames, line.name(), ModelCodes.DUPLICATE_VARIABLE, "the variable")) {
-            reading.put(new SourceMap.Key(SourceMap.Key.VARIABLE, line.name().text(), null, 0), line.span());
-            variables.put(line.name().text(), value);
+    // the source: its URL, the header lines of its block by name, and its certificate once
+    private void source(io.descoped.dc.dsl.syntax.Source line) {
+        if (!first("source", line.span(), SourceMap.Key.SOURCE)) {
+            return;
         }
+        reading.put(SourceMap.Key.of(SourceMap.Key.SOURCE_URL), line.url().span());
+        Value url = ValueReader.value(reading, line.url());
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        Map<String, Span> lines = new HashMap<>();
+        String certificate = null;
+        for (SourceLine sourceLine : line.lines()) {
+            switch (sourceLine) {
+                case HeaderLine header -> {
+                    String name = reading.stringOrName(header.name(), "the name of the header");
+                    List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
+                    reading.put(new SourceMap.Key(SourceMap.Key.HEADER, name, null, values.size()), header.span());
+                    values.add(ValueReader.value(reading, header.value()));
+                }
+                case Certificate bundle -> {
+                    if (reading.once(lines, "certificate", bundle.span(), "the source")) {
+                        reading.put(SourceMap.Key.of(SourceMap.Key.CERTIFICATE), bundle.span());
+                        certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
+                    }
+                }
+            }
+        }
+        source = new Source(url, headers, certificate);
     }
 
     private void identity(Identity line) {

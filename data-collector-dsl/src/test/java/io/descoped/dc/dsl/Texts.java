@@ -46,7 +46,7 @@ final class Texts {
     }
 
     /**
-     * The 16 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
+     * The 15 example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
      * by file name.
      */
     static List<Path> documents() {

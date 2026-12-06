@@ -112,7 +112,8 @@ class CompiledQueriesTest {
         // a query the table does not hold is compiled each time and not kept
         assertNotSame(queries.query("jq", ".other"), queries.query("jq", ".other"));
         assertEquals(2, queries.misses());
-        assertEquals(Set.of(URL, "entry"), compiled.texts().templateTexts(), "a query's text is not a template");
+        assertEquals(Set.of(URL, "entry", "queries"), compiled.texts().templateTexts(),
+                "a query's text is not a template; the topic is one");
     }
 
     // a text, a number, a boolean, null and a JSON value, each as its own kind
@@ -266,7 +267,7 @@ class CompiledQueriesTest {
         assertEquals(new Diagnostic.Range(14, 19), xml.range(), "the ${id}");
     }
 
-    // the split of an each is evaluated without the run's variables, and so are the queries under it
+    // the split of an each is evaluated without the step's names, and so are the queries under it
     @Test
     void thatABindingOnTheSplitOfAnEachIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
@@ -277,10 +278,10 @@ class CompiledQueriesTest {
                     each jq '.items[] | select(.path == $root)' with { root = rootFolder } {
                       call item(id = jq '.id == $id' with { id })
                     }
-                    call item()
+                    call item(id = jq '.id')
                   }
 
-                  get item "https://api.example.test/items" {
+                  get item(id) "https://api.example.test/items" {
                   }
                 }
                 """));

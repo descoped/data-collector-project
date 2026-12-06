@@ -57,20 +57,20 @@ public class MoveItDeleteTest {
             specification MOVEIT-UPLOAD-FILE "MoveIt upload file" {
               topic "moveit-test-upload"
 
-              var baseURL    = ${ENV.'moveIt.server.url'}
-              var rootFolder = "/Home/moveitapi"
+              parameter baseURL    = ${ENV.'moveIt.server.url'}
+              parameter rootFolder = "/Home/moveitapi"
 
               post authorize "${baseURL}/api/v1/token" {
                 body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
                 call find-root-folder(accessToken = jq '.access_token')
               }
 
-              get find-root-folder "${baseURL}/api/v1/folders" {
+              get find-root-folder(accessToken) "${baseURL}/api/v1/folders" {
                 header Authorization = "Bearer ${accessToken}"
-                call upload-file(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder }) require accessToken
+                call upload-file(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
               }
 
-              post upload-file "${baseURL}/api/v1/folders/${folderId}/files" {
+              post upload-file(folderId) "${baseURL}/api/v1/folders/${folderId}/files" {
                 header Authorization = "Bearer ${accessToken}"
                 part "file" file %s = %s
                 accept 201

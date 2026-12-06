@@ -1,1 +1,1 @@
-6:12 [131-132] syntax.unexpected-character: unexpected character U+0007
+6:12 [137-138] syntax.unexpected-character: unexpected character U+0007

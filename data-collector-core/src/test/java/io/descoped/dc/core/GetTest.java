@@ -52,7 +52,9 @@ class GetTest {
     static final String PAGES_SPECIFICATION = """
             specification test "getPage" {
               topic "get"
-              header accept = "application/xml"
+              source "https://source.test" {
+                header accept = "application/xml"
+              }
 
               feed page-loop "https://source.test/events?position=${fromPosition}&pageSize=%s" {
                 accept 200..299
@@ -64,7 +66,7 @@ class GetTest {
                 next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
               }
 
-              get event-doc "https://source.test/events/${eventId}?type=event" {
+              get event-doc(eventId) "https://source.test/events/${eventId}?type=event" {
                 store event-doc
               }
             }
@@ -111,23 +113,24 @@ class GetTest {
         return cause.substring(0, cause.indexOf(':'));
     }
 
-    // the processor's output, the position after the last entry of the list, is seen by the call after it
+    // the processor's output, the position after the last entry of the list, is passed on by the call after it
     @Test
     @Timeout(120)
     void thatAProcessorsOutputReachesTheStepAfterIt() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().processor(ReturnNextPagePosition.class).variable(FROM_POSITION, 1);
+            engineCase.settings().processor(ReturnNextPagePosition.class).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getList" {
                       topic "get"
+                      parameter fromPosition = 0
 
                       get list "https://source.test/events?position=${fromPosition}&pageSize=10&json" {
                         process "io.descoped.dc.core.TestProcessors$ReturnNextPagePosition" yields nextPosition
-                        call next()
+                        call next(nextPosition)
                       }
 
-                      get next "https://source.test/next?position=${nextPosition}" {
+                      get next(nextPosition) "https://source.test/next?position=${nextPosition}" {
                       }
                     }
                     """);
@@ -175,10 +178,11 @@ class GetTest {
     void thatEachEntryIsPublishedInPageOrderWithItsEventDocument() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(FROM_POSITION, 1);
+            engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
                       topic "get"
+                      parameter fromPosition = 0
 
                       get page "https://source.test/events?position=${fromPosition}&pageSize=10" {
                         items xpath '/feed/entry' key xpath '/entry/id' {
@@ -187,7 +191,7 @@ class GetTest {
                         }
                       }
 
-                      get event-doc "https://source.test/events/${eventId}?type=event" {
+                      get event-doc(eventId) "https://source.test/events/${eventId}?type=event" {
                         store event-doc
                       }
                     }
@@ -216,6 +220,7 @@ class GetTest {
     static final String EMPTY_FEED = """
             specification test "getPage" {
               topic "get"
+              parameter nextPosition = 0
 
               feed loop "https://source.test/events?position=${fromPosition}&pageSize=0" {
                 start fromPosition = ${nextPosition}
@@ -232,7 +237,7 @@ class GetTest {
     void thatAnEmptyFeedEndsAfterItsFirstPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(NEXT_POSITION, 1);
+            engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1);
 
             assertEquals(Status.COMPLETED, engineCase.run(EMPTY_FEED).status());
             assertEquals(List.of("GET /events?position=1&pageSize=0"), engineCase.source().lines());
@@ -248,7 +253,7 @@ class GetTest {
     void thatARequestTimeoutOfZeroFailsTheRun() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(NEXT_POSITION, 1)
+            engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1)
                     .configure("data.collector.http.request.timeout.seconds", "0");
 
             Ending ending = engineCase.run(EMPTY_FEED);
@@ -271,10 +276,11 @@ class GetTest {
             engineCase.source().script(request -> request.path().startsWith(EVENTS + "/")
                     ? new Answer(404, XML, NOT_FOUND.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
                     : feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(FROM_POSITION, 1);
+            engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
                       topic "get"
+                      parameter fromPosition = 0
 
                       get page "https://source.test/events?position=${fromPosition}&pageSize=10" {
                         items xpath '/feed/entry' key xpath '/entry/id' {
@@ -283,7 +289,7 @@ class GetTest {
                         }
                       }
 
-                      get event-doc "https://source.test/events/${eventId}?type=event&404withResponseError" {
+                      get event-doc(eventId) "https://source.test/events/${eventId}?type=event&404withResponseError" {
                         accept 200
                         accept 404 when xpath '/feil/kode' is "SM-002"
                         store event-doc-error
@@ -305,10 +311,11 @@ class GetTest {
     void thatARetryWhileWaitsUntilThePageIsThere() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> request.repeat() < 2 ? Answer.text(404, "") : feed(request, 25));
-            engineCase.settings().header(ACCEPT, XML).variable(FROM_POSITION, 1);
+            engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
                       topic "get"
+                      parameter fromPosition = 0
 
                       get page "https://source.test/events?position=${fromPosition}&pageSize=10&retries=2" {
                         retry while 404 every 100ms

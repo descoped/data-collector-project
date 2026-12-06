@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
@@ -134,19 +134,20 @@ public final class SpecificationBody {
      * @return the model and every diagnostic, errors and warnings
      */
     public static CheckedSpecification check(String file, String text) {
-        return check(file, text, Set.of());
+        return check(file, text, Map.of());
     }
 
     /**
-     * Reads the text of a specification and checks it as {@link #check(String, String)} does, for a run given
-     * variables of these names, so that a read of one of them is not refused.
+     * Reads the text of a specification and checks it as {@link #check(String, String)} does, for a run given these
+     * values for its parameters: a name that is not a parameter of the specification, and a value that does not read
+     * as the type of its parameter's default, is an error.
      *
-     * @param file      the name of the file the text is from, for the places of the diagnostics
-     * @param text      the text
-     * @param variables the names of the variables the run is given
+     * @param file       the name of the file the text is from, for the places of the diagnostics
+     * @param text       the text
+     * @param parameters the values given for the specification's parameters, as text
      * @return the model when nothing is an error, and every diagnostic
      */
-    public static CheckedSpecification check(String file, String text, Set<String> variables) {
+    public static CheckedSpecification check(String file, String text, Map<String, String> parameters) {
         if (text == null || text.isBlank()) {
             // no address, no field and no place: there is nothing to point at
             return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The text is empty")));
@@ -155,7 +156,7 @@ public final class SpecificationBody {
         if (read.hasErrors()) {
             return new CheckedSpecification(null, read.diagnostics());
         }
-        SpecificationCheck check = SpecificationCheck.of(read.specification(), variables);
+        SpecificationCheck check = SpecificationCheck.of(read.specification(), parameters);
         return new CheckedSpecification(check.hasErrors() ? null : read.specification(),
                 DiagnosticPlaces.of(check, read.sourceMap()));
     }

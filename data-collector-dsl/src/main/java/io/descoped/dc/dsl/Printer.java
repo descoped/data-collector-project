@@ -35,7 +35,9 @@ import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
@@ -44,6 +46,8 @@ import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
@@ -58,7 +62,6 @@ import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Value;
-import io.descoped.dc.dsl.syntax.Var;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
 import java.util.ArrayList;
@@ -173,6 +176,7 @@ final class Printer {
                 case JsonItemsTerm _ -> word("json-items");
                 case XmlItemsTerm _ -> word("xml-items");
                 case ExpressionTerm expression -> word(expression.expression().written());
+                case NameTerm name -> name(name.name());
             }
             if (term.as() != null) {
                 word("as").name(term.as());
@@ -300,17 +304,19 @@ final class Printer {
     }
 
     /**
-     * The width of the name of each <code>var</code> line, the longest name in its run: the <code>var</code> lines
-     * that follow one another with no blank line and no comment line between them. 0 for the other statements.
+     * The width of the name of each <code>parameter</code> line, the longest name in its run: the
+     * <code>parameter</code> lines that follow one another with no blank line and no comment line between them. 0 for
+     * the other statements.
      */
     private static int[] varWidths(List<? extends Statement> statements) {
         int[] widths = new int[statements.size()];
         int start = 0;
         while (start < statements.size()) {
             int end = start + 1;
-            if (statements.get(start) instanceof Var first) {
+            if (statements.get(start) instanceof Parameter first) {
                 int width = first.name().text().length();
-                while (end < statements.size() && statements.get(end) instanceof Var next && !startsRun(next)) {
+                while (end < statements.size() && statements.get(end) instanceof Parameter next
+                        && !startsRun(next)) {
                     width = Math.max(width, next.name().text().length());
                     end++;
                 }
@@ -321,8 +327,8 @@ final class Printer {
         return widths;
     }
 
-    private static boolean startsRun(Var variable) {
-        Trivia trivia = variable.trivia();
+    private static boolean startsRun(Parameter parameter) {
+        Trivia trivia = parameter.trivia();
         return trivia.leading().blankLines() > 0 || !trivia.leading().comments().isEmpty() || !trivia.inner().isEmpty();
     }
 
@@ -335,6 +341,7 @@ final class Printer {
                     .query(expires.seconds()).word("seconds"));
             case Function function -> function(function);
             case RequestLine line -> requestLine(line);
+            case SourceLine line -> sourceLine(line);
             case FeedLine line -> feedLine(line);
             case Step step -> step(step);
             case ItemVariable variable -> line(variable.trivia(),
@@ -357,18 +364,9 @@ final class Printer {
     private void header(Header header, int width) {
         switch (header) {
             case Topic topic -> line(topic.trivia(), new Line().word("topic").word(topic.topic().written()));
-            case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
-                    .word(certificate.bundle().written()));
-            case HeaderLine line -> headerLine(line);
-            case Var variable -> {
-                Line line = new Line().word("var");
-                if (variable.value() == null) {
-                    line.name(variable.name());
-                } else {
-                    line.padded(variable.name().text(), width).word(EQUALS).value(variable.value());
-                }
-                line(variable.trivia(), line);
-            }
+            case Parameter parameter -> line(parameter.trivia(), new Line().word("parameter")
+                    .padded(parameter.name().text(), width).word(EQUALS).value(parameter.value()));
+            case Source source -> source(source);
             case Identity identity -> {
                 open(identity.trivia(), new Line().word("identity").name(identity.name()).word("jwt").word(OPEN));
                 block(identity.trivia(), identity.lines(), identity.close());
@@ -379,6 +377,25 @@ final class Printer {
                 statements.addAll(auth.headers());
                 block(auth.trivia(), statements, auth.close());
             }
+        }
+    }
+
+    // the source: its URL, and its block when it has one
+    private void source(Source source) {
+        Line line = new Line().word("source").value(required(source.url(), "the URL of the source"));
+        if (source.close() == null) {
+            line(source.trivia(), line);
+            return;
+        }
+        open(source.trivia(), line.word(OPEN));
+        block(source.trivia(), source.lines(), source.close());
+    }
+
+    private void sourceLine(SourceLine line) {
+        switch (line) {
+            case HeaderLine header -> headerLine(header);
+            case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
+                    .word(certificate.bundle().written()));
         }
     }
 
@@ -416,15 +433,16 @@ final class Printer {
         switch (function) {
             case Request request -> {
                 Value url = required(request.url(), "the URL of a request");
-                open(request.trivia(), new Line().word(request.method().name().toLowerCase(Locale.ROOT))
-                        .name(request.name()).value(url).word(OPEN));
+                open(request.trivia(), parameters(new Line().word(request.method().name().toLowerCase(Locale.ROOT))
+                        .name(request.name()), request.parameters()).value(url).word(OPEN));
                 List<Statement> statements = new ArrayList<>(request.lines());
                 statements.addAll(request.steps());
                 block(request.trivia(), statements, request.close());
             }
             case Feed feed -> {
                 Value url = required(feed.url(), "the URL of a feed");
-                open(feed.trivia(), new Line().word("feed").name(feed.name()).value(url).word(OPEN));
+                open(feed.trivia(), parameters(new Line().word("feed").name(feed.name()), feed.parameters()).value(url)
+                        .word(OPEN));
                 // the request lines, the start, the steps, then the next and the stop
                 List<Statement> statements = new ArrayList<>(feed.lines());
                 feed.paging().stream().filter(Start.class::isInstance).forEach(statements::add);
@@ -433,6 +451,22 @@ final class Printer {
                 block(feed.trivia(), statements, feed.close());
             }
         }
+    }
+
+    // the parameters of a function: (a, b) right after its name, nothing when it takes none
+    private static Line parameters(Line line, List<Name> parameters) {
+        if (parameters.isEmpty()) {
+            return line;
+        }
+        line.tight("(");
+        for (int i = 0; i < parameters.size(); i++) {
+            if (i > 0) {
+                line.tight(COMMA).name(parameters.get(i));
+            } else {
+                line.tight(parameters.get(i).written());
+            }
+        }
+        return line.tight(")");
     }
 
     private void requestLine(RequestLine line) {
@@ -539,19 +573,26 @@ final class Printer {
         }
     }
 
-    /** A call: with two or more arguments, each on a line of its own, and the <code>)</code> on its own too. */
+    /**
+     * A call: with two or more arguments that are queries, each argument on a line of its own, and the
+     * <code>)</code> on its own too.
+     */
     private void call(Call call) {
         Line text = new Line().word("call").name(call.function()).tight("(");
         List<Argument> arguments = call.arguments();
-        boolean broken = arguments.size() > 1;
+        boolean broken = arguments.stream().filter(argument -> argument.query() != null).count() > 1;
         for (int i = 0; i < arguments.size(); i++) {
             Argument argument = arguments.get(i);
             if (broken) {
                 text.breakLine(level + 1).name(argument.name());
-            } else {
+            } else if (i == 0) {
                 text.tight(argument.name().text());
+            } else {
+                text.name(argument.name());
             }
-            text.word(EQUALS).query(argument.query());
+            if (argument.query() != null) {
+                text.word(EQUALS).query(argument.query());
+            }
             if (i < arguments.size() - 1) {
                 text.tight(COMMA);
             }
@@ -559,7 +600,7 @@ final class Printer {
         if (broken) {
             text.breakLine(level);
         }
-        line(call.trivia(), text.tight(")").names("require", call.require()));
+        line(call.trivia(), text.tight(")"));
     }
 
     private void store(Store store) {

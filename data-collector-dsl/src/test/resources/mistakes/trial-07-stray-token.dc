@@ -1,7 +1,7 @@
 specification MISTAKE "Mistakes" {
   topic "mistakes"
 
-  var baseURL = "https://example.org/api"
+  parameter baseURL = "https://example.org/api"
 
   feed page "${baseURL}/items?page=${fromPage}" {
     header Authorization = "Bearer ${accessToken}"
@@ -13,7 +13,7 @@ specification MISTAKE "Mistakes" {
   }
   )
 
-  get detail "${baseURL}/items/${position}" {
+  get detail "${baseURL}/items/${key}" {
     store detail
   }
 }

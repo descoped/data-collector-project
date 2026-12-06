@@ -1,12 +1,11 @@
 specification MOVEIT-TEST "MoveIt Test" {
   topic "moveit-test"
+  parameter rootFolder = "/Home/moveitapi"
 
-  var baseURL    = "https://moveitapitest.ssb.no"
-  var rootFolder = "/Home/moveitapi"
-  var pageSize   = 5
+  source "https://moveitapitest.ssb.no"
 
   auth moveit {
-    post "${baseURL}/api/v1/token" {
+    post "/api/v1/token" {
       body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
       next token = jq '.access_token'
       expires after jq '.expires_in' seconds
@@ -14,27 +13,23 @@ specification MOVEIT-TEST "MoveIt Test" {
     header Authorization = "Bearer ${token}"
   }
 
-  get find-root-folder "${baseURL}/api/v1/folders" {
+  get find-root-folder "/api/v1/folders" {
     auth moveit
     call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
   }
 
-  feed files "${baseURL}/api/v1/folders/${folderId}/files?page=${page}&perPage=${pageSize}&sortDirection=asc&sortField=uploadStamp" {
+  feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp" {
     auth moveit
     start page = 1
     items jq '.items[]' key jq '.id' {
       store entry
-      call download-file(
-        name = jq '.name',
-        path = jq '.path',
-        uploadStamp = jq '.uploadStamp'
-      ) require folderId
+      call download(folderId, file = key)
     }
     next page = jq '.paging.page' as lastPage | ${lastPage + 1}
     stop when jq '.paging.page' >= jq '.paging.totalPages'
   }
 
-  get download-file "${baseURL}/api/v1/folders/${folderId}/files/${position}/download" {
+  get download(folderId, file) "/api/v1/folders/${folderId}/files/${file}/download" {
     auth moveit
     store file
   }

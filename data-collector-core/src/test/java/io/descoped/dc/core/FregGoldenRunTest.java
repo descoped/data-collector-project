@@ -95,14 +95,14 @@ class FregGoldenRunTest {
 
     // one run on a given store, which stays open; null for no iteration limit
     void run(String specification, ContentStore contentStore, Integer stopAtNumberOfIterations,
-             Map<String, String> variables) {
+             Map<String, String> parameters) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(SpecificationSource.example(specification))
                 .configuration(configuration())
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        variables.forEach(builder::variable);
+        parameters.forEach(builder::parameter);
         ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
@@ -199,7 +199,7 @@ class FregGoldenRunTest {
         }
     }
 
-    // a variable given to the worker wins over the specification's context variable of the same name; from the last
+    // a value the task gives for the specification's parameter fromFeedSequence wins over its default; from the last
     // event, the extract is the 10 persons' documents valid then, and no later change
     @Test
     @Timeout(120)

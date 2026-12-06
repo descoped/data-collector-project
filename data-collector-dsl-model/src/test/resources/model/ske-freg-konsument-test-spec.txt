@@ -1,27 +1,27 @@
 Specification
   id "SKE-FREG-KONSUMENT-TEST"
   name "Collect FREG Konsument Test"
-  topic "freg-konsument-test"
-  headers
-    "accept"
-      Template "application/xml"
-  variables
-    "ProdusentTestURL"
-      Template "https://folkeregisteret-api-ekstern.sits.no"
-    "KonsumentTestURL"
+  topic
+    Template "freg-konsument-test"
+  parameters
+    "base"
       Template "https://folkeregisteret-api-konsument.sits.no"
-    "ProduksjonURL"
-      Template "https://folkeregisteret.api.skatteetaten.no"
-    "PlaygroundURL"
-      Template "https://folkeregisteret-api-konsument-playground.sits.no"
-  certificate "ske-test-certs"
+  source
+    Source
+      url
+        Template "${base}/folkeregisteret/offentlig-med-hjemmel/api/v1"
+      headers
+        "accept"
+          Template "application/xml"
+      certificate "ske-test-certs"
   identities []
   logins []
   functions
     Feed
       id "events"
+      parameters []
       url
-        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/feed/?seq=${sequence}"
+        Template "/hendelser/feed/?seq=${sequence}"
       login null
       headers {}
       retry null
@@ -54,25 +54,23 @@ Specification
                 Template "entry"
               state {}
             Call
-              target "event-document"
+              target "event"
               arguments
-                "eventId"
+                "id"
                   LanguageQuery
                     language "xpath"
                     text "/entry/content/lagretHendelse/hendelse/hendelsesdokument"
                     input null
                     bindings {}
-              require []
             Call
-              target "person-document"
+              target "person"
               arguments
-                "personId"
+                "id"
                   LanguageQuery
                     language "xpath"
                     text "/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                     input null
                     bindings {}
-              require []
       next
         Next
           name "sequence"
@@ -89,10 +87,11 @@ Specification
               bindings {}
       stop null
     Request
-      id "event-document"
+      id "event"
+      parameters ["id"]
       method GET
       url
-        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/hendelser/${eventId}"
+        Template "/hendelser/${id}"
       login null
       headers {}
       body null
@@ -104,10 +103,11 @@ Specification
             Template "event"
           state {}
     Request
-      id "person-document"
+      id "person"
+      parameters ["id"]
       method GET
       url
-        Template "${KonsumentTestURL}/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/${personId}"
+        Template "/personer/${id}"
       login null
       headers {}
       body null

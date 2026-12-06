@@ -47,14 +47,20 @@ class DryRunEndpointTest {
     TestClient client;
 
     static String body(String specification, int status, String contentType, String responseBody,
-                       Map<String, Object> variables) {
+                       Map<String, Object> arguments) {
+        return body(specification, status, contentType, responseBody, Map.of(), arguments);
+    }
+
+    static String body(String specification, int status, String contentType, String responseBody,
+                       Map<String, String> parameters, Map<String, Object> arguments) {
         ObjectNode body = JSON.createObjectNode();
         body.put("specification", specification);
         ObjectNode response = body.putObject("response");
         response.put("status", status);
         response.putObject("headers").put("Content-Type", contentType);
         response.put("body", responseBody);
-        body.set("variables", JSON.valueToTree(variables));
+        body.set("parameters", JSON.valueToTree(parameters));
+        body.set("arguments", JSON.valueToTree(arguments));
         return body.toString();
     }
 
@@ -79,8 +85,8 @@ class DryRunEndpointTest {
     }
 
     // page-test.dc, the server's example task, against a page of the test server's event feed, saved: ten entries,
-    // each stored, each with the call of its event document told and not followed. Its baseURL is a placeholder that
-    // is not a URL (http://0.0.0.0:PORT), so the dry run is given one, as a variable
+    // each stored, each with the call of its event document told and not followed. The default of its parameter base
+    // is a placeholder that is not a URL (http://0.0.0.0:PORT), so the dry run is given one, as a task gives it
     @Test
     @Timeout(60)
     void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException {
@@ -91,7 +97,7 @@ class DryRunEndpointTest {
 
         JsonNode answer = tried("events", body(pageTest, 200,
                 feed.response().headers().firstValue("Content-Type").orElseThrow(), feed.body(),
-                Map.of("baseURL", "http://page-test.example")));
+                Map.of("base", "http://page-test.example"), Map.of()));
 
         assertEquals("events", answer.get("function").textValue());
         assertEquals("GET", answer.get("request").get("method").textValue());
@@ -106,8 +112,8 @@ class DryRunEndpointTest {
         assertTrue(first.get("stored").get(0).get("text").textValue().contains("<id>1</id>"),
                 first.get("stored").get(0).toString());
         JsonNode call = first.get("calls").get(0);
-        assertEquals("event-doc", call.get("function").textValue());
-        assertEquals("1001", call.get("arguments").get("eventId").textValue());
+        assertEquals("event", call.get("function").textValue());
+        assertEquals("1001", call.get("arguments").get("id").textValue());
         assertEquals("http://page-test.example/api/events/1001?type=event", call.get("request").get("url").textValue());
         assertEquals("11", answer.get("next").textValue());
         assertFalse(answer.get("ends").booleanValue());
@@ -160,14 +166,15 @@ class DryRunEndpointTest {
         assertEquals(12, diagnostic.get("column").intValue());
     }
 
-    // a variable the text reads and nothing in it sets is given by the dry run: the check counts it as set, as for a
-    // worker given variables; without it, the check refuses the text with variable.unset at its place
+    // a parameter of the specification is given to the dry run as a task gives it, and the check reads it as the
+    // type of its default; a name the specification has no parameter of is refused with variable.unknown-parameter
     @Test
     @Timeout(60)
-    void thatAVariableGivenToTheDryRunIsNotRefusedByTheCheck() {
+    void thatAParameterGivenToTheDryRunIsChecked() {
         String specification = """
-                specification GIVEN "a variable given to the dry run" {
+                specification GIVEN "a parameter given to the dry run" {
                   topic "given"
+                  parameter account = "none"
 
                   get list "https://source.test/list?account=${account}" {
                     items jq '.items[]' key jq '.id' {
@@ -179,15 +186,19 @@ class DryRunEndpointTest {
         String page = """
                 {"items": [{"id": "1"}]}""";
 
-        JsonNode answer = tried("list", body(specification, 200, "application/json", page, Map.of("account", "a-1")));
+        JsonNode answer = tried("list", body(specification, 200, "application/json", page,
+                Map.of("account", "a-1"), Map.of()));
         assertEquals("https://source.test/list?account=a-1", answer.get("request").get("url").textValue());
         assertEquals(List.of("1"), positions(answer));
+        assertEquals("https://source.test/list?account=none",
+                tried("list", body(specification, 200, "application/json", page, Map.of()))
+                        .get("request").get("url").textValue(), "the parameter's default");
 
         ResponseHelper<String> refused = client.post(DRY_RUN + "?function=list",
-                body(specification, 200, "application/json", page, Map.of())).expect400BadRequest();
+                body(specification, 200, "application/json", page, Map.of("other", "a-1"), Map.of()))
+                .expect400BadRequest();
         JsonNode diagnostic = json(refused.body()).get("diagnostics").get(0);
-        assertEquals("variable.unset", diagnostic.get("code").textValue());
-        assertEquals(4, diagnostic.get("line").intValue());
+        assertEquals("variable.unknown-parameter", diagnostic.get("code").textValue());
     }
 
     // what the request lacks, and what the dry run cannot do, is answered with a message that shows no part of the body
@@ -208,7 +219,7 @@ class DryRunEndpointTest {
         assertEquals("Give the id of the function to try, once, as the query parameter 'function'",
                 message(client.post(DRY_RUN, body)));
         assertEquals("The start of the feed 'loop' is a request, and a dry run has one answer, the page's: give the"
-                + " paging value as the variable from", message(client.post(DRY_RUN + "?function=loop", body)));
+                + " paging value as the argument from", message(client.post(DRY_RUN + "?function=loop", body)));
         assertEquals("The body is not JSON", message(client.post(DRY_RUN + "?function=loop", "{\"" + SECRET)));
         assertEquals("'response' is missing, or is not an object",
                 message(client.post(DRY_RUN + "?function=loop", "{\"specification\": \"" + SECRET + "\"}")));
@@ -221,13 +232,17 @@ class DryRunEndpointTest {
         return answer.get("message").textValue();
     }
 
-    // a header whose name is secret is masked in the answer; the log shows neither the body, nor the text, nor a
-    // variable's value
+    // a header whose name is secret is masked in the answer; the log shows neither the body, nor the text, nor an
+    // argument's value
     @Test
     @Timeout(60)
     void thatSecretsReachNeitherTheAnswerNorTheLog() {
         String specification = SpecificationAnswerTest.specification("secrets", """
-                get list "http://localhost/list" {
+                get start "http://localhost/start" {
+                  call list(token = jq '.token')
+                }
+
+                get list(token) "http://localhost/list" {
                   header Authorization = "Bearer ${token}"
                   items jq '.items[]' key jq '.id' {
                     store item
@@ -241,7 +256,7 @@ class DryRunEndpointTest {
         JsonNode answer = SpecificationAnswerTest.capturingTheLog(log, () -> tried("list", body));
 
         assertEquals("****", answer.get("request").get("headers").get("Authorization").get(0).textValue());
-        assertFalse(answer.toString().contains(SECRET + "\""), "the variable's value is masked: " + answer);
+        assertFalse(answer.toString().contains(SECRET + "\""), "the argument's value is masked: " + answer);
         assertFalse(log.toString().contains(SECRET), log::toString);
         assertFalse(log.toString().contains("Bearer"), log::toString);
     }

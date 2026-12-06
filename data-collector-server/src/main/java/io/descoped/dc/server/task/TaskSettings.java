@@ -1,13 +1,19 @@
 package io.descoped.dc.server.task;
 
+import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * How a task runs, apart from what its specification collects: the query parameters of {@code PUT /tasks}. Each is
- * optional; one that is not given takes the worker's default from the configuration
- * ({@code data.collector.task.limit}, {@code data.collector.task.read-ahead}, {@code data.collector.task.debug}).
+ * How a task runs: the query parameters of {@code PUT /tasks}. Three names are settings of the task, and every other
+ * name gives a value for a parameter of the specification ({@code PUT /tasks?event=fastsatt}), as text, which the
+ * check of the specification reads as the type of the parameter's default and refuses when the specification has no
+ * parameter of that name. A specification cannot have a parameter named as a setting ({@code check.reserved-name}), so
+ * a name is never both. Each query parameter is given once. A setting is optional; one that is not given takes the
+ * worker's default from the configuration ({@code data.collector.task.limit}, {@code data.collector.task.read-ahead},
+ * {@code data.collector.task.debug}).
  * <ul>
  *   <li>{@code limit}: the entry limit, a whole number from 1: the stream ends early, once the count of pages and
  *   entries reaches it;</li>
@@ -16,16 +22,17 @@ import java.util.Set;
  *   <li>{@code debug}: {@code true} or {@code false}: whether the run logs each response it fetches.</li>
  * </ul>
  *
- * @param limit     the entry limit, or {@code null} for the default
- * @param readAhead the read-ahead, or {@code null} for the default
- * @param debug     whether to log each response, or {@code null} for the default
+ * @param limit      the entry limit, or {@code null} for the default
+ * @param readAhead  the read-ahead, or {@code null} for the default
+ * @param debug      whether to log each response, or {@code null} for the default
+ * @param parameters the values given for the specification's parameters, as text, in the order given
  */
-public record TaskSettings(Integer limit, Integer readAhead, Boolean debug) {
+public record TaskSettings(Integer limit, Integer readAhead, Boolean debug, Map<String, String> parameters) {
 
     /**
-     * No setting given: every one is the default.
+     * No setting and no parameter given: every setting is the default, and every parameter.
      */
-    public static final TaskSettings DEFAULTS = new TaskSettings(null, null, null);
+    public static final TaskSettings DEFAULTS = new TaskSettings(null, null, null, Map.of());
 
     private static final String LIMIT = "limit";
     private static final String READ_AHEAD = "read-ahead";
@@ -33,11 +40,13 @@ public record TaskSettings(Integer limit, Integer readAhead, Boolean debug) {
     private static final Set<String> NAMES = Set.of(LIMIT, READ_AHEAD, DEBUG);
 
     /**
-     * Checks the settings.
+     * Checks the settings, and keeps a copy of the parameters.
      *
      * @throws IllegalArgumentException if the limit is less than 1 or the read-ahead less than 0
+     * @throws NullPointerException     if the parameters are {@code null}
      */
     public TaskSettings {
+        parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
         if (limit != null && limit < 1) {
             throw new IllegalArgumentException("The limit is less than 1");
         }
@@ -47,24 +56,27 @@ public record TaskSettings(Integer limit, Integer readAhead, Boolean debug) {
     }
 
     /**
-     * The settings the query parameters of a request give.
+     * The settings the query parameters of a request give, and the values of the specification's parameters: every
+     * name that is not a setting.
      *
      * @param parameters the query parameters, each with its values
      * @return the settings
-     * @throws IllegalArgumentException when a parameter is not a setting, is given twice, or its value is not one it
-     *                                  takes; the message names the parameter, and what it takes
+     * @throws IllegalArgumentException when a query parameter is given twice, or the value of a setting is not one it
+     *                                  takes; the message names it, and what a setting takes, never a value
      */
     public static TaskSettings of(Map<String, Deque<String>> parameters) {
+        Map<String, String> given = new LinkedHashMap<>();
         for (Map.Entry<String, Deque<String>> parameter : parameters.entrySet()) {
-            if (!NAMES.contains(parameter.getKey())) {
-                throw new IllegalArgumentException("A task has no setting '" + parameter.getKey()
-                        + "': it takes limit, read-ahead and debug");
-            }
             if (parameter.getValue().size() != 1) {
-                throw new IllegalArgumentException("The setting " + parameter.getKey() + " is given more than once");
+                throw new IllegalArgumentException((NAMES.contains(parameter.getKey()) ? "The setting "
+                        : "The parameter ") + parameter.getKey() + " is given more than once");
+            }
+            if (!NAMES.contains(parameter.getKey())) {
+                given.put(parameter.getKey(), parameter.getValue().getFirst());
             }
         }
-        return new TaskSettings(number(parameters, LIMIT, 1), number(parameters, READ_AHEAD, 0), debug(parameters));
+        return new TaskSettings(number(parameters, LIMIT, 1), number(parameters, READ_AHEAD, 0), debug(parameters),
+                given);
     }
 
     private static Integer number(Map<String, Deque<String>> parameters, String name, int least) {

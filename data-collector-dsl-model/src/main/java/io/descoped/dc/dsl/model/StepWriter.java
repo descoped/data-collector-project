@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
@@ -73,11 +74,12 @@ final class StepWriter {
     io.descoped.dc.dsl.syntax.Call call(Call call, StepAddress at) {
         Name target = printing.name(call.target(), at, "target", "the function called");
         List<Argument> arguments = new ArrayList<>(call.arguments().size());
+        // an argument that gives the value of the same name is that name alone
         call.arguments().forEach((name, query) -> arguments.add(new Argument(Printing.NO_SPAN,
                 printing.name(name, at, "arguments", "the argument"),
-                QueryWriter.query(printing, query, at.part("arguments").key(name)))));
-        return new io.descoped.dc.dsl.syntax.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments,
-                printing.names(call.require(), at, "require", "the variable the call requires"));
+                query instanceof Reference reference && reference.name().equals(name) ? null
+                        : QueryWriter.query(printing, query, at.part("arguments").key(name)))));
+        return new io.descoped.dc.dsl.syntax.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments);
     }
 
     private io.descoped.dc.dsl.syntax.Items items(Items items, StepAddress at, int depth) {

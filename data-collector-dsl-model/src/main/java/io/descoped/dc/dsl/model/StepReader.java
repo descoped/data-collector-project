@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
@@ -68,14 +69,19 @@ final class StepReader {
         Map<String, Span> seen = new HashMap<>();
         for (Argument argument : call.arguments()) {
             String name = argument.name().text();
-            io.descoped.dc.api.model.Query query = QueryReader.query(reading, argument.query(),
-                    at.part("arguments").key(name));
+            io.descoped.dc.api.model.Query query;
+            if (argument.query() == null) {
+                // a name alone gives the parameter the value of the same name
+                reading.put(at.part("arguments").key(name), argument.span());
+                query = new Reference(name);
+            } else {
+                query = QueryReader.query(reading, argument.query(), at.part("arguments").key(name));
+            }
             if (reading.unique(seen, argument.name(), ModelCodes.DUPLICATE_ARGUMENT, "the argument")) {
                 arguments.put(name, query);
             }
         }
-        return new io.descoped.dc.api.model.Call(call.function().text(), arguments,
-                names(call.require(), at.part("require")));
+        return new io.descoped.dc.api.model.Call(call.function().text(), arguments);
     }
 
     private io.descoped.dc.api.model.Items items(Items items, StepAddress at) {

@@ -9,7 +9,8 @@ import java.util.Objects;
  * stream, at the position its key gives, and is published when its steps are done.
  *
  * @param split     the query that splits the document into items
- * @param key       the query that gives an item's key, its position in the stream, on the item
+ * @param key       the query that gives an item's key, its position in the stream, on the item; the item's steps
+ *                  read it as {@code key}
  * @param variables the variables of each item, the query that gives each by name, on the item, in the order written
  * @param steps     the steps run on each item, in order
  */

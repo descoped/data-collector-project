@@ -17,7 +17,9 @@ import java.util.Locale;
  * are its items (X11); an {@code each} splits JSON only (X26). A call below an item
  * reads its argument from the document it is in (X13), and an {@code each} in the document's function splits the
  * document (I2): the source gives every document the fields and the parts of its item, so the item and the document
- * hold the same values.
+ * hold the same values. Each function takes what its call gives it, and the item's variable is passed by its name
+ * alone. With a base parameter, the source's URL is that parameter and every URL is relative to it; with a header of
+ * the specification, it is a header of the source, and the URLs are absolute.
  */
 final class CaseText {
 
@@ -32,7 +34,7 @@ final class CaseText {
     static final String PAGES = TOPIC + "-pages";
 
     /**
-     * The name of the header of the specification, and of each function.
+     * The name of the header of the source, and of each function.
      */
     static final String CASE_HEADER = "X-Case";
     static final String FUNCTION_HEADER = "X-Function";
@@ -72,11 +74,16 @@ final class CaseText {
     private String write(String title) {
         line(0, "specification CASE \"" + title + "\" {");
         line(1, "topic \"" + TOPIC + "\"");
-        if (shape.requests().specificationHeader()) {
-            line(1, "header " + CASE_HEADER + " = \"case\"");
-        }
         if (shape.requests().baseVariable()) {
-            line(1, "var base = \"" + EngineCase.ORIGIN + "\"");
+            line(1, "parameter base = \"" + EngineCase.ORIGIN + "\"");
+        }
+        String source = shape.requests().baseVariable() ? "${base}" : EngineCase.ORIGIN;
+        if (shape.requests().specificationHeader()) {
+            line(1, "source \"" + source + "\" {");
+            line(2, "header " + CASE_HEADER + " = \"case\"");
+            line(1, BLOCK_END.trim());
+        } else if (shape.requests().baseVariable()) {
+            line(1, "source \"" + source + "\"");
         }
         text.append('\n');
         list();
@@ -138,7 +145,7 @@ final class CaseText {
             each(3, "part");
         }
         if (item.depth() > 0) {
-            line(3, "call doc(id = " + field("id", true) + (item.variable() ? ", name = ${name}" : "") + ")");
+            line(3, "call doc(id = " + field("id", true) + (item.variable() ? ", " + NAME : "") + ")");
         }
         line(2, BLOCK_END.trim());
     }
@@ -149,7 +156,8 @@ final class CaseText {
         boolean document = level == 1;
         Item item = shape.item();
         String method = document ? item.method().name().toLowerCase(Locale.ROOT) : "get";
-        line(1, method + " " + function + " \"" + base() + "/" + path + "/${" + argument + "}\" {");
+        String parameters = document && item.variable() ? argument + ", " + NAME : argument;
+        line(1, method + " " + function + "(" + parameters + ") \"" + base() + "/" + path + "/${" + argument + "}\" {");
         functionHeader(function);
         if (document) {
             body(item);
@@ -223,8 +231,9 @@ final class CaseText {
         }
     }
 
+    // what a URL starts with: nothing, relative to the source, with a base parameter; else the origin
     private String base() {
-        return shape.requests().baseVariable() ? "${base}" : EngineCase.ORIGIN;
+        return shape.requests().baseVariable() ? "" : EngineCase.ORIGIN;
     }
 
     private String split() {

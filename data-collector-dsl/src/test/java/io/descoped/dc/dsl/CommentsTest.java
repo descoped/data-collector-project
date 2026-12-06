@@ -7,10 +7,10 @@ import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
-import io.descoped.dc.dsl.syntax.Var;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -47,7 +47,7 @@ class CommentsTest {
     @Test
     void theFileWithEveryPlaceHoldsComments() {
         List<String> tokens = TokenWalk.lex(Texts.read(EVERY_PLACE));
-        assertEquals(67, tokens.stream().filter(token -> token.startsWith("//")).count());
+        assertEquals(71, tokens.stream().filter(token -> token.startsWith("//")).count());
     }
 
     @Test
@@ -73,8 +73,8 @@ class CommentsTest {
     @Test
     void blankLinesBeforeAStatementAndBeforeAComment() {
         Specification specification = Texts.valid(Texts.read(EVERY_PLACE)).tree().specification();
-        Var plain = (Var) specification.headers().stream()
-                .filter(header -> header instanceof Var variable && variable.name().text().equals("plain"))
+        Parameter plain = (Parameter) specification.headers().stream()
+                .filter(header -> header instanceof Parameter parameter && parameter.name().text().equals("plain"))
                 .findFirst().orElseThrow();
         assertEquals(1, plain.trivia().leading().blankLines());
         assertEquals(2, plain.trivia().leading().comments().getFirst().blankLinesBefore());

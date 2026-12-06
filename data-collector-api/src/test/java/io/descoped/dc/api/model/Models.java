@@ -30,33 +30,28 @@ final class Models {
 
     // enhetsregisteret-test-spec.dc
     static Specification enhetsregisteretTest() {
-        Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put(BASE_URL, new Template("https://data.brreg.no/enhetsregisteret/api"));
-        variables.put("pageSize", new Literal(20L));
-
-        Feed enheter = new Feed("enheter", new Template("${baseURL}/enheter/?page=${page}&size=${pageSize}"), null,
+        Feed enheter = new Feed("enheter", List.of(), new Template("/enheter/?page=${page}&size=20"), null,
                 Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
                 List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
                         List.of(store("enhet")))),
                 new Next("page", new Eval(jq(".page.number"), "currentPageNumber",
                         new Expression("currentPageNumber + 1"))), null);
 
-        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", "enhetsregister",
-                ordered(entry("accept", List.of(new Template("application/json")))), variables, null, List.of(), List.of(),
+        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new Template("enhetsregister"),
+                Map.of(), new Source(new Template("https://data.brreg.no/enhetsregisteret/api"),
+                ordered(entry("accept", List.of(new Template("application/json")))), null), List.of(), List.of(),
                 functions(enheter), "enheter");
     }
 
     // altinn3-test-spec.dc
     static Specification altinn3Test() {
-        Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put("appId", new Expression("ENV.'ssb.altinn.appId'"));
-        variables.put("clientId", new Expression("ENV.'maskinporten.clientId'"));
-        variables.put("jwtGrantTimeToLiveInSeconds", new Expression("ENV.'maskinporten.jwtGrant.expiration'"));
+        Map<String, Value> parameters = new LinkedHashMap<>();
+        parameters.put("appId", new Expression("ENV.'ssb.altinn.appId'"));
 
-        JwtIdentity maskinporten = new JwtIdentity("maskinporten", "ssb-test-certs", new Expression("clientId"),
-                new Template("https://ver2.maskinporten.no/"),
+        JwtIdentity maskinporten = new JwtIdentity("maskinporten", "ssb-test-certs",
+                new Expression("ENV.'maskinporten.clientId'"), new Template("https://ver2.maskinporten.no/"),
                 new Template("altinn:serviceowner/instances.read altinn:serviceowner/instances.write"),
-                new Expression("jwtGrantTimeToLiveInSeconds"),
+                new Expression("ENV.'maskinporten.jwtGrant.expiration'"),
                 ordered(entry("resource", new Template("https://tt02.altinn.no/maskinporten-api/"))));
 
         Login altinn = new Login(ALTINN, List.of(
@@ -66,14 +61,14 @@ final class Models {
                         null, List.of(), List.of(new Next("maskinportenToken", jq(".access_token"))),
                         jq(".expires_in")),
                 new LoginRequest(Method.GET,
-                        new Template("https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten"),
+                        new Template("/authentication/api/v1/exchange/maskinporten"),
                         ordered(entry("Content-Type", List.of(new Template("plain/text"))),
                                 entry(AUTHORIZATION, List.of(new Template("Bearer ${maskinportenToken}")))),
                         null, null, List.of(), List.of(new Next("altinnToken", new ResponseBody())), null)),
                 ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${altinnToken}")))));
 
-        Request page = new Request("page", Method.GET,
-                new Template("https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=${appId}"),
+        Request page = new Request("page", List.of(), Method.GET,
+                new Template("/storage/api/v1/instances?org=ssb&appId=${appId}"),
                 ALTINN, Map.of(), null, null, List.of(),
                 List.of(new Items(jq(".instances[]"),
                         new LanguageQuery("regex", "([^\\/]+$)", jq(".id"), Map.of()),
@@ -81,103 +76,103 @@ final class Models {
                         List.of(
                                 new Store(new Template(ENTRY), ordered(
                                         entry("ownerPartyId", new Expression("ownerPartyId")),
-                                        entry("instanceGuid", new Expression(POSITION)),
+                                        entry("instanceGuid", new Expression("key")),
                                         entry("ackURL", new Template("https://platform.tt02.altinn.no/storage/api/v1/sbl/"
-                                                + "instances/${ownerPartyId}/${position}")))),
-                                new Each(jq(".data[]"), List.of(new Call("download-file", ordered(
-                                        entry("dataId", jq(".id")),
-                                        entry("instanceGuid", jq(".instanceGuid"))),
-                                        List.of())))))));
+                                                + "instances/${ownerPartyId}/${key}")))),
+                                new Each(jq(".data[]"), List.of(new Call("download", ordered(
+                                        entry("ownerPartyId", new Reference("ownerPartyId")),
+                                        entry("instanceGuid", jq(".instanceGuid")),
+                                        entry("dataId", jq(".id"))))))))));
 
-        Request downloadFile = new Request("download-file", Method.GET, new Template(
-                "https://platform.tt02.altinn.no/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"),
+        Request downloadFile = new Request("download", List.of("ownerPartyId", "instanceGuid", "dataId"), Method.GET,
+                new Template("/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"),
                 ALTINN, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
-        return new Specification("ALTINN-TEST", "Altinn 3", "altinn-test", Map.of(), variables, null,
+        return new Specification("ALTINN-TEST", "Altinn 3", new Template("altinn-test"), parameters,
+                new Source(new Template("https://platform.tt02.altinn.no"), Map.of(), null),
                 List.of(maskinporten), List.of(altinn), functions(page, downloadFile), "page");
     }
 
     // every kind and every optional part, at least once
     static Specification everyKind() {
-        Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put(BASE_URL, new Template("http://localhost/api"));
-        variables.put(TOKEN, null);
-        variables.put("start", new Expression("cast.toLong('1')"));
-        variables.put("pageSize", new Literal(-25L));
-        variables.put("verbose", new Literal(true));
+        Map<String, Value> parameters = new LinkedHashMap<>();
+        parameters.put("host", new Template("localhost"));
+        parameters.put("start", new Expression("cast.toLong('1')"));
+        parameters.put("pageSize", new Literal(-25L));
+        parameters.put("verbose", new Literal(true));
 
         JwtIdentity signer = new JwtIdentity("signer", "signer-certs", new Expression("clientId"),
                 new Template("https://auth.example/"), new Template("read write"), new Template("30"),
                 ordered(entry("resource", new Template("https://api.example/")),
                         entry("tenant", new Expression("tenantId"))));
 
-        Request signIn = new Request("sign-in", Method.POST, new Template("${baseURL}/token"), null,
+        Request signIn = new Request("sign-in", List.of(), Method.POST, new Template("/token"), null,
                 ordered(entry("Content-Type", List.of(new Template("text/plain")))),
                 new Text(new Template("assertion=${GRANT}"), new Sign("signer", "GRANT")),
                 null,
                 List.of(new Accept(List.of(new StatusRange(200, 206), code(304)), null),
                         new Accept(List.of(code(404)),
                                 new AcceptWhen(jq(".code"), List.of("gone", "moved")))),
-                List.of(new Call("upload", ordered(entry(TOKEN, jq(".access_token")), entry("raw", new ResponseBody())),
-                        List.of())));
+                List.of(new Call("upload", ordered(entry(TOKEN, jq(".access_token")), entry("raw", new ResponseBody())))));
 
         Login login = new Login("api", List.of(
-                new LoginRequest(Method.POST, new Template("${baseURL}/oauth/token"),
+                new LoginRequest(Method.POST, new Template("/oauth/token"),
                         ordered(entry("Accept", List.of(new Template("application/json")))),
                         new Form(new Template("grant_type=client_credentials&assertion=${GRANT}"),
                                 new Sign("signer", "GRANT")),
                         null, List.of(new Accept(List.of(code(200)), null)),
                         List.of(new Next("grant", jq(".access_token"))), jq(".expires_in")),
-                new LoginRequest(Method.GET, new Template("${baseURL}/exchange"),
+                new LoginRequest(Method.GET, new Template("https://${host}/exchange"),
                         ordered(entry("Authorization", List.of(new Template("Bearer ${grant}")))), null,
                         new Retry(503, Duration.ofSeconds(1)), List.of(),
                         List.of(new Next("token", new ResponseBody())), null)),
                 ordered(entry("Authorization", List.of(new Template("Bearer ${token}")))));
 
-        Request upload = new Request("upload", Method.PUT, new Template("${baseURL}/upload"), "api", Map.of(),
+        Request upload = new Request("upload", List.of(TOKEN, "raw"), Method.PUT, new Template("/upload"), "api", Map.of(),
                 new Multipart(List.of(
                         new Part("meta", null, new Template("{}"), null),
                         new Part("file", new Template("${name}.csv"), new Expression("content"), "ISO-8859-1"))),
                 new Retry(503, Duration.ofSeconds(2)), List.of(),
-                List.of(new Call("form-post", Map.of(), List.of(TOKEN))));
+                List.of(new Call("form-post", ordered(entry(TOKEN, new Reference(TOKEN))))));
 
-        Request formPost = new Request("form-post", Method.POST, new Template("${baseURL}/form"), null, Map.of(),
+        Request formPost = new Request("form-post", List.of(TOKEN), Method.POST, new Template("/form"), null, Map.of(),
                 new Form(new Template("a=b&token=${token}"), null), null, List.of(),
-                List.of(new Call("loop", Map.of(), List.of(TOKEN))));
+                List.of(new Call("loop", Map.of())));
 
-        Feed loop = new Feed("loop", new Template("${baseURL}/page?from=${from}"), "api",
+        Feed loop = new Feed("loop", List.of(), new Template("/page?from=${from}"), "api",
                 ordered(entry("X-Page", List.of(new Template("${from}")))), new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Expression("start")), List.of(
                 new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name")),
                         entry("checked", new Eval(null, null, new Expression("now()")))), List.of(
                         new Store(new Template("item"), ordered(
                                 entry("name", new Expression("name")),
-                                entry("url", new Template("${baseURL}/items/${position}")))),
+                                entry("url", new Template("/items/${key}")))),
                         new Each(jq(".children[]"), List.of(
                                 new ProcessStep("child-processor", List.of("childId", "childName")))))),
-                call("stream-loop")),
+                new Call("stream-loop", ordered(entry("folder", new Reference("from"))))),
                 new Next("from", new Eval(jq(".next"), "nextFrom", new Expression("cast.toLong(nextFrom) + 1"))),
                 new Stop(new LanguageQuery("regex", "[0-9]+",
                         new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of()), Comparison.GREATER_OR_EQUAL,
                         new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
                                 ordered(entry("a", "a"), entry("b", TOKEN)))));
 
-        Feed streamLoop = new Feed("stream-loop", new Template("${baseURL}/markers/${marker}"), null, Map.of(), null,
-                List.of(), Start.get("marker", new Template("${baseURL}/markers"), jq(".first")), List.of(call("stream")),
+        Feed streamLoop = new Feed("stream-loop", List.of("folder"), new Template("/markers/${folder}/${marker}"), null,
+                Map.of(), null, List.of(), Start.get("marker", new Template("/markers/${folder}"), jq(".first")),
+                List.of(call("stream")),
                 new Next("marker", jq(".next")), null);
 
-        Request stream = new Request("stream", Method.DELETE, new Template("${baseURL}/stream"), null, Map.of(), null, null,
+        Request stream = new Request("stream", List.of(), Method.DELETE, new Template("/stream"), null, Map.of(), null, null,
                 List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(store(ENTRY))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery(XPATH, "/entry/id", null, Map.of()),
                         Map.of(), List.of(store(ENTRY)))));
 
-        return new Specification("EVERY-KIND", "Every kind", "every-kind",
-                ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
-                        entry("X-Trace", List.of(new Expression("traceId")))),
-                variables, "client-certs", List.of(signer), List.of(login),
+        return new Specification("EVERY-KIND", "Every kind", new Template("every-kind-${host}"),
+                parameters,
+                new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
+                        entry("X-Trace", List.of(new Expression("traceId")))), "client-certs"), List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
     }
 
@@ -186,7 +181,7 @@ final class Models {
     }
 
     static Call call(String target) {
-        return new Call(target, Map.of(), List.of());
+        return new Call(target, Map.of());
     }
 
     static Store store(String key) {
@@ -198,7 +193,7 @@ final class Models {
     }
 
     static Request get(String id, String url, Map<String, List<Value>> headers, List<Accept> accept, List<Step> steps) {
-        return new Request(id, Method.GET, new Template(url), null, headers, null, null, accept, steps);
+        return new Request(id, List.of(), Method.GET, new Template(url), null, headers, null, null, accept, steps);
     }
 
     static Map<String, Function> functions(Function... functions) {

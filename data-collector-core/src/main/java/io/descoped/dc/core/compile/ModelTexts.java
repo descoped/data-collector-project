@@ -51,14 +51,16 @@ import java.util.Set;
  *       compiled when it holds a <code>${</code>; the expression of an evaluation as an expression that is JEXL; the
  *       bindings of a language that takes them checked, and none allowed on the split of an each or a query under it,
  *       which is evaluated without the run's variables;</li>
- *   <li>the specification: each header value as a template, each variable as an expression.</li>
+ *   <li>the specification: its topic as a template, the URL of its source and each of the source's header values as
+ *       templates, each parameter's default as an expression.</li>
  * </ul>
  * An address is in the model's terms, as the source map of a text finds it: a value of a record has the record's
  * address and its component as the field ({@code url}, {@code value} of a body, {@code key} of a store, {@code text}
  * of a language query, {@code expression} of an evaluation, {@code bindings}, {@code value} of a start); a value in a list or a map has its own address ({@code :headers[name][i]}, {@code :state[name]}) and no
  * field. The identity of a signed body is at the body's {@code sign}, with the field {@code issuer} or
- * {@code timeToLive}. A header or a variable of the specification has no address, and the field
- * {@code headers[name]} ({@code headers[name][i]} when it has more than one value) or {@code variables[name]}.
+ * {@code timeToLive}. A part of the specification has no address, and the field {@code topic}, {@code source.url},
+ * {@code source.headers[name]} ({@code source.headers[name][i]} when it has more than one value) or
+ * {@code parameters[name]}.
  */
 final class ModelTexts {
 
@@ -93,9 +95,13 @@ final class ModelTexts {
                 texts.login(login);
             }
         }
-        texts.specificationHeaders();
-        model.variables().forEach((name, value) ->
-                texts.table.expression(null, "variables[" + name + "]", TextTable.text(value)));
+        texts.sourceHeaders();
+        texts.table.template(null, "topic", model.topic().text());
+        if (model.source() != null) {
+            texts.table.template(null, "source.url", TextTable.text(model.source().url()));
+        }
+        model.parameters().forEach((name, value) ->
+                texts.table.expression(null, "parameters[" + name + "]", TextTable.text(value)));
         return texts.table;
     }
 
@@ -273,10 +279,10 @@ final class ModelTexts {
         }
     }
 
-    // the specification's headers: the index of a value too when a header has more than one
-    private void specificationHeaders() {
-        model.headers().forEach((name, values) -> {
-            String field = HEADERS + "[" + name + "]";
+    // the source's headers: the index of a value too when a header has more than one
+    private void sourceHeaders() {
+        model.sourceHeaders().forEach((name, values) -> {
+            String field = "source." + HEADERS + "[" + name + "]";
             for (int i = 0; i < values.size(); i++) {
                 table.template(null, values.size() == 1 ? field : field + "[" + i + "]", TextTable.text(values.get(i)));
             }

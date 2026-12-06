@@ -293,11 +293,11 @@ collect-freg-bulk-uttrekk-prod: ## Collect freg bulk uttrekk
 
 .PHONY: collect-sirius-person-utkast
 collect-sirius-person-utkast: ## Collect sirius person utkast
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-utkast-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-spec.dc
 
 .PHONY: collect-sirius-person-fastsatt
 collect-sirius-person-fastsatt: ## Collect sirius person fastsatt
-	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-fastsatt-spec.dc
+	@curl -H 'Authorization: Bearer ${DC_TOKEN}' -X PUT -i 'localhost:${DC_PORT}/tasks?read-ahead=150&event=fastsatt' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/ske-sirius-person-spec.dc
 
 .PHONY: collect-tvinn-test
 collect-tvinn-test: ## Collect tvinn Test

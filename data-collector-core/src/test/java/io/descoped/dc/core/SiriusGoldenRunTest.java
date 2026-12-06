@@ -26,7 +26,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * Golden runs, third set (plan row 0.7): the two Sirius example specifications, unedited, against the simulated
+ * Golden runs, third set (plan row 0.7): the Sirius example specification, unedited, run for each of its two events
+ * (its parameter event: utkast, its default, and fastsatt, given as a task gives it), against the simulated
  * Sirius tax return sharing (SiriusSimulator, built from the event lists' OpenAPI 1.0.0 and the archived tax return
  * page: 40 made-up persons, 150 events per stage, some of whose tax returns answer 404 SM-001, 404 SM-002 or 410
  * SM-013, which the specifications accept). The certificate bundle the specifications name is made by
@@ -39,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @ExtendWith(TestServerExtension.class)
 class SiriusGoldenRunTest {
 
+    static final String SIRIUS = "ske-sirius-person";
     static final String EVENTS = "/api/formueinntekt/skattemelding/fastsatt/hendelser/";
 
     static TestCertificates.Material material;
@@ -71,16 +73,19 @@ class SiriusGoldenRunTest {
         return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
     }
 
-    // one run on a given store, which stays open; null for no iteration limit
-    void run(String specification, ContentStore contentStore,
-             Integer stopAtNumberOfIterations) {
+    // one run of the example for an event on a given store, which stays open; null for the default event and for no
+    // iteration limit
+    void run(String event, ContentStore contentStore, Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(SpecificationSource.example(specification))
+                .specification(SpecificationSource.example(SIRIUS))
                 .configuration(configuration())
                 .buildCertificateFactory(scanDir)
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        ExampleSettings.apply(builder, specification, stopAtNumberOfIterations);
+        if (event != null) {
+            builder.parameter("event", event);
+        }
+        ExampleSettings.apply(builder, SIRIUS, stopAtNumberOfIterations);
         CompiledRun.run(builder.build());
     }
 
@@ -98,7 +103,7 @@ class SiriusGoldenRunTest {
     @Timeout(120)
     void fastsatt() throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-sirius-person-fastsatt", contentStore, null);
+            run("fastsatt", contentStore, null);
             assertEquals(List.of(
                     "GET " + EVENTS + "?fraSekvensnummer=1&antall=100",
                     "GET " + EVENTS + "?fraSekvensnummer=101&antall=100",
@@ -112,7 +117,7 @@ class SiriusGoldenRunTest {
     @Timeout(120)
     void utkast() throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-sirius-person-utkast", contentStore, null);
+            run(null, contentStore, null);
             assertEquals(3 + 150, Simulator.sirius().requests().size());
             assertGolden(contentStore, "sirius-person-utkast", "ske-sirius-person-utkast", "stream.txt");
         }
@@ -124,9 +129,9 @@ class SiriusGoldenRunTest {
     @Timeout(120)
     void fastsattStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
-            run("ske-sirius-person-fastsatt", contentStore, 21);
+            run("fastsatt", contentStore, 21);
             List<String> first = eventRequests();
-            run("ske-sirius-person-fastsatt", contentStore, null);
+            run("fastsatt", contentStore, null);
             List<String> all = eventRequests();
             assertEquals("GET " + EVENTS + "?fraSekvensnummer=1&antall=100", first.getFirst());
             assertEquals("GET " + EVENTS + "?fraSekvensnummer=1&antall=100", all.get(first.size()));

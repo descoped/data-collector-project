@@ -38,7 +38,7 @@ class NestedCallPinsTest {
     static final String ENTITIES_FEED = """
             specification NESTED "entities" {
               topic "nested"
-              var nextPage = "0"
+              parameter nextPage = "0"
 
               feed loop "https://source.test/entities?page=${fromPage}" {
                 start fromPage = ${nextPage}
@@ -49,12 +49,12 @@ class NestedCallPinsTest {
                 next fromPage = jq '.next'
               }
 
-              get document "https://source.test/documents/${id}" {
+              get document(id) "https://source.test/documents/${id}" {
                 store document
                 call referral(ref = jq '.referral')
               }
 
-              get referral "https://source.test/referrals/${ref}" {
+              get referral(ref) "https://source.test/referrals/${ref}" {
                 store referral
               }
             }
@@ -142,23 +142,23 @@ class NestedCallPinsTest {
                         }
                       }
 
-                      get doc "https://source.test/doc/${id}" {
+                      get doc(id) "https://source.test/doc/${id}" {
                         each jq '.parts[]' {
                           call part(name = jq '.name')
                         }
-                        call sub()
+                        call sub(id)
                       }
 
-                      get sub "https://source.test/sub/${id}" {
+                      get sub(id) "https://source.test/sub/${id}" {
                         each jq '.parts[]' {
                           call deeper(name = jq '.name')
                         }
                       }
 
-                      get part "https://source.test/part/${name}" {
+                      get part(name) "https://source.test/part/${name}" {
                       }
 
-                      get deeper "https://source.test/deeper/${name}" {
+                      get deeper(name) "https://source.test/deeper/${name}" {
                       }
                     }
                     """);

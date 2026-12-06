@@ -128,7 +128,7 @@ class DefectPinsTest {
                         }
                       }
 
-                      get part "https://source.test/part/${name}" {
+                      get part(name) "https://source.test/part/${name}" {
                         store part
                       }
                     }
@@ -165,7 +165,7 @@ class DefectPinsTest {
                         call part(name = jq '.items[0].parts[0].name')
                       }
 
-                      get part "https://source.test/part/${name}" {
+                      get part(name) "https://source.test/part/${name}" {
                       }
                     }
                     """);

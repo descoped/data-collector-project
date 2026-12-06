@@ -24,10 +24,12 @@ class SecretsTest {
         String text = """
                 specification S "s3cr3t-0 ${s3cr3t.one}" {
                   topic "s3cr3t-2 ${s3cr3t.three}"
-                  certificate "${s3cr3t.four}"
-                  header Authorization = "Bearer \\${s3cr3t-5}"
-                  var token = "s3cr3t-6"
-                  var token = ${s3cr3t.seven}
+                  source "https://example.org/s3cr3t-1" {
+                    certificate "${s3cr3t.four}"
+                    header Authorization = "Bearer \\${s3cr3t-5}"
+                  }
+                  parameter token = "s3cr3t-6"
+                  parameter token = ${s3cr3t.seven}
 
                   identity grant jwt {
                     bundle "${s3cr3t.eight}"
@@ -60,7 +62,7 @@ class SecretsTest {
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
         }
         assertEquals(new TreeSet<>(List.of(ModelCodes.NOT_PLAIN_TEXT, ModelCodes.ESCAPED_EXPRESSION,
-                ModelCodes.DUPLICATE_VARIABLE, ModelCodes.REPEATED_LINE, ModelCodes.DUPLICATE_CLAIM,
+                ModelCodes.DUPLICATE_PARAMETER, ModelCodes.REPEATED_LINE, ModelCodes.DUPLICATE_CLAIM,
                 ModelCodes.MISSING_LINE, ModelCodes.BODY_WITH_PARTS, ModelCodes.MISPLACED_TERM,
                 ModelCodes.AS_WITHOUT_EXPRESSION, ModelCodes.DUPLICATE_STATE, ModelCodes.EXPRESSION_WITHOUT_AS,
                 ModelCodes.DUPLICATE_ARGUMENT)), codes, () -> Texts.diagnostics(diagnostics));
@@ -70,23 +72,26 @@ class SecretsTest {
     void aStringIsNamedByWhatItIs() {
         List<Diagnostic> diagnostics = SpecificationReader.read("secrets.dc", """
                 specification S "s" {
-                  topic "${s3cr3t}"
+                  topic "t"
+                  source "https://example.org" {
+                    certificate "${s3cr3t}"
+                  }
 
                   get f "https://example.org" {
                     store a
                   }
                 }
                 """).diagnostics();
-        assertEquals("the topic is plain text and cannot hold an expression", diagnostics.getFirst().message());
+        assertEquals("the certificate is plain text and cannot hold an expression", diagnostics.getFirst().message());
     }
 
     @Test
     void aLongNameIsShownToFortyCharacters() {
         String name = "n".repeat(50);
         List<Diagnostic> diagnostics = SpecificationReader.read("names.dc", "specification S \"s\" {\n  topic \"t\"\n"
-                + "  var " + name + " = \"a\"\n  var " + name + " = \"b\"\n  get f \"u\" {\n    store a\n  }\n}\n")
-                .diagnostics();
-        assertEquals("the variable '" + "n".repeat(40) + "...' is written twice; the first is at 3:7",
+                + "  parameter " + name + " = \"a\"\n  parameter " + name + " = \"b\"\n  get f \"u\" {\n    store a\n"
+                + "  }\n}\n").diagnostics();
+        assertEquals("the parameter '" + "n".repeat(40) + "...' is written twice; the first is at 3:13",
                 diagnostics.getFirst().message());
     }
 }

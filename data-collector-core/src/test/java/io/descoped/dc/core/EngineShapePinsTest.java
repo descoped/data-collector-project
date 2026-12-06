@@ -100,7 +100,7 @@ class EngineShapePinsTest {
                         }
                       }
 
-                      get doc "https://source.test/n2/doc/${id}" {
+                      get doc(id) "https://source.test/n2/doc/${id}" {
                         store doc
                       }
                     }

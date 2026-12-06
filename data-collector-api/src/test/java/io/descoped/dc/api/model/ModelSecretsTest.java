@@ -63,39 +63,40 @@ class ModelSecretsTest {
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, EXPRESSION, QUERY, new Eval(QUERY, BOUND, EXPRESSION),
-                new ResponseBody(), new StreamItems(StreamFormat.XML)));
+                new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(), new Reference("argument")));
         records.addAll(request.steps());
         return records;
     }
 
     private static Specification specification() {
-        Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put("password", TEMPLATE);
-        variables.put("token", EXPRESSION);
-        variables.put("unset", null);
+        Map<String, Value> parameters = new LinkedHashMap<>();
+        parameters.put("password", TEMPLATE);
+        parameters.put("token", EXPRESSION);
         JwtIdentity identity = new JwtIdentity("signer", MARKER, EXPRESSION, TEMPLATE, TEMPLATE, TEMPLATE,
                 ordered(entry("claim", TEMPLATE)));
         Login login = new Login("login", List.of(new LoginRequest(Method.POST, TEMPLATE,
                 ordered(entry("Authorization", List.of(TEMPLATE))), new Text(TEMPLATE, SIGN), null, List.of(),
                 List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(EXPRESSION))));
-        Request request = new Request(REQUEST, Method.POST, TEMPLATE, "login",
+        Request request = new Request(REQUEST, List.of(), Method.POST, TEMPLATE, "login",
                 ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))), new Text(TEMPLATE, SIGN),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
-                        new Call(FEED, ordered(entry("argument", QUERY)), List.of("required")),
+                        new Call(FEED, ordered(entry("argument", QUERY))),
                         new Items(QUERY, QUERY, ordered(entry("variable", QUERY)), List.of(
                                 new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", EXPRESSION))))),
                         new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
                         new Store(EXPRESSION, Map.of())));
-        Feed feed = new Feed(FEED, TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))),
+        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))),
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
-                List.of(new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))), List.of())),
+                List.of(new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
                 new Stop(QUERY, Comparison.LESS, new Eval(QUERY, BOUND, EXPRESSION)));
-        return new Specification("secrets", "Secrets", "secrets",
-                ordered(entry("Authorization", List.of(TEMPLATE))), variables, "certificates", List.of(identity), List.of(login),
+        return new Specification("secrets", "Secrets", new Template("secrets"),
+                parameters,
+                new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates"), List.of(identity),
+                List.of(login),
                 Models.functions(request, feed), REQUEST);
     }
 }

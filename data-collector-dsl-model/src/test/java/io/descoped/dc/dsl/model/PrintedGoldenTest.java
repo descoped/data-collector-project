@@ -20,10 +20,12 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.StatusRange;
@@ -70,46 +72,49 @@ class PrintedGoldenTest {
     }
 
     private static Specification model() {
-        Map<String, Value> variables = new LinkedHashMap<>();
-        variables.put("baseURL", new Template("https://example.org/api"));
-        variables.put(FIRST_PAGE, new Expression("1 + 0"));
-        variables.put(TOKEN, null);
-        variables.put("pageSize", new Literal(20L));
-        variables.put("below", new Literal(Long.MIN_VALUE));
-        variables.put("verbose", new Literal(true));
+        Map<String, Value> parameters = new LinkedHashMap<>();
+        parameters.put("host", new Template("example.org"));
+        parameters.put(FIRST_PAGE, new Expression("1 + 0"));
+        parameters.put("pageSize", new Literal(20L));
+        parameters.put("below", new Literal(Long.MIN_VALUE));
+        parameters.put("verbose", new Literal(true));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(grant(), loop(), links(), page(), download(), upload(), remove())) {
             functions.put(function.id(), function);
         }
-        return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", "every-kind",
-                Map.of("Accept", List.of(new Template("application/json"), new Expression("accept"))), variables,
-                "client-certs", List.of(new JwtIdentity(GRANT, "jwt-certs", new Expression("clientId"),
+        return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", new Template("every-kind-${host}"),
+                parameters, new Source(new Template("https://${host}/api"), Map.of("Accept",
+                List.of(new Template("application/json"), new Expression("accept"))), "client-certs"),
+                List.of(new JwtIdentity(GRANT, "jwt-certs", new Expression("clientId"),
                 new Template("https://example.org/"), new Template("read write"), new Literal(30L),
                 Map.of("resource", new Template("https://example.org/resource")))), List.of(), functions, GRANT);
     }
 
     private static Request grant() {
-        return new Request(GRANT, Method.POST, new Template("${baseURL}/token"), null, Map.of(),
+        return new Request(GRANT, List.of(), Method.POST, new Template("/token"), null, Map.of(),
                 new Form(new Template("grant_type=jwt&assertion=${JWT}"), new Sign(GRANT, "JWT")), null,
-                List.of(), List.of(new Call("loop", Map.of("accessToken", jq(".access_token")), List.of())));
+                List.of(), List.of(new Call("loop", Map.of(TOKEN, jq(".access_token")))));
     }
 
     // a feed of every request line, whose start is a value and whose pages stop by a comparison
     private static Feed loop() {
-        return new Feed("loop", new Template("${baseURL}/items?page=${fromPage}"), null,
+        Map<String, Query> arguments = new LinkedHashMap<>();
+        arguments.put(TOKEN, new Reference(TOKEN));
+        arguments.put(FROM_PAGE, new Reference(FROM_PAGE));
+        return new Feed("loop", List.of(TOKEN), new Template("/items?page=${fromPage}"), null,
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 200), new StatusRange(404, 404)), null)),
                 Start.of(FROM_PAGE, new Expression(FIRST_PAGE)),
-                List.of(new Call(PAGE, Map.of(), List.of(TOKEN))),
+                List.of(new Call(PAGE, arguments)),
                 new Next(FROM_PAGE, new Eval(jq(".page"), PAGE, new Expression("page + 1"))),
                 new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, jq(".pages")));
     }
 
     // a feed whose start is a request and whose pages end only when next gives nothing
     private static Feed links() {
-        return new Feed("links", new Expression("nextURL"), null, Map.of(), null, List.of(),
-                Start.get("nextURL", new Template("${baseURL}/first"), jq(".next")),
+        return new Feed("links", List.of(), new Expression("nextURL"), null, Map.of(), null, List.of(),
+                Start.get("nextURL", new Template("/first"), jq(".next")),
                 List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
                         Map.of())))), new Next("nextURL", jq(".next")), null);
     }
@@ -120,15 +125,18 @@ class PrintedGoldenTest {
         arguments.put("sum", new Eval(new LanguageQuery("jq", ".x | $v + $w", null, bindings()), "x",
                 new Expression("x + 1")));
         arguments.put("one", new Eval(null, null, new Expression("1")));
+        arguments.put("name", new Reference("name"));
+        arguments.put(TOKEN, new Reference(TOKEN));
+        arguments.put(ID, new Reference("key"));
         Items items = new Items(jq(".items[]"), new LanguageQuery("regex", "[0-9]+", jq(".id"), Map.of()),
                 Map.of("name", jq(".name")), List.of(
-                new Store(new Template("entry"), Map.of(ID, new Expression("position"))),
+                new Store(new Template("entry"), Map.of(ID, new Expression("key"))),
                 new Store(new Template("file-${id}"), Map.of()),
                 new Store(new Template("true"), Map.of("count", new Literal(-7L))),
                 new Store(new Literal(false), Map.of()),
-                new Each(jq(".parts[]"), List.of(new Call("part", arguments, List.of(TOKEN, ID)))),
+                new Each(jq(".parts[]"), List.of(new Call("part", arguments))),
                 new ProcessStep("processor", List.of("one", "two"))));
-        return new Request(PAGE, Method.GET, new Template("${baseURL}/items?page=${fromPage}"), null,
+        return new Request(PAGE, List.of(TOKEN, FROM_PAGE), Method.GET, new Template("/items?page=${fromPage}"), null,
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))), null, null,
                 List.of(new Accept(List.of(new StatusRange(200, 206)), null),
                         new Accept(List.of(new StatusRange(404, 404), new StatusRange(410, 410)),
@@ -145,23 +153,23 @@ class PrintedGoldenTest {
     }
 
     private static Request download() {
-        return new Request("download", Method.GET, new Expression("downloadURL"), null, Map.of(), null,
+        return new Request("download", List.of(), Method.GET, new Expression("downloadURL"), null, Map.of(), null,
                 new Retry(503, Duration.ofSeconds(15)), List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(
-                        new Store(new Expression("'file-' + position"), Map.of()))),
+                        new Store(new Expression("'file-' + key"), Map.of()))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery("xpath", "/entry/@id", null,
                         Map.of()), Map.of(), List.of(new Store(new Template("entry"), Map.of())))));
     }
 
     private static Request upload() {
-        return new Request("upload", Method.PUT, new Template("${baseURL}/upload"), null, Map.of(),
+        return new Request("upload", List.of(), Method.PUT, new Template("/upload"), null, Map.of(),
                 new Multipart(List.of(new Part("file", new Template("a.txt"), new Template("content"), "UTF-8"),
                         new Part("note", null, new Expression("note"), null))),
                 new Retry(429, Duration.ofMillis(1500)), List.of(), List.of());
     }
 
     private static Request remove() {
-        return new Request("remove", Method.DELETE, new Template("${baseURL}/items"), null, Map.of(),
+        return new Request("remove", List.of(), Method.DELETE, new Template("https://${host}/items"), null, Map.of(),
                 new Text(new Template("{\"all\": true}"), null), new Retry(503, Duration.ofHours(2)), List.of(),
                 List.of());
     }
