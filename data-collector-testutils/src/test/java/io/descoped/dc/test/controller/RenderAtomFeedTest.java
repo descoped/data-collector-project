@@ -19,7 +19,6 @@ class RenderAtomFeedTest {
         String output = atomFeedResource.renderAtomFeedAsXml("1000", 25, "-1");
         String xml = atomFeedResource.compactXml(output);
         xml = AbstractResource.prettyXml(xml);
-        System.out.printf("%s%n", xml);
         assertEquals(25, xml.split("<entry", -1).length - 1);
     }
 
