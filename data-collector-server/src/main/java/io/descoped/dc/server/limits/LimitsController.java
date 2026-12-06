@@ -81,16 +81,19 @@ public class LimitsController implements Controller {
             return;
         }
         if ("delete".equalsIgnoreCase(method)) {
-            if (HostLimits.host(name).isEmpty()) {
+            // cleared first, then the host read once, so the answer is one state: gone, no block, or cleared
+            boolean cleared = HostLimits.clearBlock(name);
+            Optional<HealthHostLimitsResource.Host> host = HostLimits.host(name);
+            if (host.isEmpty()) {
                 message(exchange, 404, "The host limiter holds nothing for that host");
                 return;
             }
-            if (!HostLimits.clearBlock(name)) {
+            if (!cleared) {
                 message(exchange, 409, "The host has no block in force");
                 return;
             }
             ObjectNode answer = JSON.createObjectNode();
-            HostLimits.host(name).ifPresent(host -> host(answer, host));
+            host(answer, host.get());
             send(exchange, 200, answer);
             return;
         }

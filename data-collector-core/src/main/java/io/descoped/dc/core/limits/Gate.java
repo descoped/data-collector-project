@@ -351,6 +351,11 @@ final class Gate {
     /**
      * Ends the block in force now, as its cool-down would: the next attempt probes the host at 1 at once. Every
      * attempt waiting looks again.
+     * <p>
+     * An operator's action ({@code DELETE /limits/<host>}), which {@link HostLimiters#clearBlock} logs at INFO: it tells
+     * the runs on the host nothing, as a block that lifts after its cool-down tells them nothing. No engine event is
+     * told, and no run's count of the blocks it met changes, so a run whose work on the host its blocks ended stays
+     * ended.
      *
      * @return {@code true} when a block was in force
      */

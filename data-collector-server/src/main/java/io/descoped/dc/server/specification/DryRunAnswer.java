@@ -72,7 +72,7 @@ final class DryRunAnswer {
     }
 
     // the limits that would hold for the host of the request: the caps, the start, the text's signals and the state
-    private static void limits(ObjectNode parent, DryRun.HostLimits limits) {
+    private static void limits(ObjectNode parent, DryRun.HostLimitsPreview limits) {
         if (limits == null) {
             parent.putNull("limits");
             return;

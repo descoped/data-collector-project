@@ -4,8 +4,8 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Limits;
@@ -14,19 +14,19 @@ import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.limits.Caps;
-import io.descoped.dc.core.limits.HostPreview;
-import io.descoped.dc.core.limits.HostRules;
-import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.limits.HostEvents;
 import io.descoped.dc.core.limits.HostLimiters;
+import io.descoped.dc.core.limits.HostPreview;
+import io.descoped.dc.core.limits.HostRules;
 import io.descoped.dc.core.limits.RunLimits;
-import io.descoped.dc.core.signing.RequestSigning;
-import io.descoped.dc.core.signing.SignerProviders;
-import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.signing.RequestSigning;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
@@ -342,12 +342,21 @@ public final class ModelEngine {
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
-        // every attempt of the run passes the limiter of its host; what the source allows is the caps of the host of
-        // its URL. A dry run sends nothing, and waits for nothing. Made last, after what can refuse the run, so a run
-        // that never starts never joins a host (it would hold its caps there for good)
-        RunLimits limits = rehearsal == null ? RunLimits.of(setup.limiters(), rules(setup.model().source(), source,
-                values, setup.parameters()), settings.places(), settings.limits(), new LimitEvents(events))
-                : RunLimits.NONE;
+        // every attempt of the run passes the limiter of its host; what the text says of each host is its rules there,
+        // filled in once from the source's URL as filled above. A dry run sends nothing, and waits for nothing: it is
+        // given the rules, or why they cannot be had, to show. Made last, after what can refuse the run, so a run that
+        // never starts never joins a host (it would hold its caps there for good)
+        RunLimits limits = RunLimits.NONE;
+        if (rehearsal == null) {
+            limits = RunLimits.of(setup.limiters(), rules(setup.model().source(), source, values, setup.parameters()),
+                    settings.places(), settings.limits(), new LimitEvents(events));
+        } else {
+            try {
+                rehearsal.hostRules(rules(setup.model().source(), source, values, setup.parameters()), null);
+            } catch (ExecutionException e) {
+                rehearsal.hostRules(Map.of(), e.getMessage());
+            }
+        }
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
                 limits, fetchers);
@@ -360,21 +369,13 @@ public final class ModelEngine {
         return new Parts(logins, functions, secrets, fetchers, limits);
     }
 
-    /**
-     * What a text says of each host a run may reach: the source's {@code limits} block for the host of its URL, and
-     * each {@code limits for} block for the host of its origin, filled in from the specification's parameters. A host
-     * the run never sends to joins no gate, so what the text says of it never limits it.
-     *
-     * @param source     the source of the specification, or {@code null}
-     * @param url        the URL of the source, filled in, or {@code null}
-     * @param values     what fills the origins
-     * @param parameters the values of the specification's parameters
-     * @return the rules, by host in lower case
-     * @throws ExecutionException when an origin of a {@code limits for} block, filled in, is not an origin, is for the
-     *                            host of the source's URL, or for the host of another such block
-     */
-    public static Map<String, HostRules> rules(Source source, String url, Values values,
-                                               Map<String, Object> parameters) {
+    // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits
+    // for block for the host of its origin, filled in from the specification's parameters, once. A host the run never
+    // sends to joins no gate, so what the text says of it never limits it. Throws an ExecutionException when an origin
+    // of a limits for block, filled in, is not an origin, is for the host of the source's URL, or for the host of
+    // another such block
+    private static Map<String, HostRules> rules(Source source, String url, Values values,
+                                                Map<String, Object> parameters) {
         if (source == null) {
             return Map.of();
         }
@@ -405,29 +406,25 @@ public final class ModelEngine {
     }
 
     /**
-     * The limits that would hold for the host of a request if a run of a model sent it now ({@link HostLimiters#preview}):
-     * what the model's text says of the host, with the places of a run of the configuration.
+     * The limits that would hold for the host of a request if a run sent it now ({@link HostLimiters#preview}): what
+     * the text says of the host, as a dry run filled it in ({@link Rehearsal.Outcome#hostRules()}), with the places of
+     * a run of the configuration. Nothing is filled in again.
      *
-     * @param model         the model
+     * @param rules         what the text says of each host, by host
      * @param configuration the configuration a run reads its places from
      * @param masking       what decides that a value is secret
-     * @param values        what fills the source's URL and the origins
-     * @param parameters    the values of the specification's parameters
      * @param url           the URL of the request, filled in
      * @param registry      the registry of the hosts
      * @return the limits, or {@code null} when the URL has no host
-     * @throws ExecutionException as {@link #rules} does
      */
-    public static HostPreview preview(Specification model, ConfigurationMap configuration, Masking masking,
-                                      Values values, Map<String, Object> parameters, String url,
-                                      HostLimiters registry) {
+    public static HostPreview preview(Map<String, HostRules> rules, ConfigurationMap configuration, Masking masking,
+                                      String url, HostLimiters registry) {
         String host = RunLimits.host(url);
         if (host == null) {
             return null;
         }
-        String source = model.source() == null ? null : values.fill(model.source().url(), parameters, "source.url");
-        HostRules said = rules(model.source(), source, values, parameters).getOrDefault(host, HostRules.NONE);
-        return registry.preview(host, said, Settings.of(configuration, masking).places());
+        return registry.preview(host, rules.getOrDefault(host, HostRules.NONE),
+                Settings.of(configuration, masking).places());
     }
 
     // a block of limits as the rules of its host: its caps, its start and its signals

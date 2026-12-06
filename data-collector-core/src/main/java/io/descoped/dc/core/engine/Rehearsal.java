@@ -2,6 +2,7 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.core.limits.HostRules;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,8 +14,9 @@ import java.util.Map;
 /**
  * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
  * items, in the page's order, each call a step makes, which is told here in place of running the called function, and
- * the URL of each request made, as a dry run shows it. The function's own request, and what its items store, are what
- * the setup's client and content store get. A run has none.
+ * the URL of each request made, as a dry run shows it, and what the text says of each host as the run filled it in.
+ * The function's own request, and what its items store, are what the setup's client and content store get. A run has
+ * none.
  */
 public final class Rehearsal implements Page.Listener {
 
@@ -47,14 +49,22 @@ public final class Rehearsal implements Page.Listener {
      * @param urls        the URL of each request made, by the request (the same object), as a dry run shows it: the
      *                    URL filled in, with each name that is secret, each setting and each call of a function
      *                    written as the mask
+     * @param hostRules   what the text says of each host, by host, filled in once as a run fills it; empty when the
+     *                    text says nothing, or when filling it in failed
+     * @param refused     why the limits of the text cannot be had (a {@code limits for} whose origin, filled in, is
+     *                    not an origin or names a host another block has), as a run would fail before its first
+     *                    request; or {@code null}
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
-                          Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls) {
+                          Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls,
+                          Map<String, HostRules> hostRules, String refused) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
     private final List<Called> calls = Collections.synchronizedList(new ArrayList<>());
     private final Map<Request, String> urls = Collections.synchronizedMap(new IdentityHashMap<>());
+    private volatile Map<String, HostRules> hostRules = Map.of();
+    private volatile String refused;
 
     Rehearsal() {
         // filled as the steps run
@@ -73,6 +83,12 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // what the steps did, once they have ended
+    // what the text says of each host, as the engine filled it in, or why it could not
+    void hostRules(Map<String, HostRules> rules, String why) {
+        this.hostRules = Map.copyOf(rules);
+        this.refused = why;
+    }
+
     Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
         Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
@@ -83,7 +99,8 @@ public final class Rehearsal implements Page.Listener {
         synchronized (positions) {
             synchronized (calls) {
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
-                        failure == null ? ends : null, failure == null ? keptPage : null, failure, shown);
+                        failure == null ? ends : null, failure == null ? keptPage : null, failure, shown, hostRules,
+                        refused);
             }
         }
     }

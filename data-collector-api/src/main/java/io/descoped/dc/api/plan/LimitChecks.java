@@ -23,16 +23,19 @@ import java.util.Set;
 
 /**
  * The checks of {@link ModelChecks} on the limits of the source: each block of limits says what it says once, and
- * consistently (a start under its cap, no status both busy and blocked, no status of success and none dc reads as busy
- * already); and each {@code limits for} block names, when its origin is written in full, an origin, another host than
- * the source's and than every other block's, and one a run reaches as far as the text says: the source's, one a login
- * lists, or that of a URL the text writes. When the origin of a URL is not known from its text (it reads a value
+ * consistently (a start under its cap, no status both busy and blocked, no status of success, none dc reads itself
+ * (401, 404 and 410) and none it reads as busy already); and each {@code limits for} block names, when its origin is written in full, an origin, another host than
+ * the source's and than every other block's, and one a run reaches as far as the text says: the host of the source,
+ * of an origin a login lists, or of a URL the text writes (by host, as the limiter keys its gates). When the origin of a URL is not known from its text (it reads a value
  * before its path), whether an origin is reached is not decided here. The findings are about the specification: no
  * address, and the field {@code source.limits} or {@code source.limitsFor[i]}.
  */
 final class LimitChecks {
 
     private static final Set<Integer> BUILT_IN_BUSY = Set.of(429, 503);
+
+    // the statuses dc reads itself, which no text may claim as busy or blocked
+    private static final Set<Integer> RESERVED = Set.of(401, 404, 410);
 
     private LimitChecks() {
     }
@@ -53,7 +56,7 @@ final class LimitChecks {
         }
         Origin own = source.url() instanceof Template template && !template.hasPlaceholders()
                 ? Origin.of(template.text()) : null;
-        Set<Origin> reached = reached(model, own);
+        Set<String> reached = reached(model, own);
         Map<String, Integer> hosts = new HashMap<>();
         for (int i = 0; i < source.limitsFor().size(); i++) {
             LimitsFor limits = source.limitsFor().get(i);
@@ -82,10 +85,10 @@ final class LimitChecks {
                         + " limits for block " + (before + 1) + ": a host has one block of limits");
                 continue;
             }
-            if (reached != null && !reached.contains(origin)) {
-                findings.error(ModelCheckCodes.LIMITS_UNREACHED_ORIGIN, null, field, what + " is for an origin no"
-                        + " request of the specification goes to: neither the source's, nor one a login lists, nor"
-                        + " that of a URL it writes");
+            if (reached != null && !reached.contains(origin.host())) {
+                findings.error(ModelCheckCodes.LIMITS_UNREACHED_ORIGIN, null, field, what + " is for a host no"
+                        + " request of the specification goes to: neither the source's, nor that of an origin a login"
+                        + " lists, nor that of a URL it writes");
             }
         }
     }
@@ -110,6 +113,14 @@ final class LimitChecks {
             if (status >= 200 && status < 400) {
                 findings.error(ModelCheckCodes.LIMITS_SUCCESS_STATUS, null, field, what + " reads the status "
                         + status + " as busy or blocked: an answer 2xx or 3xx is never a source's word on dc");
+            } else if (status == 401) {
+                findings.error(ModelCheckCodes.LIMITS_RESERVED_STATUS, null, field, what + " reads the status 401"
+                        + " as busy or blocked: a 401 is a login's to decide, which renews the login on it, and a 401"
+                        + " after the renewal is a refusal");
+            } else if (RESERVED.contains(status)) {
+                findings.error(ModelCheckCodes.LIMITS_RESERVED_STATUS, null, field, what + " reads the status "
+                        + status + " as busy or blocked: dc reads it as an answer, since what is asked for is not"
+                        + " there");
             }
         }
         for (Integer status : limits.busyWhen()) {
@@ -129,10 +140,11 @@ final class LimitChecks {
         };
     }
 
-    // the origins a run of the model reaches, as far as its text says, or null when the origin of one of its URLs
-    // (or of one a login lists) is not known from its text
-    private static Set<Origin> reached(Specification model, Origin source) {
-        Set<Origin> reached = new HashSet<>();
+    // the hosts a run of the model reaches, as far as its text says, or null when the origin of one of its URLs (or
+    // of one a login lists) is not known from its text; by host, as the limiter keys its gates: a scheme or a port
+    // does not make another host
+    private static Set<String> reached(Specification model, Origin source) {
+        Set<String> reached = new HashSet<>();
         List<Value> urls = new ArrayList<>();
         if (model.source() != null) {
             urls.add(model.source().url());
@@ -155,7 +167,7 @@ final class LimitChecks {
                 if (text == null || !Origin.isOrigin(text)) {
                     return null;
                 }
-                reached.add(Origin.of(text));
+                reached.add(Origin.of(text).host());
             }
         }
         for (Value url : urls) {
@@ -163,7 +175,7 @@ final class LimitChecks {
             if (origin == null) {
                 return null;
             }
-            reached.add(origin);
+            reached.add(origin.host());
         }
         return reached;
     }

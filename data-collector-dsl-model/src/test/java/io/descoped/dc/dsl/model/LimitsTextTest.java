@@ -161,8 +161,32 @@ class LimitsTextTest {
                 limits {
                   busy when status 204
                   blocked when status 302
+                  blocked when status 451
+                }""")));
+    }
+
+    @Test
+    void theStatusesDcReadsItselfAreRefusedInEitherLine() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_RESERVED_STATUS + " source.limits 6:5",
+                ModelCheckCodes.LIMITS_RESERVED_STATUS + " source.limits 6:5",
+                ModelCheckCodes.LIMITS_RESERVED_STATUS + " source.limits 6:5"), checks(source("""
+                limits {
+                  busy when status 401
+                  busy when status 404
+                  blocked when status 410
+                }""")));
+        assertEquals(List.of(ModelCheckCodes.LIMITS_RESERVED_STATUS + " source.limits 6:5",
+                ModelCheckCodes.LIMITS_RESERVED_STATUS + " source.limits 6:5"), checks(source("""
+                limits {
+                  blocked when status 401
                   blocked when status 404
                 }""")));
+        assertEquals(List.of(), checks(source("""
+                limits {
+                  busy when status 420
+                  blocked when status 403
+                  blocked when status 451
+                }""")), "403, 420 and 451 are the text's to say");
     }
 
     @Test
@@ -220,6 +244,14 @@ class LimitsTextTest {
                 limits for "https://files.example.no" {
                   at most 1 at once
                 }""")), "the origin of a URL the text writes");
+        assertEquals(List.of(), checks(source("""
+                limits for "http://files.example.no" {
+                  at most 1 at once
+                }""")), "the host of a URL the text writes, by another scheme");
+        assertEquals(List.of(), checks(source("""
+                limits for "https://files.example.no:8443" {
+                  at most 1 at once
+                }""")), "the host of a URL the text writes, by another port");
     }
 
     @Test

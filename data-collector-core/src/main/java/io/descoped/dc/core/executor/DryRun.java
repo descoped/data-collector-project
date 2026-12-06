@@ -22,15 +22,14 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.health.HealthHostLimitsResource;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
-import io.descoped.dc.core.engine.Rehearsal;
-import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.value.Values;
 
 import java.nio.ByteBuffer;
@@ -227,11 +226,12 @@ public final class DryRun {
      * @param busyWhen          the statuses the text says are busy, besides 429 and 503
      * @param blockedWhen       the statuses the text says are a block
      * @param blockedUnderBytes the size in bytes under which a 2xx answer is a block page, or {@code null} for none
-     * @param state             what the host limiter holds for the host now, or {@code null} when it holds nothing
+     * @param state             what the host limiter holds for the host now, or {@code null} when it holds nothing or
+     *                          the host is masked
      */
-    public record HostLimits(String host, Integer atOnce, Long spacingMillis, Integer start, List<Integer> busyWhen,
-                             List<Integer> blockedWhen, Long blockedUnderBytes,
-                             HealthHostLimitsResource.Host state) {
+    public record HostLimitsPreview(String host, Integer atOnce, Long spacingMillis, Integer start,
+                                    List<Integer> busyWhen, List<Integer> blockedWhen, Long blockedUnderBytes,
+                                    HealthHostLimitsResource.Host state) {
     }
 
     /**
@@ -256,7 +256,7 @@ public final class DryRun {
      */
     public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
                          Object next, boolean endOfStream, Boolean ends, String keptPage,
-                         String failure, HostLimits limits) {
+                         String failure, HostLimitsPreview limits) {
     }
 
     /**
@@ -317,26 +317,24 @@ public final class DryRun {
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         Result result = result(model, function, outcome, client, store, secrets);
         return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),
-                result.endOfStream(), result.ends(), result.keptPage(), result.failure(), limits(model,
-                configurationMap, secrets, read, values, client, result.request()));
+                result.endOfStream(), result.ends(), result.keptPage(), result.failure(), limits(outcome,
+                configurationMap, secrets, client, result.request()));
     }
 
     // the limits that would hold for the host of the request the saved response answered, as the server's tasks
     // share the host limiter; the host is masked when the URL as shown does not show it
-    private static HostLimits limits(Specification model, ConfigurationMap configuration, Secrets secrets,
-                                     Values values, Map<String, Object> parameters, DryRunClient client,
-                                     SentRequest shown) {
+    private static HostLimitsPreview limits(Rehearsal.Outcome outcome, ConfigurationMap configuration,
+                                            Secrets secrets, DryRunClient client, SentRequest shown) {
         io.descoped.dc.api.http.Request answered = client.answered();
         if (answered == null || shown == null) {
             return null;
         }
-        HostPreview preview;
-        try {
-            preview = ModelEngine.preview(model, configuration, secrets.masking(), values, parameters,
-                    answered.url(), HostLimiters.shared());
-        } catch (ExecutionException e) {
-            throw new DryRunRefusedException(e.getMessage());
+        if (outcome.refused() != null) {
+            throw new DryRunRefusedException(outcome.refused());
         }
+        // what the text says of the hosts, as the dry run filled it in: nothing is filled in again
+        HostPreview preview = ModelEngine.preview(outcome.hostRules(), configuration, secrets.masking(),
+                answered.url(), HostLimiters.shared());
         if (preview == null) {
             return null;
         }
@@ -344,7 +342,7 @@ public final class DryRun {
         boolean shownHost = preview.host().equals(RunLimits.host(shown.url()));
         Caps caps = preview.caps();
         Signals signals = preview.signals();
-        return new HostLimits(shownHost ? preview.host() : Masking.MASK, caps.atOnce(),
+        return new HostLimitsPreview(shownHost ? preview.host() : Masking.MASK, caps.atOnce(),
                 caps.minSpacing() == null ? null : caps.minSpacing().toMillis(),
                 preview.start(), signals.busy().stream().sorted().toList(),
                 signals.blocked().stream().sorted().toList(),

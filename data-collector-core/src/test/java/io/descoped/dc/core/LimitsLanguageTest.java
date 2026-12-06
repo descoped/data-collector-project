@@ -154,6 +154,62 @@ class LimitsLanguageTest {
         }
     }
 
+    // The size of a block page is read in the content of the run's own requests alone: a login's short token answer on
+    // the same host, and a 204, which has no body, are no blocks; the documents, padded above a kilobyte, are content
+    @Test
+    @Timeout(60)
+    void thatTheSizeIsNotReadInALoginsAnswerNorInABodilessOne() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure("data.collector.worker.threads", "2");
+            HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
+            engineCase.listen(limits);
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/token" -> Answer.json("{\"access_token\": \"tok\"}");
+                case "/items" -> Answer.json(padded(items(6)));
+                case "/docs/3" -> new Answer(204, null, new byte[0], Duration.ZERO);
+                default -> Answer.json(padded("{\"id\": 1}"));
+            });
+
+            Ending ending = engineCase.run("""
+                    specification LIMITED "size" {
+                      uses api 1, jq 1
+                      topic "size"
+                      source "https://source.test" {
+                        limits {
+                          blocked when body under 1 KB
+                        }
+                      }
+
+                      auth api {
+                        post "https://source.test/token" {
+                          body form "grant_type=client_credentials"
+                          next token = jq '.access_token'
+                        }
+                        header X-Session = "Bearer ${token}"
+                      }
+
+                      get list "/items" {
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                          call doc(id = jq '.id')
+                        }
+                      }
+
+                      get doc(id) "/docs/${id}" {
+                        auth api
+                        accept 200, 204
+                        store doc
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of(), limits.blocked);
+            assertEquals(1, documentRequests(engineCase, "/token").size());
+            assertEquals(positions(6), engineCase.positions("size"));
+        }
+    }
+
     // start with 1 at once under at most 4: the host starts at one, the first window of answers (five) one at a time,
     // then learns up, never past four
     @Test

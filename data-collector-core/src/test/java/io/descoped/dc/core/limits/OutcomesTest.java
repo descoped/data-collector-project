@@ -18,6 +18,7 @@ import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -139,6 +140,19 @@ class OutcomesTest {
                 signals, NOW).outcome(), "only an answer 2xx is a block page by its size");
         assertEquals(Outcome.OK, Outcomes.of(OptionalInt.empty(), Map.of(), null, new byte[0], 0, List.of(), false,
                 signals, NOW).outcome(), "a fetch without a status is no block page by its size");
+        for (int bodiless : List.of(204, 205)) {
+            assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(bodiless), Map.of(), null, new byte[0], 0, List.of(),
+                    false, signals, NOW).outcome(), bodiless + " has no body: never a block page by its size");
+        }
+        Signals login = signals.ofALogin();
+        assertEquals(0, login.blockedUnderBytes(), "a login's answer is never read by its size");
+        assertEquals(signals.busy(), login.busy());
+        assertEquals(signals.blocked(), login.blocked(), "the statuses hold for a login's request too");
+        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(200), Map.of(), "application/json", JSON, 40, List.of(), false,
+                login, NOW).outcome(), "a short token");
+        assertEquals(Outcome.BLOCKED, Outcomes.of(OptionalInt.of(451), Map.of(), null, JSON, 40, List.of(), false,
+                login, NOW).outcome());
+        assertSame(Signals.NONE, Signals.NONE.ofALogin());
     }
 
     @Test

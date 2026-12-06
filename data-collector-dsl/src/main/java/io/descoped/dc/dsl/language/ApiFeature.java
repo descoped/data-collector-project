@@ -239,18 +239,19 @@ public final class ApiFeature {
                 .means("A status the host answers to say slow down, besides 429 and 503, which dc reads as busy"
                         + " already: the limiter cuts the host, and pauses it until a Retry-After the answer gives.")
                 .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
-                        "limits.success-status", "limits.built-in-busy").build());
+                        "limits.success-status", "limits.reserved-status", "limits.built-in-busy").build());
         words.add(word(BLOCKED, LIMITS, LIMIT_GROUP, 0)
                 .follows(keyword("when"), choice(
                         List.of(keyword("status"), slot("number", "a status code from 100 to 599")),
                         List.of(keyword("body"), keyword("under"), slot("number", "a size, a whole number from 1"),
                                 keyword("KB"))))
-                .means("What tells that the host has blocked dc: an answer with the status, or a 2xx answer whose"
-                        + " body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not"
-                        + " content. The request fails, and the host is stopped until its cool-down ends; the size"
-                        + " once.")
+                .means("What tells that the host has blocked dc: an answer with the status, or a 2xx answer"
+                        + " (but a 204 or a 205, which has no body) whose body is smaller than the size, in kilobytes"
+                        + " of 1024 bytes, which is a block page and not content; the size holds for every request of"
+                        + " the run to the host but a login's. The request fails, and the host is stopped until its"
+                        + " cool-down ends; the size once.")
                 .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
-                        "limits.success-status").build());
+                        "limits.success-status", "limits.reserved-status").build());
         // an identity
         words.add(word("bundle", IDENTITY, "identity line", 0).required().once()
                 .follows(slot(STRING, "the name of a certificate bundle; plain text"))
@@ -580,14 +581,16 @@ public final class ApiFeature {
                 new DiagnosticCode("limits.own-host", "A limits for the host of the source's URL, whose limits are"
                         + " the source's own block."),
                 new DiagnosticCode("limits.duplicate-host", "Two limits for blocks for one host."),
-                new DiagnosticCode("limits.unreached-origin", "A limits for an origin that, as far as the text says,"
-                        + " no request goes to: neither the source's, nor one a login lists, nor that of a URL it"
-                        + " writes."),
+                new DiagnosticCode("limits.unreached-origin", "A limits for an origin whose host, as far as the text"
+                        + " says, no request goes to: neither the source's, nor that of an origin a login lists, nor"
+                        + " that of a URL it writes."),
                 new DiagnosticCode("limits.busy-and-blocked", "One status in both busy when and blocked when of a"
                         + " block."),
                 new DiagnosticCode("limits.success-status", "A status 2xx or 3xx in busy when or blocked when."),
                 new DiagnosticCode("limits.built-in-busy", "429 or 503 in busy when: dc reads both as busy"
                         + " already."),
+                new DiagnosticCode("limits.reserved-status", "401, 404 or 410 in busy when or blocked when: dc reads"
+                        + " them itself, a 401 by the login it renews, a 404 or 410 as an answer."),
                 new DiagnosticCode("fetch.unknown", "A fetch with that names http, which is never named, or a name"
                         + " that is not a fetcher dc has."),
                 new DiagnosticCode("fetch.credentials", "A request through another fetcher than http that names a"

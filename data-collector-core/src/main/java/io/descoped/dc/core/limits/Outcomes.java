@@ -18,8 +18,8 @@ import java.util.concurrent.TimeoutException;
  * <ul>
  * <li>{@link Outcome#BLOCKED}: a {@code cf-mitigated} header, whatever the status; a status the text says is a block
  * ({@code blocked when status}); an answer 2xx that is HTML (by its {@code Content-Type}, or by its first bytes) to a
- * request whose {@code Accept} takes only JSON or XML; or an answer 2xx smaller than the text says content is
- * ({@code blocked when body under});</li>
+ * request whose {@code Accept} takes only JSON or XML; or an answer 2xx, but a 204 or a 205, which has no body,
+ * smaller than the text says content is ({@code blocked when body under});</li>
  * <li>{@link Outcome#OK}: 2xx, 3xx, 404 and 410, and a fetch without a status;</li>
  * <li>{@link Outcome#BUSY_TOLD}: 429, 503 and a status the text says is busy ({@code busy when status}) with a
  * {@code Retry-After} of seconds or a date; {@link Outcome#BUSY}: those without one, 500, 502 and 504, and an attempt
@@ -73,7 +73,7 @@ public final class Outcomes {
         if (code >= 200 && code < 300 && acceptsOnlyJsonOrXml(accepts) && isHtml(contentType, firstBytes)) {
             return Answer.of(Outcome.BLOCKED, "HTML to a request that accepts only JSON or XML");
         }
-        if (code >= 200 && code < 300 && size < signals.blockedUnderBytes()) {
+        if (code >= 200 && code < 300 && code != 204 && code != 205 && size < signals.blockedUnderBytes()) {
             return Answer.of(Outcome.BLOCKED, "an answer " + code + " smaller than the text says content is");
         }
         return switch (code) {

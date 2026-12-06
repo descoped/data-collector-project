@@ -2,17 +2,20 @@ package io.descoped.dc.samples.engine;
 
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.samples.functions.TestFunctions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,5 +96,37 @@ class FunctionsTest {
             assertFalse(String.valueOf(failure.getCause()).contains(TestFunctions.FAILURE));
             assertTrue(source.requests().isEmpty());
         }
+    }
+
+    // a dry run fills the source's URL once, as a run does: the limits it shows are what the text says of the host as
+    // the dry run filled it in, never filled in again, so a function the URL calls is called once
+    @Test
+    @Timeout(60)
+    void thatADryRunFillsTheSourceOnce() {
+        String text = """
+                specification FUNCTIONS "functions" {
+                  uses api 1, sign 1
+                  topic "functions"
+
+                  source "https://api.example.test/${sign.hmac('x')}" {
+                    limits {
+                      at most 2 at once
+                    }
+                  }
+
+                  get page "/items" {
+                  }
+                }
+                """;
+        TestFunctions.HMAC_CALLS.set(0);
+
+        DryRun.Result result = DryRun.run(ExampleSpecifications.read("functions.dc", text), "page",
+                new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")),
+                        "{}".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
+
+        assertNull(result.failure(), result.failure());
+        assertEquals(1, TestFunctions.HMAC_CALLS.get(), "the source's URL is filled in once");
+        assertEquals("api.example.test", result.limits().host());
+        assertEquals(2, result.limits().atOnce());
     }
 }

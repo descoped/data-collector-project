@@ -387,8 +387,10 @@ request's login is the login's expiry, `OTHER`); a `cf-mitigated` header, or a 2
 its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML, `BLOCKED`; anything else `OTHER`.
 The text of the run adds its own signals for the host (`Signals`, which `RunLimits.signals` gives the request): a
 `blocked when status` is `BLOCKED`, a `busy when status` is `BUSY_TOLD` or `BUSY` as a 429 is, and a 2xx answer under
-the `blocked when body under` size `BLOCKED`; each run's signals read its own answers, while what they cause is the
-host's. A status the request's `accept` takes is still its kind. A host whose first run says `start with n at once`
+the `blocked when body under` size `BLOCKED` (but a 204 or a 205, and never the answer of a login's request, which
+`Signals.ofALogin` reads with the statuses alone); each run's signals read its own answers, while what they cause is
+the host's. A dry run is given the rules as the engine filled them in (`Rehearsal.Outcome.hostRules`), and fills
+nothing in again to show them. A status the request's `accept` takes is still its kind. A host whose first run says `start with n at once`
 starts at n in slow start and learns up to the caps (`Controller.startingWith`); one whose first run declares
 `at most n at once` starts at n and recovers to n (`Controller.declared`); one that says neither starts at the run's
 places (`data.collector.worker.threads`, `Controller.startingAt`), and cuts on the first bad signal; each grows back
@@ -429,7 +431,9 @@ the last 5 minutes, measured again with at most 2 in flight when it was not refr
 is a tenth of the host's answers in 2 minutes plus 3, or plus the places of the runs registered on the host together
 when they are more (`onRetryAllowance`, which the gate gives as runs join and leave), so the first attempts at once of
 every run on the host may each be retried. Every constant is in `Defaults`, with its source. A block is cleared before
-its cool-down only by an operator (`onClear`): the host is then as after the cool-down.
+its cool-down only by an operator (`onClear`): the host is then as after the cool-down. Clearing tells the runs
+nothing: it is logged at INFO, no engine event is told, and no run's count of the blocks it met changes, so a run
+whose work on the host its blocks ended stays ended.
 
 The parts of the engine, each in a class of its own:
 

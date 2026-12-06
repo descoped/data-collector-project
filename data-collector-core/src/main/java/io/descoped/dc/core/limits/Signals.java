@@ -7,7 +7,8 @@ import java.util.Set;
  * How a host speaks, as a text says it ({@code busy when status}, {@code blocked when status},
  * {@code blocked when body under}): what {@link Outcomes} reads in the answers of the host to the requests of that
  * text's run, besides what dc reads in every answer. The signals of one run decide how its own answers are read; what
- * they cause (a cut, a pause, a block) is the host's.
+ * they cause (a cut, a pause, a block) is the host's. The size is never read in the answer of a login's request, which
+ * carries its own lines alone ({@link #ofALogin()}), nor in an answer without a body (204, 205).
  *
  * @param busy              the statuses that say "slow down", besides 429 and 503
  * @param blocked           the statuses that say the host blocked dc
@@ -35,5 +36,15 @@ public record Signals(Set<Integer> busy, Set<Integer> blocked, long blockedUnder
         if (blockedUnderBytes < 0) {
             throw new IllegalArgumentException("The size of a block page is not negative: " + blockedUnderBytes);
         }
+    }
+
+    /**
+     * The signals a login's request is read with: the statuses alone. A login carries its own lines alone, and its
+     * answer (a token) is short content, never a block page by its size.
+     *
+     * @return the signals without the size
+     */
+    public Signals ofALogin() {
+        return blockedUnderBytes == 0 ? this : new Signals(busy, blocked, 0);
     }
 }

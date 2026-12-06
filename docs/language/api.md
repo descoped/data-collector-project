@@ -249,8 +249,14 @@ source "https://www.example.no" {
   reads as busy already (`limits.built-in-busy`): such an answer is a busy source, as below. A line for each status.
 - **`blocked when status n`** names a status that means the source has blocked dc, and **`blocked when body under n
   KB`** says that a `2xx` answer smaller than `n` kilobytes (of 1024 bytes) is a block page, not content: either is a
-  block, as below. A line for each status; the size once. One status is never both busy and blocked
-  (`limits.busy-and-blocked`), and a `2xx` or `3xx` status is neither (`limits.success-status`).
+  block, as below. A line for each status; the size once. The statuses hold for every request of the run to the host,
+  a login's too. The size holds for every other request of the run to the host, never for a login's, which carries
+  its own lines alone (its answer, a token, is short content), and never for a `204` or a `205`, which have no body.
+- **What a text cannot claim.** One status is never both busy and blocked (`limits.busy-and-blocked`). Some statuses
+  dc reads itself, and a text names them in neither line: a `2xx` or `3xx`, which is content or a redirect
+  (`limits.success-status`); a `401`, which renews the request's login and is a refusal after the renewal, a `404` and
+  a `410`, which are answers: what is asked for is not there (`limits.reserved-status`); and, in `busy when`, `429`
+  and `503`, which are busy already (`limits.built-in-busy`).
 - **Many tasks on one host.** The limiter of a host is shared by every run that reaches it in a server, and each
   text speaks for its own requests. The caps combine to the strictest: the host's limit is under the lowest
   `at most n at once` and the slowest `per second` of every running task that names the host, and a task that ends
@@ -856,10 +862,12 @@ it cannot do what it says, and a warning when it is legal and probably a mistake
   value. One name is one value.
 - `check.too-large`: more than 100 000 steps along the call paths of the model, or an address more than 1 000
   segments deep.
-- `limits.*`: a block of limits that starts above its cap, names one status both busy and blocked, a `2xx` or `3xx`
-  as either, or `429` or `503` as busy; a `limits for`, written in full, that is not for an origin, is for the host
-  of the source's URL or of another `limits for`, or for an origin that, as far as the text says, no request goes to:
-  neither the source's, nor one a login lists, nor that of a URL the text writes. A URL whose origin reads a value
+- `limits.*`: a block of limits that starts above its cap, names one status both busy and blocked, a `2xx` or `3xx`,
+  a `401`, `404` or `410` as either, or `429` or `503` as busy; a `limits for`, written in full, that is not for an
+  origin, is for the host of the source's URL or of another `limits for`, or for a host that, as far as the text says,
+  no request goes to: neither the source's, nor that of an origin a login lists, nor that of a URL the text writes. It
+  compares hosts, as the limiter does: `limits for "http://files.example.no"` holds for requests to
+  `https://files.example.no:8443/...`. A URL whose origin reads a value
   may go anywhere, so with one in the text that last check is left to the run: a `limits for` the run never sends to
   limits nothing. The run checks a `limits for` whose origin reads a value as it fills it in, and fails before the
   first request when it is not an origin or names a host another block has.
@@ -1110,7 +1118,7 @@ Besides [the core's](core.md#slots):
 | `at` | `limits`, the lines | `"at" "most" number ( "at" "once" \| "per" ( "second" \| "minute" ) )` |  | A cap of the host the limiter never passes: at most so many requests in flight at once, or started in a second or a minute, spaced evenly; each kind once. With several tasks on one host the strictest cap of them holds. |
 | `start` | `limits`, the lines | `"start" "with" number "at" "once"` | once | Where the limiter starts the host when it knows nothing of it yet, and learns from there; at most the cap at once. Without it, a host with a cap at once starts at the cap, and one without at the run's threads. |
 | `busy` | `limits`, the lines | `"busy" "when" "status" number` |  | A status the host answers to say slow down, besides 429 and 503, which dc reads as busy already: the limiter cuts the host, and pauses it until a Retry-After the answer gives. |
-| `blocked` | `limits`, the lines | `"blocked" "when" ( "status" number \| "body" "under" number "KB" )` |  | What tells that the host has blocked dc: an answer with the status, or a 2xx answer whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content. The request fails, and the host is stopped until its cool-down ends; the size once. |
+| `blocked` | `limits`, the lines | `"blocked" "when" ( "status" number \| "body" "under" number "KB" )` |  | What tells that the host has blocked dc: an answer with the status, or a 2xx answer (but a 204 or a 205, which has no body) whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content; the size holds for every request of the run to the host but a login's. The request fails, and the host is stopped until its cool-down ends; the size once. |
 | `bundle` | `identity`, the lines | `"bundle" string` | required; once | The bundle whose key signs the grant and whose certificates its header holds. |
 | `issuer` | `identity`, the lines | `"issuer" value` | required; once | The issuer of the grant, its iss. |
 | `audience` | `identity`, the lines | `"audience" value` | required; once | The audience of the grant, its aud. |
@@ -1224,10 +1232,11 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `limits.not-an-origin` | A limits for, written in full, that is not for an origin. |
 | `limits.own-host` | A limits for the host of the source's URL, whose limits are the source's own block. |
 | `limits.duplicate-host` | Two limits for blocks for one host. |
-| `limits.unreached-origin` | A limits for an origin that, as far as the text says, no request goes to: neither the source's, nor one a login lists, nor that of a URL it writes. |
+| `limits.unreached-origin` | A limits for an origin whose host, as far as the text says, no request goes to: neither the source's, nor that of an origin a login lists, nor that of a URL it writes. |
 | `limits.busy-and-blocked` | One status in both busy when and blocked when of a block. |
 | `limits.success-status` | A status 2xx or 3xx in busy when or blocked when. |
 | `limits.built-in-busy` | 429 or 503 in busy when: dc reads both as busy already. |
+| `limits.reserved-status` | 401, 404 or 410 in busy when or blocked when: dc reads them itself, a 401 by the login it renews, a 404 or 410 as an answer. |
 | `fetch.unknown` | A fetch with that names http, which is never named, or a name that is not a fetcher dc has. |
 | `fetch.credentials` | A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own. |
 | `lower.body-not-sent` | A get or a delete with a body. |

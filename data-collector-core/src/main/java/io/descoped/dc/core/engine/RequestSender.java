@@ -25,6 +25,7 @@ import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
 import io.descoped.dc.core.limits.RetryAfter;
 import io.descoped.dc.core.limits.RunLimits;
+import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
@@ -293,7 +294,7 @@ final class RequestSender {
         fill(own, variables, function.headers(), "headers");
         String url = url(values.fill(function.url(), variables, "url"));
         if (ofALogin) {
-            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null);
+            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request; neither
@@ -318,7 +319,7 @@ final class RequestSender {
             signer = sourceSigner;
         }
         return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer, own,
-                variables));
+                variables), false);
     }
 
     // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
@@ -479,12 +480,14 @@ final class RequestSender {
         private final Signer signer;
         // the fetch through another fetcher than http, or null for http
         private final Fetching fetching;
+        // whether it is a request of a login, which the size of a block page never reads
+        private final boolean ofALogin;
         // the bytes of the body as a signer or a fetcher reads them, read once for every attempt of the request
         private byte[] bodyBytes;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
                  List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
-                 Signer signer, Fetching fetching) {
+                 Signer signer, Fetching fetching, boolean ofALogin) {
             this.function = function;
             this.variables = variables;
             this.body = body;
@@ -493,6 +496,7 @@ final class RequestSender {
             this.url = url;
             this.signer = signer;
             this.fetching = fetching;
+            this.ofALogin = ofALogin;
         }
 
         // the bytes of the body, read once; empty for a request without one
@@ -794,8 +798,9 @@ final class RequestSender {
                     .flatMap(header -> header.getValue().stream()).toList();
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
+            Signals signals = limits.signals(request.url());
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
-                    accepts, renews, limits.signals(request.url()), Instant.now());
+                    accepts, renews, prepared.ofALogin ? signals.ofALogin() : signals, Instant.now());
         }
 
         // the size of an answer's body: of its body, or of the file of an item stream it was written to

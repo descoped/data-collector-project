@@ -278,9 +278,11 @@ may change. Every such change is listed here.
   a kind once, each status once (`model.duplicate-limit`, `syntax.repeated` for `start with`), each number in its range
   (`model.out-of-range`). The checks of the model (`limits.*`) refuse a `start with` above the block's cap
   (`limits.start-above-cap`), a status both busy and blocked (`limits.busy-and-blocked`), a 2xx or 3xx as either
-  (`limits.success-status`), 429 or 503 as busy (`limits.built-in-busy`), and a `limits for` that is not for an origin
-  (`limits.not-an-origin`), is for the source's host (`limits.own-host`) or another block's (`limits.duplicate-host`),
-  or, as far as the text says, for an origin no request goes to (`limits.unreached-origin`). A text's caps combine with
+  (`limits.success-status`), a 401, 404 or 410 as either, which dc reads itself (`limits.reserved-status`), 429 or 503
+  as busy (`limits.built-in-busy`), and a `limits for` that is not for an origin (`limits.not-an-origin`), is for the
+  source's host (`limits.own-host`) or another block's (`limits.duplicate-host`), or, as far as the text says, for a
+  host no request goes to (`limits.unreached-origin`); hosts are compared, not origins, as the limiter keys its gates.
+  The size of a block page is never read in a login's answer, nor in a 204 or a 205. A text's caps combine with
   those of the tasks running on the host, the strictest of each, and its signals read its own answers, while what they
   cause is the host's. A request waits its turn in the order the requests come, and a stop ends the wait at once. The
   model holds them as `Source.limits()` and `Source.limitsFor()` (`Limits`, `LimitsFor`, `Rate`, data-collector-api),

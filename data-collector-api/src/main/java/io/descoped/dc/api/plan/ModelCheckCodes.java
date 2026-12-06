@@ -146,8 +146,9 @@ public final class ModelCheckCodes {
     public static final String LIMITS_DUPLICATE_HOST = "limits.duplicate-host";
 
     /**
-     * A {@code limits for} block whose origin, as far as the text says, no request of a run reaches: neither the
-     * source's, nor one a login lists, nor that of a URL the text writes. dc never limits a host it does not send to.
+     * A {@code limits for} block whose host, as far as the text says, no request of a run reaches: neither the
+     * source's, nor that of an origin a login lists, nor that of a URL the text writes; hosts are compared, as the
+     * limiter keys its gates, so a scheme or a port does not make another. dc never limits a host it does not send to.
      */
     public static final String LIMITS_UNREACHED_ORIGIN = "limits.unreached-origin";
 
@@ -166,6 +167,13 @@ public final class ModelCheckCodes {
      * 429 or 503 in {@code busy when status}: dc reads both as busy already.
      */
     public static final String LIMITS_BUILT_IN_BUSY = "limits.built-in-busy";
+
+    /**
+     * 401, 404 or 410 in {@code busy when status} or {@code blocked when status}: dc reads them itself, and a text
+     * cannot claim them. A 401 is a login's to decide (it renews the login, or is a refusal after the renewal), and a
+     * 404 or a 410 is an answer: what is asked for is not there.
+     */
+    public static final String LIMITS_RESERVED_STATUS = "limits.reserved-status";
 
     /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},
