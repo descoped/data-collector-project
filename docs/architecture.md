@@ -1,7 +1,7 @@
 # Architecture
 
 This document describes how Data Collector (dc) is built: its modules, how a specification runs, the server, and
-the metrics it exports. A specification is written in the [specification language](specification-language.md), which
+the metrics it exports. A specification is written in the [specification language](language/README.md), which
 also says what each part of a specification does when it runs. For running the server see [Getting started](getting-started.md), [REST API](rest-api.md) and [Administration](administration.md). For
 building, testing and extending dc see the [Developer guide](developer-guide.md).
 
@@ -40,15 +40,15 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
 | `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
-| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed. It depends on nothing but the JDK. See [Specification language](specification-language.md). |
-| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [Specification language](specification-language.md#reading-a-text-into-the-model) and [Printing a model](specification-language.md#printing-a-model). |
+| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed; the tables of the language, the words of the core and of `api` as data (`io.descoped.dc.dsl.language`), which the parser reads and which write the JSON document of each feature (`FeatureDocument`) and the tables of its Markdown document (`FeatureTables`). It depends on nothing but the JDK. See [Specification language](language/README.md). |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [The language in Java](developer-guide.md#reading-a-text-into-the-model) and [Printing a model](developer-guide.md#printing-a-model). |
 | `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the values of a specification and the functions deployments give (`io.descoped.dc.core.value`, not exported), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
-| `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [Specification language](specification-language.md#queries). |
+| `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [css 1](language/css.md). |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
-| `data-collector-server` | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
-| `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles. |
+| `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
+| `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, and the check of the language's documents against their JSON Schema (`JsonSchemaCheck`). |
 | `data-collector-samples` | none | Example specifications run as tests. Not published. |
 
 ### Module dependencies
@@ -131,7 +131,7 @@ The providers are never `requires`d. They are found with `ServiceLoader`, throug
 
 ### The model of a specification
 
-A specification is a text of the [specification language](specification-language.md). `SpecificationReader`
+A specification is a text of the [specification language](language/README.md). `SpecificationReader`
 (`data-collector-dsl-model`) reads it into the model of `io.descoped.dc.api.model`: the specification with its topic,
 parameters, source (`Source`: a URL, headers and a certificate), identities and logins (`Login`, its `LoginRequest`s
 and its headers), its functions (`Request`, and `Feed` with its `Start`, `Next` and `Stop`, each with the names of its
@@ -170,7 +170,7 @@ find; the warnings of an earlier step come first:
    (`spec.not-in-uses`). The features dc has are `LanguageFeatures` (`io.descoped.dc.core.language`): the core and
    `api` of the tables of data-collector-dsl, each query language and each provider of functions. The field is
    `uses[feature]`, or `uses`, which the server places at the `uses` line. See
-   [Specification language](specification-language.md#core-and-features).
+   [Specification language](language/README.md).
 2. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
    `ModelCheckCodes`): whether the records of the model fit together, as far as its structure decides it (the start
    function and the target of each call are functions of the specification, no cycle of calls, a signed body names an
@@ -179,7 +179,7 @@ find; the warnings of an earlier step come first:
    split of `items` directly in a request, each call gives the parameters of its function and nothing else, the start
    function takes none, no name is two values, `key` and the settings of a task are no parameter's name, and a URL
    written with `/` first has a source). A function nothing reaches and header names that differ only in case are
-   warnings. See [Specification language](specification-language.md#checks-on-the-model).
+   warnings. See [Specification language](language/api.md#checks-on-the-model).
 3. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
    although the records fit together. A query of a language the `uses` does not name (`spec.not-in-uses`, the one code of
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
@@ -209,7 +209,7 @@ find; the warnings of an earlier step come first:
    and `var` lines, nothing of its caller) (`variable.unset`); a feed's URL must read its paging value
    (`variable.paging-unread`). A setting is never a finding, and nothing after a `process` step in its function is.
    Each login a reached request uses is checked once, in its own scope: the specification's parameters and the
-   `next` values of its requests before. See [Specification language](specification-language.md#a-variable-that-is-not-set).
+   `next` values of its requests before. See [Specification language](language/api.md#a-variable-that-is-not-set).
 
 | Code | When |
 |---|---|
@@ -341,10 +341,10 @@ The parts of the engine, each in a class of its own:
 | Class | Does |
 |---|---|
 | `ModelEngine` | the run: the start function, in the run's group, with the parameters' values; the parameters' values and the topic, which `build()` and a dry run call; the names a specification makes secret, in the run and in each function (`Secrets`) |
-| `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](specification-language.md#steps)); with the task's `debug`, each response it fetches is logged |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers (the source's, filled from the parameters, then the login's, then its own), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](specification-language.md#requests)); a `401` to a request with a login renews the login and sends it again once |
-| `Logins` | the logins of a run ([Logins](specification-language.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
-| `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](specification-language.md#feeds)) |
+| `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](language/api.md#steps)); with the task's `debug`, each response it fetches is logged |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers (the source's, filled from the parameters, then the login's, then its own), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once |
+| `Logins` | the logins of a run ([Logins](language/api.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
+| `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](language/api.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
 | `StreamWriter`, `Slot` | the one writer of the stream ([The content stream](#the-content-stream)) |
 | `QueryRunner`, `Processes` | queries (and the whole number a `next` adds) and `process` steps, on plain values; a value is filled in by `Values` (`io.descoped.dc.core.value`) |
@@ -359,7 +359,7 @@ function have ended, however they end, and when its request fails.
 
 **The dry run.** `DryRun` (`io.descoped.dc.core.executor`) tries one request function, or one page of a feed,
 against a saved response,
-with nothing sent and nothing stored ([Specification language](specification-language.md#a-dry-run-of-one-page)). It
+with nothing sent and nothing stored ([Specification language](language/api.md#a-dry-run-of-one-page)). It
 runs the engine's own steps, through `ModelEngine.rehearse(function)`, which builds the parts of a run as `run()`
 does and runs the one function under a `Page` that no feed reads; a feed runs one page, from the paging value given
 or its start's value.
@@ -390,7 +390,7 @@ run of the engine tests assert that the count stays 0. A value of the run reache
 XPath query through its bindings: `QueryBindings` gives the query each bound name's value (`QueryBinding`), and
 fails when the run has not set it; a name alone in a query (`Reference`) is the value of that name; the language holds the value typed (jackson-jq's `Scope.setValue`, an
 `XPathVariableResolver`). How each part of a specification is evaluated is in
-[Specification language](specification-language.md#values).
+[Specification language](language/core.md#values).
 
 ### Query languages
 
@@ -401,7 +401,7 @@ never names a class. A name two providers give, a name the text cannot write as 
 `api` (`body`, `json-items` and `xml-items`, the terms of a query, among them; `LanguageWords`), a word kept for later,
 `core`, `api`, or the name of a provider of functions, refuse every check, with an error that names it. A language is
 a feature of the language, which a specification names on its `uses` line with its version
-([Specification language](specification-language.md#core-and-features)). Core provides `jq`, `xpath` and
+([Specification language](language/README.md)). Core provides `jq`, `xpath` and
 `regex` (`JqLanguage`, `XPathLanguage`, `RegexLanguage`, with `provides` in its `module-info.java` and in
 `META-INF/services`); `data-collector-query-css` provides `css`.
 
@@ -413,6 +413,7 @@ A language has the roles the engine needs, and no more:
 | its version as a feature, what a query reads and what it gives | `version()`, `meaning()`, `gives()` | 1 | 1 | 1 | 1 |
 | what it reads | `readsInput()` | the document | the document | the text of the query before it | the document |
 | whether it takes bindings | `takesBindings()` | yes | yes | no | no |
+| whether a query of it can be a split | `splits()` | yes | yes | no | yes |
 | compile a text, or say what is wrong and where | `compile(text)`, `QuerySyntaxException` | a `JsonQuery` | checked; compiled at each evaluation | a `Pattern` | jsoup's `Evaluator` and the attribute of `::attr(name)` |
 | split a document into items, in order, and say whether it does | `CompiledQuery.split`, `CompiledQuery.splits()` | each result, a JSON node | each node, a document of its own | splits nothing | each element, a copy of its own; a query that gives an attribute splits nothing |
 | give one value, with its type | `CompiledQuery.value` | `Long`, `BigDecimal`, `String`, `Boolean` or `null` | text | text or `null` | text or `null` |
@@ -697,6 +698,7 @@ The server registers these classes in `META-INF/services`:
 | Controller | `IntegrityCheckController` | `/check-integrity` |
 | Controller | `RecoveryController` | `/recovery` |
 | Controller | `SpecificationController` | `/specifications` |
+| Controller | `LanguageController` | `/language` |
 
 Tasks: `TaskController` takes the body of `PUT /tasks`, the text of a specification, on a worker thread: Undertow
 hands over a body that was not all there at the first read on the connection's I/O thread, and the controller then
@@ -718,7 +720,13 @@ the same diagnostic objects; it builds no worker. It serves `POST /specification
 object (`DryRunBody`) with the text, the saved response, the values of the specification's parameters and the
 arguments of the function; the text is checked the same way, with the parameters, and
 `DryRun.run` tries the function, with a configuration that holds the server's secret headers only, so no setting is
-set; `DryRunAnswer` writes the result as JSON.
+set; `DryRunAnswer` writes the result as JSON. `LanguageController` (package `io.descoped.dc.server.language`) serves
+`GET /language` and `GET /language/<feature>/<version>`: the features `LanguageFeatures.installed()` gives, the core
+and `api` and one for each query language and provider of functions the engine loaded, each written by
+`FeatureDocument` ([REST API](rest-api.md#language)). The version a path asks for is read as a `uses` line is:
+`LanguageFeatures.reading(name, version)` gives the feature when the version the server has reads it, by the same
+rule `ModelFeatures` checks a text's `uses` line with (`LanguageFeatures.reads`), so `/language/jq/1` on a server with
+`jq 1.2` gives the `1.2` document.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a

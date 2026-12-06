@@ -70,6 +70,7 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,8 +81,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Every production of the grammar has a test named for it, with its smallest valid form, each optional part and each
- * alternative. {@link #everyProductionOfTheGrammarHasATest()} reads the grammar from
- * {@code docs/specification-language.md} and checks that none is missing:
+ * alternative. {@link #everyProductionOfTheGrammarHasATest()} reads the grammar from the documents of the language,
+ * {@code docs/language/*.md} (the core's, {@code api}'s, and the {@code term} of each query language), and checks that
+ * none is missing:
  *
  * <table>
  *     <caption>Productions and their tests</caption>
@@ -109,6 +111,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GrammarTest {
 
     private static final String URL = "\"u\"";
+
+    /** The directory of the documents of the language, from the root of the repository. */
+    static final String LANGUAGE = "docs/language";
+
+    /** The document of the core, which holds its grammar and its layout. */
+    static final String CORE = LANGUAGE + "/core.md";
+
+    private static final String GRAMMAR = "## Grammar";
 
     // ---- the productions
 
@@ -854,7 +864,15 @@ class GrammarTest {
 
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
-        Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
+        Set<String> productions = new TreeSet<>();
+        try (Stream<Path> documents = Files.list(repository().resolve(LANGUAGE))) {
+            for (Path document : documents.filter(file -> file.toString().endsWith(".md")).sorted().toList()) {
+                String text = Files.readString(document);
+                if (text.contains(GRAMMAR)) {
+                    productions.addAll(productions(text));
+                }
+            }
+        }
         assertEquals(39, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
@@ -865,9 +883,9 @@ class GrammarTest {
         assertTrue(missing.isEmpty(), () -> "productions without a test: " + missing);
     }
 
-    /** The production names of the grammar in the document, in camel case: {@code jwt-line} is {@code jwtLine}. */
+    /** The production names of the grammar in a document, in camel case: {@code jwt-line} is {@code jwtLine}. */
     private static Set<String> productions(String document) {
-        String grammar = document.split("## Grammar", 2)[1].split("```", 3)[1];
+        String grammar = document.split(GRAMMAR, 2)[1].split("```", 3)[1];
         Matcher matcher = Pattern.compile("(?m)^([a-z][a-z-]*)\\s*(=|$)").matcher(grammar);
         Set<String> productions = new TreeSet<>();
         while (matcher.find()) {
@@ -892,12 +910,11 @@ class GrammarTest {
 
     static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isRegularFile(dir.resolve("docs/specification-language.md"))) {
+            if (Files.isRegularFile(dir.resolve(CORE))) {
                 return dir;
             }
         }
-        throw new IllegalStateException("docs/specification-language.md not found above "
-                + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(CORE + " not found above " + Path.of("").toAbsolutePath());
     }
 
     // ---- helpers

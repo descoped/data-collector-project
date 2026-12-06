@@ -104,6 +104,11 @@ public final class JqLanguage implements QueryLanguage {
     }
 
     @Override
+    public boolean splits() {
+        return true;
+    }
+
+    @Override
     public CompiledQuery compile(String text) {
         try {
             return new Query(text, JsonQuery.compile(text, JQ_VERSION));

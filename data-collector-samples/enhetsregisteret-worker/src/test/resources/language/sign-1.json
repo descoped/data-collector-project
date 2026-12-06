@@ -1,0 +1,62 @@
+{
+  "feature": "sign",
+  "version": "1",
+  "kind": "functions",
+  "title": "The functions of sign",
+  "meaning": "Signs a text, as a sample of a deployment's own functions.",
+  "blocks": [],
+  "slots": [],
+  "words": [
+    {
+      "word": "sign",
+      "in": "value",
+      "group": "functions",
+      "order": 0,
+      "follows": [
+        {"sign": "."},
+        {"slot": "function", "role": "the name of a function of sign"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "call-argument", "role": "an argument"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Signs a text, as a sample of a deployment's own functions.",
+      "codes": ["function.unknown", "function.arguments"]
+    }
+  ],
+  "reserved": [],
+  "functions": [
+    {
+      "name": "hmac",
+      "meaning": "The text, signed.",
+      "arguments": [
+        {"name": "text", "type": "text", "meaning": "the text to sign"}
+      ],
+      "gives": "text"
+    },
+    {
+      "name": "fail",
+      "meaning": "Fails, with a message the step must not show.",
+      "arguments": [
+        {"name": "text", "type": "text", "meaning": "any text"}
+      ],
+      "gives": "text"
+    }
+  ],
+  "codes": [
+    {"code": "function.unknown", "meaning": "A call of a function the provider does not give."},
+    {"code": "function.arguments", "meaning": "A call that gives another number of arguments than the function takes."}
+  ]
+}

@@ -7,12 +7,14 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.Version;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LanguageFeaturesTest {
 
     private static FunctionProvider provider(String name) {
+        return provider(name, new FeatureVersion(2, 1));
+    }
+
+    private static FunctionProvider provider(String name, FeatureVersion version) {
         return new FunctionProvider() {
             @Override
             public String name() {
@@ -31,7 +37,7 @@ class LanguageFeaturesTest {
 
             @Override
             public FeatureVersion version() {
-                return new FeatureVersion(2, 1);
+                return version;
             }
 
             @Override
@@ -59,6 +65,26 @@ class LanguageFeaturesTest {
         assertEquals(1, sign.functions().getFirst().arguments().size());
         assertEquals(Feature.Kind.QUERY_LANGUAGE, features.find("jq").orElseThrow().kind());
         assertTrue(features.find("jsonpath").isEmpty());
+    }
+
+    // the feature for a version asked for is the one dc has when it reads that version, by the rule of conformance:
+    // the same major and the same or an earlier minor
+    @Test
+    void theFeatureForAVersionIsTheOneDcHasWhenItReadsThatVersion() {
+        LanguageFeatures features = LanguageFeatures.of(QueryLanguages.installed(),
+                FunctionProviders.of(List.of(provider("sign", new FeatureVersion(1, 2)))));
+        for (String asked : List.of("1", "1.0", "1.1", "1.2")) {
+            assertEquals("sign 1.2", features.reading("sign", Version.parse(asked)).orElseThrow().use(), asked);
+            assertTrue(LanguageFeatures.reads(features.find("sign").orElseThrow(), new FeatureVersion(
+                    Version.parse(asked).major(), Version.parse(asked).minor())), asked);
+        }
+        for (String asked : List.of("1.3", "2", "2.0")) {
+            assertTrue(features.reading("sign", Version.parse(asked)).isEmpty(), asked);
+            assertFalse(LanguageFeatures.reads(features.find("sign").orElseThrow(), new FeatureVersion(
+                    Version.parse(asked).major(), Version.parse(asked).minor())), asked);
+        }
+        assertTrue(features.reading("stamp", Version.of(1)).isEmpty());
+        assertEquals("api 1", features.reading("api", Version.parse("1.0")).orElseThrow().use());
     }
 
     @Test

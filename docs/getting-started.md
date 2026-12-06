@@ -121,7 +121,7 @@ curl -H "Authorization: Bearer $DC_TOKEN" -i localhost:9990/health/ready    # 20
 `examples/specs/enhetsregisteret-test-spec.dc` pages through the public Enhetsregisteret API
 (`https://data.brreg.no/enhetsregisteret/api/enheter`). It publishes each organisation as a position on the topic
 `enhetsregister`, with the organisation number as the position. The task's setting `limit=499` ends the run early,
-so the task finishes on its own. It is written in the [specification language](specification-language.md).
+so the task finishes on its own. It is written in the [specification language](language/README.md).
 
 Submit it with `PUT /tasks`. The body is the text of the specification, as UTF-8; `--data-binary` sends the file as
 it is, with its line ends:
@@ -217,7 +217,7 @@ container (`/opt/dc/lmdb`, the default location) and is removed with it.
 
 ## Next steps
 
-- Write your own specification: [Specification language](specification-language.md).
+- Write your own specification: [Specification language](language/README.md).
 - Run specifications from your own Java application with a `Worker`, without the server:
   [Developer guide](developer-guide.md).
 - Every endpoint of the server: [REST API](rest-api.md).

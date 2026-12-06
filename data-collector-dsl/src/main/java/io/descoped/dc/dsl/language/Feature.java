@@ -8,13 +8,14 @@ import java.util.Objects;
  * the kinds of slot it defines, the functions it gives, and the codes of the diagnostics it can give. A text names the
  * features it uses on its {@code uses} line, all but the core, which every text is. The parser reads the words of the
  * core and of {@code api}; the feature of a query language or of a provider of functions describes what it gives.
+ * {@link FeatureDocument} writes a feature as the JSON document tools read.
  *
  * @param name      the name a text uses it by, such as {@code api} or {@code jq}
  * @param version   its version
  * @param kind      what kind of feature it is
  * @param title     its title, for people
  * @param meaning   what it is, in one or two sentences
- * @param gives     for a query language, what a query gives and with which type; {@code null} for any other kind
+ * @param queries   for a query language, what its queries read and give; {@code null} for any other kind
  * @param blocks    the blocks it defines
  * @param slots     the kinds of slot it defines
  * @param words     its words, each where it stands
@@ -22,7 +23,7 @@ import java.util.Objects;
  * @param functions for a feature of functions, the functions it gives; empty for any other kind
  * @param codes     the codes of the diagnostics it can give
  */
-public record Feature(String name, Version version, Kind kind, String title, String meaning, String gives,
+public record Feature(String name, Version version, Kind kind, String title, String meaning, Queries queries,
                       List<Block> blocks, List<SlotKind> slots, List<Word> words, List<String> reserved,
                       List<FeatureFunction> functions, List<DiagnosticCode> codes) {
 
@@ -64,6 +65,31 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     }
 
     /**
+     * What the queries of a query language read and give.
+     *
+     * @param gives         what a query gives, and with which type, as a split and as a value, in a sentence or two
+     * @param readsInput    whether a query reads the text of the query before it in a pipeline, which it must have,
+     *                      and not the document at hand
+     * @param takesBindings whether a query takes bindings, <code>with { name }</code>, which it reads as
+     *                      {@code $name}
+     * @param splits        whether a query of the language can be the split of {@code items} or {@code each}
+     */
+    public record Queries(String gives, boolean readsInput, boolean takesBindings, boolean splits) {
+
+        /**
+         * Creates the description.
+         *
+         * @param gives         what a query gives
+         * @param readsInput    whether a query reads its input
+         * @param takesBindings whether a query takes bindings
+         * @param splits        whether a query can split
+         */
+        public Queries {
+            Objects.requireNonNull(gives, "gives");
+        }
+    }
+
+    /**
      * Creates a feature; the lists are copied.
      *
      * @param name      the name
@@ -71,13 +97,15 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      * @param kind      the kind
      * @param title     the title
      * @param meaning   what it is
-     * @param gives     what a query gives, or {@code null}
+     * @param queries   what its queries read and give, or {@code null}
      * @param blocks    its blocks
      * @param slots     its kinds of slot
      * @param words     its words
      * @param reserved  its reserved words
      * @param functions its functions
      * @param codes     its codes
+     * @throws IllegalArgumentException if a query language does not say what its queries read and give, or a feature
+     *                                  of another kind does
      */
     public Feature {
         Objects.requireNonNull(name, "name");
@@ -85,6 +113,10 @@ public record Feature(String name, Version version, Kind kind, String title, Str
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(meaning, "meaning");
+        if ((kind == Kind.QUERY_LANGUAGE) != (queries != null)) {
+            throw new IllegalArgumentException("a query language, and only a query language, says what its queries"
+                    + " read and give: " + name);
+        }
         blocks = List.copyOf(blocks);
         slots = List.copyOf(slots);
         words = List.copyOf(words);
@@ -97,26 +129,25 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      * The feature of a query language. Its one word is its name, in a query, followed by the query's text in a raw
      * literal and, when the language takes bindings, by <code>with { name, ... }</code>.
      *
-     * @param name          the name of the language
-     * @param version       its version
-     * @param title         how a message names a query of it, such as {@code jq query}
-     * @param meaning       what a query of it is and what it reads, in a sentence or two
-     * @param gives         what a query gives, and with which type
-     * @param takesBindings whether a query of it takes bindings
-     * @param codes         the codes of the diagnostics about a query of it
+     * @param name    the name of the language
+     * @param version its version
+     * @param title   how a message names a query of it, such as {@code jq query}
+     * @param meaning what a query of it is and what it reads, in a sentence or two
+     * @param queries what its queries read and give
+     * @param codes   the codes of the diagnostics about a query of it
      * @return the feature
      */
-    public static Feature queryLanguage(String name, Version version, String title, String meaning, String gives,
-                                        boolean takesBindings, List<DiagnosticCode> codes) {
-        List<Part> follows = takesBindings
+    public static Feature queryLanguage(String name, Version version, String title, String meaning, Queries queries,
+                                        List<DiagnosticCode> codes) {
+        List<Part> follows = queries.takesBindings()
                 ? List.of(Part.slot("raw", "the text of the " + title), Part.option(Part.keyword("with"),
                         Part.sign("{"), Part.repeat(Part.slot("binding", "a value of the run the query reads as"
                                 + " $name")), Part.sign("}")))
                 : List.of(Part.slot("raw", "the text of the " + title));
         Word word = new Word(name, "query", "query language", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
-        return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, Objects.requireNonNull(gives, "gives"),
-                List.of(), List.of(), List.of(word), List.of(), List.of(), codes);
+        return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, queries, List.of(), List.of(),
+                List.of(word), List.of(), List.of(), codes);
     }
 
     /**

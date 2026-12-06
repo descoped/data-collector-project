@@ -2,11 +2,12 @@
 
 How to build and test Data Collector (dc), use it as a library, and extend it with a content store connector or a
 server controller. For how dc is put together, read [Architecture](architecture.md) first. A specification is written
-in the [specification language](specification-language.md).
+in the [specification language](language/README.md).
 
 - [Building](#building)
 - [Testing](#testing)
 - [Using dc as a library](#using-dc-as-a-library)
+- [The language in Java](#the-language-in-java)
 - [The HTTP client](#the-http-client)
 - [Writing a content store connector](#writing-a-content-store-connector)
 - [Extending the server](#extending-the-server)
@@ -152,6 +153,7 @@ path.
 | `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data, and the scripted source of the engine tests written as text. See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
+| `LanguageDocuments`, `JsonSchemaCheck` | `io.descoped.dc.test.language` | The documents of the language in `docs/language`: `assertDocument(json, file)` checks a feature's JSON document against `feature.schema.json` and compares it with its file; `JsonSchemaCheck` is the small checker of JSON Schema 2020-12 it uses. See [The documents of the language](#the-documents-of-the-language). |
 
 A test class uses the extension and gets the server and client by field injection (`javax.inject.Inject`) or as test
 method parameters:
@@ -281,13 +283,15 @@ which must have no mistake, and compares a dump of each tree with `syntax/<name>
 `CommentsTest` walks each tree and checks that it gives back every token and comment of its file, in order.
 `FormatterTest` checks that each document formats to itself, byte for byte, and compares the formatted text of each
 `formatting/input/<rule>.dc`, one for each rule of the layout in
-[Specification language](specification-language.md#formatting), with `formatting/output/<rule>.dc`, and that of
+[core 1](language/core.md#formatting), with `formatting/output/<rule>.dc`, and that of
 `comments/every-place.dc` with `formatting/output/every-place.dc`. Every valid text of the module's tests must format
 to a text that reads back to the same tree, with every comment, and formats to itself again (`FormatCheck`), and
 `LayoutTest` damages the layout of each document, seeded, and checks that it formats back to the document.
-`GrammarTest` has a test named for each production of the grammar in
-[Specification language](specification-language.md#grammar), and checks that none is missing. A missing golden
-file is written and the test fails once; `-Dgolden.update=true` rewrites them.
+`GrammarTest` has a test named for each production of the grammar in the documents of the language,
+[core 1](language/core.md#grammar), [api 1](language/api.md#grammar) and the `term` of each query language, and
+checks that none is missing. A missing golden file is written and the test fails once; `-Dgolden.update=true`
+rewrites them. The documents of the language are checked against its tables too
+([The documents of the language](#the-documents-of-the-language)).
 
 **Models read from the text** (data-collector-dsl-model) have golden files as well. `DocumentsTest` reads the 16
 example specifications, which must give no diagnostic, and compares the
@@ -680,7 +684,7 @@ public class Collect {
 
 | Method | Effect |
 |---|---|
-| `specification(Specification)` | The model of the specification (`io.descoped.dc.api.model.Specification`), as `SpecificationReader.read(file, text)` reads it from the [specification language](specification-language.md). It is immutable, so one model can be given to many workers, also running at once. `build()` checks the model and compiles its texts and queries. |
+| `specification(Specification)` | The model of the specification (`io.descoped.dc.api.model.Specification`), as `SpecificationReader.read(file, text)` reads it from the [specification language](language/README.md). It is immutable, so one model can be given to many workers, also running at once. `build()` checks the model and compiles its texts and queries. |
 | `header(name, value)` | A request header sent with every request, unless the specification has headers of its own; then only those are sent. The value is sent as written, never evaluated. |
 | `parameter(name, text)` | A value for a parameter of the specification, as a task gives it (`PUT /tasks?name=value`): text, read as the type of the parameter's default (a whole number, `true` or `false`, or any text), never evaluated, also a text that holds `${...}`; it wins over the default, which is then not evaluated. A name the specification has no parameter of, or a text its type does not take, makes `build()` refuse it (`variable.unknown-parameter`, `variable.parameter-type`). |
 | `topic(String)` | Replaces the specification's topic for the whole run: the producers, the committed positions and the page marks it reads, and what it publishes. |
@@ -721,7 +725,7 @@ To try one page against a saved response, with nothing sent and nothing stored, 
 cannot try with a `DryRunRefusedException`, and gives back what the page would do: the request, the items with their
 positions and what each would store, the calls, and for a feed its next paging value, whether it ends at the page
 and the page mark
-([Specification language](specification-language.md#a-dry-run-of-one-page)). The tests of data-collector-core print a
+([Specification language](language/api.md#a-dry-run-of-one-page)). The tests of data-collector-core print a
 result as text with `DryRunPrinter`.
 
 ```java
@@ -782,14 +786,14 @@ The metric names are listed in [Architecture](architecture.md#metrics-and-monito
 
 A deployment gives specifications functions of its own, for example to sign a request for a service with a security
 scheme of its own, as a provider of `io.descoped.dc.api.function.FunctionProvider` (data-collector-api). A provider
-is a feature of the language ([Specification language](specification-language.md#core-and-features)): `name()` is
+is a feature of the language ([Specification language](language/README.md)): `name()` is
 its name, `version()` its version, `meaning()` what its functions are for, and `functions()` maps the name of each
 function to a `ProvidedFunction`: what it means, its arguments (each a name, an `ArgumentType` (`TEXT`,
 `WHOLE_NUMBER`, `BOOLEAN` or `ANY`) and what it is), what it gives,
 and the `ValueFunction`, whose one method, `apply(List<Object> arguments)`, gives the value for the values of the
 arguments. A specification names the provider on its `uses` line, `uses api 1, sign 1`, and calls one as
 `provider.function(argument, ...)`, as a value or in a string as `${sign.hmac(body)}` (see
-[Specification language](specification-language.md#values)). dc calls only these functions, by their names: it loads
+[Specification language](language/core.md#values)). dc calls only these functions, by their names: it loads
 no class by a name of a specification and calls nothing by reflection.
 
 ```java
@@ -819,6 +823,9 @@ public final class SigningFunctions implements FunctionProvider {
 ```
 
 A new function is a new minor version; a function that goes, or whose arguments or meaning change, is a new major.
+What the provider says of itself is its document, which a server that has the provider gives at
+`GET /language/sign/1` ([REST API](rest-api.md#language)) for tools: the sample provider's is
+`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/sign-1.json`.
 
 The arguments come in order, each with its type: a text in quotes is a `String`, a whole number a `Long`, `true` or
 `false` a `Boolean`, a name the value it holds (as a query gave it), and a setting its text, or `null` when it is not
@@ -857,8 +864,9 @@ io.descoped.dc.api.query.QueryLanguage with ...` in its `module-info.java` and i
 `META-INF/services/io.descoped.dc.api.query.QueryLanguage` for the class path. A specification then writes a query in
 it as its name and a raw literal, `lines 'book '`, after naming it with its version on its `uses` line,
 `uses api 1, lines 1`; nothing else changes: the reader, the printer and the formatter take any name. A language is a
-feature of the language ([Specification language](specification-language.md#core-and-features)) and says what it is:
-its version, what a query of it reads, and what it gives. `data-collector-query-css` is a provider in a module of its own; core's `JqLanguage`, `XPathLanguage`
+feature of the language ([Specification language](language/README.md)) and says what it is:
+its version, what a query of it reads, what it gives, and whether it takes bindings and can split; the server gives
+that as the language's document at `GET /language/<name>/<version>`. `data-collector-query-css` is a provider in a module of its own; core's `JqLanguage`, `XPathLanguage`
 and `RegexLanguage` are the others. What each method does is in [Architecture](architecture.md#query-languages); in
 short:
 
@@ -871,6 +879,7 @@ public final class LinesLanguage implements QueryLanguage {
     public String gives() { return "As a split, each line; as a value, text."; }
     public boolean readsInput() { return false; }          // it reads the document, not the query before it
     public boolean takesBindings() { return false; }       // no with { ... }
+    public boolean splits() { return true; }               // a query can be the split of items or each
     public CompiledQuery compile(String text) { ... }      // or throw QuerySyntaxException(problem, range, cause)
     public boolean isItem(Object document) { return document instanceof String; }
     public Object parse(byte[] bytes) { return new String(bytes, StandardCharsets.UTF_8); }
@@ -891,6 +900,336 @@ core or of `api` (such as `body`, `json-items`, `xml-items` or `items`), a word 
 the name of a provider of functions, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the
 enhetsregisteret sample are the test of it: registered in the sample's test resources, on the class path, found by
 its name, used in a text and run.
+
+## The language in Java
+
+The [specification language](language/README.md) is read, formatted and printed by two modules: data-collector-dsl
+(JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree, reports its mistakes and prints it in the one layout; it
+stands alone, with nothing but the JDK, and knows nothing of dc's model or engine. data-collector-dsl-model (JPMS
+`io.descoped.dc.dsl.model`) reads a text into the model of `io.descoped.dc.api.model`, with its diagnostics and a
+source map, and prints a model as text. The tables of the language, the words of each feature, are
+`io.descoped.dc.dsl.language` (`CoreFeature`, `ApiFeature`, `Language`); the parser reads them, and they write the
+documents tools read (`FeatureDocument`, [The documents of the language](#the-documents-of-the-language)).
+
+### Reading a text
+
+```java
+ParseResult result = SpecificationParser.parse("enhetsregisteret.dc", text);
+SpecificationFile tree = result.tree();        // as much of the tree as could be read
+List<SyntaxDiagnostic> mistakes = result.diagnostics(); // empty when the text is a specification
+```
+
+`SpecificationParser.parse` never throws for a mistake in the text, whatever the text is: an empty text, a text of
+only comments, binary rubbish or a very long line each give diagnostics and a tree. Each mistake is a
+`SyntaxDiagnostic` (`io.descoped.dc.dsl`): its code ([core 1](language/core.md#mistakes)), the file, the span (the
+offsets in the text, and the line and the column of its start, from 1) and a message; it has no severity, since every
+one is a mistake. Its `toString()` is `file:line:column code: message`. A caller that needs dc's
+`io.descoped.dc.api.plan.Diagnostic` maps each `SyntaxDiagnostic` to it.
+
+### The syntax tree
+
+The tree is in `io.descoped.dc.dsl.syntax`: sealed interfaces and records, one kind for each production that carries
+meaning. It is plain data. Every node knows where it is in the text (`Span`: the start and end offset, and the line
+and column of its start, from 1).
+
+| Production | Kinds |
+|---|---|
+| file | `SpecificationFile` (the specification and the comments after it), `Specification` |
+| uses, feature-use, version | `Uses`, `FeatureUse`, `VersionLiteral` |
+| header | `Header`: `Topic`, `Parameter`, `Source`, `Identity`, `Auth` |
+| source-line | `SourceLine`: `HeaderLine`, `Certificate` |
+| jwt-line | `JwtLine`: `Bundle`, `Issuer`, `Audience`, `Scope`, `TimeToLive`, `Claim` |
+| auth-request, auth-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
+| function | `Function`: `Request` (with its `Method`), `Feed`, each with its parameters (`Name`s) |
+| request-line | `RequestLine`: `HeaderLine`, `RequestAuth`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
+| codes, code | `Code` |
+| start, next, stop | `FeedLine`: `Start`, `Next`, `Stop` (with its `Comparison`) |
+| step | `Step`: `Call`, `Items`, `Each`, `Store`, `Process` |
+| argument | `Argument` |
+| `var` in items | `ItemVariable` |
+| `with` of store | `State`, `StateEntry` |
+| `+ n` or `- n` of a next | `Offset` |
+| query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `NameTerm`, `LiteralTerm`; `Binding` |
+| value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Placeholder`), `IntegerLiteral`, `BooleanLiteral`, `SettingValue`, `CallValue` (its `CallArgument`s: `Name`, `RawLiteral`, `IntegerLiteral`, `BooleanLiteral`, `SettingValue`) |
+| leaves | `Name`, `DurationLiteral`, `RawLiteral` |
+
+A value keeps what the author wrote and gives its cooked form too: a `StringLiteral` has its text as written, with
+its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; a `Placeholder` has its
+text as written, from `${` to `}`, and its name or its call; a `RawLiteral` has its text as written, with `''`, and
+the text it holds; an `IntegerLiteral` has its text as written and its number, which is also the number of a status
+code and a `retry`; a `BooleanLiteral` has its boolean; a `SettingValue` has the raw literal of its name, and a
+`CallValue` its provider, its function and its arguments. A `Name` has its text and how it is written: the word, or,
+for a `data-name` written as a string, the string with its quotes and escapes (`isString()`),
+its text the string's text unescaped.
+
+### Comments and blank lines
+
+The tree keeps every comment and the blank lines between statements, so that a text can be printed again with them.
+Nothing the author wrote is lost but the layout inside a statement (white space, and where a statement breaks its
+lines).
+
+- A **statement** is a node an author writes on a line of its own: the specification, its `uses` line, a header, a
+  line of an identity, a request of a login and its `next` and `expires` lines, a function, a request line, a feed's
+  `start`, `next` and `stop`, a step, a `var` of an items block and an entry of a store's `with` block. Each has
+  `Trivia`:
+  - `leading`: the comments on lines of their own before it, each with the blank lines before it, and the blank lines
+    after the last comment;
+  - `inner`: the comments between its own tokens, each anchored to the token it follows (its index, from 0, among
+    the statement's tokens; the tokens of the statements nested in it are not counted);
+  - `lineEnd`: the comment after its last token on the same line.
+- A **block** (the specification, an identity, a login and each of its requests, a request, a feed, an items or
+  each block, a store's `with` block) has `close`: the comments and blank lines before its closing `}`.
+- `SpecificationFile.end` holds the comments and blank lines after the specification.
+
+### Formatting a text
+
+`SpecificationFormatter` prints a specification in the one layout of the language, whose rules are in
+[core 1](language/core.md#formatting):
+
+```java
+FormatResult result = SpecificationFormatter.format("enhetsregisteret.dc", text);
+String formatted = result.text();                        // null when the text has mistakes
+List<SyntaxDiagnostic> mistakes = result.diagnostics(); // empty when there is a text
+
+String again = SpecificationFormatter.format(tree);      // a tree read without mistakes
+```
+
+**A text with a mistake is never formatted:** the result has its diagnostics and no text, since a tree read after a
+mistake can lack parts, and printing it would lose what the author wrote. `format(tree)` takes a tree that
+`SpecificationParser` read without mistakes, or one built to the same rules, and refuses a tree that lacks a part the
+grammar requires or nests its blocks deeper than 64. The formatter reads the tree once, in time linear in the length
+of the text, and its recursion is no deeper than the parser's.
+
+`Tokens` writes the leaves of a tree built to be printed: `isName(text)` says whether a text is a name, and
+`string(text)`, `template(text)` and `raw(query)` give a text written as a string without placeholders (with `"`,
+`\` and a `$` before `{` escaped), as a string with placeholders (each `${` of the text starts one) and as `'...'`;
+in a string a line feed, a carriage return and a tab are written `\n`, `\r` and `\t`. `name(text)` gives a
+`data-name`: a name when the text is one, else a string. Each writes the token, reads it back with the lexer, and
+gives it only when that gives back exactly the text; a text that no token can hold gives nothing: a raw literal with a
+line break, a template with a `${` that does not start a placeholder, and a `data-name` that is empty or holds a
+control character. A string without placeholders holds every text.
+
+### Reading a text into the model
+
+`SpecificationReader` (data-collector-dsl-model) reads a text into the model of a specification
+(`io.descoped.dc.api.model`):
+
+```java
+ReadResult result = SpecificationReader.read("enhetsregisteret.dc", text);
+Specification model = result.specification();      // null when there is a diagnostic
+List<Diagnostic> mistakes = result.diagnostics();   // empty when there is a model
+SourceMap places = result.sourceMap();              // null when there is no model
+```
+
+The reader parses the text first. When the parser reports a mistake, the reading stops there: each mistake is an
+`io.descoped.dc.api.plan.Diagnostic` with the parser's code, message and place, and there is no model, since a tree
+read after a mistake can lack parts. Otherwise the reader turns the tree into the model, and reports what the
+grammar allows but the model cannot hold, in the same way, with a code of `ModelCodes` (`model.*`, listed in
+[core 1](language/core.md#codes) and [api 1](language/api.md#codes)), at the part of the text it is about: for a name
+or a line written twice, the second one. A model is given only for a text without a diagnostic. The reader never
+throws for anything in the text, and its messages follow the parser's rule: they never show the text of a string or a
+raw literal. It checks one function at a time and only what the model holds, and keeps each header name as written,
+also two names that differ only in upper and lower case (`Accept` and `accept`). Whether the records of the model fit
+together is checked on the model, after the reading ([Checks on the model](#checks-on-the-model)).
+
+Most lines map to one record each, as their names say. Where the text alone does not say it:
+
+- **The start function is the first function in the file.** The text has no word for it.
+- **The `uses` line** is the specification's `uses`: each feature by its name with its `FeatureVersion` (a major and
+  a minor, `1` is `1.0`), in the written order. The source map has the place of each (`SourceMap.use(feature)`).
+- **Parameters.** `parameter name = value` is an entry of the specification's `parameters`, in the written order,
+  its value the default. `source "url" { ... }` is the `Source`: its URL, a template, its `header` lines and its
+  `certificate`. The names in `(...)` after a function's id are its `parameters`, in order. A call's argument written
+  as a name alone, `call f(id)`, is the argument `id` with the query `Reference(id)`; so is a term that is a name
+  alone in a query (`id = key`), which reads the value of that name. A name alone cannot be `true`, `false` or a word
+  that starts a statement (`store`, `call`, `items`, `next`, ...).
+- **A string is a `Template`**: its text, with each placeholder in it written as it is, `${name}` or
+  `${provider.function(...)}`. A string that would hold a `${` the author escaped (`\${`) is refused
+  (`model.escaped-placeholder`), since a template cannot hold it yet.
+- **A whole number and `true` or `false`** are a `Literal`: a `Long` or a `Boolean`. `store true` stores under the
+  key `true`, a `Literal` too. Alone as a query, a whole number or a boolean is a `Literal` as well, which gives itself
+  (`stop when jq '.count' = 0`).
+- **`setting 'name'`** is a `Setting`, and **`provider.function(...)`** a `FunctionCall` of the provider, the
+  function and the arguments: a name is a `Reference`, a whole number or a boolean a `Literal`, a setting a
+  `Setting`, and a raw literal a `Template` of plain text, which holds no `${`.
+- **A pipeline nests.** In `a | b | c` each later term takes the one before as its input: the model holds `c`, whose
+  input is `b`, whose input is `a`. `body` is `ResponseBody`; `json-items` and `xml-items` are `StreamItems`. A
+  binding `with { a }` binds the variable of the same name; `with { a = b }` binds the variable `b` to the name `a`.
+- **`next name = query + n`** is a `Next` whose `add` is `n`, and `- n` one whose `add` is `-n`; without a sign the
+  `add` is 0.
+- **`store name`** stores under the key `name`, a template of that text. `store "..."`, `store setting '...'` and a
+  call have that value as the key.
+- **The lines of a request.** The `header` lines of the same name collect into that name's list, in order, both in
+  the source and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
+  `Accept`: its codes, and its `when` when it has one; a single code is a range of one code. Without an `accept`
+  line, only 200 is accepted.
+- **A login.** `auth name { ... }` is a `Login` of the specification's `logins`, in the written order: its requests
+  are `LoginRequest`s, each with its method, URL, the lines a request has (`header`, `body` or `part`, `retry`,
+  `accept`), its `next` lines and its `expires` query; its `header` lines collect by name as a request's do. A
+  request's `auth name` line is its `login`, the login's id. The names of the `next` lines of one login are its own.
+- **A feed.** `feed name url { ... }` is a `Feed`: its request lines as a request's, its `start` a `Start` (a value,
+  or `get url query`, a request whose answer the query reads), its steps, its `next` a `Next` and its `stop` a `Stop`
+  of two queries and a `Comparison`.
+- **Durations.** A duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
+- **Plain text.** The name of the specification, the certificate, the bundle of an identity, the charset of a part,
+  the processor of a `process` and the values of an `accept ... when` are plain text in the model: a string there
+  holds no placeholder (`model.not-plain-text`), and all but the values must not be empty (`model.blank-text`). The
+  topic is a template, which the parameters of the specification fill in, and must not be empty either.
+- **A name written as a string** is its text, each escape replaced by its character: `header "X-Api.Version"` is the
+  header `X-Api.Version`. The model holds no blank name, so a name of only white space is refused.
+
+### The source map
+
+`SourceMap` gives the place in the text (`SourcePlace`: the file, the line and the column, and the offsets) of each
+part of the model it was read with, so that a later finding about the model can point into the text. A place gives
+itself as a diagnostic's `origin()` and `range()`.
+
+- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`,
+  `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
+  line the author wrote; the `uses` line by `uses()`, and each feature on it by `use(feature)`.
+- A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
+  index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the
+  `items` or `each` block it is in. The steps of a feed are its steps, between its `start` and its `next`.
+- A function, a step and their fields are found by a `StepAddress`, as a diagnostic of the compile names them
+  (`find(address)`): `StepAddress.of("page").step("steps", 0).part("split")` is the split of the first step of the
+  function `page`. A field is named as the model record's component; an element of a list field by its index and an
+  entry of a map field by its key, as `StepAddress` writes them. A field that holds a value, a query or a name is the
+  text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part) is that line. The
+  `start`, `next` and `stop` of a feed are `.part("start")`, `.part("next")` and `.part("stop")`, each the line: the
+  start's `value`, or its `url` and `query`, the next's `query` and its `+ n` or `- n` (`add`), and the stop's `left`
+  and `right` are under them. The input of a query is under its `input`, and the raw literal of a language query
+  under `text`.
+- An address with a call path, which a check on the model gives (`list#1/document#0`), is found in the last function
+  on the path: `find` gives the place of the step in that function.
+- A login is found by its id (`login(id)`, its whole block) or by an address from `StepAddress.login(id)`, written
+  `auth id`: its requests are `.part("requests").index(i)`, each with its fields as a request's are, its `next` lines
+  `.part("next").index(j)` (their `name` and `query` under them) and the query of its `expires` `.part("expires")`;
+  its headers are `.part("headers").key(name).index(i)`. The `auth` line of a request is the request's
+  `.part("login")`.
+
+### Printing a model
+
+`SpecificationPrinter` (data-collector-dsl-model) prints a model of `io.descoped.dc.api.model` as text, the other
+direction of the reader:
+
+```java
+PrintResult result = SpecificationPrinter.print(model);
+String text = result.text();                        // null when there is a diagnostic
+List<Diagnostic> mistakes = result.diagnostics();   // empty when there is a text
+```
+
+The printer builds the syntax tree of the text and gives it to `SpecificationFormatter.format(tree)`, so the text is
+always in the [layout](language/core.md#formatting) of the language. It has no comments, and only the blank lines the
+layout always has: after the headers and between functions.
+
+**The law.** For every model `m` that prints, `SpecificationReader.read(file, print(m).text())` has no diagnostic
+and gives a model equal to `m`: equal as records, and in the order of every list and map too. The one exception is
+the order of the functions: the text starts at its first function, so the printer writes the start function first
+and the others after it in their order, and the model read back has the start function first. Record equality does
+not compare the order of a map, so the two are equal as records all the same.
+
+Each writing is the mirror of a reading in [Reading a text into the model](#reading-a-text-into-the-model):
+
+- The `uses` line first, then the lines of the specification in the order `topic`, `parameter`, `source`,
+  `identity`, `auth`; a source without headers and certificate is one line, `source "url"`, and one with them has its
+  `header` lines, then its `certificate`, in a block. The lines of a request and of a feed are in the order `auth`,
+  `header`, `body` or `part`, `retry`, `accept`. A feed has its request lines, then `start`, its steps, `next`, and
+  `stop` when it has one. A login has its requests in order, each with its request lines, then its `next` lines, then
+  its `expires`; then its headers. A header is one line for each of its values.
+- A function's parameters follow its id in `(...)`; a function without parameters has none. An argument whose query
+  is a `Reference` of its own name is the name alone (`call f(id)`); any other `Reference` is the name
+  (`id = key`).
+- A `Template` is a string: in the text between its placeholders a `"` and a `\` are escaped, a line feed, a
+  carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. Plain
+  text (the name of the specification, the certificate, a bundle, a charset, a processor, a value of
+  `accept ... when`) is a string escaped the same way, and with a `$` before `{` escaped too, so that it holds no
+  placeholder. A `Literal` is its number, or `true` or `false`. A `Setting` is `setting 'name'`, and a
+  `FunctionCall` is `provider.function(...)`, a text argument a raw literal.
+- The name of a header, a claim, a part or a state entry is a name when it is a name of the language, the function
+  words too, and else a string escaped as plain text is.
+- A query with inputs is a pipeline, the innermost input first, and a binding of a variable to its own name is
+  `with { a }`. A `Literal` query is its number, or `true` or `false`, and a `Next` with an `add` is its query, then
+  `+ n` or `- n`.
+- A store whose key is a template that is a name, but `true` and `false`, is `store name`; any other key is a string,
+  a number, `true`, `false`, a setting or a call, and a template `true` is the string `"true"`. An empty state is no
+  `with`.
+- A multipart body is its `part` lines; one `Accept` is one `accept` line, and a range of one code is the code
+  alone; a duration is written in the largest of `h`, `m`, `s` and `ms` that gives it in a whole number.
+
+What the text cannot say is a `Diagnostic` with a code of `PrintCodes`, and then there is no text: the printer never
+gives a text that reads back as another model, and never throws for anything in a model. A diagnostic has the address
+of the record that holds the field, as the [source map](#the-source-map) names it (none for a field of the
+specification or of an identity), and the field, the record's component; it has no origin and no range, since there
+is no text. A message never shows the text of a template, a setting, a call or a query: it names the field. A name or
+an id is shown, at most 40 characters of it, with a control character written as its code (`U+0009`).
+
+| Code | What the model holds |
+|---|---|
+| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a parameter, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a `Reference` to a word that starts a statement, which a name alone in a query cannot be; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
+| `print.line-break` | A line break (`\n`) in a text written as a raw literal: the text of a query, the name of a setting, or a text argument of a call, also of a call in a template. A raw literal has no escape for it; a string holds one as `\n`. |
+| `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break; and a call as the URL of a request of a login, where the text reads a method word and a name as a function: write that URL as a string, `"${provider.function(...)}"`. |
+| `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
+| `print.out-of-range` | A duration in milliseconds, its only exact unit, past the largest `long`. |
+| `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |
+| `print.no-function` | A specification without a function. |
+| `print.unknown-start` | A start that is not a function of the specification. |
+| `print.duplicate-identity` | Two identities with the same id. |
+| `print.duplicate-auth` | Two logins with the same id. |
+| `print.duplicate-next` | Two `next` values of one login with the same name. |
+| `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
+| `print.not-in-uses` | A feature the model uses that its `uses` does not name (`api`, a query language of a query, a provider of a call), or the core named in its `uses`. |
+
+The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
+is no deeper than the items and each blocks of the model nest.
+
+### Checks on the model
+
+`ModelChecks.check(model)` (`io.descoped.dc.api.plan`, data-collector-api) checks whether the records of a model fit
+together, as far as the structure of the model decides it: it fills in no value and compiles no query. It gives a
+list of `Diagnostic`s with the codes of `ModelCheckCodes` (`check.*`, listed with what they mean in
+[api 1](language/api.md#checks-on-the-model)), ordered by address, the findings about the whole specification first;
+an empty list when the records fit together. The check of a specification in core runs it first (see
+[Architecture](architecture.md#the-check-of-a-specification)). The 15 example documents give no diagnostic.
+
+The address of a finding is in the model's terms, as the source map reads it: the function's id, then the index path
+of the step through the `steps` of the function and of the `items` and `each` steps it is in. A finding that depends
+on the call path has the address from the start function, through each call on the path (`list#1/document#0`). The
+field is the model record's component at fault, or none for the whole step: `check.no-start-function` has no address
+and the field `start`; `check.unknown-function` the field `target`; `check.unknown-identity` the request's `body` and
+the field `sign`; `check.unknown-auth` the request and the field `login`; `check.next-name` the feed's `next` and the
+field `name`; `check.misplaced-stream-items` the step's field that holds the query; `check.header-name` and
+`check.header-case` the field `headers` (`source.headers` for the source); `check.missing-argument` the field
+`arguments`; `check.unknown-argument` the argument (`:arguments[name]`). A login is checked at its own address
+(`auth moveit`, then `:requests[0]` and its fields).
+
+A diagnostic of a value or a query (`function.unknown`, `query.*`, `variable.*`) has the address of the part of the
+model that holds it, which the source map finds: the server places it at the text itself. A value of a record is its
+record's address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language
+query's `text`, a feed start's `value`); a value in a list or a map has an address of its own and no field (a
+header's value `:headers[name][i]`, a state entry `:state[name]`); the fields of the identity of a signed body are at
+the body's `sign` (`issuer`, `audience`, `scope`, `timeToLive`, `claims[name]`). The topic, the source's URL and
+headers and a parameter's default have no address; the field is `topic`, `source.url`, `source.headers[name]` or
+`parameters[name]`, and the server places them through the source map. A finding of the variable check in a login
+has the login's address (`auth api:requests[0]`).
+
+### The documents of the language
+
+Each feature of the language has a document for people and one for tools in [`docs/language`](language/README.md),
+and both are written from the tables, never by hand. `FeatureDocument.json(feature)` (data-collector-dsl, with
+nothing but the JDK) writes a feature as its JSON document, `<name>-<version>.json`, in the form of
+`docs/language/feature.schema.json`; `FeatureTables.section(name, feature)` writes the tables of its Markdown
+document, which stand between `<!-- generated NAME -->` and `<!-- end generated NAME -->`. `LanguageFeatures`
+(data-collector-core) gives the features dc has: the core and `api`, and a feature for each query language and each
+provider of functions it loaded. The server gives them at `GET /language` ([REST API](rest-api.md#language)).
+
+`LanguageDocumentsTest` (data-collector-core, whose tests see every feature dc has, CSS included) fails when a
+document in `docs/language` and the tables differ, when a JSON document does not have the form of the schema, when a
+file is left of a feature dc does not have, and when a table names a code, a block or a kind of slot no feature
+defines. `-Dgolden.update=true` writes the documents; a missing file is written and fails the test once. The schema
+is checked with `JsonSchemaCheck` (data-collector-testutils), a small checker of the JSON Schema 2020-12 keywords the
+schema uses, which refuses a schema with any other keyword. `FunctionsDocumentTest` in the enhetsregisteret sample
+does the same for the sample provider of functions, `sign-1.json`. A change to the words of a feature changes its
+documents in the same pull request, and is a change of its version ([the specs](language/README.md)).
 
 ## The HTTP client
 
@@ -966,7 +1305,7 @@ A specification selects a bundle in two places:
   JDK's default `SSLContext`.
 - For a Maskinporten JWT grant: the `bundle` line of the identity. The engine signs the grant with the bundle's
   private key (RS256) and puts the bundle's certificates in the `x5c` header
-  ([Identities](specification-language.md#identities)).
+  ([Identities](language/api.md#identities)).
 
 The bundle's `SSLContext` uses TLSv1.2. Its trust manager is the JDK's PKIX trust manager over `cacerts`, and over the
 bundle's trust anchors too when it has some (`TrustManagers`): a server's chain is verified up to a trust anchor, and is

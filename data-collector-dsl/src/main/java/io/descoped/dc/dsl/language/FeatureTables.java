@@ -1,0 +1,242 @@
+package io.descoped.dc.dsl.language;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.StringJoiner;
+
+/**
+ * The tables of a feature in Markdown, for its document in {@code docs/language}: they are written from the same
+ * tables as its JSON document ({@link FeatureDocument}), and stand in the document between the lines
+ * {@code <!-- generated NAME -->} and {@code <!-- end generated NAME -->}, which {@link #SECTIONS} names.
+ */
+public final class FeatureTables {
+
+    /**
+     * The tables a document may hold: {@code about} (the feature, its version and kind, its uses line and its JSON
+     * document), {@code blocks}, {@code slots}, {@code words}, {@code reserved}, {@code queries} (a query language
+     * only) and {@code codes}.
+     */
+    public static final List<String> SECTIONS = List.of("about", "blocks", "slots", "words", "reserved", "queries",
+            "codes");
+
+    private FeatureTables() {
+    }
+
+    /**
+     * The line that starts a table in a document.
+     *
+     * @param section the name of the table, one of {@link #SECTIONS}
+     * @return the line, without its line feed
+     */
+    public static String start(String section) {
+        return "<!-- generated " + section + " -->";
+    }
+
+    /**
+     * The line that ends a table in a document.
+     *
+     * @param section the name of the table, one of {@link #SECTIONS}
+     * @return the line, without its line feed
+     */
+    public static String end(String section) {
+        return "<!-- end generated " + section + " -->";
+    }
+
+    /**
+     * A table of a feature.
+     *
+     * @param section the name of the table, one of {@link #SECTIONS}
+     * @param feature the feature
+     * @return the table in Markdown, each line ending with a line feed
+     * @throws IllegalArgumentException if the name is not one of {@link #SECTIONS}, the feature has nothing for it, or
+     *                                  a text the table writes as code (a name, a word and what follows it, a
+     *                                  default) holds a backtick, which would end the code
+     */
+    public static String section(String section, Feature feature) {
+        return switch (section) {
+            case "about" -> about(feature);
+            case "blocks" -> blocks(feature);
+            case "slots" -> slots(feature);
+            case "words" -> words(feature);
+            case "reserved" -> reserved(feature);
+            case "queries" -> queries(feature);
+            case "codes" -> codes(feature);
+            default -> throw new IllegalArgumentException("no table is named " + section + ": the tables are "
+                    + SECTIONS);
+        };
+    }
+
+    private static String about(Feature feature) {
+        StringBuilder out = new StringBuilder("| | |\n|---|---|\n");
+        row(out, "Feature", code(feature.name()));
+        row(out, "Version", feature.version().written());
+        row(out, "Kind", feature.kind().written());
+        row(out, "Uses line", feature.kind() == Feature.Kind.CORE ? "never named: every text is the core"
+                : code("uses " + feature.use()));
+        row(out, "JSON document", "[`" + FeatureDocument.fileName(feature) + "`](" + FeatureDocument.fileName(feature)
+                + ")");
+        return out.toString();
+    }
+
+    private static String blocks(Feature feature) {
+        notEmpty(feature.blocks(), "blocks", feature);
+        StringBuilder out = new StringBuilder("| Block | What it is | Its lines, in order | Has one at least of |\n"
+                + "|---|---|---|---|\n");
+        for (Block block : feature.blocks()) {
+            row(out, code(block.name()), cell(block.meaning()), block.entry().isEmpty()
+                    ? cell(String.join(", then ", block.sections())) : "entries: " + code(written(block.entry())),
+                    block.atLeastOne() == null ? "" : "a " + cell(block.atLeastOne()));
+        }
+        return out.toString();
+    }
+
+    private static String slots(Feature feature) {
+        notEmpty(feature.slots(), "slots", feature);
+        StringBuilder out = new StringBuilder("| Slot | What is written there |\n|---|---|\n");
+        for (SlotKind slot : feature.slots()) {
+            row(out, code(slot.kind()), cell(slot.meaning()));
+        }
+        return out.toString();
+    }
+
+    private static String words(Feature feature) {
+        StringBuilder out = new StringBuilder("| Word | Stands in | Written | Rules | Meaning |\n"
+                + "|---|---|---|---|---|\n");
+        for (Word word : feature.words()) {
+            List<Part> parts = new ArrayList<>();
+            parts.add(Part.keyword(word.word()));
+            parts.addAll(word.follows());
+            row(out, code(word.word()), in(word), code(written(parts)), rules(word), cell(word.meaning()));
+        }
+        return out.toString();
+    }
+
+    private static String reserved(Feature feature) {
+        notEmpty(feature.reserved(), "reserved words", feature);
+        StringJoiner words = new StringJoiner(", ", "", "\n");
+        feature.reserved().forEach(word -> words.add(code(word)));
+        return words.toString();
+    }
+
+    private static String queries(Feature feature) {
+        Feature.Queries queries = feature.queries();
+        if (queries == null) {
+            throw new IllegalArgumentException(feature.name() + " is not a query language");
+        }
+        StringBuilder out = new StringBuilder("| | |\n|---|---|\n");
+        row(out, "Reads", queries.readsInput() ? "the text of the query before it in a pipeline, which it must have"
+                : "the document at hand: the response, an item or the element of an each");
+        row(out, "Gives", cell(queries.gives()));
+        row(out, "Bindings", queries.takesBindings() ? "yes: `with { name }`, read as `$name`" : "no");
+        row(out, "Splits", queries.splits() ? "yes: it can be the split of `items` and `each`"
+                : "no: it gives one value");
+        return out.toString();
+    }
+
+    private static String codes(Feature feature) {
+        notEmpty(feature.codes(), "codes", feature);
+        StringBuilder out = new StringBuilder("| Code | What is wrong |\n|---|---|\n");
+        for (DiagnosticCode code : feature.codes()) {
+            row(out, code(code.code()), cell(code.meaning()));
+        }
+        return out.toString();
+    }
+
+    // where a word stands: its block and the section of its lines, or a query or a value
+    private static String in(Word word) {
+        Block block = Language.BUILT_IN.block(word.in());
+        if (block == null) {
+            return "a " + word.in();
+        }
+        return code(block.name()) + ", " + cell(block.sections().get(word.order()));
+    }
+
+    private static String rules(Word word) {
+        StringJoiner rules = new StringJoiner("; ");
+        if (word.required()) {
+            rules.add("required");
+        }
+        if (!word.repeats()) {
+            rules.add("once");
+        }
+        if (!word.excludes().isEmpty()) {
+            StringJoiner excluded = new StringJoiner(", ", "not with ", "");
+            word.excludes().forEach(other -> excluded.add(code(other)));
+            rules.add(excluded.toString());
+        }
+        if (word.byDefault() != null) {
+            rules.add("without it: " + code(word.byDefault()));
+        }
+        return rules.toString();
+    }
+
+    /**
+     * Parts as the grammar writes them: a word and a sign in quotes, a slot by its kind, {@code [ ... ]} for an
+     * option, {@code ( a | b )} for a choice, <code>a { "," a }</code> for a repeat, and a block as
+     * <code>"{" name-block "}"</code>.
+     *
+     * @param parts the parts
+     * @return the text
+     */
+    static String written(List<Part> parts) {
+        StringJoiner out = new StringJoiner(" ");
+        for (Part part : parts) {
+            out.add(written(part));
+        }
+        return out.toString();
+    }
+
+    private static String written(Part part) {
+        return switch (part) {
+            case Part.Keyword keyword -> "\"" + keyword.word() + "\"";
+            case Part.Sign sign -> "\"" + sign.sign() + "\"";
+            case Part.Slot slot -> slot.kind();
+            case Part.Option option -> "[ " + written(option.parts()) + " ]";
+            case Part.Choice choice -> {
+                StringJoiner choices = new StringJoiner(" | ", "( ", " )");
+                choice.choices().forEach(parts -> choices.add(written(parts)));
+                yield choices.toString();
+            }
+            case Part.Repeat repeat -> written(repeat.parts()) + " { \"" + repeat.separator() + "\" "
+                    + written(repeat.parts()) + " }";
+            case Part.Opens opens -> "\"{\" " + opens.block() + "-block \"}\"";
+        };
+    }
+
+    private static void notEmpty(List<?> list, String what, Feature feature) {
+        if (list.isEmpty()) {
+            throw new IllegalArgumentException(feature.name() + " has no " + what);
+        }
+    }
+
+    private static void row(StringBuilder out, String... cells) {
+        out.append('|');
+        for (String cell : cells) {
+            out.append(' ').append(cell).append(" |");
+        }
+        out.append('\n');
+    }
+
+    // a text in a cell, shown as it is: a backslash, a backtick, * and _ are escaped, as is a | that would end the
+    // cell, and a < is written as its entity, so that it starts no tag
+    private static String cell(String text) {
+        StringBuilder out = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            switch (c) {
+                case '\\', '`', '*', '_', '|' -> out.append('\\').append(c);
+                case '<' -> out.append("&lt;");
+                default -> out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    // a text in a code span of a cell, where nothing is an escape but the \| a table reads as a | of the text; a
+    // backtick would end the span, so a text with one is refused, as a table with nothing in it is
+    private static String code(String text) {
+        if (text.indexOf('`') >= 0) {
+            throw new IllegalArgumentException("a table writes this as code, which cannot hold a backtick: " + text);
+        }
+        return "`" + text.replace("|", "\\|") + "`";
+    }
+}

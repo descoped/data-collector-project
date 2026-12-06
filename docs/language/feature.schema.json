@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A feature of dc's specification language",
+  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language or a provider of functions. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["feature", "version", "kind", "title", "meaning", "blocks", "slots", "words", "reserved", "codes"],
+  "properties": {
+    "feature": {
+      "description": "The name a uses line names the feature by.",
+      "$ref": "#/$defs/name"
+    },
+    "version": {
+      "description": "The version as a uses line writes it: the major alone when the minor is 0 (1), else both (1.2).",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$"
+    },
+    "kind": {
+      "description": "The core, which every text is; a domain of collecting; a query language; or the functions of a deployment.",
+      "enum": ["core", "domain", "query-language", "functions"]
+    },
+    "title": {
+      "description": "The title, for people.",
+      "$ref": "#/$defs/text"
+    },
+    "meaning": {
+      "description": "What the feature is, in a sentence or two.",
+      "$ref": "#/$defs/text"
+    },
+    "blocks": {
+      "description": "The blocks the feature defines.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/block"}
+    },
+    "slots": {
+      "description": "The kinds of slot the feature defines: what an author writes in a part of a statement.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/slot"}
+    },
+    "words": {
+      "description": "The words of the feature, each where it stands.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/word"}
+    },
+    "reserved": {
+      "description": "The words kept for a later version: no statement may start with one yet.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/name"}
+    },
+    "queries": {
+      "description": "For a query language only: what its queries read and give.",
+      "$ref": "#/$defs/queries"
+    },
+    "functions": {
+      "description": "For a provider of functions only: the functions it gives.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/function"}
+    },
+    "codes": {
+      "description": "The codes of the diagnostics the feature can give.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/code"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"const": "query-language"}}},
+      "then": {"required": ["queries"]},
+      "else": {"not": {"required": ["queries"]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "functions"}}},
+      "then": {"required": ["functions"]},
+      "else": {"not": {"required": ["functions"]}}
+    }
+  ],
+  "$defs": {
+    "name": {
+      "description": "A name of the language: an ASCII letter or _, then ASCII letters, digits, _ and -.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+    },
+    "text": {
+      "description": "Text for people.",
+      "type": "string",
+      "minLength": 1
+    },
+    "codeName": {
+      "description": "A code of a diagnostic: its family, a dot, and words joined by -.",
+      "type": "string",
+      "pattern": "^[a-z]+\\.[a-z]+(-[a-z]+)*$"
+    },
+    "block": {
+      "description": "A block: the lines between a { and its }.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "noun", "meaning", "sections", "atLeastOne", "entry"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "noun": {
+          "description": "How a message names the block.",
+          "$ref": "#/$defs/text"
+        },
+        "meaning": {"$ref": "#/$defs/text"},
+        "sections": {
+          "description": "The sections of its lines, in the order they stand; a word's order is the index of its section.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/text"}
+        },
+        "atLeastOne": {
+          "description": "The group of words of which the block has at least one, or null.",
+          "type": ["string", "null"]
+        },
+        "entry": {
+          "description": "What a line of the block is when its lines are entries, not words; empty otherwise.",
+          "$ref": "#/$defs/parts"
+        }
+      }
+    },
+    "slot": {
+      "description": "A kind of slot: what may be written there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "meaning"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/name"},
+        "meaning": {"$ref": "#/$defs/text"}
+      }
+    },
+    "word": {
+      "description": "A word where it stands.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["word", "in", "group", "order", "follows", "required", "repeats", "excludes", "default", "meaning", "codes"],
+      "properties": {
+        "word": {"$ref": "#/$defs/name"},
+        "in": {
+          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions.",
+          "$ref": "#/$defs/name"
+        },
+        "group": {
+          "description": "The group of words it belongs to in its block, for people.",
+          "$ref": "#/$defs/text"
+        },
+        "order": {
+          "description": "The index of its section among the sections of its block: a line of a later section stands after every line of an earlier one.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "follows": {
+          "description": "What follows the word in its statement, in order.",
+          "$ref": "#/$defs/parts"
+        },
+        "required": {
+          "description": "Whether its block must have it.",
+          "type": "boolean"
+        },
+        "repeats": {
+          "description": "Whether its block may have it more than once.",
+          "type": "boolean"
+        },
+        "excludes": {
+          "description": "The words its block may not have together with it.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/name"}
+        },
+        "default": {
+          "description": "What holds when the block does not have it, or null.",
+          "type": ["string", "null"]
+        },
+        "meaning": {"$ref": "#/$defs/text"},
+        "codes": {
+          "description": "The codes of the diagnostics about it, besides those of every statement.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/codeName"}
+        }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/part"}
+    },
+    "part": {
+      "description": "One part of what follows a word: an object of one member that names its kind.",
+      "oneOf": [
+        {
+          "description": "A word written as it is.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["keyword"],
+          "properties": {"keyword": {"$ref": "#/$defs/name"}}
+        },
+        {
+          "description": "A sign written as it is.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sign"],
+          "properties": {"sign": {"enum": ["=", "(", ")", ",", ".", "+", "-", "{", "}"]}}
+        },
+        {
+          "description": "Something the author writes: its kind, a slot of a feature, and its role in the statement.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slot", "role"],
+          "properties": {
+            "slot": {"$ref": "#/$defs/name"},
+            "role": {"$ref": "#/$defs/text"}
+          }
+        },
+        {
+          "description": "Parts that may be left out, all of them or none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["option"],
+          "properties": {"option": {"$ref": "#/$defs/someParts"}}
+        },
+        {
+          "description": "One of several groups of parts.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": {
+              "type": "array",
+              "minItems": 2,
+              "items": {"$ref": "#/$defs/someParts"}
+            }
+          }
+        },
+        {
+          "description": "Parts written once or more, with a separator between two.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repeat", "separator"],
+          "properties": {
+            "repeat": {"$ref": "#/$defs/someParts"},
+            "separator": {"enum": [","]}
+          }
+        },
+        {
+          "description": "The block the statement opens, in braces: its lines are the words that stand in that block.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["opens"],
+          "properties": {"opens": {"$ref": "#/$defs/name"}}
+        }
+      ]
+    },
+    "someParts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/part"}
+    },
+    "queries": {
+      "description": "What the queries of a query language read and give.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gives", "readsInput", "takesBindings", "splits"],
+      "properties": {
+        "gives": {
+          "description": "What a query gives, and with which type, as a split and as a value.",
+          "$ref": "#/$defs/text"
+        },
+        "readsInput": {
+          "description": "Whether a query reads the text of the query before it in a pipeline, which it must have, and not the document at hand.",
+          "type": "boolean"
+        },
+        "takesBindings": {
+          "description": "Whether a query takes bindings, with { name }, which it reads as $name.",
+          "type": "boolean"
+        },
+        "splits": {
+          "description": "Whether a query can be the split of items or each.",
+          "type": "boolean"
+        }
+      }
+    },
+    "function": {
+      "description": "A function a provider gives: a text calls it as provider.function(argument, ...).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "meaning", "arguments", "gives"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "meaning": {"$ref": "#/$defs/text"},
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "meaning"],
+            "properties": {
+              "name": {"$ref": "#/$defs/text"},
+              "type": {"enum": ["text", "whole number", "boolean", "any"]},
+              "meaning": {"$ref": "#/$defs/text"}
+            }
+          }
+        },
+        "gives": {
+          "description": "What it gives, and with which type.",
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "code": {
+      "description": "A code of a diagnostic and what is wrong when it is given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "meaning"],
+      "properties": {
+        "code": {"$ref": "#/$defs/codeName"},
+        "meaning": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

@@ -87,6 +87,16 @@ public interface QueryLanguage {
     boolean takesBindings();
 
     /**
+     * Whether a query of the language can be the split of {@code items} or {@code each}, which gives a list of
+     * items: {@code false} for a language whose every query gives one value, as {@code regex}. A language whose
+     * queries split answers {@code true} even when one of its queries does not, as a CSS query that gives an
+     * attribute: that query says so itself ({@link CompiledQuery#splits()}).
+     *
+     * @return {@code true} when a query of it can split
+     */
+    boolean splits();
+
+    /**
      * Compiles a query. The engine compiles each text of a specification once, when the specification is checked, and
      * shares the compiled query between the threads of a run.
      *

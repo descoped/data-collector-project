@@ -13,7 +13,8 @@ import java.util.List;
  * A query language of the tests, {@code lines}, registered in this module's test resources as a deployment registers
  * its own: one class and one line in {@code META-INF/services}. A document is text, and a query is the start of a
  * line: as a split, <code>lines 'book '</code> gives each line that starts with it, an item of its own; as a value,
- * the rest of the first such line, or {@code null}.
+ * the rest of the first such line, or {@code null}. It is at version {@code 1.2}, so a text that writes
+ * {@code uses ... lines 1} reads, as one for an earlier minor does.
  */
 public final class LinesLanguage implements QueryLanguage {
 
@@ -29,7 +30,7 @@ public final class LinesLanguage implements QueryLanguage {
 
     @Override
     public FeatureVersion version() {
-        return FeatureVersion.of(1);
+        return new FeatureVersion(1, 2);
     }
 
     @Override
@@ -50,6 +51,11 @@ public final class LinesLanguage implements QueryLanguage {
     @Override
     public boolean takesBindings() {
         return false;
+    }
+
+    @Override
+    public boolean splits() {
+        return true;
     }
 
     @Override

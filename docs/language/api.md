@@ -1,0 +1,887 @@
+# api 1: collecting from an API
+
+<!-- generated about -->
+| | |
+|---|---|
+| Feature | `api` |
+| Version | 1 |
+| Kind | domain |
+| Uses line | `uses api 1` |
+| JSON document | [`api-1.json`](api-1.json) |
+<!-- end generated about -->
+
+`api` is the feature of collecting from an API: the source and how to reach it, the identities and logins, the
+requests and feeds, the steps that split a response into items and store them, and the queries that read a response.
+It stands on [the core](core.md), whose words, values and rules it uses; a query is written in a query language, each
+a feature of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md), [`css`](css.md)). Every text names it:
+`uses api 1, ...`.
+
+- [An example](#an-example)
+- [Grammar](#grammar)
+- [The rules of a text](#the-rules-of-a-text)
+- [How a specification runs](#how-a-specification-runs): [the source](#the-source), [requests](#requests),
+  [feeds](#feeds), [steps](#steps), [task settings](#task-settings), [queries](#queries),
+  [identities](#identities), [logins](#logins)
+- [Values of a run](#values-of-a-run)
+- [A variable that is not set](#a-variable-that-is-not-set)
+- [A wrong query](#a-wrong-query)
+- [Checks on the model](#checks-on-the-model)
+- [A dry run of one page](#a-dry-run-of-one-page)
+- [Positions and the content stream](#positions-and-the-content-stream)
+- [Configuration keys that affect a specification](#configuration-keys-that-affect-a-specification)
+- [Further examples](#further-examples)
+- [Blocks, slots and words](#blocks-slots-and-words)
+- [Codes](#codes)
+
+## An example
+
+Brreg's updates: a feed whose start is a request, a call for each item, and a request that accepts a 410.
+
+```
+specification ENHETSREGISTERET-UPDATE "Collect Enhetsregisteret updates" {
+  uses api 1, jq 1
+  topic "enhetsregister-update"
+  parameter since = "2021-03-11T00:00:00.000Z"
+
+  source "https://data.brreg.no/enhetsregisteret/api" {
+    header Accept = "application/json"
+  }
+
+  feed updates "/oppdateringer/enheter?oppdateringsid=${id}&page=0&size=20" {
+    start id = get "/oppdateringer/enheter?dato=${since}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
+    items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
+      store entry
+      call event(url = jq '._links.enhet.href')
+    }
+    next id = jq '._embedded.oppdaterteEnheter[-1]?.oppdateringsid' + 1
+  }
+
+  get event(url) "${url}" {
+    accept 200, 410
+    store event
+  }
+}
+```
+
+## Grammar
+
+In the notation of [the core's grammar](core.md#grammar), whose `header` `api` adds to and whose `function` it
+defines:
+
+```
+header     = source | identity | auth ;
+source     = "source" value [ "{" { source-line } "}" ] ;
+source-line
+           = "header" data-name "=" value | "certificate" string ;
+identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
+jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
+           | "claim" data-name "=" value ;
+auth       = "auth" name "{" auth-request { auth-request } { "header" data-name "=" value } "}" ;
+auth-request
+           = method value "{" { request-line } { auth-step } "}" ;
+auth-step  = next | "expires" "after" query "seconds" ;
+
+function   = request | feed ;
+request    = method name [ parameters ] value "{" { request-line } { step } "}" ;
+parameters = "(" name { "," name } ")" ;
+method     = "get" | "post" | "put" | "delete" ;
+request-line
+           = "header" data-name "=" value
+           | "auth" name
+           | "body" ( "form" | "text" ) [ "sign" name "as" name ] value
+           | "part" data-name [ "file" value ] "=" value [ "charset" string ]
+           | "retry" "while" integer "every" duration
+           | "accept" codes [ "when" query "is" string { "," string } ] ;
+codes      = code { "," code } ;
+code       = integer [ ".." integer ] ;
+
+feed       = "feed" name [ parameters ] value "{" { request-line } start { step } next [ stop ] "}" ;
+start      = "start" name "=" ( value | "get" value query ) ;
+stop       = "stop" "when" query comparison query ;
+comparison = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
+
+step       = call | items | each | store | process ;
+call       = "call" name "(" [ argument { "," argument } ] ")" ;
+argument   = name [ "=" query ] ;
+items      = "items" query "key" query "{" { "var" name "=" query } { step } "}" ;
+each       = "each" query "{" { step } "}" ;
+store      = "store" ( name | value ) [ "with" "{" { data-name "=" value } "}" ] ;
+next       = "next" name "=" query [ ( "+" | "-" ) integer ] ;
+process    = "process" string [ "yields" name { "," name } ] ;
+
+query      = term { "|" term } | integer | "true" | "false" ;
+term       = "body" | "json-items" | "xml-items" | name ;
+binding    = name [ "=" name ] ;
+```
+
+A query language adds its own `term`: its name and a raw literal, and, when it takes them, its bindings
+(`jq '.id' with { name }`). `body`, `json-items` and `xml-items` as a term are always those terms, never the name of a
+query language.
+
+## The rules of a text
+
+The order of the grammar is a rule: headers before functions, a source's `header` lines before its `certificate`, a
+request's lines before its steps, the `var` lines of an items block before its steps, in a feed its request lines,
+then `start`, its steps, `next` and last `stop`, the requests of a login before its headers, and a login request's
+lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the same). A request of a login has no
+`auth` line: the parser takes the other request lines there.
+
+**What a block must have, and what stands once.** An identity has each of `bundle`, `issuer`, `audience`, `scope` and
+`ttl` once. A login has at least one request and one `header`. A feed has its `start` and its `next`, and at most one
+`stop`. A source has at most one `certificate`; a request at most one `auth`, `body` and `retry`, and a `body` or
+`part` lines, never both; a request of a login at most one `expires`. Steps may repeat: two `items` in one request
+parse. The [table of words](#words) says it for each word.
+
+**Values and names in a statement.** In a `store`, `true` and `false` are values, not names: `store true` has the
+boolean `true` as its key, which is the key `true`. A name and a `.` start a call wherever a value is expected, so
+`sign.hmac(x)` after `body text` and `get.first()` after `start name =` are calls, not a signed body or a request.
+The `+ n` or `- n` of a `next` is a sign, a space and a whole number of 0 or more: `- 1`, never `-1`, which is a number
+that would stand where the sign is expected.
+
+**The function words in a `with` block and in a login.** An entry of a `with` block starts its line with its name, and
+that name can be `get`, `post`, `put`, `delete` or `feed`. A function word first on its line starts a function,
+and closes the blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is
+an entry. In an `auth` block, a method word that a value follows starts a request of the login, which has no name:
+`post "/token" {`; it also closes a request of the login before it that misses its `}`. In a feed, a `next`
+or a `stop` first on its line closes the items or each block before it that misses its `}`. No other block has a line
+that starts with a name.
+
+**Nesting.** Items and each blocks nest in one another at most 64 deep (`syntax.too-deep`).
+
+## How a specification runs
+
+A `Worker` (data-collector-core) runs the model of a specification: it reads the specification's parameters and
+fills in its topic ([the core](core.md#parameters-and-the-topic)), then runs the start function, the first function
+of the text. How the engine is built is in [Architecture](../architecture.md#execution-model); this section says what
+each part of a specification does.
+
+### The source
+
+**`source "url" { ... }`** is where the functions' requests go. A request's URL that starts with `/`, once filled
+in, is the source's URL followed by it; any other URL is used as it is. So `"${url}"` is relative or absolute as
+its value is: a next link a source gives whole goes where it says, and a path goes to the source. A URL that is
+written with `/` first in a specification without a source is refused (`check.no-source`); one that only its value
+makes relative fails its request. The source's URL is a template the parameters fill in once.
+
+- Its **`header`** lines are sent with every request, the requests of a login too, each value a template that the
+  parameters fill in, before the headers of the request's login and the request's own; a header that both have is
+  sent with both values, the source's first. When the source has no header, the headers given to the worker
+  (`WorkerBuilder.header`) are sent instead, as written.
+- Its **`certificate`** names the certificate bundle the HTTP client uses for TLS; see
+  [Client certificates](../developer-guide.md#client-certificates).
+
+### Requests
+
+A `get`, `post`, `put` or `delete` function sends one request, then runs its steps in order on the response. A step
+that fails ends the function there, and the steps after it do not run.
+
+- The URL and each header value are templates, filled once before the first attempt. A URL that is not a URI fails
+  at once, without an attempt.
+- **`body text`** and **`body form`** are a template filled once, sent in the platform's charset; a form has the
+  `Content-Type` `application/x-www-form-urlencoded`, and its filled values are not URL-encoded. `body form sign
+  identity as name "..."` signs a JWT grant with the identity ([Identities](#identities)) and fills it into the
+  template under `name`. **`part`** lines make one multipart body (`multipart/form-data`, a random boundary): a value
+  and a file name are filled in as every value is, a text part is sent in UTF-8 whatever charset it names, and a file
+  part has no `Content-Type` of its own. A `put` sends its body as a `post` does; a `get` and a `delete` send none.
+- **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges that dc knows
+  (200 to 206, 300 to 305, 400 to 415 and 500 to 505), either whatever the body, or, with `when query is "a", "b"`,
+  when the query of the body gives one of the values. A code that one `accept` takes without a `when` is accepted
+  whatever another says. Any other answer fails the attempt with an `HttpErrorException`, whose message masks the
+  URL's query and the secret headers and gives the body by its size and type only.
+- **Attempts.** An attempt that fails (no answer within `data.collector.http.request.timeout.seconds`, a refused
+  connection, an answer `accept` does not take) is tried again after `data.collector.http.request.napOnRetryInMillis`,
+  up to `data.collector.http.request.retryCount` attempts; then the request fails with `No response received` and the
+  last failure as its cause. An attempt that is not waited for any more (a timeout, a stop, a failure of the run) is
+  aborted: its connection is closed.
+- **`retry while status every duration`** (a `get` only) sends the request again after the wait while its answer has
+  that status, with no limit. Every request under a `get` with `retry while`, to any depth, follows the rule too,
+  whatever its method.
+- When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
+  are read from. The file is deleted when the steps of its function have ended, however they end, and when the
+  request fails.
+
+### Feeds
+
+A `feed` asks for a source page by page: one request for each page, its steps on each page's response, and the paging
+value, which its URL reads, moved on from page to page. A feed is a function, and is called as any function is.
+
+```
+feed enheter "/enheter/?page=${page}&size=${pageSize}" {
+  start page = 0
+  items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
+    store enhet
+  }
+  next page = jq '.page.number' + 1
+}
+```
+
+- **The request lines** (`auth`, `header`, `body` or `part`, `retry`, `accept`) are those of a request, and are sent
+  with every page; a feed is a `get`. The URL must read the paging value: a URL that does not would ask for the same
+  page again and again, and refuses the specification (`variable.paging-unread`).
+- **`start name = value`** gives the paging value of the first page, with its type: `start page = 0` is the number 0.
+  **`start name = get "url" query`** asks for it: the request is sent once, with the feed's request lines, and the
+  query reads the first paging value from its answer (Enhetsregisteret's updates start at the first update of a page
+  of one). A start reads the parameters, the specification's and the feed's, never its paging value. A start that gives
+  `null` asks for no page: the feed has nothing to start from, and ends.
+- **The steps** run on each page's response, as a request's steps do; a page sees the parameters and its paging
+  value, under its name.
+- **`next name = query`** reads the paging value of the next page from the page, with its type; with `+ n` or
+  `- n` after the query, the query's whole number plus or minus `n` ([Values of a run](#values-of-a-run)). The name is
+  the start's: a feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
+- **`stop when query op query`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`, by one rule
+  whatever query gave them; a whole number, `true` or `false` alone is a query that gives itself
+  (`stop when jq '.last' = true`). A number is a number of any type (`2` equals `2.0`), and so is a text that reads as
+  one: an optional minus, digits, and an optional decimal part after a point (`"10"`, `"-2.5"`), spaces around it left
+  out. XPath, regex and CSS give text, and their `"10"` is the number 10, so `"10" >= "9"` holds and `"2" >= "10"`
+  does not.
+  - `<`, `<=`, `>` and `>=` compare numbers only. A value that is not a number (a text that does not read as one, a
+    boolean, `null`, a list) fails the page, with a message that names the feed and the side, never the value.
+  - `=` and `!=` compare two numbers as numbers (`"2"` equals `2`), and any other two values as they are: a text
+    equals the same text, a boolean the same boolean, `null` only `null`.
+
+  A name that the feed does not see refuses the specification (`variable.unset`).
+
+**A feed ends** at the first of these, and only there:
+
+1. a page's `next` gives `null` (also when the query finds nothing);
+2. a page has no items: its `items` step finds none (a feed without an `items` step goes on until 1 or 3);
+3. its `stop when` holds on a page.
+
+The page that ends the feed is complete, and kept when it has items. `stop when` is asked after the page's steps; a
+page without items ends the feed before it is asked.
+
+**Pages complete in order.** The next page is asked for once the last page's steps are done and the feed does not
+end at it. How far ahead the feed reads is the task's read-ahead ([Task settings](#task-settings)): with 0, the
+default, the next page is asked for when the last one is complete; with `n`, while fewer than `n` positions are counted
+and not yet published, over all pages so far.
+
+**Every complete page is kept**: its response body is written to `<topic>-pages` (content key `page`) under its page
+mark, from which a later run resumes ([Resuming](#resuming)). A page the entry limit cut is not kept.
+
+**A feed gives nothing back** to its caller. Its parameters are given by the call of it: a call's arguments are read
+from the caller's document once, and are the same on every page. A feed that is the start function takes no
+parameter (`check.start-parameters`).
+
+### Steps
+
+- **`items split key query { ... }`** splits the response into items and gives each its key, read by `key` from the
+  item, as the name `key`, and its own `var` lines, read from the item. The items are counted first, and
+  then each item's steps run on a thread of its own, at most `data.collector.worker.threads` items at once; the items
+  of a response split by a query are waited for after every `data.collector.parallel.queueBuffer.threshold` items
+  when that is set, and those of `json-items` or `xml-items` after every thousand. A response without items ends the
+  stream, and the function's later steps do not run. Once an item has failed, or the task's entry limit has ended the
+  stream, no item starts any more and the rest of the response is not read.
+- **`store key`** buffers content under the position of the item it is in, with the content key `key` (a template).
+  Directly in `items` it stores the item itself, with the state of its `with` block (each value a template); in an
+  `each`, or in a function called from the item, it stores the response of its function, without state. An item that
+  stores nothing is no message and holds nothing back. A `store` must be inside `items` on every call path
+  ([Checks on the model](#checks-on-the-model)).
+- **`call function(name = query, ...)`** runs another function, which says what it takes:
+  `get person(id) "/personer/${id}"`. A call gives each parameter of the function, and nothing else
+  (`check.missing-argument`, `check.unknown-argument`). Each argument is read from the document of the step the call
+  is in (its function's response, the item, or the element of an `each`), with the names the step sees; a name alone,
+  `call person(id)`, passes the value of that name (`id = id`), and `id = key` the item's key. The called function
+  sees its parameters, the specification's, its paging value when it is a feed, and what its login gives: nothing of
+  its caller. It gives nothing back. A request function fetches its own response, and its steps
+  read that response, so a call nested to any depth reads what its own function fetched, and a step after a call
+  reads its own function's response.
+- **`each split { ... }`** runs its steps for each element of the document of its step, one after the other, on the
+  thread it is on. Its split, and a query under it, is evaluated without the step's names, so it takes no binding.
+- **`process "name" yields names`** runs a processor (`io.descoped.dc.api.Processor`): a new one of the given name
+  for each step, made by the worker from a `ProcessorProvider` of that name or a class registered with
+  `WorkerBuilder.processor(Class)`; no class is loaded by a name from a specification. The processor is given the
+  response of the step's function and the names the step sees (`Processor.Input`), and the names it gives back are
+  seen by the later steps of the function, and by an argument of their calls. The step fails when a name it `yields`
+  is not among them. A processor can give back any name, so the check reads nothing after a `process` step in its
+  function as not set: such a read is neither refused nor warned about, and fails the run when the processor did not
+  set it. A function the step's function calls sees only what the call gives it.
+
+### Task settings
+
+Three things are how a run goes, not what it collects, and are settings of the task, not lines of
+the text: `PUT /tasks?limit=…&read-ahead=…&debug=…` ([REST API](../rest-api.md#put-tasks)), or the worker's builder
+(`stopAtNumberOfIterations`, `readAhead`, `debug`). Every other query parameter of `PUT /tasks` gives a value for a
+parameter of the specification; a specification cannot have a parameter named `limit`, `read-ahead` or `debug`
+(`check.reserved-name`), so a name is never both. What a task does not give is the default of the configuration's
+`data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`
+([Administration](../administration.md#task-settings)).
+
+- **`limit`** ends the stream early: the count adds one for each `items` step that runs and one for each item
+  started, from -1, and an item is not started once the count has reached the limit; the stream ends there. So a
+  limit of 26 on pages of 10 writes 24 entries. The page the limit cuts is not kept, so a later run writes the rest of
+  it. Without a limit, the stream ends where the source does.
+- **`read-ahead`** is how many positions a feed reads ahead of what is published ([Feeds](#feeds)); 0 by default.
+- **`debug`** logs, at INFO, each response a run fetches: its status and URL (masked), the names the step sees
+  (secret values masked) and the document.
+
+### Queries
+
+A query reads a value or a list of parts from a document. A pipeline `a | b` gives the result of `a` to `b`.
+
+A query in a **query language** is the language's name and its text in a raw literal: `jq '.id'`. A query language is
+a feature of its own, with a document of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md),
+[`css`](css.md)): the `uses` line names it with its version, `uses api 1, jq 1`, and a query of a language the line
+does not name is refused at the query (`spec.not-in-uses`). The name is looked up among the query languages dc has
+and among those a deployment adds ([developer guide](../developer-guide.md#adding-a-query-language)); a
+specification never names a class. A name dc does not have refuses the specification at its `uses` line
+(`spec.unknown-feature`), and a text the language does not read at the query (`query.syntax`). A language reads the
+document at hand (the response, the item, or the element of an `each`), or, as `regex` does, the text of the query
+before it in a pipeline. An item that one language split is read by another from the bytes the first wrote for it: an
+item of `css` read by `jq` is its HTML parsed as JSON, and fails.
+
+The terms of `api`:
+
+- **A name** alone gives the value of that name, with its type (`id = key`), and **a whole number, `true` or
+  `false`** alone gives itself. Neither takes an input, so neither stands after a `|`.
+- **`body`** gives the body of the function's response as text, for example a token that a request of a login is
+  answered with: `next altinnToken = body`.
+- **`json-items`** and **`xml-items`** split a large body without holding it in memory, only as the split of `items`
+  directly in a `get`. `json-items` gives each object of a JSON array at the top; query the items with jq.
+  `xml-items` gives each child element of the root as a document of its own, read without namespaces as XPath reads
+  a body, with the namespace declarations of the root: `<hendelser><hendelse>...</hendelse></hendelser>` gives each
+  `hendelse`, queried as `/hendelse/sekvensnummer`.
+
+**A value keeps its type.** Each query language says what it gives, with which type. A paging value, a call's
+argument, an item's `var` line and a binding hold a value with its type. A number read as text (XPath, regex, CSS) is
+compared as a number by `stop when` and added to by a `next`, both of which read a text that reads as a number as
+one. An item's key, its position, is the text of its value, and so are the input of a regex and the value an
+`accept ... when` compares. A value is written into a text as [the core](core.md#values) says.
+
+A query's text is never a template: a `${` in the text of a query that reads the document refuses the specification
+(`query.template`). A value of the run reaches a query of a language that takes bindings through a **binding**,
+`with { name }` or `with { name = other }`, which the query reads as `$name`; a binding on a query of a language that
+takes none refuses the specification (`lower.bindings-not-taken`). A binding of a name that the function does not see
+refuses the specification (`variable.unset`); a query whose bound name the run has not set (after a `process` step)
+fails the step with a message that names the binding and the name, never a value. In moveit's example the folder to
+download from is a parameter of the specification, and the query that finds its id binds it:
+
+```
+call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+```
+
+### Identities
+
+An `identity name jwt { ... }` signs a JWT grant for a `body ... sign name as ...`, as Maskinporten takes it. The grant
+is signed with RS256 with the key of the certificate bundle of `bundle`; its header holds `alg` and `x5c`, the
+bundle's certificates, each checked for validity. `iss` is the `issuer` and `aud` the `audience`; then every `claim`
+and every line of the identity is sent under its own name, sorted by name; then `iat` (now), `exp` (now plus the
+`ttl`) and `jti` (a random id). Every line and every claim is a value, filled in with the names the signing request
+sees as every value is: a name in it that holds nothing fails the grant before it is sent.
+
+### Logins
+
+A login says how a source lets a run in, apart from the requests that collect: the requests that get a token, and
+the headers the token gives. A request that needs it names it with one line, `auth name`, and carries no token
+header or parameter of its own.
+
+```
+parameter username = setting 'moveIt.server.username'
+parameter password = setting 'moveIt.server.password'
+
+auth moveit {
+  post "/api/v1/token" {
+    body text "grant_type=password&username=${username}&password=${password}"
+    next token = jq '.access_token'
+    expires after jq '.expires_in' seconds
+  }
+  header Authorization = "Bearer ${token}"
+}
+
+feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
+  auth moveit
+  ...
+}
+```
+
+- **What it is.** `auth name { ... }` is a header line of the specification. It has one or more requests, each a
+  method and a URL without a name, with the lines a request function has (`header`, `body` or `part`, `retry`,
+  `accept`), then its `next` lines and at most one `expires`; then one or more `header` lines, which are what the
+  login gives. A request names the login it uses with `auth name`, at most once; a function it calls uses a login
+  only when it names one itself.
+- **When it runs.** Before the first request that uses it, once for the run; every request that uses it is sent with
+  the headers it gave. Several requests that need it at once wait for one login: a login runs one at a time, never
+  twice at once. Its requests run in order, each sent as a request function's is, with the source's headers,
+  its attempts and its `accept`. A run that resumes runs its logins again.
+- **Renewal on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
+  `retry while` takes, runs the login again and is sent again once with the new headers; that is not one of its
+  attempts. The requests that got the `401` with the same headers wait for one new login. A second `401` is the
+  request's failure, at once, with no more attempts.
+- **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
+  headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
+  After that time the login runs again before the next request that uses it. Without `expires`, or with a time too
+  long to count in milliseconds, the headers hold for the run, or until a `401`.
+- **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
+  failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
+  it is not sent.
+- **What it sees.** The parameters of the specification only, never a name of the request that uses it. A request
+  of a login sees the `next` values of the requests before it, a `next` and an `expires` those of its own request
+  before it too, and the headers all of them. A `next` of a login is set only inside it: no function sees it. The
+  [variable check](#a-variable-that-is-not-set) checks a login's reads in that scope.
+- **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
+  message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
+  requests fill in (a string with a `${...}`, a setting or a call), is masked wherever a run masks a secret header,
+  whatever its name ([Masking](../administration.md#secrets-in-logs-messages-and-health)). A login writes nothing to
+  the stream.
+
+## Values of a run
+
+Besides [the values of the core](core.md#values), `api` takes these where its grammar says, and nothing else reckons
+with a value:
+
+- **A query**: the arguments of a call, the key and the `var` lines of an item, a feed's `next` and `stop when`, a
+  login's `next` and `expires`, the `when` of an `accept`, and the split of `items` and `each` ([Queries](#queries)).
+  A name alone is a query that gives the value of the name, and a whole number, `true` or `false` alone one that gives
+  itself (`stop when jq '.count' = 0`).
+- **A `next` adds a whole number.** `next name = query + n`, or `- n`, gives the query's whole number plus `n`
+  (`next page = jq '.page.number' + 1`). A text that reads as a whole number counts as one, since XPath and regex
+  give text; any other value fails the page, and so does a sum past what a `long` holds. A query that gives nothing
+  gives nothing, which ends the feed. Anything else is reckoned in a query language: `jq '.page + 1'`.
+- **Comparisons are in `stop when` only:** `=`, `!=`, `<`, `<=`, `>` and `>=` between two queries ([Feeds](#feeds)).
+
+A request with a `null` in its URL, a header or its body is never sent, and a content key or a state value with a
+`null` is never published: nothing is never written into a text.
+
+**When a value is filled in.** The parameters' defaults, the topic and the source's URL once, when the worker is
+built; the source's headers, a request's URL, headers and body (its `part` lines too), and the fields and claims of
+the identity that signs it, for each request, once before its attempts; a feed's `start` when the feed starts from no
+page mark; its `next` and `stop when` on each page; the key and the state of a `store` at each `store`.
+
+**What a value sees.** The names of the step it is in: the parameters of the specification and of its function, a
+feed's paging value, an item's `key` and `var` lines, and what a `process` step in its function set. A read of a name
+that is not seen is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)); after a
+`process` step, a name that is not set fails the step with a message that names it, never a value.
+
+**Secret values.** A setting is how a credential reaches a specification, and a function may make a signature or a
+token, so what holds one is secret, whatever its name: a parameter whose default reads a setting, also as an argument
+of a call, makes a call, or reads a secret name; a parameter of a function that a call gives a value reading a secret
+name of the caller (a name, or a binding of a query), and a `var` of an item that reads one, in that function only,
+also through calls in `items` and `each` and calls of feeds; and a header of the source, of a function or of a
+login's request whose value reads a setting, makes a call or reads a secret name. A secret parameter of a feed does
+not count in its page mark. Their values are masked wherever a run masks a secret
+([Masking](../administration.md#secrets-in-logs-messages-and-health)), and the URL a dry run shows writes each secret
+name, each setting and each call as `****`.
+
+## A variable that is not set
+
+`WorkerBuilder.build()` refuses a specification that reads a name where it is not seen, with one diagnostic of the
+code `variable.unset` for each place and name. Each function is checked once, on its own, since it sees only what it
+is given, whatever calls it. The check runs when the texts and queries compile. What it looks at:
+
+- every name of a value, in a string or as an argument of a call (a URL, a header, a body, the key and the state of a
+  `store`, every field and claim of an identity), a name alone in a query (`call f(id)`), the topic, the source's URL
+  and headers, and the default of a parameter of the specification;
+- every binding of a query;
+- the `start`, `next` and `stop when` of a feed, and whether its URL reads its paging value (`variable.paging-unread`);
+- each login a request reached from the start function uses, once, in its own scope (below);
+- the values a task gives: a name the specification has no parameter of (`variable.unknown-parameter`), and a value
+  its parameter's type does not take (`variable.parameter-type`), with a message that names the type and never shows
+  the value.
+
+What each part sees, as the engine does it:
+
+- the specification: a parameter's default sees the parameters written before it; the topic and the source see the
+  parameters;
+- a function: the parameters of the specification and its own, nothing of its caller;
+- a feed: its `start` sees the parameters, the specification's and its own; each page sees them and the paging
+  value, under the start's name, and so do its steps, its `next` and its `stop when`;
+- a call: its arguments are read with the names its step sees;
+- an item: its `key` and its `var` lines, each seeing those before it;
+- a `process` step: anything. No read after a `process` step in its function is a finding, neither an error nor a
+  warning: what a processor gives back cannot be known before the run;
+- a login: it sees the parameters of the specification only, and its requests the `next` values of the requests
+  before them (see [Logins](#logins)).
+
+A setting is never a finding, nor the provider or the function of a call: neither is a name. The message names the
+name and where it is read, and says what a function sees, never a value or a text. For example, a feed whose start
+reads a variable nothing sets, and whose URL does not read its paging value
+
+```
+feed loop "https://source.test/items" {
+  start from = "${never}"
+  items jq '.items[]' key jq '.id' {
+    store item
+  }
+  next from = jq '.next'
+}
+```
+
+is refused with
+
+```text
+ERROR variable.paging-unread loop (url): The URL of the feed loop does not read its paging value from: every page would ask for the same URL; write ${from} where the page goes
+ERROR variable.unset loop:start (value): The variable never is read by the start of the feed loop: a function sees the parameters of the specification and its own, its paging value in a feed, and the key and the variables of an item; nothing of its caller
+```
+
+## A wrong query
+
+`WorkerBuilder.build()` refuses a specification with a wrong query, with a diagnostic for each, at the query: a query
+its language does not read (`query.syntax`, whose message shows the query's text, which is the specification's, and
+the language's problem), a split that gives one value (`query.not-a-split`: a query of a language that does not
+split, `body`, a name alone, or a whole number or a boolean), a `${` in the text of a query that reads the document
+(`query.template`), a binding the query cannot read as `$name` (`query.binding-name`), and a binding on the split of
+an `each`, or on a query under it, which is evaluated without the step's names (`query.binding-out-of-scope`). A split
+that does not compile is a `query.syntax` error only, and a query is reported once. Each query language lists the
+codes it gives in its document. For example, the items of the start function `start`
+
+```
+items jq '.items[] | select(.path == "${rootFolder}")' key jq '.id ]' { store item }
+```
+
+are refused with
+
+```text
+ERROR query.template start#0:split (text) [28-41]: A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given to a query with a binding, which the query reads as $name
+ERROR query.syntax start#0:key (text) [4-5]: The jq query ".id ]" does not compile: Encountered " "]" "] "" at line 1, column 5.
+```
+
+## Checks on the model
+
+Before a run, dc checks whether the parts of a specification fit together (`check.*`), as far as their structure
+decides it, and what dc cannot run although they fit (`lower.*`). A finding is an error when a specification that has
+it cannot do what it says, and a warning when it is legal and probably a mistake: `check.unreachable-function` and
+`check.header-case` are warnings. The codes are in [Codes](#codes); some say more:
+
+- `check.cycle` is reported once for each cycle, at the call that closes it, with the functions on it (`a -> b -> a`);
+  the cycle is not followed.
+- `check.store-outside-items`: a call path from the start function reaches a `store` outside any `items`, directly in
+  a function, or in an `each`, with no `items` around it on that path. A function called both from inside `items` and
+  from outside is reported for the path from outside. A function the start function does not reach is not followed:
+  it is reported as unreachable only.
+- `check.nested-items` holds in a function and through the calls that reach it.
+- `check.misplaced-stream-items`: `json-items` or `xml-items` anywhere but as the split of an `items` step directly in
+  a request or a feed: a key, a variable, an argument, an `each`, a feed's `start`, `next` or `stop`, a login's
+  `next`, an `accept ... when`, or the input of another query.
+- `check.header-name`: a name of a header that is not a token of HTTP: ASCII letters, digits and the characters
+  ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it.
+- `check.reserved-name`: `key`, the key of an item, as a parameter of the specification or of a function, a paging
+  value or a variable of an item; or `limit`, `read-ahead` or `debug`, the settings of a task, as a parameter of the
+  specification.
+- `check.name-taken`: a parameter of a function, a paging value or a variable of an item with the name of another
+  value the function already sees: a parameter of the specification, a parameter of its function, or its feed's paging
+  value. One name is one value.
+- `check.too-large`: more than 100 000 steps along the call paths of the model, or an address more than 1 000
+  segments deep.
+
+A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside `items` through a call)
+is reported once, at the first path that reaches it so; every other finding is found in every function, reached or
+not. A login is checked as a request function is: the names of its headers and of its requests' headers, the identity
+of a signed body, the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an
+`expires`. A message names ids and names only, never the text of a string or a query. The checks never throw, and
+they are bounded: a cycle is not followed, and past their limits they stop with `check.too-large`. Where each finding
+is placed, and the Java API of the checks, are in the
+[developer guide](../developer-guide.md#checks-on-the-model).
+
+## A dry run of one page
+
+A dry run tries one request function, or one page of a feed, against a response saved from its source, with nothing
+sent and nothing stored, and tells what a run would do with that response. The server answers it at
+[`POST /specifications/dry-run?function=<id>`](../rest-api.md#post-specificationsdry-run); in Java it is
+`DryRun.run(model, function, savedResponse, parameters, arguments, configuration)` (`io.descoped.dc.core.executor`).
+Save a page from the source once (`curl -i`, or a recording of a golden run), then change the text and try it again
+until the page gives what it should, before a run writes anything.
+
+The engine runs the function's own steps, as a run runs them, so what a dry run says a page gives is what a run gives
+for that page:
+
+1. The text is read and checked as `PUT /tasks` checks it; a text with an error is answered with its diagnostics.
+2. The specification's parameters are read, as when a worker is built; the dry run gives values for them as a
+   task does (`parameters`), and the check reads each as the type of its default.
+3. The function is given its parameters as the arguments of the dry run (`arguments`), as a call gives them: one that
+   is not given, and an argument the function does not take, is refused. A feed runs one page: its paging value is the
+   argument of its name when the dry run gives one, or else its start's value. Give it to try a later page: with
+   `start page = 0`, the argument `page = 3` tries page 3. A feed whose start is a request needs its paging value
+   given: a dry run has one answer, the page's.
+4. The function's request is made, as a run makes it, and answered with the saved response. `accept` checks the
+   answer; an answer it refuses fails the page at once, without a second attempt. The request is told with its URL
+   filled in, but each name that is secret, each setting and each call written as `****`, the source's URL too, and
+   with its secret headers masked; so is the request a call would send.
+5. The steps run on the response: the items are split and keyed, each item's steps run, and what a `store` would
+   buffer is told by position. A `call` is told, with its own arguments and the request its function would send
+   first, and is not followed: the called function sends nothing and stores nothing.
+6. A feed's `next` is read and its `stop` asked: the dry run tells the next paging value, whether the feed ends at the
+   page (`ends`), and the page mark the page would be kept under in `<topic>-pages`.
+
+A step that fails ends the page, as in a run; the dry run tells the failure, with what the steps did before it.
+
+What a dry run cannot do:
+
+- **A `process` step** in the function is refused: a processor is code dc does not see into, which could send or
+  store. What a `process` step of another function gives reaches the function as an argument of its call: give it as
+  an argument of the dry run.
+- **A signed body** (`body ... sign`) is refused, in the function or in a function it calls: a dry run loads no
+  certificate bundle, and the request a call would send is made with its body.
+- **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
+  run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
+- **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
+- **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
+  which its requests follow in a run, does not apply.
+- On the server, **no setting is set**, so that no configuration value reaches the answer: give a parameter whose
+  default reads a setting as a parameter of the dry run.
+- **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
+  its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
+  any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
+
+## Positions and the content stream
+
+A position names one published item, for example an event id or a sequence number. dc buffers content in the
+content store under a position, and publishes positions to the specification's topic. The content store provider is
+chosen with `content.stream.connector` (`discarding`, the default of a `Worker` built without the setting, or
+`rawdata`, which the server's `application-defaults.properties` sets and the only one in the server image); see
+[Architecture](../architecture.md#the-content-stream).
+
+### Publishing order
+
+Each item of `items` has its place in the stream, in the order its page gives the items, and pages in the order they
+come. What an item stores is buffered at its position at once, and the item is done when its steps are. An item is
+released when it and every item before it are done, so positions are published in the order of the source, while
+items run at once. Several `store` steps with different keys add several documents to one position, and become one
+message. A position twice, in a page or across pages, is published twice.
+
+### Page documents
+
+Each complete page of a feed is published to `<topic>-pages`, with the content key `page`, when every item of it, and
+of every page before it, is published. Its position is its **page mark**, a JSON object:
+
+```
+{"feed":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
+```
+
+- `feed`: the id of the feed;
+- `values`: a hash (16 hex digits of a SHA-256) of the values of the feed's parameters, those it declares
+  (`feed files(folderId) ...`), each by its name and its value as text, in order, so that the same feed for another
+  folder or another account is another feed. A parameter whose name is secret (it holds `key`, `token`, `secret`,
+  `signature` or `password`, or is a secret header's, a header a login gives among them) is left out, so no digest of
+  a secret is written to the stream, and a new key or token resumes the feed instead of starting it over. Nothing
+  else counts: not the paging value, not a parameter of the specification, not a setting, not a header. A run with other
+  values of the specification's parameters writes to another topic when its topic reads them
+  (`topic "sirius-person-${event}"`); one whose topic does not read them resumes the feed as the same;
+- `page`: the paging value of the page, with its type (a number is a number, a text a text);
+- `next`: the paging value of the page after it, or `null` when the feed ended at the page.
+
+A page without items, a failed page and a page the entry limit cut are not kept, so the last page mark is always that
+of the last complete page.
+
+A page mark is a position, and is at most as long as a position of the content store may be
+(`rawdata.limits.max-position-bytes`, 2,000 bytes in UTF-8 by default). It holds two paging values, so a feed that
+pages by a continuation token needs a token of less than about half that: a mark that is longer fails the feed at that
+page, with a message that names the feed and the limit, never the token. The page's entries are written; the page and
+the pages after it are not, and a later run that meets the same token fails the same way.
+
+### Resuming
+
+Where a run resumes is dc's, and a specification says nothing about it. When a run starts, dc reads the last page mark
+of `<topic>-pages` and the last position of the topic. A feed whose id and values are those of the mark starts from
+the mark's `next`, or, when the feed ended at that page, from the page itself; any other feed starts from its `start`.
+So a feed resumes from the page after the last one it completed, and a feed that ended asks its last page again to
+see whether the source has grown.
+
+A position that a run committed is never written again. A resumed run that asks for its last complete page again does
+not write its page document again, and writes only the entries after the topic's last position: those the page gained
+since, when the source's last page grows. The page topic keeps the document as it was first written. In the first
+page that holds the topic's last position, the entries up to and including it are not written again either. The
+stream holds each position once.
+
+Only the last page mark of the topic is read: a specification with two feeds resumes the one that wrote the last
+page, and starts the other from its start.
+
+## Configuration keys that affect a specification
+
+These keys are read from the worker's configuration (the server's configuration). See
+[Administration](../administration.md) for all keys.
+
+| Key | Default | Effect |
+|---|---|---|
+| `data.collector.http.request.timeout.seconds` | `15` | Time an attempt waits for its answer. |
+| `data.collector.http.client.timeout.seconds` | `20` | HTTP connect timeout. |
+| `data.collector.http.request.retryCount` | `3` | Attempts per request. |
+| `data.collector.http.request.napOnRetryInMillis` | `150` | Pause after a failed attempt, in milliseconds. |
+| `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
+| `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
+| `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
+| `data.collector.worker.threads` | number of processors + 2 | The most items a run works on at once. |
+| `data.collector.task.limit` | not set | The entry limit of a task that gives none ([Task settings](#task-settings)). |
+| `data.collector.task.read-ahead` | `0` | The read-ahead of a task that gives none. |
+| `data.collector.task.debug` | `false` | Whether a task that does not say logs each response it fetches. |
+| `content.stream.connector` | `discarding` (the server's `application-defaults.properties` sets `rawdata`) | Content store provider. |
+
+## Further examples
+
+Real-world specifications are in [`examples/specs`](../../examples/specs). Every one is read, checked and run by the
+tests of data-collector-core.
+
+| File | Shows |
+|---|---|
+| [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) | A feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
+| [`enhetsregisteret-updates-spec.dc`](../../examples/specs/enhetsregisteret-updates-spec.dc) | A feed whose start is a request: the first update of a page of one |
+| [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
+| [`altinn3-test-spec.dc`](../../examples/specs/altinn3-test-spec.dc) | A login of two requests: a Maskinporten JWT grant (`identity`, `body form sign`) exchanged for an Altinn token (`body`); `each`, the state of a `store` |
+| [`moveit-test-spec.dc`](../../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
+| [`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
+| [`ske-freg-bulk-uttrekk-spec.dc`](../../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
+| [`ske-sirius-person-spec.dc`](../../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
+| [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
+| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; a made-up source |
+
+[`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
+server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's
+position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder `PORT`,
+which `DockerServerTest` replaces before it sends the file to `PUT /tasks`; a task gives another with
+`PUT /tasks?base=...`.
+
+## Blocks, slots and words
+
+The tables below are written from the tables the parser reads, as is the JSON document of `api`: a word's "Written"
+is the word and what follows it, in the notation of the [grammar](#grammar), with a block it opens as
+`"{" name-block "}"`.
+
+### Blocks
+
+<!-- generated blocks -->
+| Block | What it is | Its lines, in order | Has one at least of |
+|---|---|---|---|
+| `source` | The headers every request sends and the certificate bundle of its TLS. | the headers, then the certificate |  |
+| `identity` | The lines of a JWT grant: bundle, issuer, audience, scope and ttl, each once, and claims. | the lines |  |
+| `auth` | The requests of a login, at least one, then the headers it gives. | the requests, then the headers | a request |
+| `auth-request` | The lines of a request of a login, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
+| `request` | The lines of a request, then the steps that run on its response. | the request lines, then the steps |  |
+| `feed` | The lines of the feed's request, its start, the steps of each page, its next and its stop. | the request lines, then the start, then the steps, then the next line, then the stop line |  |
+| `items` | The variables of an item, then the steps that run for it. | the variables, then the steps |  |
+| `each` | The steps that run for each element. | the steps |  |
+| `with` | The state stored with an item: entries, each a name and a value. | entries: `data-name "=" value` |  |
+<!-- end generated blocks -->
+
+### Slots
+
+Besides [the core's](core.md#slots):
+
+<!-- generated slots -->
+| Slot | What is written there |
+|---|---|
+| `query` | Terms joined by \|, each giving its value to the next: a query language's word and its text, body, json-items, xml-items, or a name alone; or a whole number, true or false alone, which gives itself. |
+| `binding` | A value of the run a query reads as $name: name, or name = variable. |
+| `argument` | An argument of a call: name = query, or a name alone, which passes the value of that name. |
+| `code` | A status code, or a range of them: 200, 200..206. |
+| `comparison` | =, !=, &lt;, &lt;=, > or >=; a text that reads as a number compares as one. |
+<!-- end generated slots -->
+
+### Words
+
+<!-- generated words -->
+| Word | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|
+| `source` | `specification`, the headers | `"source" value [ "{" source-block "}" ]` | once | Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers go with every request. |
+| `identity` | `specification`, the headers | `"identity" name "jwt" "{" identity-block "}"` |  | An identity that signs a JWT grant, as Maskinporten takes it. |
+| `auth` | `specification`, the headers | `"auth" name "{" auth-block "}"` |  | A login: the requests that get a token, and the headers the token gives to the requests that name the login. |
+| `get` | `specification`, the functions | `"get" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one GET request and runs its steps on the response; the first function of the text is where a run starts. |
+| `post` | `specification`, the functions | `"post" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one POST request and runs its steps on the response; the first function of the text is where a run starts. |
+| `put` | `specification`, the functions | `"put" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one PUT request and runs its steps on the response; the first function of the text is where a run starts. |
+| `delete` | `specification`, the functions | `"delete" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one DELETE request and runs its steps on the response; the first function of the text is where a run starts. |
+| `feed` | `specification`, the functions | `"feed" name [ "(" name { "," name } ")" ] value "{" feed-block "}"` |  | A function that asks for a source page by page: one request for each page, its steps on each page, and the paging value moved on from page to page; dc resumes it. |
+| `header` | `source`, the headers | `"header" data-name "=" value` |  | A header sent with every request, the requests of a login too. |
+| `certificate` | `source`, the certificate | `"certificate" string` | once | The certificate bundle the HTTP client uses for TLS. |
+| `bundle` | `identity`, the lines | `"bundle" string` | required; once | The bundle whose key signs the grant and whose certificates its header holds. |
+| `issuer` | `identity`, the lines | `"issuer" value` | required; once | The issuer of the grant, its iss. |
+| `audience` | `identity`, the lines | `"audience" value` | required; once | The audience of the grant, its aud. |
+| `scope` | `identity`, the lines | `"scope" value` | required; once | The scope the grant asks for. |
+| `ttl` | `identity`, the lines | `"ttl" value` | required; once | How long the grant holds, in seconds, from when it is signed. |
+| `claim` | `identity`, the lines | `"claim" data-name "=" value` |  | A claim of the grant, sent under its own name. |
+| `get` | `auth`, the requests | `"get" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
+| `post` | `auth`, the requests | `"post" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
+| `put` | `auth`, the requests | `"put" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
+| `delete` | `auth`, the requests | `"delete" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
+| `header` | `auth`, the headers | `"header" data-name "=" value` | required | A header the login gives every request that names it. |
+| `header` | `auth-request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
+| `body` | `auth-request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
+| `part` | `auth-request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
+| `retry` | `auth-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
+| `accept` | `auth-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `next` | `auth-request`, the next and expires lines | `"next" name "=" query` |  | A value of the login, read from the response of its request; the requests after it and the login's headers see it. |
+| `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; then the login runs again. |
+| `header` | `request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
+| `auth` | `request`, the request lines | `"auth" name` | once | The login whose headers the request sends. |
+| `body` | `request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
+| `part` | `request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
+| `retry` | `request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
+| `accept` | `request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `call` | `request`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
+| `items` | `request`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
+| `each` | `request`, the steps | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
+| `store` | `request`, the steps | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
+| `process` | `request`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
+| `header` | `feed`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
+| `auth` | `feed`, the request lines | `"auth" name` | once | The login whose headers the request sends. |
+| `retry` | `feed`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
+| `accept` | `feed`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `start` | `feed`, the start | `"start" name "=" ( value \| "get" value query )` | required; once | The paging value of the first page, or a request that finds it; a feed that resumes starts where it stopped instead. |
+| `call` | `feed`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
+| `items` | `feed`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
+| `each` | `feed`, the steps | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
+| `store` | `feed`, the steps | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
+| `process` | `feed`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
+| `next` | `feed`, the next line | `"next" name "=" query [ ( "+" \| "-" ) number ]` | required; once | The paging value of the next page; when it gives nothing the feed ends. |
+| `stop` | `feed`, the stop line | `"stop" "when" query comparison query` | once | Ends the feed at a page when the comparison of two of its values holds. |
+| `var` | `items`, the variables | `"var" name "=" query` |  | A value of the item, which its steps see. |
+| `call` | `items`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
+| `items` | `items`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
+| `each` | `items`, the steps | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
+| `store` | `items`, the steps | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
+| `process` | `items`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
+| `call` | `each`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
+| `items` | `each`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
+| `each` | `each`, the steps | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
+| `store` | `each`, the steps | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
+| `process` | `each`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
+| `body` | a query | `"body"` |  | The body of the function's response, as text. |
+| `json-items` | a query | `"json-items"` |  | Each object of a JSON array at the top of a large body, read without holding the body in memory; only as the split of items directly in a request. |
+| `xml-items` | a query | `"xml-items"` |  | Each child element of the root of a large XML body, read without holding the body in memory; only as the split of items directly in a request. |
+<!-- end generated words -->
+
+## Codes
+
+The codes of the diagnostics `api` can give: what its model cannot hold (`model.*`), whether the parts of a
+specification fit together (`check.*`), what dc cannot run (`lower.*`), and the paging value a feed's URL reads
+(`variable.paging-unread`). A query language gives the codes of its queries (`query.*`); the core gives the rest.
+
+<!-- generated codes -->
+| Code | What is wrong |
+|---|---|
+| `syntax.too-deep` | Items and each blocks nested in one another deeper than 64. |
+| `model.duplicate-function` | Two functions with the same id. |
+| `model.duplicate-identity` | Two identities with the same id. |
+| `model.duplicate-auth` | Two logins with the same name. |
+| `model.duplicate-claim` | Two claims of an identity with the same name. |
+| `model.duplicate-argument` | Two arguments of a call with the same name. |
+| `model.duplicate-state` | Two entries of the with block of a store with the same name. |
+| `model.duplicate-item-variable` | Two var lines of an items block with the same name. |
+| `model.duplicate-next` | Two next lines of one login with the same name. |
+| `model.out-of-range` | A status code that is not from 100 to 599, or a duration of zero, below zero or too long. |
+| `model.reversed-range` | A range of status codes whose first is above its last. |
+| `model.misplaced-term` | A term that takes no input after a \|. |
+| `check.no-start-function` | The start of the specification is not one of its functions. |
+| `check.unknown-function` | A call names a function the specification does not have. |
+| `check.cycle` | Functions the start function reaches call each other in a cycle. |
+| `check.unknown-identity` | A signed body names an identity the specification does not have. |
+| `check.unknown-auth` | A request names a login the specification does not have. |
+| `check.more-than-one-items` | A request has more than one items step directly in it. |
+| `check.nested-items` | An items step inside another items or an each, in its function or through calls. |
+| `check.next-name` | The next of a feed names another value than its start. |
+| `check.store-outside-items` | A store that a call path reaches outside any items. |
+| `check.misplaced-stream-items` | json-items or xml-items anywhere but as the split of items directly in a request or a feed. |
+| `check.header-name` | A header whose name is not a token of HTTP. |
+| `check.missing-argument` | A call does not give a parameter of the function it calls. |
+| `check.unknown-argument` | A call gives an argument the function does not take. |
+| `check.start-parameters` | The start function takes parameters. |
+| `check.reserved-name` | key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification. |
+| `check.name-taken` | A name of a value that the function already sees. |
+| `check.no-source` | A URL written with / first in a specification without a source. |
+| `check.unreachable-function` | A function no call path from the start function reaches; a warning. |
+| `check.header-case` | Two headers whose names differ only in case; a warning. |
+| `check.too-large` | A model larger than the checks follow. |
+| `lower.body-not-sent` | A get or a delete with a body. |
+| `lower.retry-not-taken` | A retry on a request that is not a get. |
+| `lower.unknown-status` | A range of status codes of an accept with no code dc knows. |
+| `lower.unknown-charset` | A part that names a charset the JDK does not have. |
+| `lower.out-of-range` | A wait of a retry that does not fit a whole number of one unit. |
+| `lower.reserved-name` | A claim named as one of the fields of its identity. |
+| `variable.paging-unread` | The URL of a feed does not read its paging value. |
+<!-- end generated codes -->

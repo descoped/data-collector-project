@@ -70,6 +70,11 @@ class QueryLanguagesTest {
         }
 
         @Override
+        public boolean splits() {
+            return false;
+        }
+
+        @Override
         public CompiledQuery compile(String text) {
             return (document, bindings) -> null;
         }
