@@ -24,6 +24,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <li>In the first page of the run that has not met the entry mark, the entries up to and including the last committed
  * entry, in the page's order, are committed. If that entry is not in the page, none is.</li>
  * </ul>
+ * The rules rest on the order of the stream: the mark of a page is kept before any entry of a later page is
+ * published (the engine's feed and writer), so a stop or a crash leaves the last committed entry in the page at the
+ * last page mark or in the page after it, which is the first page a resumed feed reads. The pages are not searched
+ * further for the entry mark: a source that changed would never meet it, and nothing would be written.
+ * <p>
  * Once a page has met the entry mark, it is not used again, so a source that repeats a position later is not
  * affected. A committed position that buffers no content is never taken, and a repeat of it later in the same run is
  * then not written either. Positions are compared by equality and page order only: they need not be sortable. One

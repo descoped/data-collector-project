@@ -35,6 +35,13 @@ import java.util.concurrent.locks.ReentrantLock;
  * asked for once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A
  * page that failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
  * <p>
+ * The mark of a page is kept before any entry of a page after it is published: a page asked for before the page
+ * before it is complete has a gate in the stream before its entries ({@link StreamWriter#gate()}), and the gate is
+ * opened when that page is complete, after its mark is kept, or once it is known not to be kept. So a stop leaves the
+ * topic's last position at most in the page after the last page mark, where a resumed run looks for it
+ * ({@link CommittedPositions}). The pages are still read ahead, and the entries of a page published as they are done:
+ * only the first entry of a page waits, for the page before it.
+ * <p>
  * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
  * page tells when it starts, and the positions it expects and those the writer released.
  */
@@ -84,7 +91,7 @@ final class FeedLoop implements Page.Listener {
             return;
         }
         try (TaskGroup group = TaskGroup.independent()) {
-            start(group, variables, first, mark != null && mark.resumesAtItsPage());
+            start(group, variables, first, mark != null && mark.resumesAtItsPage(), null);
             while (!step(group)) {
                 // the next page, or the next change
             }
@@ -155,7 +162,8 @@ final class FeedLoop implements Page.Listener {
             return true;
         }
         if (isEmpty()) {
-            start(group, head);
+            // the page before is complete: nothing holds the entries back
+            start(group, head.variables(), head.next(), false, null);
         }
         return false;
     }
@@ -199,26 +207,24 @@ final class FeedLoop implements Page.Listener {
         }
     }
 
-    // the last page asked for is followed by the next one, unless it ended the stream or the feed ends at it
+    // the last page asked for is followed by the next one, unless it ended the stream or the feed ends at it; the last
+    // page is not complete yet, so the entries of the next one wait for it behind a gate
     private void readAhead(TaskGroup group) {
         Page page = last;
         if (page.isEndOfStream() || page.ends()) {
             return;
         }
-        start(group, page);
+        Slot gate = StreamWriter.gate();
+        page.following(gate);
+        start(group, page.variables(), page.next(), false, gate);
     }
 
-    // the page after a page: the variables it started with, and its next value
-    private void start(TaskGroup group, Page previous) {
-        start(group, previous.variables(), previous.next(), false);
-    }
-
-    // a page, on a thread of its own
-    private void start(TaskGroup group, Map<String, Object> variables, Object value, boolean committedPage) {
+    // a page, on a thread of its own; its entries wait behind the gate, when it has one
+    private void start(TaskGroup group, Map<String, Object> variables, Object value, boolean committedPage, Slot gate) {
         Page page;
         lock.lock();
         try {
-            page = new Page(variables, value, committedPage, this);
+            page = new Page(variables, value, committedPage, this, gate);
             pages.add(page);
             last = page;
             // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it
@@ -252,7 +258,8 @@ final class FeedLoop implements Page.Listener {
         return pageVariables;
     }
 
-    // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last
+    // the page is complete: it is kept, unless it has no items, the limit cut it, or an earlier run kept it last; then
+    // the entries of the page after it may be published. A failure to publish them fails the feed as a failed page does
     private void complete(Page page) {
         if (isKept(page)) {
             String position = mark(feed, values, page).position();
@@ -260,6 +267,13 @@ final class FeedLoop implements Page.Listener {
             writer.page(position, page.fetched().body(), page.fetched().info());
         }
         events.pageComplete(feed.id());
+        if (page.following() != null) {
+            try {
+                writer.open(page.following());
+            } catch (RuntimeException e) {
+                throw new CompletionException(e);
+            }
+        }
     }
 
     /**

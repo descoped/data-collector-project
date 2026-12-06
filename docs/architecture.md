@@ -513,7 +513,8 @@ writer of a run's stream: nothing else of the engine calls a method of the conte
    the item, or in an `each`, the function's response (`bufferDocument`). The item is done when its steps are.
 3. A slot is released when it and every slot before it are done, so the stream is in the source's order whatever
    order the items finish in; the slots released together are published in one publish. A slot that stored nothing is
-   no message and holds nothing back.
+   no message and holds nothing back. The entries of a page that a feed read ahead wait behind a gate until the page
+   before it is complete ([Durable stream](#durable-stream)).
 4. `ContentStore.publish(topic, positions...)` turns each position's buffers into one message on the topic.
 
 ### Durable stream
@@ -529,6 +530,12 @@ A stream is durable, and a position committed in the store is never written agai
   page, a page with no items and a page the entry limit cut are not kept, so the page topic's last position is always
   the mark of the last complete page. The page's body is held in memory until then, for every page that is read
   ahead.
+- **A page's mark comes before the entries of the page after it.** A page that is read ahead has a gate in the
+  stream before its entries (`StreamWriter.gate`), which the feed opens once the page before it is complete: after its
+  mark is kept, or once it is known not to be kept (no items, cut by the entry limit, kept by an earlier run). So no
+  entry of a page is published before the mark of the page before it, and a stop or a crash leaves the topic's last
+  position at most in the page after the last page mark, where a resumed run looks for it. Only the first entry of a
+  page waits: the entries of a page are published as they are done, and the pages after it are still read ahead.
 - **A feed resumes from its page mark.** When the worker starts, `CommittedPositions` reads the page topic's last
   position and the topic's last position. A feed whose id and values are the mark's starts from the mark's next
   paging value, or from the page itself when the feed ended there; any other feed starts from its `start`. The

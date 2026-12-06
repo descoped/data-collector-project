@@ -8,7 +8,6 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
@@ -150,8 +149,11 @@ final class CaseRunner {
         AtomicReference<Worker> worker = new AtomicReference<>();
         CaseSource answers = new CaseSource(generated.shape(), fault, () -> worker.get().terminate());
         source.script(answers::answer);
-        ContentStore target = fault.kind() == Kind.STORE_REFUSES
-                ? RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at())) : store;
+        ContentStore target = switch (fault.kind()) {
+            case STORE_REFUSES -> RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at()));
+            case STOP_AT_PUBLISH -> stoppingAt(store, String.valueOf(fault.at()), () -> worker.get().terminate());
+            default -> store;
+        };
         boolean streams = generated.shape().split() == Split.STREAM;
         Set<Path> before = streams ? LeftBehindFiles.snapshot() : Set.of();
         AtomicReference<String> status = new AtomicReference<>();
@@ -180,6 +182,17 @@ final class CaseRunner {
             answers.streamed().forEach(body -> LeftBehindFiles.deleteHolding(before, body));
         }
         return new CaseRun(end, causes(failure.get()), read(store, CaseText.TOPIC), read(store, CaseText.PAGES), requests);
+    }
+
+    // the store, but that the publish that holds the position stops the run first, then publishes
+    private static ContentStore stoppingAt(ContentStore store, String position, Runnable stop) {
+        return RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {
+            if ("publish".equals(method.getName()) && CaseText.TOPIC.equals(args[0])
+                    && List.of((String[]) args[1]).contains(position)) {
+                stop.run();
+            }
+            return RunEndPinsTest.invoke(method, store, args);
+        });
     }
 
     // A run that failed or was stopped can have sent a request that the source has not got yet when the run returns:

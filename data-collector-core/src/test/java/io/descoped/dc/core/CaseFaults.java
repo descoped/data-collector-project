@@ -21,6 +21,11 @@ import java.util.SplittableRandom;
  */
 final class CaseFaults {
 
+    /**
+     * How late the document of the entry before a stop at a publish answers.
+     */
+    static final int LATE_MILLIS = 200;
+
     private CaseFaults() {
     }
 
@@ -41,6 +46,7 @@ final class CaseFaults {
             case NESTED_STATUS -> prepared = withEntries(withDepth(prepared, 2 + random.nextInt(2)), random);
             case RETRIED_TO_SUCCESS, RETRIED_TO_FAILURE -> prepared = withRetry(withEntries(prepared, random), random);
             case ITEM_WITHOUT_KEY, STORE_REFUSES, ENTRY_LIMIT -> prepared = withEntries(prepared, random);
+            case STOP_AT_PUBLISH -> prepared = withReadAhead(withEntries(withDepth(prepared, 1), random));
             default -> {
                 // the shape needs nothing
             }
@@ -70,8 +76,20 @@ final class CaseFaults {
             case PAGE_OF_FAILURES -> new CaseFault(kind, shape.pageOf(position), 0);
             case STOP -> new CaseFault(kind, 1 + random.nextInt(requests(shape)), 0);
             case ENTRY_LIMIT -> new CaseFault(kind, position, 0);
+            case STOP_AT_PUBLISH -> new CaseFault(kind, pageAfterTheFirst(shape, random, position), LATE_MILLIS);
             default -> new CaseFault(kind, page, 0);
         };
+    }
+
+    // the first entry of a page after the first page that has entries, at random, or else the position given
+    private static int pageAfterTheFirst(CaseShape shape, SplittableRandom random, int position) {
+        List<Integer> firsts = new ArrayList<>();
+        for (int page = 0; page < shape.reachedPages(); page++) {
+            if (shape.pages().get(page) > 0 && shape.first(page) > 1) {
+                firsts.add(shape.first(page));
+            }
+        }
+        return firsts.isEmpty() ? position : firsts.get(random.nextInt(firsts.size()));
     }
 
     // about how many requests a run of the shape sends: its pages, one more, and the fetches of each entry
@@ -109,6 +127,17 @@ final class CaseFaults {
     static CaseShape withPages(CaseShape shape, List<Integer> pages, int bare) {
         return new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), pages, bare,
                 shape.item(), shape.requests(), shape.limit(), shape.threads());
+    }
+
+    // a feed that reads ahead while the last entry of a page is outstanding: two positions at least
+    private static CaseShape withReadAhead(CaseShape shape) {
+        Paging paging = shape.paging();
+        if (paging == null || paging.readAhead() >= 2) {
+            return shape;
+        }
+        return new CaseShape(shape.format(), shape.split(), shape.key(),
+                new Paging(2, paging.byPosition(), paging.stopWhen()), shape.pages(), shape.bare(), shape.item(),
+                shape.requests(), shape.limit(), shape.threads());
     }
 
     // at least one entry that a run reaches: on the first page, when it has none
@@ -219,6 +248,7 @@ final class CaseFaults {
                     && shape.pages().get(fault.at()) > 0;
             case STOP -> fault.at() >= 1;
             case ENTRY_LIMIT -> position && fault.count() == 0;
+            case STOP_AT_PUBLISH -> position && fault.count() >= 0;
         };
     }
 

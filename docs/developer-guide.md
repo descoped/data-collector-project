@@ -529,7 +529,8 @@ bodies), `each`, variables, headers, `retry while`, `accept`, the task's entry l
 number of threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
 `accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without
 its items field, an entry without its key, every document of a page refused, a refused publish, a stop at the n-th
-request, or an entry limit that cuts the run. After the fault, the case runs again on the same topic and store with
+request, a stop inside the publish of the first entry of a page while the last entry of the page before it is late
+(the stream a page ahead of the page marks, if the engine let it), or an entry limit that cuts the run. After the fault, the case runs again on the same topic and store with
 no fault, resuming from its page mark, and the stream must then be the stream of the case without the fault. What a case leaves out, and why, is
 in the comment of `CaseGenerator`. The default run is 400 cases of seed 1, and checks that they cover every shape and
 every kind of fault (`CaseCoverage`). A case that breaks a guarantee is made as small as it can be (`CaseShrinker`),

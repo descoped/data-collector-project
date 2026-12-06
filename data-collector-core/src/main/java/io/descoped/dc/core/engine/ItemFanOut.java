@@ -121,7 +121,7 @@ final class ItemFanOut {
             page.expected(positions);
         }
         committed.committedInPage(page != null && page.isCommitted(), positions);
-        List<Slot> slots = writer.expect(positions, page);
+        List<Slot> slots = writer.expect(positions, page, page == null ? null : page.gate());
         nexts.run();
         limit.itemsStep();
         Starter starter = new Starter(items, function, frame, group, page, slots, itemSteps,

@@ -79,7 +79,14 @@ record CaseFault(Kind kind, int at, int count) {
         /**
          * An entry limit of {@code at} cuts the run: the specification's ({@code count} 0) or the worker's (1).
          */
-        ENTRY_LIMIT
+        ENTRY_LIMIT,
+        /**
+         * The worker is stopped by the publish that holds the position {@code at}, which goes through; the document
+         * of the entry before it answers {@code count} milliseconds late. When {@code at} is the first entry of a page
+         * that is read ahead, its entries are done before the last entry of the page before it, which a stop then
+         * meets with the stream a page past the last page mark, if the engine published them before that mark.
+         */
+        STOP_AT_PUBLISH
     }
 
     /**

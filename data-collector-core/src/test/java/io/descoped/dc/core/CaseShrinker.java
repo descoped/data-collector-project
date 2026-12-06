@@ -153,7 +153,7 @@ final class CaseShrinker {
         if (fault.kind() == Kind.RETRIED_TO_SUCCESS || fault.kind() == Kind.RETRIED_TO_FAILURE) {
             plainer.add(new CaseFault(fault.kind(), fault.at(), fault.count() - 1));
         }
-        if (fault.kind() == Kind.STOP || fault.kind() == Kind.ENTRY_LIMIT) {
+        if (fault.kind() == Kind.STOP || fault.kind() == Kind.ENTRY_LIMIT || fault.kind() == Kind.STOP_AT_PUBLISH) {
             plainer.add(new CaseFault(fault.kind(), fault.at() - 1, fault.count()));
         }
         return plainer;
