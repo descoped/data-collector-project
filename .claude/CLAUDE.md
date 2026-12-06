@@ -77,6 +77,15 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   document for tools, written from the tables and never by hand (`docs/language/<name>-<version>.json`, its form
   `docs/language/feature.schema.json`), and the documents of `docs/language` take their tables from the same tables; a
   change to a feature's words changes its documents and its version in the same pull request.
+- **The crawl** (owner's decision, 2026-12-06; the crawl plan in the owner's notes): a crawl is a feature of its own,
+  `crawl 1`, never folded into `api`. Core holds the web standards and what every crawl needs: the fetcher interface
+  and its `http` fetcher, URLs and their canonical form, `robots.txt` (always obeyed), sitemaps, the kind of a document
+  from its `Content-Type` and its first bytes (never from its URL), the frontier, limits per host, redirects followed
+  by dc one hop at a time, and the guard against loopback, private and metadata addresses. What talks to an outside
+  engine is a plug-in: the `browser` fetcher speaks the Chrome DevTools Protocol with the JDK's WebSocket to
+  Lightpanda, an unchanged image in containers of its own (never in dc's image; no Playwright). A plug-in fetcher
+  gives documents and never writes the stream or decides scope, order or what is seen. dc stores what a source gives,
+  raw, converts nothing, and never poses as a browser.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides, for 2.x, for 3.0.0 or for an earlier state of 4.0.0. What a change replaces is removed in the same pull
   request.
