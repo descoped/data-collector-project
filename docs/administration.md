@@ -206,10 +206,37 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.limits.block-cool-down` | `PT15M` | How long a block of a host lasts (a challenge page, or refusals from a host that answered before) before one request probes it again. An ISO-8601 duration. |
 | `data.collector.limits.wait-for-block` | `false` | `true` makes a request to a blocked host wait until the block's cool-down ends; by default it fails at once, and its run ends `FAILED`, naming the host and why. |
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host a task meets that end its work on the host: each of its later requests there fails at once, saying the block holds for the rest of the run. Other tasks, and tasks started later, probe the host after the cool-down. A whole number, 1 or more. |
-| `data.collector.limits.idle` | `PT10M` | How long the host limiter keeps what it learned about a host that no task uses; then it is dropped, and the next task starts the host again. An ISO-8601 duration. |
+| `data.collector.limits.idle` | `PT10M` | How long the host limiter keeps a host that no task uses in memory; then it is dropped, what it learned written to the store of host state, and the next task starts the host from what the store keeps. An ISO-8601 duration. |
+| `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left (half the requests at once at the block) holds; then it rises again, so a host that was busy once is not slow for ever. A host the store of host state has not written for twice this long, with no block in force, is forgotten. An ISO-8601 duration above zero. The server reads it when it starts, and each task when it is built. |
 | `data.collector.parallel.queueBuffer.threshold` | not set (off) | A value above `0` makes `items` wait for the entries it started to finish after every this many entries of a page, for a page split by a query. `json-items` and `xml-items` wait after every thousand entries, whatever the value. |
 | `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, parameters, arguments and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
 | `data.collector.secret-headers` | not set | Further secret headers, comma-separated, for services whose security schemes use headers of their own. See [Secrets in logs, messages and health](#secrets-in-logs-messages-and-health). |
+
+### The store of host state
+
+What the host limiter learned of a host and a block of the host outlive a restart of the server: the server keeps
+them in LMDB, in the directory `_host-limits` under `data.collector.integrityCheck.database.location` (a name no topic
+can have, so an integrity check never removes it), one database `host-limits`, keyed by the host name. Each host's
+value is a small JSON object with a `version` (1): the limit at once, where slow start ended, the ceiling a block left,
+the latency baseline, a block in force (until when, why, its count), when the host last blocked dc and when it was
+written. No URL, no header and no body. A value of a version this dc does not read is ignored and logged at WARN by the
+host's name, never a failure.
+
+It is written at once on a block (before the request that met it fails) and when an operator clears one
+(`DELETE /limits/<host>`); otherwise at most once a minute per host when what was learned changed, and when the host
+is dropped from memory (`data.collector.limits.idle`) or the server stops. It is read when a task first reaches a host
+after a start: a block still in force holds (a request fails at once, saying when the block ends, unless
+`data.collector.limits.wait-for-block`), and the host starts where it was. A crash loses at most the last minute of
+learning, never a block. The store is opened when the server starts: one that cannot be opened (the directory cannot
+be made or is not writable) fails the start. A write that fails later is logged at WARN by the host's name and counted
+in the health section `host-state-store`; the limiter goes on in memory and no task fails for it.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.limits.hosts-kept` | `10000` | The most hosts the store keeps; a new host past it drops the one written longest ago. A whole number, 1 or more. |
+
+To keep it across containers, mount a volume on the directory of `data.collector.integrityCheck.database.location`.
+A worker built alone (tests, samples) keeps the same state in memory, for as long as it lives.
 
 ### Tasks
 
@@ -475,8 +502,8 @@ docker run -p 9990:9990 \
 
 Put `application.properties` (and optionally `application-defaults.properties` and
 `application-override.properties`) in `conf`. Mount a directory for whatever the content store writes (the examples
-mount one on `/target`), and one for `data.collector.integrityCheck.database.location` if the indexes should outlive
-the container.
+mount one on `/target`), and one for `data.collector.integrityCheck.database.location` if the indexes and the store of
+host state (blocks, and what the host limiter learned) should outlive the container.
 
 With the `filesystem`, `gcs` or `s3` provider, the mount that holds `local-temp-folder` must be durable, persistent storage,
 such as an AWS EBS volume, a GCE persistent disk or a Kubernetes `PersistentVolume`. On EC2 instance store, the

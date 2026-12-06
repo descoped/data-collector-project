@@ -271,6 +271,9 @@ public final class RunLimits implements AutoCloseable {
             try {
                 gate.release(RunLimits.this, admission, answer, tell);
             } finally {
+                // what the gate learned is written before anything is told, and a block before the request that met
+                // it fails: the request fails after its pass is closed
+                registry.answered(gate, tell.stream().anyMatch(Gate.Change.Blocked.class::isInstance));
                 tell(gate.host(), tell);
             }
         }

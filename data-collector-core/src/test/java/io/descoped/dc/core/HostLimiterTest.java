@@ -230,7 +230,7 @@ class HostLimiterTest {
             Ending otherEnding = other.awaitEnd();
 
             assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.equals("HostBlockedException: The host"
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
                     + " holds")), ending.causes()::toString);
             assertFalse(ending.causes().toString().contains("/docs/"), "no URL in why");

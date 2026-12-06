@@ -7,8 +7,9 @@ import java.util.Objects;
  * What the operator's configuration sets for the limiter. A text never sets any of it.
  *
  * @param defaults     the constants of the controller: {@link Defaults#STANDARD} with the longest pause a
- *                     {@code Retry-After} gives ({@code data.collector.http.retry-after.max}) and the cool-down of a
- *                     block ({@code data.collector.limits.block-cool-down})
+ *                     {@code Retry-After} gives ({@code data.collector.http.retry-after.max}), the cool-down of a
+ *                     block ({@code data.collector.limits.block-cool-down}) and how long a ceiling a block left holds
+ *                     ({@code data.collector.limits.forget})
  * @param idle         how long a host no run uses and no attempt is at keeps its gate before it is dropped
  *                     ({@code data.collector.limits.idle})
  * @param waitForBlock whether an attempt to a blocked host waits until the block's cool-down ends, instead of failing
@@ -52,19 +53,30 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
      * @param idle          how long an idle host keeps its gate
      * @param waitForBlock  whether an attempt to a blocked host waits
      * @param blocksPerRun  the blocks of a host that end a run's work on it
+     * @param forget        how long after its last block the ceiling a block left rises again; zero is taken as the
+     *                      least there is
      * @return the settings
      */
     public static LimitSettings of(Duration retryAfterMax, Duration coolDown, Duration idle, boolean waitForBlock,
-                                   int blocksPerRun) {
+                                   int blocksPerRun, Duration forget) {
         Defaults standard = Defaults.STANDARD;
         Defaults.Cuts cuts = standard.cuts();
         Defaults.Blocks blocks = standard.blocks();
         Defaults defaults = new Defaults(standard.windows(),
                 new Defaults.Cuts(cuts.holdOver(), cuts.cutOver(), cuts.slow(), cuts.busy(), cuts.busyTold(),
                         positive(retryAfterMax), cuts.noise()),
-                new Defaults.Blocks(blocks.refusals(), positive(coolDown)),
+                new Defaults.Blocks(blocks.refusals(), positive(coolDown), positive(forget)),
                 standard.baselines(), standard.retries(), standard.jitter());
         return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun);
+    }
+
+    /**
+     * How long after its last block the ceiling a block left rises again.
+     *
+     * @return the time
+     */
+    public Duration forget() {
+        return defaults.blocks().forget();
     }
 
     private static Duration positive(Duration duration) {

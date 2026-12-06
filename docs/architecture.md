@@ -370,6 +370,37 @@ clears a block in force as its cool-down would (`DELETE /limits/<host>`, logged 
 would meet on a host (the caps combined with the runs registered, the start when it has no gate, the signals), which a
 dry run shows.
 
+**What the host limiter keeps.** What it learned of a host and a block outlive the gate, the run and a restart of the
+server in a `HostStateStore` (`io.descoped.dc.api.limits`, with `StoredHost`, the state kept, and `HostStateForm`, the
+versioned form every store keeps it in). The state is the limit, `ssthresh`, the ceiling a block left, the latency
+baseline, a block in force (until, why in dc's words, its count), when the host last blocked dc and when it was
+written; the key is the host name, and nothing of a request or a run is kept (no URL, header or body, no count in
+flight, window, waiter or pause). The form is JSON with a `version` (1); a field that is not known is ignored, so a
+later dc may add one (the egress and leases of several instances) without a new version, and a version this dc does not
+read is ignored and logged by the host's name, never a failure. A store is bounded (`data.collector.limits.hosts-kept`,
+the host written longest ago dropped first) and safe for threads; its contract is `HostStateStoreContract`
+(data-collector-testutils), which both stores pass. `HostLimiters` keeps its store: `MemoryHostStateStore` by default
+(a worker built alone, tests, samples), the server's `LmdbHostStateStore` (`local`) once `HostStateComponent` gives it
+when the application is made (`HostLimits.useStore`; released when the server stops, after every gate's state is
+written and the gates no task uses are dropped). The registry reads a host's state when it makes its gate, under its
+own lock, so no gate is made from a state being cleared; the gate starts where it was (`Controller.restored`: the
+limit within the caps and the ceiling, slow start while it is under `ssthresh`, the baseline, a block in force until
+its time), and a text's `start with` counts only when nothing is kept. Each answer's pass, when it closes, writes
+through `HostLimiters.answered`: at once on a block (so before the request that met it fails, which happens after its
+pass is closed), else at most once a minute when the state changed; also on a clear and when a gate is dropped. The
+gate hands a snapshot under its lock (`Gate.toKeep`) and the registry writes it outside it, one write of a gate at a
+time in the order taken (`Gate.writing`), never on the way of an attempt's start. What is read is fresh: a block past
+its time is dropped; the ceiling rises again `data.collector.limits.forget` (7 days) after the last block, when read
+and in memory (`Controller` forgets it as time passes); a host not written for twice that long with no block in force
+is forgotten, when read and by a sweep of the store at most once an hour. A store that fails is logged at WARN by the
+host's name and the kind of failure, and counted (`host-state-store` in the health); the limiter goes on in memory.
+The LMDB store is one environment in `_host-limits` under the directory of the indexes (no topic can have that name),
+one database `host-limits`; every read and write runs on one platform thread of its own (an LMDB transaction is tied to
+its thread, and a virtual thread may change carriers), each save, delete and sweep one committed transaction; a
+directory is opened once in a process. It is opened when the server starts, and one that cannot be opened fails the
+start. Several instances of dc on one host (one budget per host and egress, leased shares) are a later step: nothing in
+the store assumes one instance.
+
 The gate is the one concurrent part. An attempt asks for a place and a start time and gets both, or waits: only the
 first in line may start (fair, in the order the attempts came), when fewer than the limit are in flight, its start
 time has come (the last start plus the spacing in force) and no pause or block holds. It applies each `Decision` of
@@ -424,8 +455,8 @@ strongest answer (`BUSY` x 0.7, `BUSY_TOLD` x 0.5 and a pause until its `Retry-A
 baseline latency x 0.9; a window at most 10 ms over the baseline is the noise of dc's machine, never slow), and an
 answer to an attempt sent before the last cut never cuts again. A challenge, or three refusals in a window from a host
 that answered before, is a block: no start for the cool-down, then 1 at once under a ceiling of half the L at the
-block, which never rises again; every block lifts after its cool-down (how many end a run's work is the gate's count,
-per run). Starts are spaced by the median latency over L (or
+block, which rises again only `forget` after the block (`Defaults.Blocks`); every block lifts after its cool-down (how
+many end a run's work is the gate's count, per run). Starts are spaced by the median latency over L (or
 the caps' spacing, the longer), with 10 % jitter either way from a seeded random. The baseline is the lowest median of
 the last 5 minutes, measured again with at most 2 in flight when it was not refreshed for a minute; the retry budget
 is a tenth of the host's answers in 2 minutes plus 3, or plus the places of the runs registered on the host together
@@ -839,8 +870,10 @@ rule `ModelFeatures` checks a text's `uses` line with (`LanguageFeatures.reads`)
 `jq 1.2` gives the `1.2` document. `LimitsController` (package `io.descoped.dc.server.limits`) serves `GET /limits`,
 `GET /limits/<host>` and `DELETE /limits/<host>` from the host limiter the server's tasks share, through
 `HostLimits` (`io.descoped.dc.core.health`), the exported view of it: each host's state as the health section
-`host-limits` has it, and the clearing of a block in force ([REST API](rest-api.md#limits)); the dry run's answer
-shows the limits of its request's host the same way.
+`host-limits` has it, the hosts the store of host state keeps that have no gate (marked `stored`), and the clearing of
+a block in force, in memory and in the store ([REST API](rest-api.md#limits)); the dry run's answer shows the limits
+of its request's host the same way. `HostStateComponent` (the same package) opens the server's store of host state
+and gives it to the limiter.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a
@@ -944,7 +977,8 @@ Health resources implement `io.descoped.dc.api.health.HealthResource` and are re
 | `HealthWorkerResource` | `worker-<id>` | core | one per running worker, added by `WorkerService` |
 | `HealthWorkerHistoryResource` | `worker-history` | core | always |
 | `HealthThreadsResource` | `thread-info` | core | with `threads` or `all` |
-| `HealthHostLimitsResource` | `host-limits` | core | always: each host the server's tasks reach, by its name, with its limit, the requests in flight and waiting, the spacing, how long it is still paused, its block and why, and the tasks that use it |
+| `HealthHostLimitsResource` | `host-limits` | core | always: each host the server's tasks reach, by its name, with its limit, the requests in flight and waiting, the spacing, how long it is still paused, its block and why, the tasks that use it and the ceiling a block left; and each host the store of host state keeps that has no gate, marked `stored` |
+| `HealthHostStateStoreResource` | `host-state-store` | core | always: the store of host state (`local` or `memory`), the hosts it keeps, and the reads and writes of it that failed |
 
 A worker's `HealthWorkerMonitor` is an engine observer, made for that worker and fed by its events only: it hears
 every event and keeps those that carry its worker's id. From them it records the specification, status, timestamps,

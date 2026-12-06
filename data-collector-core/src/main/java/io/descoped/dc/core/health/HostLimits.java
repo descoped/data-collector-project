@@ -1,15 +1,19 @@
 package io.descoped.dc.core.health;
 
+import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * The host limiter of the JVM, which the server's tasks share, as an operator sees it and acts on it: each host's
- * state by its name alone ({@link HealthHostLimitsResource.Host}), and the block of a host cleared. No URL, no header
- * and no body.
+ * state by its name alone ({@link HealthHostLimitsResource.Host}), the hosts its store keeps, the block of a host
+ * cleared, and the store the server gives it. No URL, no header and no body.
  */
 public final class HostLimits {
 
@@ -17,33 +21,69 @@ public final class HostLimits {
     }
 
     /**
-     * Each host the limiter holds now, by name.
+     * Each host the limiter holds now, and each host its store keeps that it has no gate for (marked as stored), by
+     * name.
      *
      * @return the hosts
      */
     public static List<HealthHostLimitsResource.Host> hosts() {
-        return HostLimiters.shared().hosts().stream().map(HostLimits::view).toList();
+        List<HostState> all = new ArrayList<>(HostLimiters.shared().hosts());
+        all.addAll(HostLimiters.shared().kept());
+        all.sort(Comparator.comparing(HostState::host));
+        return all.stream().map(HostLimits::view).toList();
     }
 
     /**
      * One host.
      *
      * @param host the host's name, in any case
-     * @return its state, or empty when the limiter holds nothing for it
+     * @return its state, or empty when the limiter holds nothing for it and its store keeps nothing of it
      */
     public static Optional<HealthHostLimitsResource.Host> host(String host) {
         return HostLimiters.shared().host(host).map(HostLimits::view);
     }
 
     /**
-     * Ends the block in force of a host, as its cool-down would: the next attempt probes it at 1 at once. Logged at
-     * INFO.
+     * Ends the block in force of a host, as its cool-down would: the next attempt probes it at 1 at once. A block the
+     * store keeps is ended there too. Logged at INFO.
      *
      * @param host the host's name, in any case
      * @return whether a block was in force and is ended
+     * @throws IllegalStateException when a block kept of a host the limiter has no gate for cannot be ended in the
+     *                               store
      */
     public static boolean clearBlock(String host) {
         return HostLimiters.shared().clearBlock(host);
+    }
+
+    /**
+     * Gives the limiter the store it keeps what it learns in, until it is released.
+     *
+     * @param store  the store
+     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget})
+     */
+    public static void useStore(HostStateStore store, Duration forget) {
+        HostLimiters.shared().useStore(store, forget);
+    }
+
+    /**
+     * Releases the store given: what the limiter learned is written to it first, and the hosts no task uses are
+     * dropped from memory. The store is not closed.
+     *
+     * @param store the store
+     */
+    public static void releaseStore(HostStateStore store) {
+        HostLimiters.shared().releaseStore(store);
+    }
+
+    /**
+     * The store the limiter keeps what it learns in, as the health shows it.
+     *
+     * @return its name, the hosts it keeps and the reads and writes of it that failed
+     */
+    public static HealthHostStateStoreResource.Store store() {
+        HostLimiters.StoreState state = HostLimiters.shared().store();
+        return new HealthHostStateStoreResource.Store(state.name(), state.hosts(), state.failures());
     }
 
     /**
@@ -57,6 +97,6 @@ public final class HostLimits {
         return new HealthHostLimitsResource.Host(state.host(), state.limit(), state.inFlight(), state.waiting(),
                 state.spacing().toMillis(), state.pause().toMillis(), block == null ? null
                 : new HealthHostLimitsResource.Block(block.why(), block.endsIn().toMillis(), block.count()),
-                state.runs(), state.ended());
+                state.runs(), state.ended(), state.ceiling(), state.stored());
     }
 }

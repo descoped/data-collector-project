@@ -168,8 +168,9 @@ class GateTest {
             challenged.close();
             waiting.thread.join(5_000);
             HostBlockedException refused = assertInstanceOf(HostBlockedException.class, waiting.failure.get());
-            assertEquals("The host host.test blocked dc (a cf-mitigated header): its requests are not sent while the"
-                    + " block holds", refused.getMessage());
+            assertTrue(refused.getMessage().matches("The host host\\.test blocked dc \\(a cf-mitigated header\\): its"
+                    + " requests are not sent while the block holds, until \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ"),
+                    refused::getMessage);
             long before = System.nanoTime();
             assertThrows(HostBlockedException.class, () -> limits.enter(URL));
             assertTrue(System.nanoTime() - before < TimeUnit.SECONDS.toNanos(1), "at once");
@@ -190,7 +191,7 @@ class GateTest {
     void thatAnAttemptWaitsOutABlockWhenTheSettingsSaySo() throws Exception {
         HostLimiters registry = new HostLimiters();
         LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMillis(400), Duration.ofMinutes(10),
-                true, 2);
+                true, 2, Duration.ofDays(7));
         try (RunLimits limits = run(registry, 4, settings, new Recorded())) {
             RunLimits.Pass challenged = limits.enter(URL);
             challenged.answered(Answer.of(Outcome.BLOCKED, "a cf-mitigated header"));
@@ -277,7 +278,7 @@ class GateTest {
         AtomicLong clock = new AtomicLong();
         HostLimiters registry = new HostLimiters(clock::get);
         LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofMinutes(10),
-                false, 2);
+                false, 2, Duration.ofDays(7));
         RunLimits first = run(registry, 2, settings, new Recorded());
         first.enter(URL).close();
         first.close();

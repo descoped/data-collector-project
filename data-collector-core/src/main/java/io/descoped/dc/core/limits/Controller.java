@@ -28,9 +28,14 @@ import java.util.random.RandomGenerator;
  * <p>
  * <b>Blocks.</b> {@link Outcome#BLOCKED}, or the {@link Defaults.Blocks#refusals()}-th {@link Outcome#REFUSED} in one
  * window on a host that answered OK before, is a block: no start until its cool-down ends, then L = 1 in slow start;
- * the ceiling of the host becomes half the L at the block and never rises again. Every block lifts after its
- * cool-down: how many blocks end the work of a run on the host is a fact about the run, which the gate counts. An
- * answer to an attempt sent before the last block is not a block again.
+ * the ceiling of the host becomes half the L at the block, and rises again only after
+ * {@link Defaults.Blocks#forget()} without a block. Every block lifts after its cool-down: how many blocks end the work
+ * of a run on the host is a fact about the run, which the gate counts. An answer to an attempt sent before the last
+ * block is not a block again.
+ * <p>
+ * <b>What it keeps.</b> What it learned of the host ({@link #learned()}: the limit, {@code ssthresh}, the ceiling, the
+ * baseline, a block in force, when the host last blocked dc) outlives it in a store of host state, and a controller is
+ * made again from it ({@link #restored}) where it was.
  * <p>
  * <b>The drip.</b> Starts are spaced by {@code max(crawl-delay, the declared spacing, median latency / L)} (Little's
  * law, as Scrapy's AutoThrottle does), spread by the jitter either way, and never under the caps' spacing.
@@ -106,6 +111,9 @@ public final class Controller {
     private int blocks;
     // the block in force, or null
     private Block block;
+    // when the host last blocked dc, which counts only when it ever did: the ceiling rises again after the forget time
+    private long lastBlockNanos;
+    private boolean blockedOnce;
     // the generation the last block started; an answer to an attempt sent before it is not a block again
     private long blockGeneration;
     // whether the host answered OK, which a refusal needs to count
@@ -204,6 +212,50 @@ public final class Controller {
             throw new IllegalArgumentException("A limit starts at 1 or more, not " + start);
         }
         return new Controller(start, start, Phase.AVOIDANCE, NONE, caps, defaults, random, now);
+    }
+
+    /**
+     * A controller made again from what one learned of its host, where it was: its limit (within the caps and the
+     * ceiling), {@code ssthresh} and the ceiling, in slow start while the limit is under {@code ssthresh}, its baseline,
+     * and the block in force, which holds until its time. The windows, the pause and the counts of a run start anew.
+     *
+     * @param learned  what was learned, on this controller's clock
+     * @param caps     the caps of the host
+     * @param defaults the constants
+     * @param random   the random the jitter is drawn from
+     * @param now      the time
+     * @return the controller
+     * @throws IllegalArgumentException when the limit learned is under 1
+     */
+    static Controller restored(Learned learned, Caps caps, Defaults defaults, RandomGenerator random, long now) {
+        if (learned.limit() < 1) {
+            throw new IllegalArgumentException("A limit starts at 1 or more, not " + learned.limit());
+        }
+        Phase phase = learned.ssthresh() != NONE && learned.limit() >= learned.ssthresh() ? Phase.AVOIDANCE
+                : Phase.SLOW_START;
+        Controller controller = new Controller(learned.limit(), learned.ssthresh(), phase,
+                Math.max(1, learned.ceiling()), caps, defaults, random, now);
+        if (learned.baselineNanos() >= 0) {
+            controller.baseline.add(now, learned.baselineNanos());
+        }
+        controller.blocks = Math.max(0, learned.blocks());
+        controller.blockedOnce = learned.blocked();
+        controller.lastBlockNanos = learned.lastBlockNanos();
+        if (learned.block() != null && learned.block().inForce(now)) {
+            controller.block = learned.block();
+            controller.blocks = Math.max(controller.blocks, learned.block().count());
+        }
+        controller.advance(now);
+        return controller;
+    }
+
+    /**
+     * What the controller learned of its host, as a store keeps it.
+     *
+     * @return the state
+     */
+    Learned learned() {
+        return new Learned(limit, ssthresh, ceiling, baseline.last(), block, blocks, lastBlockNanos, blockedOnce);
     }
 
     /**
@@ -412,13 +464,21 @@ public final class Controller {
         blockGeneration = generation;
         Defaults.Blocks rules = defaults.blocks();
         block = new Block(blocks, now + rules.coolDown().toNanos(), why);
+        lastBlockNanos = now;
+        blockedOnce = true;
         window = newWindow(now);
     }
 
-    // what time passing does: a block or a pause ends, the baseline is measured again, a window ends by its time
+    // what time passing does: a block or a pause ends, a ceiling rises again, the baseline is measured again, a
+    // window ends by its time
     private void advance(long now) {
         if (block != null && !block.inForce(now)) {
             block = null;
+        }
+        if (ceiling != NONE && block == null
+                && (!blockedOnce || now - lastBlockNanos >= defaults.blocks().forget().toNanos())) {
+            // a host that was busy once is not slow for ever
+            ceiling = NONE;
         }
         if (!remeasuring && now - refreshedNanos >= defaults.baselines().remeasureAfter().toNanos()) {
             remeasuring = true;

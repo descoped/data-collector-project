@@ -719,14 +719,16 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/language/api/1
 ## Limits
 
 The state of dc's host limiter, which the server's tasks share ([Limits](language/api.md#limits)): one entry per
-host a task reaches, by its name alone. The state is in memory: a restart of the server forgets it. Every answer holds
-host names and numbers only, never a URL, a header or a body.
+host a task reaches, by its name alone, and one per host the store of host state keeps that the limiter holds no gate
+for in memory. A block and what the limiter learned of a host outlive a restart of the server in that store
+([Administration](administration.md#the-store-of-host-state)). Every answer holds host names and numbers only, never a
+URL, a header or a body.
 
 ### GET /limits
 
 | | |
 |---|---|
-| Response | `200 OK`, `{"hosts": [...]}`: each host the limiter holds, by name, as below |
+| Response | `200 OK`, `{"hosts": [...]}`: each host the limiter holds, and each host its store keeps that it holds no gate for, by name, as below |
 | | `400 Bad Request`: another method than `GET` and `DELETE`, or a path below a host. Empty body. |
 
 A host:
@@ -742,8 +744,11 @@ A host:
 | `block` | `null`, or the block in force: `why` (`BLOCKED` for a block page or a status the text says is a block, `REFUSED` for refusals), `endsInMillis` and `count`, the how many-th block of the host |
 | `tasks` | the tasks that use the host |
 | `tasksEnded` | those whose work on the host its blocks ended (`data.collector.limits.blocks-per-run`): each of their requests to it fails at once |
+| `ceiling` | `null`, or the most requests at once a block left (half the limit at the block); it rises again `data.collector.limits.forget` after the last block |
+| `stored` | `true` when the limiter holds no gate for the host and this is what its store keeps: `limit`, `block` and `ceiling` as kept, nothing in flight or waiting, no task; `false` for a host in memory |
 
-A host no task uses is dropped after `data.collector.limits.idle`. The health section `host-limits` holds the same.
+A host no task uses is dropped from memory after `data.collector.limits.idle`, and shown from then as stored. The
+health section `host-limits` holds the same.
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -i localhost:9990/limits
@@ -754,19 +759,20 @@ curl -H "Authorization: Bearer $DC_TOKEN" -i localhost:9990/limits
 | | |
 |---|---|
 | Response | `200 OK`, the host as above |
-| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host |
+| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host, and its store keeps nothing of it |
 
 ### DELETE /limits/{host}
 
 Clears the block in force of a host now, as its cool-down would: the next attempt to the host probes it, one at
-once. The limit the block set stays, and a task whose work on the host its blocks ended stays ended. The server logs
-it at INFO, by the host's name.
+once. The limit the block set stays, and a task whose work on the host its blocks ended stays ended. A block the store
+of host state keeps is cleared there too, also for a host the limiter holds no gate for, so it does not come back
+after a restart. The server logs it at INFO, by the host's name.
 
 | | |
 |---|---|
 | Response | `200 OK`, the host as above, without its block |
 | | `409 Conflict`, `{"message": ...}`: the host has no block in force |
-| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host |
+| | `404 Not Found`, `{"message": ...}`: the limiter holds nothing for the host, and its store keeps nothing of it |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X DELETE -i localhost:9990/limits/www.example.no
@@ -797,7 +803,8 @@ The sections, in the order they are written:
 | `worker-<taskId>` | one per running task | `status` (`RUNNING`), `worker-id`, `specificationId`, `name`, `started`, `duration`, `start-function`, `start-function-id`, `security`, `request-info`, `content-stream`, `thread-pool` |
 | `worker-history` | always | the reports of finished tasks, newest first, with `status` `COMPLETED`, `CANCELED` or `FAILED` and `ended`; a `FAILED` report also has `failure-cause` (the stack trace) and `thread-dump`. The latest 25 reports are kept; once the list is full, the oldest is dropped. |
 | `modules` | always | the `io.descoped*` modules on the module path with Maven group, artifact and version |
-| `host-limits` | always | each host the tasks reach, by its name alone, as the host limiter holds it: `host`, `limit` (the most requests at once), `inFlight`, `waiting` (requests waiting for a place or a start time), `spacingMillis` (the time between two starts), `pauseMillis` (how long it is still paused, as its `Retry-After` asked; `0` when it is not), `block` (`null`, or the block in force: `why`, `BLOCKED` for a challenge page or `REFUSED` for refusals, `endsInMillis` and `count`), `tasks` (the tasks that use it) and `tasksEnded` (those whose work on the host its blocks ended, `data.collector.limits.blocks-per-run`: each of their requests to it fails at once). No URL, no header and no body. A host no task uses is dropped after `data.collector.limits.idle`. |
+| `host-limits` | always | each host the tasks reach, by its name alone, as the host limiter holds it: `host`, `limit` (the most requests at once), `inFlight`, `waiting` (requests waiting for a place or a start time), `spacingMillis` (the time between two starts), `pauseMillis` (how long it is still paused, as its `Retry-After` asked; `0` when it is not), `block` (`null`, or the block in force: `why`, `BLOCKED` for a challenge page or `REFUSED` for refusals, `endsInMillis` and `count`), `tasks` (the tasks that use it), `tasksEnded` (those whose work on the host its blocks ended, `data.collector.limits.blocks-per-run`: each of their requests to it fails at once), `ceiling` (`null`, or the most at once a block left) and `stored` (`true` for a host the store of host state keeps that the limiter holds no gate for). No URL, no header and no body. A host no task uses is dropped from memory after `data.collector.limits.idle`. |
+| `host-state-store` | always | the store of host state: `store` (`local`, the server's LMDB), `hosts` (the hosts it keeps; `-1` when they cannot be counted) and `failures` (its reads and writes that failed since the server started, each logged at WARN; the limiter went on in memory) |
 | `configuration` | `config`, `all` | see above |
 | `contexts` | `contexts`, `all` | see above |
 | `runtime` | `runtime`, `all` | see above |
@@ -891,8 +898,15 @@ Example while the Enhetsregisteret specification runs (abbreviated: `content-str
     "pauseMillis" : 0,
     "block" : null,
     "tasks" : 1,
-    "tasksEnded" : 0
-  } ]
+    "tasksEnded" : 0,
+    "ceiling" : null,
+    "stored" : false
+  } ],
+  "host-state-store" : {
+    "store" : "local",
+    "hosts" : 1,
+    "failures" : 0
+  }
 }
 ```
 

@@ -141,8 +141,9 @@ class LimitPartsTest {
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero, zero));
         assertThrows(IllegalArgumentException.class,
                 () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, second, Duration.ofMillis(-1)));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, second, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(zero, second, 2));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, zero, 2));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, second, 0));

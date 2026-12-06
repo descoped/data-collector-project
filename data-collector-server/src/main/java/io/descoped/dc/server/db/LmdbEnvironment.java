@@ -19,7 +19,7 @@ import java.util.stream.Stream;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 
 /**
- * The LMDB environment of a topic, in a directory of its own.
+ * An LMDB environment in a directory of its own: a topic's index, or the store of host state.
  */
 public class LmdbEnvironment implements AutoCloseable {
 
@@ -40,11 +40,36 @@ public class LmdbEnvironment implements AutoCloseable {
      * @param topic         the topic
      */
     public LmdbEnvironment(DynamicConfiguration configuration, Path databaseDir, String topic) {
-        this.databaseDir = SequenceDbHelper.topicDirectory(databaseDir, topic);
+        this(SequenceDbHelper.topicDirectory(databaseDir, topic), topic, configuration);
+    }
+
+    private LmdbEnvironment(Path directory, String database, DynamicConfiguration configuration) {
+        this.databaseDir = directory;
         createDirectories(this.databaseDir);
-        this.topic = topic;
+        this.topic = database;
         mapSize = configuration != null ? configuration.find("data.collector.integrityCheck.dbSizeInMb").map(Integer::parseInt).orElse(50) : 50;
         env = createEnvironment();
+    }
+
+    /**
+     * Creates a directory under the directory of the indexes and opens an environment in it, with one database: one
+     * that is not a topic's index, in a directory no topic can have (its name is not a valid topic name), so an
+     * integrity check of a topic never removes it.
+     *
+     * @param configuration the configuration
+     * @param location      the directory of the indexes
+     * @param directory     the directory's name, which starts with {@code _}
+     * @param database      the database's name
+     * @return the environment
+     * @throws IllegalArgumentException when the directory's name is a topic's, or more than one segment
+     */
+    public static LmdbEnvironment named(DynamicConfiguration configuration, Path location, String directory,
+                                        String database) {
+        if (!directory.startsWith("_") || directory.contains("/") || directory.contains("\\")
+                || directory.contains("..")) {
+            throw new IllegalArgumentException("Not a directory of its own under the indexes: " + directory);
+        }
+        return new LmdbEnvironment(location.resolve(directory), database, configuration);
     }
 
     /**

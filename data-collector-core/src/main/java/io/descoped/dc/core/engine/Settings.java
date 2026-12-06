@@ -32,7 +32,8 @@ import java.time.format.DateTimeParseException;
  * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
  * @param limits         the host limiter's settings: {@code data.collector.limits.block-cool-down} (15 minutes),
  *                       {@code data.collector.limits.idle} (10 minutes), {@code data.collector.limits.wait-for-block}
- *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2), and the longest pause,
+ *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2),
+ *                       {@code data.collector.limits.forget} (7 days), and the longest pause,
  *                       {@code retryAfterMax}
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
@@ -51,6 +52,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
     private static final String IDLE = "data.collector.limits.idle";
     private static final String WAIT_FOR_BLOCK = "data.collector.limits.wait-for-block";
     private static final String BLOCKS_PER_RUN = "data.collector.limits.blocks-per-run";
+    private static final String FORGET = "data.collector.limits.forget";
 
     /**
      * The settings of a configuration.
@@ -75,7 +77,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 duration(configuration, BLOCK_COOL_DOWN, Duration.ofMinutes(15)),
                 duration(configuration, IDLE, Duration.ofMinutes(10)),
                 bool(configuration, WAIT_FOR_BLOCK),
-                blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)));
+                blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)),
+                duration(configuration, FORGET, Duration.ofDays(7)));
         String userAgent = configuration.contains(USER_AGENT) && !configuration.get(USER_AGENT).isBlank()
                 ? configuration.get(USER_AGENT) : defaultUserAgent();
         return new Settings(

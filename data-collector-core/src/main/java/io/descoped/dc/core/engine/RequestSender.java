@@ -781,7 +781,7 @@ final class RequestSender {
                 if (answer.outcome() == Outcome.BLOCKED) {
                     // a block page is not the source's content: the request fails, and is not tried again
                     noMoreAttempts = true;
-                    throw new HostBlockedException(RunLimits.host(request.url()), answer.why(), false);
+                    throw new HostBlockedException(RunLimits.host(request.url()), answer.why(), false, null);
                 }
                 return response;
             }
