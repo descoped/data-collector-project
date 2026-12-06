@@ -12,12 +12,16 @@ import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.api.signing.ProvidedSigner;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.Values;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,7 +42,9 @@ import java.util.function.Predicate;
  *     name of one function is no name of another. A call in an {@code items} or an {@code each}, and a call of a
  *     feed, count too, until no more names are found;</li>
  *     <li>a header of the source, a function or a login's request whose value reads a setting, makes a call or reads a
- *     secret name of its scope.</li>
+ *     secret name of its scope;</li>
+ *     <li>every header a signer of the specification adds, as its provider names them, and every name an argument of a
+ *     signer reads, everywhere.</li>
  * </ul>
  * So a value of the configuration, or what a function makes of it, never reaches a log, a message, the health output,
  * a page mark or a dry run's answer under a name that does not look secret.
@@ -73,6 +79,7 @@ public final class Secrets {
      */
     static Secrets of(Masking base, Specification model) {
         Set<String> names = new LinkedHashSet<>(Logins.headerNames(model.logins()));
+        names.addAll(signers(model));
         Set<String> parameters = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
             if (secret(value, other -> base.isSecret(other) || parameters.contains(other))) {
@@ -124,6 +131,39 @@ public final class Secrets {
      */
     public Masking in(String function) {
         return functions.getOrDefault(Objects.requireNonNull(function, "function"), masking);
+    }
+
+    // the headers the signers of the specification add, and the names their arguments read
+    private static Set<String> signers(Specification model) {
+        List<Signer> signers = new ArrayList<>();
+        if (model.source() != null && model.source().signer() != null) {
+            signers.add(model.source().signer());
+        }
+        for (Function function : model.functions().values()) {
+            Signer signer = switch (function) {
+                case Request request -> request.signer();
+                case Feed feed -> feed.signer();
+            };
+            if (signer != null) {
+                signers.add(signer);
+            }
+        }
+        model.logins().forEach(login -> login.requests().stream().map(LoginRequest::signer)
+                .filter(Objects::nonNull).forEach(signers::add));
+        Set<String> names = new LinkedHashSet<>();
+        if (signers.isEmpty()) {
+            return names;
+        }
+        SignerProviders providers = SignerProviders.installed();
+        for (Signer signer : signers) {
+            ProvidedSigner provided = providers.find(signer.provider(), signer.name());
+            if (provided != null) {
+                names.addAll(provided.headers());
+            }
+            signer.arguments().values().stream().filter(Reference.class::isInstance)
+                    .map(argument -> ((Reference) argument).name()).forEach(names::add);
+        }
+        return names;
     }
 
     private static List<Step> steps(Function function) {

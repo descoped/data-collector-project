@@ -32,7 +32,7 @@ final class Models {
     // enhetsregisteret-test-spec.dc
     static Specification enhetsregisteretTest() {
         Feed enheter = new Feed("enheter", List.of(), new Template("/enheter/?page=${page}&size=20"), null,
-                Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
+                null, Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
                 List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
                         List.of(store("enhet")))),
                 new Next("page", jq(".page.number"), 1L), null);
@@ -56,7 +56,7 @@ final class Models {
 
         Login altinn = new Login(ALTINN, List.of(
                 new LoginRequest(Method.POST, new Template("https://ver2.maskinporten.no/token/api/v1/token"), Map.of(),
-                        new Form(new Template("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer"
+                        null, new Form(new Template("grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer"
                                 + "&assertion=${JWT_GRANT}"), new Sign("maskinporten", "JWT_GRANT")),
                         null, List.of(), List.of(new Next("maskinportenToken", jq(".access_token"))),
                         jq(".expires_in")),
@@ -64,12 +64,12 @@ final class Models {
                         new Template("/authentication/api/v1/exchange/maskinporten"),
                         ordered(entry("Content-Type", List.of(new Template("plain/text"))),
                                 entry(AUTHORIZATION, List.of(new Template("Bearer ${maskinportenToken}")))),
-                        null, null, List.of(), List.of(new Next("altinnToken", new ResponseBody())), null)),
-                ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${altinnToken}")))));
+                        null, null, null, List.of(), List.of(new Next("altinnToken", new ResponseBody())), null)),
+                ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${altinnToken}")))), List.of());
 
         Request page = new Request("page", List.of(), Method.GET,
                 new Template("/storage/api/v1/instances?org=ssb&appId=${appId}"),
-                ALTINN, Map.of(), null, null, List.of(),
+                ALTINN, null, Map.of(), null, null, List.of(),
                 List.of(new Items(jq(".instances[]"),
                         new LanguageQuery("regex", "([^\\/]+$)", jq(".id"), Map.of()),
                         ordered(entry("ownerPartyId", jq(".instanceOwner.partyId"))),
@@ -86,7 +86,7 @@ final class Models {
 
         Request downloadFile = new Request("download", List.of("ownerPartyId", "instanceGuid", "dataId"), Method.GET,
                 new Template("/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"),
-                ALTINN, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
+                ALTINN, null, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
@@ -111,7 +111,7 @@ final class Models {
                         entry("tenant", new Template("${tenantId}"))));
 
         Request signIn = new Request("sign-in", List.of(), Method.POST, new Template("/token"), null,
-                ordered(entry("Content-Type", List.of(new Template("text/plain")))),
+                null, ordered(entry("Content-Type", List.of(new Template("text/plain")))),
                 new Text(new Template("assertion=${GRANT}"), new Sign("signer", "GRANT")),
                 null,
                 List.of(new Accept(List.of(new StatusRange(200, 206), code(304)), null),
@@ -122,17 +122,20 @@ final class Models {
         Login login = new Login("api", List.of(
                 new LoginRequest(Method.POST, new Template("/oauth/token"),
                         ordered(entry("Accept", List.of(new Template("application/json")))),
-                        new Form(new Template("grant_type=client_credentials&assertion=${GRANT}"),
+                        null, new Form(new Template("grant_type=client_credentials&assertion=${GRANT}"),
                                 new Sign("signer", "GRANT")),
                         null, List.of(new Accept(List.of(code(200)), null)),
                         List.of(new Next("grant", jq(".access_token"))), jq(".expires_in")),
                 new LoginRequest(Method.GET, new Template("https://${host}/exchange"),
-                        ordered(entry("Authorization", List.of(new Template("Bearer ${grant}")))), null,
+                        ordered(entry("Authorization", List.of(new Template("Bearer ${grant}")))),
+                        new Signer("hmac", "sha256", ordered(entry("key", new Reference("grant")))), null,
                         new Retry(503, Duration.ofSeconds(1)), List.of(),
                         List.of(new Next("token", new ResponseBody())), null)),
-                ordered(entry("Authorization", List.of(new Template("Bearer ${token}")))));
+                ordered(entry("Authorization", List.of(new Template("Bearer ${token}")))),
+                List.of(new Template("https://files.example"), new Template("https://${host}:8443")));
 
-        Request upload = new Request("upload", List.of(TOKEN, "raw"), Method.PUT, new Template("/upload"), "api", Map.of(),
+        Request upload = new Request("upload", List.of(TOKEN, "raw"), Method.PUT, new Template("/upload"), "api", null,
+                Map.of(),
                 new Multipart(List.of(
                         new Part("meta", null, new Template("{}"), null),
                         new Part("file", new Template("${name}.csv"), new Template("${content}"), "ISO-8859-1"))),
@@ -140,12 +143,13 @@ final class Models {
                 List.of(new Call("form-post", ordered(entry(TOKEN, new Reference(TOKEN))))));
 
         Request formPost = new Request("form-post", List.of(TOKEN), Method.POST, new Template("/form?sig=${sign.hmac(token, 'a''b')}"), null,
+                new Signer("hmac", "sha256", ordered(entry("key", new Reference(TOKEN)), entry("id", new Literal(7L)))),
                 Map.of(),
                 new Form(new Template("a=b&token=${token}"), null), null, List.of(),
                 List.of(new Call("loop", Map.of())));
 
         Feed loop = new Feed("loop", List.of(), new Template("/page?from=${from}"), "api",
-                ordered(entry("X-Page", List.of(new Template("${from}")))), new Retry(503, Duration.ofSeconds(1)),
+                null, ordered(entry("X-Page", List.of(new Template("${from}")))), new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Template("${start}")), List.of(
                 new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name")),
                         entry("checked", new Literal(true))), List.of(
@@ -162,11 +166,13 @@ final class Models {
                                 ordered(entry("a", "a"), entry("b", TOKEN)))));
 
         Feed streamLoop = new Feed("stream-loop", List.of("folder"), new Template("/markers/${folder}/${marker}"), null,
-                Map.of(), null, List.of(), Start.get("marker", new Template("/markers/${folder}"), jq(".first")),
+                new Signer("hmac", "sha256", Map.of()), Map.of(), null, List.of(), Start.get("marker",
+                        new Template("/markers/${folder}"), jq(".first")),
                 List.of(call("stream")),
                 new Next("marker", jq(".next")), null);
 
-        Request stream = new Request("stream", List.of(), Method.DELETE, new Template("/stream"), null, Map.of(), null, null,
+        Request stream = new Request("stream", List.of(), Method.DELETE, new Template("/stream"), null, null, Map.of(),
+                null, null,
                 List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(store(ENTRY))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery(XPATH, "/entry/id", null, Map.of()),
@@ -177,7 +183,9 @@ final class Models {
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),
                                 new Literal(2L), new Literal(true), new Template("x"), new Setting("trace.key")))))),
-                "client-certs", 4, new Rate(10, ChronoUnit.SECONDS)), List.of(signer), List.of(login),
+                "client-certs", 4, new Rate(10, ChronoUnit.SECONDS), new Signer("hmac", "sha256", ordered(
+                        entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
+                List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
     }
 
@@ -198,7 +206,8 @@ final class Models {
     }
 
     static Request get(String id, String url, Map<String, List<Value>> headers, List<Accept> accept, List<Step> steps) {
-        return new Request(id, List.of(), Method.GET, new Template(url), null, headers, null, null, accept, steps);
+        return new Request(id, List.of(), Method.GET, new Template(url), null, null, headers, null, null, accept,
+                steps);
     }
 
     static Map<String, Function> functions(Function... functions) {

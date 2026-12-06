@@ -11,6 +11,7 @@ import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 
 import java.util.ArrayList;
@@ -21,8 +22,8 @@ import java.util.Set;
 /**
  * One login, the mirror of {@link LoginReader}: its requests in order, each with its lines
  * ({@link RequestLineWriter}), its <code>next</code> lines and its <code>expires</code> line, in that order; then
- * its headers, one line for each value. The names of the <code>next</code> lines of one login are its own, as the
- * reader takes them.
+ * its headers, one line for each value; then its origins, one <code>for</code> line each. The names of the
+ * <code>next</code> lines of one login are its own, as the reader takes them.
  */
 final class LoginWriter {
 
@@ -44,8 +45,13 @@ final class LoginWriter {
         }
         List<HeaderLine> headers = new ArrayList<>();
         RequestLineWriter.headers(printing, login.headers(), at, "headers", headers);
+        List<LoginOrigin> origins = new ArrayList<>(login.origins().size());
+        for (int i = 0; i < login.origins().size(); i++) {
+            origins.add(new LoginOrigin(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
+                    login.origins().get(i), at.part("origins").index(i), null, "an origin of " + block)));
+        }
         return new Auth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"),
-                requests, headers, Leading.NONE);
+                requests, headers, origins, Leading.NONE);
     }
 
     // block: the login, for a message
@@ -78,7 +84,8 @@ final class LoginWriter {
                     QueryWriter.query(printing, request.expires(), at.part("expires"))));
         }
         return new AuthRequest(Printing.NO_SPAN, Printing.NO_TRIVIA, FunctionWriter.method(request.method()), url,
-                lines.lines(null, request.headers(), request.body(), request.retry(), request.accept()), steps,
+                lines.lines(null, request.signer(), request.headers(), request.body(), request.retry(),
+                        request.accept()), steps,
                 Leading.NONE);
     }
 }

@@ -94,6 +94,7 @@ SpecificationFile 0-1454 1:1
                 Placeholder 885-899 23:36 written="${accessToken}"
                   name Name 887-898 23:38 text="accessToken" written="accessToken"
                   call null
+        origins []
     functions
       Request 908-1043 26:3 method=GET
         trivia blankLines=1

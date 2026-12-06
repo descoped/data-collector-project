@@ -516,7 +516,7 @@ class ModelVariablesTest {
     static final StepAddress LOGIN = StepAddress.login("api");
 
     static String login(String login) {
-        return specification("parameter clientId = \"client\"\n" + login, """
+        return specification("parameter clientId = \"client\"\nsource \"https://source.test\"\n" + login, """
                 get start "https://source.test/list" {
                   items jq '.items[]' key jq '.id' {
                     call detail(id = jq '.id')

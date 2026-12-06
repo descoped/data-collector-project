@@ -860,6 +860,67 @@ hold a secret. A test of a provider runs on the class path (`FunctionsTest` in t
 provider that `META-INF/services` names when its class is in a named module, and a module's tests are patched into
 the module.
 
+### Signers
+
+A service with a security scheme of its own (an HMAC of each request, a signature of AWS's kind, a time and a nonce)
+is reached with a **signer**: a provider of `io.descoped.dc.api.signing.SignerProvider` (data-collector-api) gives
+signers by name, and a specification names one with `signed by provider.signer(name = argument, ...)` in its source,
+for every request of a function to the origin of the source's URL, or on one request
+([Signers](language/api.md#signers)). A provider is a feature of the language, as a provider of functions is:
+`name()`, `version()` and `meaning()` say what it is, and `signers()` maps the name of each signer to a
+`ProvidedSigner`: what it means, its arguments (each a name, an `ArgumentType` and what it is, as a function's), the
+names of the headers it adds, and the `RequestSigner`, whose one method, `sign(SignedRequest request, Map<String,
+Object> arguments)`, gives those headers for the request as it will be sent: its method, its URL, its headers (every
+other header, the `User-Agent` too) and its body's bytes.
+
+```java
+public final class HmacSigners implements SignerProvider {
+    @Override
+    public String name() {
+        return "hmac";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "Signs a request with HMAC-SHA256.";
+    }
+
+    @Override
+    public Map<String, ProvidedSigner> signers() {
+        return Map.of("sha256", new ProvidedSigner("Signs the method, the path and the body.",
+                List.of(new ProvidedFunction.Argument("keyId", ArgumentType.TEXT, "the name of the key"),
+                        new ProvidedFunction.Argument("secret", ArgumentType.TEXT, "the key")),
+                List.of("X-Key-Id", "X-Signature"),
+                (request, arguments) -> Map.of("X-Key-Id", String.valueOf(arguments.get("keyId")),
+                        "X-Signature", hmac(arguments.get("secret"), request)))); // thread-safe
+    }
+}
+```
+
+The arguments come by their names, each as a function's argument comes (a text a `String`, a whole number a `Long`, a
+setting its text or `null`); the text gives every one the signer takes, or is refused before the run. A signer is called before each
+attempt of a request, so a signature that holds a time or a nonce is fresh on a retry; it is never called in a dry
+run, which shows its headers as `****`. It must give only the headers its provider names, each with a value, and at
+least one: anything else fails the request, and so does a signer that throws, with the message `The signer
+hmac.sha256 failed with java.lang.IllegalStateException`, never its message. Its arguments, the names they read and
+the headers it adds are secret, and masked wherever a run masks a secret header.
+
+Register the provider as a service, `provides io.descoped.dc.api.signing.SignerProvider with ...HmacSigners;` and
+`META-INF/services/io.descoped.dc.api.signing.SignerProvider`, with a public constructor without parameters. The
+engine loads the providers once with the `ServiceLoader` and calls a signer by its provider's name and its own only,
+never by reflection. The rules of names are those of a provider of functions, and no two features, of whatever
+kind, give one name; a provider that gives a signer without headers, a header that is not an HTTP token, or one header
+twice, stops every worker from being built. A new signer is a new minor version; one that goes, or whose arguments or
+headers change, a new major. The server gives its document at `GET /language/<name>/<version>`: the sample provider
+of the tests, `TestSigners` in the enhetsregisteret sample, gives
+`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/hmac-1.json`, and `SignersTest` runs it
+against a source on localhost, which checks the signature of every attempt.
+
 ### Adding a query language
 
 A query language is one class and one service line: a provider of `io.descoped.dc.api.query.QueryLanguage`

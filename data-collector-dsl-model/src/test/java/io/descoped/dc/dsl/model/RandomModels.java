@@ -30,6 +30,7 @@ import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -121,7 +122,7 @@ final class RandomModels {
         Source source = random.nextInt(3) == 0 ? null
                 : new Source(value(), headers(), optional(() -> plain(true)), optional(() -> 1 + random.nextInt(8)),
                 optional(() -> new Rate(1 + random.nextInt(100), random.nextBoolean() ? ChronoUnit.SECONDS
-                        : ChronoUnit.MINUTES)));
+                        : ChronoUnit.MINUTES)), optional(this::signer));
         Template topic = template();
         if (topic.text().isBlank()) {
             topic = new Template("t" + topic.text());
@@ -159,13 +160,18 @@ final class RandomModels {
                 }
             }
             requests.add(new LoginRequest(Method.values()[random.nextInt(Method.values().length)], loginUrl(),
-                    headers(), optional(this::body), optional(this::retry), accept, next, optional(this::query)));
+                    headers(), optional(this::signer), optional(this::body), optional(this::retry), accept, next,
+                    optional(this::query)));
         }
         Map<String, List<Value>> headers = headers();
         if (headers.isEmpty()) {
             headers.put(stringName(), List.of(value()));
         }
-        return new Login(id, requests, headers);
+        List<Value> origins = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            origins.add(value());
+        }
+        return new Login(id, requests, headers, origins);
     }
 
     // ---- functions
@@ -176,7 +182,7 @@ final class RandomModels {
             accept.add(accept());
         }
         return new Request(id, distinctNames(random.nextInt(3)), Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
-                headers(),
+                optional(this::signer), headers(),
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
 
@@ -190,7 +196,8 @@ final class RandomModels {
         Start start = random.nextBoolean() ? Start.of(paging, value()) : Start.get(paging, value(), query());
         Stop stop = random.nextBoolean() ? null
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
-        return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), headers(), optional(this::retry), accept, start, steps(0),
+        return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), optional(this::signer),
+                headers(), optional(this::retry), accept, start, steps(0),
                 new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
     }
 
@@ -437,6 +444,23 @@ final class RandomModels {
         String provider = name();
         used.add(provider);
         return new FunctionCall(provider, name(), arguments);
+    }
+
+    // a signer, its provider a feature of the uses line, its arguments named and each a name, a text, a whole number,
+    // a boolean or a setting
+    private Signer signer() {
+        Map<String, FunctionArgument> arguments = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(4))) {
+            arguments.put(name, switch (random.nextInt(5)) {
+                case 0 -> new Reference(random.nextBoolean() ? name : name());
+                case 1 -> new Template(rawText());
+                case 2 -> setting();
+                default -> literal();
+            });
+        }
+        String provider = name();
+        used.add(provider);
+        return new Signer(provider, name(), arguments);
     }
 
     // the text of a raw literal: no '${' in it, which a text argument of a call cannot hold

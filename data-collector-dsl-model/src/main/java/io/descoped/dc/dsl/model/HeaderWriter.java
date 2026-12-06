@@ -83,12 +83,15 @@ final class HeaderWriter {
         return lines;
     }
 
-    // the source, with a block when it has a header, a certificate or a limit
+    // the source, with a block when it has a header, a signer, a certificate or a limit
     private io.descoped.dc.dsl.syntax.Source source(Source source) {
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, source.url(), null, SOURCE,
                 "the URL of the source");
         List<SourceLine> lines = new ArrayList<>();
         RequestLineWriter.headers(printing, source.headers(), null, SOURCE, lines);
+        if (source.signer() != null) {
+            lines.add(ValueWriter.signer(printing, source.signer(), null, SOURCE, "the source"));
+        }
         if (source.certificate() != null) {
             lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
                     source.certificate(), null, SOURCE, "the certificate")));

@@ -35,9 +35,10 @@ import java.util.Set;
  * specification does not have, more than one items step in the function, an items step inside items or each, a next
  * value of a feed that has another name than its paging value, json-items or xml-items elsewhere than as the split of
  * items directly in the request or the feed, headers whose names differ only in case, a name of a parameter, a
- * paging value or an item's variable that is {@code key} or that the function already sees, and a URL that starts
- * with {@code /} without a source. Its addresses start at the function: they do not depend on the call path. The same
- * checks are made on every login, its addresses starting at the login.
+ * paging value or an item's variable that is {@code key} or that the function already sees, a URL that starts
+ * with {@code /} without a source, and a URL that goes to an origin the request's login or signer is not for
+ * ({@link HostBinding}). Its addresses start at the function: they do not depend on the call path. The same checks are
+ * made on every login, its addresses starting at the login.
  */
 final class FunctionShape {
 
@@ -57,15 +58,17 @@ final class FunctionShape {
     private final boolean hasSource;
     private final Set<String> identityIds;
     private final Set<String> loginIds;
+    private final HostBinding hosts;
     private final CheckFindings findings;
 
     FunctionShape(Map<String, List<String>> parameters, Set<String> specificationParameters, boolean hasSource,
-                  Set<String> identityIds, Set<String> loginIds, CheckFindings findings) {
+                  Set<String> identityIds, Set<String> loginIds, HostBinding hosts, CheckFindings findings) {
         this.parameters = parameters;
         this.specificationParameters = specificationParameters;
         this.hasSource = hasSource;
         this.identityIds = identityIds;
         this.loginIds = loginIds;
+        this.hosts = hosts;
         this.findings = findings;
     }
 
@@ -176,6 +179,7 @@ final class FunctionShape {
     private void request(Request request, StepAddress at, Set<String> seen) {
         login(request.login(), at, "request");
         url(request.url(), at, URL);
+        hosts.check(at, URL, request.url(), request.login(), request.signer(), "the request " + request.id());
         headers(request.headers(), at, "the request " + request.id());
         sign(request.body(), at);
         accepts(request.accept(), at);
@@ -187,10 +191,13 @@ final class FunctionShape {
     private void feed(Feed feed, StepAddress at, Set<String> seen) {
         login(feed.login(), at, "feed");
         url(feed.url(), at, URL);
+        hosts.check(at, URL, feed.url(), feed.login(), feed.signer(), "the feed " + feed.id());
         headers(feed.headers(), at, "the feed " + feed.id());
         accepts(feed.accept(), at);
         if (feed.start().query() != null) {
             url(feed.start().url(), at.part("start"), URL);
+            hosts.check(at.part("start"), URL, feed.start().url(), feed.login(), feed.signer(), "the start of the"
+                    + " feed " + feed.id());
             query(feed.start().query(), false, at.part("start"), "query");
         }
         String paging = feed.start().name();

@@ -81,22 +81,30 @@ final class ValueReader {
     private static FunctionCall call(Reading reading, CallValue call) {
         List<FunctionArgument> arguments = new ArrayList<>(call.arguments().size());
         for (CallArgument argument : call.arguments()) {
-            arguments.add(switch (argument) {
-                case Name name -> new Reference(name.text());
-                case IntegerLiteral number -> new Literal(number.value());
-                case BooleanLiteral bool -> new Literal(bool.value());
-                case SettingValue setting -> setting(reading, setting);
-                case RawLiteral raw -> plainArgument(reading, raw);
-            });
+            arguments.add(argument(reading, argument));
         }
         return new FunctionCall(call.provider().text(), call.function().text(), arguments);
+    }
+
+    /**
+     * An argument of a call or of a signer: a name a {@link Reference}, a whole number or a boolean a
+     * {@link Literal}, a setting a {@link Setting}, and a text in quotes a {@link Template} of plain text.
+     */
+    static FunctionArgument argument(Reading reading, CallArgument argument) {
+        return switch (argument) {
+            case Name name -> new Reference(name.text());
+            case IntegerLiteral number -> new Literal(number.value());
+            case BooleanLiteral bool -> new Literal(bool.value());
+            case SettingValue setting -> setting(reading, setting);
+            case RawLiteral raw -> plainArgument(reading, raw);
+        };
     }
 
     // a text in quotes as an argument is plain text: a '${' in it would be a placeholder, which it cannot hold
     private static Template plainArgument(Reading reading, RawLiteral raw) {
         if (raw.text().contains(PLACEHOLDER_START)) {
-            reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a text argument of a call is plain text and cannot"
-                    + " hold a '${'");
+            reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a text argument of a call or a signer is plain"
+                    + " text and cannot hold a '${'");
             return new Template(raw.text().replace(PLACEHOLDER_START, "$"));
         }
         return new Template(raw.text());

@@ -21,6 +21,7 @@ Specification
       certificate "ske-test-certs"
       atOnce null
       rate null
+      signer null
   identities []
   logins []
   functions
@@ -30,6 +31,7 @@ Specification
       url
         Template "/hendelser/?fraSekvensnummer=${sequence}&antall=100"
       login null
+      signer null
       headers {}
       retry null
       accept []
@@ -99,6 +101,7 @@ Specification
       url
         Template "/ssb/${periode}/${identifikator}?gjelderPaaTidspunkt=${tidspunkt}"
       login null
+      signer null
       headers {}
       body null
       retry null

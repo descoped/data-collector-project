@@ -19,6 +19,7 @@ Specification
       certificate "ske-p12-certs"
       atOnce null
       rate null
+      signer null
   identities []
   logins []
   functions
@@ -29,6 +30,7 @@ Specification
       url
         Template "/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
       login null
+      signer null
       headers {}
       body null
       retry null
@@ -49,6 +51,7 @@ Specification
       url
         Template "/uttrekk/${jobId}/batch/${batch}"
       login null
+      signer null
       headers {}
       retry
         Retry
@@ -101,6 +104,7 @@ Specification
       url
         Template "/personer/arkiv/${id}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
       login null
+      signer null
       headers
         "Accept"
           Template "application/xml"

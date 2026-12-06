@@ -12,7 +12,7 @@ import java.util.Map;
  *
  * <ul>
  *     <li>{@code feature}, {@code version} (as a {@code uses} line writes it: {@code 1}, {@code 1.2}), {@code kind}
- *     ({@code core}, {@code domain}, {@code query-language} or {@code functions}), {@code title} and
+ *     ({@code core}, {@code domain}, {@code query-language}, {@code functions} or {@code signers}), {@code title} and
  *     {@code meaning};</li>
  *     <li>{@code blocks}: each block it defines, with {@code name}, {@code noun}, {@code meaning}, {@code sections}
  *     (its lines' sections, in order), {@code atLeastOne} (the group of words it has one of at least, or
@@ -26,6 +26,9 @@ import java.util.Map;
  *     {@code splits};</li>
  *     <li>{@code functions}, for a provider of functions only: each with {@code name}, {@code meaning},
  *     {@code arguments} ({@code name}, {@code type}, {@code meaning}) and {@code gives};</li>
+ *     <li>{@code signers}, for a provider of signers only: each with {@code name}, {@code meaning},
+ *     {@code arguments} ({@code name}, {@code type}, {@code meaning}) and {@code headers}, the names of the headers it
+ *     adds;</li>
  *     <li>{@code codes}: each code of a diagnostic it can give, with {@code code} and {@code meaning}.</li>
  * </ul>
  *
@@ -71,6 +74,9 @@ public final class FeatureDocument {
         }
         if (feature.kind() == Feature.Kind.FUNCTIONS) {
             document.put("functions", feature.functions().stream().map(FeatureDocument::function).toList());
+        }
+        if (feature.kind() == Feature.Kind.SIGNERS) {
+            document.put("signers", feature.signers().stream().map(FeatureDocument::signer).toList());
         }
         document.put("codes", feature.codes().stream().map(FeatureDocument::code).toList());
         return Json.write(document);
@@ -160,6 +166,21 @@ public final class FeatureDocument {
             return written;
         }).toList());
         object.put("gives", function.gives());
+        return object;
+    }
+
+    private static Map<String, Object> signer(FeatureSigner signer) {
+        Map<String, Object> object = new LinkedHashMap<>();
+        object.put("name", signer.name());
+        object.put("meaning", signer.meaning());
+        object.put("arguments", signer.arguments().stream().map(argument -> {
+            Map<String, Object> written = new LinkedHashMap<>();
+            written.put("name", argument.name());
+            written.put("type", argument.type());
+            written.put("meaning", argument.meaning());
+            return written;
+        }).toList());
+        object.put("headers", signer.headers());
         return object;
     }
 

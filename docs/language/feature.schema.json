@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A feature of dc's specification language",
-  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language or a provider of functions. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
+  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language, a provider of functions or a provider of signers. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["feature", "version", "kind", "title", "meaning", "blocks", "slots", "words", "reserved", "codes"],
@@ -16,8 +16,8 @@
       "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$"
     },
     "kind": {
-      "description": "The core, which every text is; a domain of collecting; a query language; or the functions of a deployment.",
-      "enum": ["core", "domain", "query-language", "functions"]
+      "description": "The core, which every text is; a domain of collecting; a query language; the functions of a deployment; or its signers of requests.",
+      "enum": ["core", "domain", "query-language", "functions", "signers"]
     },
     "title": {
       "description": "The title, for people.",
@@ -58,6 +58,11 @@
       "type": "array",
       "items": {"$ref": "#/$defs/function"}
     },
+    "signers": {
+      "description": "For a provider of signers only: the signers it gives.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/signer"}
+    },
     "codes": {
       "description": "The codes of the diagnostics the feature can give.",
       "type": "array",
@@ -74,6 +79,11 @@
       "if": {"properties": {"kind": {"const": "functions"}}},
       "then": {"required": ["functions"]},
       "else": {"not": {"required": ["functions"]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "signers"}}},
+      "then": {"required": ["signers"]},
+      "else": {"not": {"required": ["signers"]}}
     }
   ],
   "$defs": {
@@ -138,7 +148,7 @@
       "properties": {
         "word": {"$ref": "#/$defs/name"},
         "in": {
-          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions.",
+          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions, or signer for the name of a provider of signers after signed by.",
           "$ref": "#/$defs/name"
         },
         "group": {
@@ -302,6 +312,37 @@
         "gives": {
           "description": "What it gives, and with which type.",
           "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "signer": {
+      "description": "A signer a provider gives: a text names it as signed by provider.signer(name = argument, ...); before each attempt it adds the headers it names to the request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "meaning", "arguments", "headers"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "meaning": {"$ref": "#/$defs/text"},
+        "arguments": {
+          "description": "Its arguments, each by its name; every value is secret.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "meaning"],
+            "properties": {
+              "name": {"$ref": "#/$defs/text"},
+              "type": {"enum": ["text", "whole number", "boolean", "any"]},
+              "meaning": {"$ref": "#/$defs/text"}
+            }
+          }
+        },
+        "headers": {
+          "description": "The names of the headers it adds; their values are secret.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/text"}
         }
       }
     },

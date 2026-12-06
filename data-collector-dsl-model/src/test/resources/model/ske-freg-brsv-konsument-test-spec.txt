@@ -23,6 +23,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities
     JwtIdentity
       id "maskinporten"
@@ -45,6 +46,7 @@ Specification
           url
             Template "https://ver2.maskinporten.no/token/v1/token"
           headers {}
+          signer null
           body
             Form
               value
@@ -74,6 +76,7 @@ Specification
       headers
         "Authorization"
           Template "Bearer ${accessToken}"
+      origins []
   functions
     Feed
       id "events"
@@ -81,6 +84,7 @@ Specification
       url
         Template "/hendelser/feed/?seq=${sequence}"
       login "maskinporten"
+      signer null
       headers
         "accept"
           Template "application/xml"
@@ -145,6 +149,7 @@ Specification
       url
         Template "/personer/${id}?part=historikk"
       login "maskinporten"
+      signer null
       headers
         "accept"
           Template "application/xml"

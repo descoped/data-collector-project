@@ -108,7 +108,7 @@ class PrintedGoldenTest {
     }
 
     private static Request grant() {
-        return new Request(GRANT, List.of(), Method.POST, new Template("/token"), null, Map.of(),
+        return new Request(GRANT, List.of(), Method.POST, new Template("/token"), null, null, Map.of(),
                 new Form(new Template("grant_type=jwt&assertion=${JWT}"), new Sign(GRANT, "JWT")), null,
                 List.of(), List.of(new Call("loop", Map.of(TOKEN, jq(".access_token")))));
     }
@@ -119,7 +119,7 @@ class PrintedGoldenTest {
         arguments.put(TOKEN, new Reference(TOKEN));
         arguments.put(FROM_PAGE, new Reference(FROM_PAGE));
         return new Feed("loop", List.of(TOKEN), new Template("/items?page=${fromPage}"), null,
-                Map.of("Authorization", List.of(new Template("Bearer ${token}"))),
+                null, Map.of("Authorization", List.of(new Template("Bearer ${token}"))),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 200), new StatusRange(404, 404)), null)),
                 Start.of(FROM_PAGE, new Template("${firstPage}")),
@@ -130,7 +130,7 @@ class PrintedGoldenTest {
 
     // a feed whose start is a request and whose pages end only when next gives nothing
     private static Feed links() {
-        return new Feed("links", List.of(), new Template("${nextURL}"), null, Map.of(), null, List.of(),
+        return new Feed("links", List.of(), new Template("${nextURL}"), null, null, Map.of(), null, List.of(),
                 Start.get("nextURL", new Template("/first"), jq(".next")),
                 List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
                         Map.of())))), new Next("nextURL", jq(".next")), null);
@@ -153,7 +153,7 @@ class PrintedGoldenTest {
                 new Each(jq(".parts[]"), List.of(new Call("part", arguments))),
                 new ProcessStep("processor", List.of("one", "two"))));
         return new Request(PAGE, List.of(TOKEN, FROM_PAGE), Method.GET, new Template("/items?page=${fromPage}"), null,
-                Map.of("Authorization", List.of(new Template("Bearer ${token}"))), null, null,
+                null, Map.of("Authorization", List.of(new Template("Bearer ${token}"))), null, null,
                 List.of(new Accept(List.of(new StatusRange(200, 206)), null),
                         new Accept(List.of(new StatusRange(404, 404), new StatusRange(410, 410)),
                                 new AcceptWhen(new LanguageQuery("xpath", "/error/code", null, Map.of()),
@@ -170,7 +170,7 @@ class PrintedGoldenTest {
 
     private static Request download() {
         return new Request("download", List.of(), Method.GET,
-                new Template("${downloadURL}?sig=${sign.hmac(downloadURL)}"), null, Map.of(), null,
+                new Template("${downloadURL}?sig=${sign.hmac(downloadURL)}"), null, null, Map.of(), null,
                 new Retry(503, Duration.ofSeconds(15)), List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(
                         new Store(new Template("file-${key}"), Map.of()))),
@@ -179,14 +179,15 @@ class PrintedGoldenTest {
     }
 
     private static Request upload() {
-        return new Request("upload", List.of(), Method.PUT, new Template("/upload"), null, Map.of(),
+        return new Request("upload", List.of(), Method.PUT, new Template("/upload"), null, null, Map.of(),
                 new Multipart(List.of(new Part("file", new Template("a.txt"), new Template("content"), "UTF-8"),
                         new Part("note", null, new Template("${note}"), null))),
                 new Retry(429, Duration.ofMillis(1500)), List.of(), List.of());
     }
 
     private static Request remove() {
-        return new Request("remove", List.of(), Method.DELETE, new Template("https://${host}/items"), null, Map.of(),
+        return new Request("remove", List.of(), Method.DELETE, new Template("https://${host}/items"), null, null,
+                Map.of(),
                 new Text(new Template("{\"all\": true}"), null), new Retry(503, Duration.ofHours(2)), List.of(),
                 List.of());
     }

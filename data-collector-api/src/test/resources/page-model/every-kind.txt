@@ -35,6 +35,15 @@ Specification
         Rate
           requests 10
           per SECONDS
+      signer
+        Signer
+          provider "hmac"
+          name "sha256"
+          arguments
+            "secret"
+              Setting "hmac.secret"
+            "keyId"
+              Template "it's"
   identities
     JwtIdentity
       id "signer"
@@ -63,6 +72,7 @@ Specification
           headers
             "Accept"
               Template "application/json"
+          signer null
           body
             Form
               value
@@ -102,6 +112,13 @@ Specification
           headers
             "Authorization"
               Template "Bearer ${grant}"
+          signer
+            Signer
+              provider "hmac"
+              name "sha256"
+              arguments
+                "key"
+                  Reference "grant"
           body null
           retry
             Retry
@@ -118,6 +135,9 @@ Specification
       headers
         "Authorization"
           Template "Bearer ${token}"
+      origins
+        Template "https://files.example"
+        Template "https://${host}:8443"
   functions
     Request
       id "sign-in"
@@ -126,6 +146,7 @@ Specification
       url
         Template "/token"
       login null
+      signer null
       headers
         "Content-Type"
           Template "text/plain"
@@ -181,6 +202,7 @@ Specification
       url
         Template "/upload"
       login "api"
+      signer null
       headers {}
       body
         Multipart
@@ -216,6 +238,15 @@ Specification
       url
         Template "/form?sig=${sign.hmac(token, 'a''b')}"
       login null
+      signer
+        Signer
+          provider "hmac"
+          name "sha256"
+          arguments
+            "key"
+              Reference "token"
+            "id"
+              Literal 7
       headers {}
       body
         Form
@@ -234,6 +265,7 @@ Specification
       url
         Template "/page?from=${from}"
       login "api"
+      signer null
       headers
         "X-Page"
           Template "${from}"
@@ -341,6 +373,11 @@ Specification
       url
         Template "/markers/${folder}/${marker}"
       login null
+      signer
+        Signer
+          provider "hmac"
+          name "sha256"
+          arguments {}
       headers {}
       retry null
       accept []
@@ -378,6 +415,7 @@ Specification
       url
         Template "/stream"
       login null
+      signer null
       headers {}
       body null
       retry null

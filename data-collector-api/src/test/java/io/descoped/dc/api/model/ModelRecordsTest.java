@@ -64,24 +64,42 @@ class ModelRecordsTest {
 
     @Test
     void theFunctionsRefuseAMissingPart() {
-        assertThrows(NullPointerException.class, () -> new Request(null, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), null, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, null, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, null, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, listOfNull(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, null, TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, null, null, List.of(), List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), null));
-        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), listOfNull()));
-        assertThrows(NullPointerException.class, () -> new Feed(null, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), null, null, Map.of(), null, List.of(), START, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, null, List.of(), START, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, null, START, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), null, List.of(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, null, NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, listOfNull(), NEXT, null));
-        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), null, null));
+        assertThrows(NullPointerException.class, () -> new Request(null, List.of(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), null, TEMPLATE, null, null, Map.of(),
+                null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, null, null, null,
+                Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, null, Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, listOfNull(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, null, TEMPLATE, null, null, Map.of(), null,
+                List.of(), START, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                null, null, null, List.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), null));
+        assertThrows(NullPointerException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), listOfNull()));
+        assertThrows(NullPointerException.class, () -> new Feed(null, List.of(), TEMPLATE, null, null, Map.of(), null,
+                List.of(), START, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), null, null, null, Map.of(), null,
+                List.of(), START, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, null, null,
+                List.of(), START, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null,
+                null, START, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null,
+                List.of(), null, List.of(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null,
+                List.of(), START, null, NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null,
+                List.of(), START, listOfNull(), NEXT, null));
+        assertThrows(NullPointerException.class, () -> new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null,
+                List.of(), START, List.of(), null, null));
         assertThrows(NullPointerException.class, () -> new Start(null, TEMPLATE, null, null));
         assertThrows(NullPointerException.class, () -> Start.of("page", null));
         assertThrows(NullPointerException.class, () -> Start.get("page", null, QUERY));
@@ -149,16 +167,23 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template(""), Map.of(), null, List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), Source.unlimited(new Template("https://example.org"), Map.of(), " "), List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), ordered(entry(" ", TEMPLATE)), null, List.of(), List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Request("", List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, ordered(entry("", List.of(TEMPLATE))), null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Feed(" ", List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null));
-        assertThrows(IllegalArgumentException.class, () -> new Feed(ID, List.of(), TEMPLATE, " ", Map.of(), null, List.of(), START, List.of(), NEXT, null));
+        assertThrows(IllegalArgumentException.class, () -> new Request("", List.of(), Method.GET, TEMPLATE, null, null,
+                Map.of(), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                ordered(entry("", List.of(TEMPLATE))), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Feed(" ", List.of(), TEMPLATE, null, null, Map.of(),
+                null, List.of(), START, List.of(), NEXT, null));
+        assertThrows(IllegalArgumentException.class, () -> new Feed(ID, List.of(), TEMPLATE, " ", null, Map.of(), null,
+                List.of(), START, List.of(), NEXT, null));
         assertThrows(IllegalArgumentException.class, () -> Start.of(" ", TEMPLATE));
         assertThrows(IllegalArgumentException.class, () -> new Call(" ", Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new Call("t", ordered(entry(" ", QUERY))));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(" "), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of("a", "a"), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Feed(ID, List.of("a", "a"), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(" "), Method.GET, TEMPLATE, null,
+                null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of("a", "a"), Method.GET, TEMPLATE,
+                null, null, Map.of(), null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Feed(ID, List.of("a", "a"), TEMPLATE, null, null,
+                Map.of(), null, List.of(), START, List.of(), NEXT, null));
         assertThrows(IllegalArgumentException.class, () -> new Next("", QUERY));
         assertThrows(IllegalArgumentException.class, () -> new ProcessStep("p", List.of("")));
         assertThrows(IllegalArgumentException.class, () -> new Sign("i", " "));
@@ -216,7 +241,8 @@ class ModelRecordsTest {
     @Test
     void aHeaderHasAValue() {
         Map<String, List<Value>> empty = ordered(entry("accept", List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, empty, null, null, List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null,
+                empty, null, null, List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), Source.unlimited(new Template("https://example.org"), empty, null), List.of(), List.of(), Map.of(), "f"));
     }
 
@@ -252,7 +278,8 @@ class ModelRecordsTest {
         Map<String, List<Value>> headers = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(SETTING)));
         List<Accept> accept = new ArrayList<>(List.of(new Accept(List.of(code(404)), null), new Accept(List.of(code(200)), null)));
         List<Step> steps = new ArrayList<>(List.of(new ProcessStep("p", List.of()), store("a")));
-        Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, headers, null, null, accept, steps);
+        Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, headers, null, null, accept,
+                steps);
         assertEquals(List.of("zeta", "alpha"), List.copyOf(request.headers().keySet()));
         assertMapCopied(headers, request::headers, List.of(TEMPLATE));
         assertListCopied(accept, request::accept, new Accept(List.of(code(500)), null));
@@ -263,7 +290,8 @@ class ModelRecordsTest {
         assertMapCopied(arguments, call::arguments, QUERY);
 
         List<String> parameters = new ArrayList<>(KEYS);
-        Request withParameters = new Request(ID, parameters, Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
+        Request withParameters = new Request(ID, parameters, Method.GET, TEMPLATE, null, null, Map.of(), null, null,
+                List.of(), List.of());
         assertListCopied(parameters, withParameters::parameters, OTHER);
 
         Map<String, Query> variables = queriesByKey();
@@ -287,7 +315,8 @@ class ModelRecordsTest {
         Map<String, List<Value>> feedHeaders = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(SETTING)));
         List<Accept> feedAccept = new ArrayList<>(List.of(new Accept(List.of(code(404)), null)));
         List<Step> feedSteps = new ArrayList<>(List.of(store("d"), CALL));
-        Feed feed = new Feed(ID, List.of(), TEMPLATE, null, feedHeaders, null, feedAccept, START, feedSteps, NEXT, null);
+        Feed feed = new Feed(ID, List.of(), TEMPLATE, null, null, feedHeaders, null, feedAccept, START, feedSteps,
+                NEXT, null);
         assertEquals(List.of("zeta", "alpha"), List.copyOf(feed.headers().keySet()));
         assertMapCopied(feedHeaders, feed::headers, List.of(TEMPLATE));
         assertListCopied(feedAccept, feed::accept, new Accept(List.of(code(500)), null));
@@ -318,7 +347,8 @@ class ModelRecordsTest {
     void anOptionalPartMayBeNull() {
         Specification specification = new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), null, List.of(), List.of(), Map.of(), ID);
         assertNull(specification.certificate());
-        Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
+        Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, Map.of(), null, null, List.of(),
+                List.of());
         assertNull(request.body());
         assertNull(request.retry());
         assertNull(new Accept(List.of(code(200)), null).when());
@@ -328,7 +358,8 @@ class ModelRecordsTest {
         assertNull(part.file());
         assertNull(part.charset());
         assertNull(new LanguageQuery(Models.JQ, ".", null, Map.of()).input());
-        Feed feed = new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null);
+        Feed feed = new Feed(ID, List.of(), TEMPLATE, null, null, Map.of(), null, List.of(), START, List.of(), NEXT,
+                null);
         assertNull(feed.login());
         assertNull(feed.retry());
         assertNull(feed.stop());
@@ -340,7 +371,8 @@ class ModelRecordsTest {
 
     @Test
     void everyFunctionAndStepHasItsKind() {
-        assertEquals("Request", new Request(ID, List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()).kind());
+        assertEquals("Request", new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, Map.of(), null, null,
+                List.of(), List.of()).kind());
         assertEquals("Feed", feed(ID).kind());
         assertEquals("Call", CALL.kind());
         assertEquals("Items", new Items(QUERY, QUERY, Map.of(), List.of()).kind());
@@ -386,7 +418,8 @@ class ModelRecordsTest {
     }
 
     private static Feed feed(String id) {
-        return new Feed(id, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(CALL), NEXT, null);
+        return new Feed(id, List.of(), TEMPLATE, null, null, Map.of(), null, List.of(), START, List.of(CALL), NEXT,
+                null);
     }
 
     private static <T> List<T> listOfNull() {

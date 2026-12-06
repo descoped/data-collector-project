@@ -194,7 +194,7 @@ class PrintDiagnosticsTest {
     void aNextValueGivenTwiceInALoginIsADuplicateNext() {
         Login login = login(NEXT);
         Login twice = new Login(login.id(), List.of(login.requests().getFirst(), login.requests().getFirst()),
-                login.headers());
+                login.headers(), List.of());
         PrintResult result = SpecificationPrinter.print(withLogins(List.of(twice)));
         assertNull(result.text());
         assertEquals("print.duplicate-next auth api:requests[1]:next[0] (name): the next value 'n' is given twice in"
@@ -219,30 +219,32 @@ class PrintDiagnosticsTest {
                 new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
                 new io.descoped.dc.api.model.Call("f\ng", Map.of()));
         return Models.specification(new Request("a b", List.of(), Method.POST, Models.URL, null,
-                Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
+                null, Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
                 null))), null, List.of(), steps));
     }
 
     // a line break in the name of a setting, in a text argument of a call in a template and in the text of a query;
     // one in the text of a template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, List.of(), Method.GET, new Setting("a\nb"), null, Map.of("h",
+        return Models.specification(new Request(F, List.of(), Method.GET, new Setting("a\nb"), null, null, Map.of("h",
                 List.of(new Template("a\n${f.g('x\ny')}"))), null, null, List.of(),
                 List.of(new Items(Models.jq(".\n"), DOT, Map.of(), List.of()))));
     }
 
     private static Request retry(Duration every) {
-        return new Request(F, List.of(), Method.GET, Models.URL, null, Map.of(), null, new Retry(503, every), List.of(), List.of());
+        return new Request(F, List.of(), Method.GET, Models.URL, null, null, Map.of(), null, new Retry(503, every),
+                List.of(), List.of());
     }
 
     private static Request body(RequestBody body) {
-        return new Request(F, List.of(), Method.POST, Models.URL, null, Map.of(), body, null, List.of(), List.of());
+        return new Request(F, List.of(), Method.POST, Models.URL, null, null, Map.of(), body, null, List.of(),
+                List.of());
     }
 
     // the login 'api' of one request, which gives the next value of the name
     private static Login login(String next) {
-        return new Login("api", List.of(new LoginRequest(Method.POST, Models.URL, Map.of(), null, null, List.of(),
-                List.of(new Next(next, DOT)), null)), Map.of("Authorization", List.of(VALUE)));
+        return new Login("api", List.of(new LoginRequest(Method.POST, Models.URL, Map.of(), null, null, null, List.of(),
+                List.of(new Next(next, DOT)), null)), Map.of("Authorization", List.of(VALUE)), List.of());
     }
 
     private static Specification withLogins(List<Login> logins) {

@@ -12,6 +12,7 @@ import java.util.Objects;
  * @param method  the request's method
  * @param url     the request's URL
  * @param login   the id of the {@link Login} whose headers the request sends, or {@code null} for none
+ * @param signer  the signer of the request, in place of the source's, or {@code null} for none of its own
  * @param headers the request's own headers, the values by header name, in the order written: a name written twice
  *                has two values
  * @param body    the request's body, or {@code null} for none
@@ -19,7 +20,7 @@ import java.util.Objects;
  * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
  * @param steps   the steps run on the response, in order
  */
-public record Request(String id, List<String> parameters, Method method, Value url, String login,
+public record Request(String id, List<String> parameters, Method method, Value url, String login, Signer signer,
                       Map<String, List<Value>> headers, RequestBody body, Retry retry, List<Accept> accept,
                       List<Step> steps) implements Function {
 
@@ -31,6 +32,7 @@ public record Request(String id, List<String> parameters, Method method, Value u
      * @param method  the method
      * @param url     the URL
      * @param login   the id of the login, or {@code null}
+     * @param signer  the signer of the request, or {@code null}
      * @param headers the request's own headers
      * @param body    the body, or {@code null}
      * @param retry   when the request is sent again, or {@code null}
@@ -62,14 +64,15 @@ public record Request(String id, List<String> parameters, Method method, Value u
     }
 
     /**
-     * The id, the parameters, the method, the login and the names of the headers, without the URL, a header's value or
-     * the body: each may hold a secret.
+     * The id, the parameters, the method, the login, the signer and the names of the headers, without the URL, a
+     * header's value, an argument of the signer or the body: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
         return kind() + "[id=" + id + ", parameters=" + parameters + ", method=" + method
-                + (login == null ? "" : ", login=" + login) + ", headers=" + headers.keySet() + "]";
+                + (login == null ? "" : ", login=" + login) + (signer == null ? "" : ", signer=" + signer)
+                + ", headers=" + headers.keySet() + "]";
     }
 }

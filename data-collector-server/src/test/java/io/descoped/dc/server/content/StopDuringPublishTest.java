@@ -58,7 +58,7 @@ class StopDuringPublishTest {
                 specification stop-during-publish "pages" {
                   uses api 1, jq 1, xpath 1, regex 1
                   topic "stop-during-publish"
-                  source "http://localhost" {
+                  source "%s" {
                     header accept = "application/xml"
                   }
 
@@ -70,7 +70,7 @@ class StopDuringPublishTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(testServer.testURL("/api/events"), ENTRIES));
+                """.formatted(testServer.testURL(""), testServer.testURL("/api/events"), ENTRIES));
     }
 
     // the store, but that the publish a countdown reaches stops the worker first, then publishes

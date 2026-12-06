@@ -28,7 +28,9 @@ import java.util.stream.Collectors;
  *       not a token of HTTP; a call misses a parameter of its function or gives one it does not take; the start
  *       function takes parameters; a name is used where it means something else ({@code key}, a setting of a
  *       task) or where the function already sees a value of that name; a URL starts with {@code /} and the
- *       specification has no source; the model is larger than the checks follow;</li>
+ *       specification has no source; a request signed by a signer of its own in a specification without a source; a
+ *       URL that, as far as its text says, goes to an origin its login or its own signer is not for; an origin a login
+ *       lists that is not one; the model is larger than the checks follow;</li>
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
  *       request, or of the source, have names that differ only in upper and lower case.</li>
  * </ul>
@@ -85,8 +87,9 @@ public final class ModelChecks {
         Set<String> loginIds = model.logins().stream().map(Login::id).collect(Collectors.toSet());
         Map<String, List<String>> parameters = new LinkedHashMap<>();
         model.functions().values().forEach(function -> parameters.put(function.id(), function.parameters()));
+        HostBinding hosts = new HostBinding(model, findings);
         FunctionShape shape = new FunctionShape(parameters, model.parameters().keySet(), model.source() != null,
-                identityIds, loginIds, findings);
+                identityIds, loginIds, hosts, findings);
         shape.headers(model.sourceHeaders(), null, "the source");
         parameterNames(model, findings);
         model.logins().forEach(shape::check);

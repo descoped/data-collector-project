@@ -43,6 +43,7 @@ import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
+import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Start;
@@ -106,6 +107,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>source</td><td>{@link #source()}</td><td>source-line</td><td>{@link #sourceLine()}</td></tr>
  *     <tr><td>parameters</td><td>{@link #parameters()}</td><td>uses</td><td>{@link #uses()}</td></tr>
  *     <tr><td>feature-use</td><td>{@link #featureUse()}</td><td>version</td><td>{@link #version()}</td></tr>
+ *     <tr><td>signed</td><td>{@link #signed()}</td><td>signer-arg</td><td>{@link #signerArg()}</td></tr>
  * </table>
  */
 class GrammarTest {
@@ -243,6 +245,47 @@ class GrammarTest {
         assertEquals("\"application/json\"", written(header.value()));
         assertEquals("2", written(assertInstanceOf(HeaderLine.class, source.lines().get(1)).value()));
         assertEquals("\"b\"", assertInstanceOf(Certificate.class, source.lines().get(2)).bundle().written());
+
+        Source signed = (Source) specification(wrap("""
+                source "u" {
+                 header accept = "application/json"
+                 signed by hmac.sha256(keyId = 'k')
+                 certificate "b"
+                }""")).headers().getFirst();
+        assertInstanceOf(SignedBy.class, signed.lines().get(1));
+    }
+
+    @Test
+    void signed() {
+        Source smallest = (Source) specification(wrap("source \"u\" {\n signed by hmac.sha256()\n}")).headers()
+                .getFirst();
+        SignedBy none = assertInstanceOf(SignedBy.class, smallest.lines().getFirst());
+        assertEquals("hmac", none.provider().text());
+        assertEquals("sha256", none.signer().text());
+        assertEquals(List.of(), none.arguments());
+
+        Request request = (Request) specification(wrap("""
+                get f(keyId) "/u" {
+                 auth login
+                 signed by hmac.sha256(keyId, secret = setting 's', count = 2, strict = true, label = 'x')
+                }""")).functions().getFirst();
+        SignedBy full = assertInstanceOf(SignedBy.class, request.lines().get(1));
+        assertEquals(List.of("keyId", "secret", "count", "strict", "label"), full.arguments().stream()
+                .map(argument -> argument.name().text()).toList());
+    }
+
+    @Test
+    void signerArg() {
+        Source source = (Source) specification(wrap("""
+                source "u" {
+                 signed by hmac.sha256(
+                  keyId,
+                  secret = setting 'hmac.secret'
+                 )
+                }""")).headers().getFirst();
+        SignedBy signed = assertInstanceOf(SignedBy.class, source.lines().getFirst());
+        assertNull(signed.arguments().get(0).value(), "a name alone");
+        assertInstanceOf(SettingValue.class, signed.arguments().get(1).value());
     }
 
     @Test
@@ -274,6 +317,16 @@ class GrammarTest {
         assertEquals(List.of(Method.POST, Method.PUT), full.requests().stream().map(AuthRequest::method).toList());
         assertEquals(List.of("Authorization", "X-Api.Key"), full.headers().stream()
                 .map(header -> header.name().text()).toList());
+
+        Auth forOrigins = (Auth) specification(wrap("""
+                auth login {
+                 post "u" {}
+                 header a = "b"
+                 for "https://files.example.org"
+                 for "${other}"
+                }""")).headers().getFirst();
+        assertEquals(List.of("\"https://files.example.org\"", "\"${other}\""), forOrigins.origins().stream()
+                .map(origin -> written(origin.origin())).toList());
     }
 
     @Test
@@ -873,7 +926,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(39, productions.size(), productions::toString);
+        assertEquals(41, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -923,7 +976,7 @@ class GrammarTest {
     // have one
     private static String wrap(String body) {
         StringBuilder text = new StringBuilder("specification S \"s\" {\n"
-                + "  uses api 1, jq 1, xpath 1, regex 1, sign 1\n");
+                + "  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1\n");
         boolean topic = body.contains("topic ");
         for (String line : body.lines().toList()) {
             if (!topic && line.matches("(get|post|put|delete|feed) .*")) {

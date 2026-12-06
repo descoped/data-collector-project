@@ -46,6 +46,9 @@ import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.SignedBy;
+import io.descoped.dc.dsl.syntax.SignerArgument;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -179,6 +182,34 @@ final class Printer {
                     tight(argument);
                 } else {
                     word(argument);
+                }
+            }
+            return tight(")");
+        }
+
+        /**
+         * A signer, <code>signed by provider.signer(a = 'x', b)</code>: no space around the dot and in the parentheses,
+         * one around each <code>=</code>.
+         */
+        Line signer(SignedBy signed) {
+            word("signed").word("by").name(signed.provider()).tight(".").tight(signed.signer().written()).tight("(");
+            List<SignerArgument> arguments = signed.arguments();
+            for (int i = 0; i < arguments.size(); i++) {
+                SignerArgument argument = arguments.get(i);
+                if (i > 0) {
+                    tight(COMMA).name(argument.name());
+                } else {
+                    tight(argument.name().written());
+                }
+                if (argument.value() != null) {
+                    word(EQUALS);
+                    switch (argument.value()) {
+                        case Name name -> name(name);
+                        case RawLiteral raw -> word(raw.written());
+                        case IntegerLiteral number -> word(number.written());
+                        case BooleanLiteral bool -> word(bool.written());
+                        case SettingValue setting -> word("setting").word(setting.name().written());
+                    }
                 }
             }
             return tight(")");
@@ -374,6 +405,8 @@ final class Printer {
             case Header header -> header(header, width);
             case JwtLine line -> jwtLine(line);
             case AuthRequest request -> authRequest(request);
+            case LoginOrigin origin -> line(origin.trivia(), new Line().word("for")
+                    .value(required(origin.origin(), "the origin")));
             case Expires expires -> line(expires.trivia(), new Line().word("expires").word("after")
                     .query(expires.seconds()).word("seconds"));
             case Function function -> function(function);
@@ -434,6 +467,7 @@ final class Printer {
                 open(auth.trivia(), new Line().word("auth").name(auth.name()).word(OPEN));
                 List<Statement> statements = new ArrayList<>(auth.requests());
                 statements.addAll(auth.headers());
+                statements.addAll(auth.origins());
                 block(auth.trivia(), statements, auth.close());
             }
         }
@@ -453,6 +487,7 @@ final class Printer {
     private void sourceLine(SourceLine line) {
         switch (line) {
             case HeaderLine header -> headerLine(header);
+            case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
             case Certificate certificate -> line(certificate.trivia(), new Line().word("certificate")
                     .word(certificate.bundle().written()));
             case SourceLimit limit -> line(limit.trivia(), new Line().word("at").word("most")
@@ -534,6 +569,7 @@ final class Printer {
         switch (line) {
             case HeaderLine header -> headerLine(header);
             case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
+            case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
             case Body body -> {
                 Line text = new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {

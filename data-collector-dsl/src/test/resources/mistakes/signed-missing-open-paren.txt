@@ -1,0 +1,2 @@
+5:27 [144-149] syntax.expected: expected '(' after the name of the signer, found 'keyId'
+9:39 [221-227] syntax.expected: expected ',' or ')' after an argument of the signer, found 'secret'

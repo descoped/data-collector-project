@@ -84,6 +84,7 @@ SpecificationFile 0-1197 1:1
                 Placeholder 531-539 16:36 written="${token}"
                   name Name 533-538 16:38 text="token" written="token"
                   call null
+        origins []
     functions
       Request 548-706 19:3 method=GET
         trivia blankLines=1

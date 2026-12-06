@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -13,6 +14,8 @@ import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.SignedBy;
+import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.Offset;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
@@ -93,14 +96,42 @@ final class ValueWriter {
         Name function = printing.name(call.function(), address, field, "the function of the call in " + what);
         List<CallArgument> arguments = new ArrayList<>(call.arguments().size());
         for (FunctionArgument argument : call.arguments()) {
-            arguments.add(switch (argument) {
-                case Reference reference -> argumentName(printing, reference, address, field, what);
-                case Literal literal -> (CallArgument) literal(literal);
-                case Setting setting -> setting(printing, setting, address, field, what);
-                case Template text -> raw(printing, text.text(), address, field, what);
-            });
+            arguments.add(argument(printing, argument, address, field, what));
         }
         return new CallValue(Printing.NO_SPAN, provider, function, arguments);
+    }
+
+    // an argument of a call or of a signer
+    private static CallArgument argument(Printing printing, FunctionArgument argument, StepAddress address,
+                                         String field, String what) {
+        return switch (argument) {
+            case Reference reference -> argumentName(printing, reference, address, field, what);
+            case Literal literal -> (CallArgument) literal(literal);
+            case Setting setting -> setting(printing, setting, address, field, what);
+            case Template text -> raw(printing, text.text(), address, field, what);
+        };
+    }
+
+    /**
+     * A signer, <code>signed by provider.signer(name = argument, ...)</code>: an argument that is a reference to its
+     * own name is written as the name alone.
+     *
+     * @param address the address of the request, {@code null} for the source
+     * @param field   the field of the signer: {@code signer}, or {@code source} for the source's
+     * @param what    what holds the signer, for a message ("the source")
+     */
+    static SignedBy signer(Printing printing, Signer signer, StepAddress address, String field, String what) {
+        String of = "the signer of " + what;
+        Name provider = printing.name(signer.provider(), address, field, "the provider of " + of);
+        printing.uses(signer.provider(), () -> address, field);
+        Name name = printing.name(signer.name(), address, field, of);
+        List<SignerArgument> arguments = new ArrayList<>(signer.arguments().size());
+        signer.arguments().forEach((argument, value) -> {
+            Name written = printing.name(argument, address, field, "an argument of " + of);
+            arguments.add(new SignerArgument(Printing.NO_SPAN, written, value instanceof Reference reference
+                    && reference.name().equals(argument) ? null : argument(printing, value, address, field, of)));
+        });
+        return new SignedBy(Printing.NO_SPAN, Printing.NO_TRIVIA, provider, name, arguments);
     }
 
     // a name as an argument: not true or false, which the text reads as booleans
@@ -108,7 +139,7 @@ final class ValueWriter {
                                      String what) {
         if (reference.name().equals("true") || reference.name().equals("false")) {
             printing.report(PrintCodes.NOT_A_NAME, address, field, "the name '" + reference.name() + "' of an"
-                    + " argument of the call in " + what + " is a boolean in the text");
+                    + " argument of " + what + " is a boolean in the text");
             return Printing.STAND_IN_NAME;
         }
         return printing.name(reference.name(), address, field, "an argument of the call in " + what);

@@ -1,6 +1,8 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
@@ -20,6 +22,7 @@ import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryCodes;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.SpecCodes;
 
@@ -36,7 +39,8 @@ import java.util.Set;
  * that do not compile or name a function no provider gives. A query is kept once for its language. A query that does
  * not compile is an error at its place, {@link QueryCodes#SYNTAX} with the problem the query's language gives and its
  * range the offsets in the text; a call of a function no provider gives is an error {@link FunctionCodes#UNKNOWN} at
- * the value's place. The same problem at the same place is reported once.
+ * the value's place, and a signer no provider gives, or one given other arguments than it takes, an error of
+ * {@link SignerCodes} at the place of its {@code signed by}. The same problem at the same place is reported once.
  */
 final class TextTable {
 
@@ -47,6 +51,7 @@ final class TextTable {
 
     private final QueryLanguages languages;
     private final FunctionProviders functions;
+    private final SignerProviders signers;
     private final Set<String> uses;
     private final LanguageFeatures features;
     private final Map<String, Map<String, CompiledQuery>> queries = new LinkedHashMap<>();
@@ -58,12 +63,15 @@ final class TextTable {
      *
      * @param languages the languages
      * @param functions the functions
+     * @param signers   the signers
      * @param uses      the features the specification names on its uses line
      * @param features  the features dc has, which say what a name of the wrong kind is
      */
-    TextTable(QueryLanguages languages, FunctionProviders functions, Set<String> uses, LanguageFeatures features) {
+    TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers, Set<String> uses,
+              LanguageFeatures features) {
         this.languages = languages;
         this.functions = functions;
+        this.signers = signers;
         this.uses = uses;
         this.features = features;
     }
@@ -112,6 +120,41 @@ final class TextTable {
             report(at, field, FunctionCodes.ARGUMENTS, range, "The call " + call.provider() + "." + call.function()
                     + " gives " + call.arguments().size() + " arguments; the function takes "
                     + function.arguments().size());
+        }
+    }
+
+    /**
+     * Checks a {@code signed by}: it names a provider of signers the uses line names, and a signer it gives, with
+     * every argument the signer takes and no other.
+     *
+     * @param at     the address of the request, or {@code null} for the source
+     * @param field  the field of the signer
+     * @param signer the signer, or {@code null}
+     */
+    void signer(StepAddress at, String field, Signer signer) {
+        if (signer == null) {
+            return;
+        }
+        String called = signer.provider() + "." + signer.name();
+        if (!uses.contains(signer.provider()) || !signers.hasProvider(signer.provider())) {
+            report(at, field, SpecCodes.NOT_IN_USES, null, "The signer " + called + ": "
+                    + features.whyNot(signer.provider(), Feature.Kind.SIGNERS, uses));
+            return;
+        }
+        ProvidedSigner provided = signers.find(signer.provider(), signer.name());
+        if (provided == null) {
+            report(at, field, SignerCodes.UNKNOWN, null, "The signer " + called + " names a signer the provider "
+                    + signer.provider() + " does not give: " + has(List.copyOf(signers.signers(signer.provider())
+                    .keySet()), "no signer"));
+            return;
+        }
+        List<String> takes = provided.arguments().stream().map(ProvidedFunction.Argument::name).toList();
+        List<String> missing = takes.stream().filter(name -> !signer.arguments().containsKey(name)).toList();
+        List<String> unknown = signer.arguments().keySet().stream().filter(name -> !takes.contains(name)).toList();
+        if (!missing.isEmpty() || !unknown.isEmpty()) {
+            report(at, field, SignerCodes.ARGUMENTS, null, "The signer " + called + " takes the arguments " + takes
+                    + (missing.isEmpty() ? "" : "; it is not given " + missing)
+                    + (unknown.isEmpty() ? "" : "; it is given " + unknown + ", which it does not take"));
         }
     }
 

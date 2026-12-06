@@ -20,6 +20,7 @@ Specification
       url
         Template "https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
       login null
+      signer null
       headers {}
       body null
       retry null

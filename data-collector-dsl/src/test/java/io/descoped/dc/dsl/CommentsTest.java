@@ -47,7 +47,7 @@ class CommentsTest {
     @Test
     void theFileWithEveryPlaceHoldsComments() {
         List<String> tokens = TokenWalk.lex(Texts.read(EVERY_PLACE));
-        assertEquals(71, tokens.stream().filter(token -> token.startsWith("//")).count());
+        assertEquals(76, tokens.stream().filter(token -> token.startsWith("//")).count());
     }
 
     @Test

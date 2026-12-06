@@ -15,6 +15,7 @@ import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;
 
@@ -109,7 +110,7 @@ class TextTableTest {
         Failing failing = new Failing();
         QueryLanguages languages = QueryLanguages.of(List.of(failing));
         FunctionProviders functions = FunctionProviders.of(List.of());
-        TextTable table = new TextTable(languages, functions, Set.of("api", "failing"),
+        TextTable table = new TextTable(languages, functions, SignerProviders.of(List.of()), Set.of("api", "failing"),
                 TestFeatures.of(languages, functions));
         StepAddress at = StepAddress.of("start").step("steps", 0).part("split");
 
@@ -164,7 +165,8 @@ class TextTableTest {
     void thatACallOfAProviderOrAFunctionDcDoesNotHaveIsAnErrorAtTheValue() {
         QueryLanguages languages = QueryLanguages.installed();
         FunctionProviders functions = FunctionProviders.of(List.of(sign()));
-        TextTable table = new TextTable(languages, functions, Set.of("api", "sign", "jq"),
+        TextTable table = new TextTable(languages, functions, SignerProviders.of(List.of()), Set.of("api", "sign",
+                "jq"),
                 TestFeatures.of(languages, functions));
         StepAddress at = StepAddress.of("start");
 
@@ -196,7 +198,8 @@ class TextTableTest {
     void thatTheHintToNameAProviderGivesTheVersionDcHas() {
         QueryLanguages languages = QueryLanguages.installed();
         FunctionProviders functions = FunctionProviders.of(List.of(sign(new FeatureVersion(1, 2))));
-        TextTable table = new TextTable(languages, functions, Set.of("api"), TestFeatures.of(languages, functions));
+        TextTable table = new TextTable(languages, functions, SignerProviders.of(List.of()), Set.of("api"),
+                TestFeatures.of(languages, functions));
 
         table.value(StepAddress.of("start"), "url", new FunctionCall("sign", "hmac", List.of(new Reference("page"))));
 

@@ -23,6 +23,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities []
   logins
     Login
@@ -33,6 +34,7 @@ Specification
           url
             Template "/api/v1/token"
           headers {}
+          signer null
           body
             Text
               value
@@ -59,6 +61,7 @@ Specification
       headers
         "Authorization"
           Template "Bearer ${token}"
+      origins []
   functions
     Request
       id "find-root-folder"
@@ -67,6 +70,7 @@ Specification
       url
         Template "/api/v1/folders"
       login "moveit"
+      signer null
       headers {}
       body null
       retry null
@@ -88,6 +92,7 @@ Specification
       url
         Template "/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp"
       login "moveit"
+      signer null
       headers {}
       retry null
       accept []
@@ -157,6 +162,7 @@ Specification
       url
         Template "/api/v1/folders/${folderId}/files/${file}/download"
       login "moveit"
+      signer null
       headers {}
       body null
       retry null

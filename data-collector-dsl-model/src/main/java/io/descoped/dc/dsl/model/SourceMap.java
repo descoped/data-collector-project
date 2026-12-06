@@ -40,7 +40,10 @@ import java.util.Set;
  *       each the text of the request, with its fields as a request's are, its <code>next</code> lines
  *       {@code .part("next").index(j)} (their {@code name} and {@code query} under them) and the query of its
  *       <code>expires</code> {@code .part("expires")}; its headers {@code .part("headers").key(name).index(i)}. The
- *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login.</li>
+ *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login; its
+ *       <code>for</code> lines are {@code .part("origins").index(i)}.</li>
+ *   <li>the <code>signed by</code> line of a request, a feed or a request of a login is its {@code .part("signer")},
+ *       and each argument {@code .part("signer").part("arguments").key(name)}.</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.
@@ -112,6 +115,25 @@ public final class SourceMap {
      */
     public Optional<SourcePlace> certificate() {
         return get(Key.of(Key.CERTIFICATE));
+    }
+
+    /**
+     * The <code>signed by</code> line of the source.
+     *
+     * @return the place, or empty when the text has none
+     */
+    public Optional<SourcePlace> signer() {
+        return get(Key.of(Key.SIGNER));
+    }
+
+    /**
+     * An argument of the <code>signed by</code> line of the source.
+     *
+     * @param name the name of the argument
+     * @return the place, or empty when the text has no such argument
+     */
+    public Optional<SourcePlace> signerArgument(String name) {
+        return get(new Key(Key.SIGNER, name, null, 0));
     }
 
     /**
@@ -295,6 +317,7 @@ public final class SourceMap {
         static final String SOURCE = "source";
         static final String SOURCE_URL = "source-url";
         static final String CERTIFICATE = "certificate";
+        static final String SIGNER = "signer";
         static final String AT_ONCE = "at-once";
         static final String RATE = "rate";
         static final String HEADER = "header";

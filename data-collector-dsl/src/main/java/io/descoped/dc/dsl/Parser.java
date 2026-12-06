@@ -820,6 +820,9 @@ final class Parser {
         return new SettingValue(span(word), name);
     }
 
+    private static final String AN_ARGUMENT_OF_THE_CALL = "an argument of the call (a name, '...', a whole number,"
+            + " true, false or setting '...')";
+
     // provider.function(argument, ...): each argument a name, a raw literal, a whole number, true, false or a setting
     private CallValue callValue() {
         Token first = peek();
@@ -831,17 +834,18 @@ final class Parser {
         expect(Kind.OPEN_PAREN, "'(' after the name of the function");
         List<CallArgument> arguments = new ArrayList<>();
         if (!is(Kind.CLOSE_PAREN)) {
-            arguments.add(callArgument());
+            arguments.add(callArgument(AN_ARGUMENT_OF_THE_CALL));
             while (is(Kind.COMMA)) {
                 advance();
-                arguments.add(callArgument());
+                arguments.add(callArgument(AN_ARGUMENT_OF_THE_CALL));
             }
         }
         expect(Kind.CLOSE_PAREN, "',' or ')' after an argument of the call");
         return new CallValue(span(first), provider, function, arguments);
     }
 
-    private CallArgument callArgument() {
+    // an argument of a call or of a signer: a name, a raw literal, a whole number, true, false or a setting
+    CallArgument callArgument(String expected) {
         if (is(Kind.RAW)) {
             return (RawLiteral) advance().value();
         }
@@ -858,7 +862,7 @@ final class Parser {
         if (is(Kind.WORD)) {
             return nameOf(advance());
         }
-        throw fail("an argument of the call (a name, '...', a whole number, true, false or setting '...')");
+        throw fail(expected);
     }
 
     // whether a word is read alone in a query as a name: not a term of a feature, and not a word that starts a

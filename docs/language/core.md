@@ -159,14 +159,14 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 - A text without its `uses` line first is `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, and the
   core named `spec.core-named`: every text is the core.
 - A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a query in `xpath`
-  when `xpath` is, a call `sign.hmac(...)` when `sign` is. The parser reports a word of a feature the line does not
-  name at the word (`spec.not-in-uses`, once for each feature).
+  when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is. The
+  parser reports a word of a feature the line does not name at the word (`spec.not-in-uses`, once for each feature).
 - When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose message names
   the features dc has) in a version it reads (`spec.unknown-version`), and `api` must be named. A specification that
   fails here is checked no further.
 - No feature takes a word of the core or of another feature, and one thing has one way to be said: dc refuses a query
-  language or a provider of functions whose name is a word of the core or of `api`, a reserved word, or the name of a
-  feature dc builds in (`core`, `api`), and a query language and a provider of functions that give one name.
+  language, a provider of functions or a provider of signers whose name is a word of the core or of `api`, a reserved
+  word, or the name of a feature dc builds in (`core`, `api`), and two of them that give one name.
 
 **Versions.** A version is a major and a minor: `1` is `1.0`, `1.2` is major 1, minor 2. dc reads a text written for a
 version of the same major and the same or an earlier minor: dc's `jq 1.2` reads `uses jq 1` and `uses jq 1.1`, not
@@ -256,6 +256,11 @@ is refused with
 ```text
 ERROR function.unknown start (url) [25-42]: The call sign.md5 names a function the provider sign does not give: it has hmac
 ```
+
+A provider of **signers** is a feature in the same way, `uses api 1, hmac 1`: its signers sign the requests of `api`
+(`signed by hmac.sha256(...)`), and [`api`'s Signers](api.md#signers) says how. Its arguments follow the rules of a
+call's arguments; `signer.unknown` and `signer.arguments` are its codes, as `function.unknown` and
+`function.arguments` are a provider of functions'.
 
 ## Mistakes
 
@@ -460,7 +465,7 @@ The codes of the diagnostics the core can give: the parser's mistakes (`syntax.*
 | `spec.missing-uses` | The first line of the specification is not its uses line. |
 | `spec.duplicate-feature` | A feature named twice on the uses line. |
 | `spec.core-named` | The core named on the uses line; every text is the core. |
-| `spec.not-in-uses` | A word, a query language or a provider of functions of a feature the uses line does not name. |
+| `spec.not-in-uses` | A word, a query language, a provider of functions or a provider of signers of a feature the uses line does not name. |
 | `spec.unknown-feature` | A feature the server does not have; the message names those it has. |
 | `spec.unknown-version` | A version of a feature the server does not read; the message names the version it has. |
 | `model.duplicate-parameter` | Two parameters of the specification, or of a function, with the same name. |

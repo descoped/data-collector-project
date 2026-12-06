@@ -3,6 +3,7 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -13,6 +14,7 @@ import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Parameter;
+import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
@@ -29,7 +31,8 @@ import java.util.Map;
  * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, the
  * identities and the logins, each by a name of its own. In the block of the source, the <code>header</code> lines of
  * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is each kind
- * of limit: <code>at most n at once</code>, and <code>at most n per second</code> or <code>per minute</code>.
+ * of limit: <code>at most n at once</code>, and <code>at most n per second</code> or <code>per minute</code>, and
+ * <code>signed by</code>, once.
  */
 final class HeaderReader {
 
@@ -116,6 +119,7 @@ final class HeaderReader {
         String certificate = null;
         Integer atOnce = null;
         Rate rate = null;
+        Signer signer = null;
         for (SourceLine sourceLine : line.lines()) {
             switch (sourceLine) {
                 case HeaderLine header -> {
@@ -123,6 +127,12 @@ final class HeaderReader {
                     List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
                     reading.put(new SourceMap.Key(SourceMap.Key.HEADER, name, null, values.size()), header.span());
                     values.add(ValueReader.value(reading, header.value()));
+                }
+                case SignedBy signed -> {
+                    if (reading.once(lines, "signed", signed.span(), "the source")) {
+                        signer = SignerReader.read(reading, signed, SourceMap.Key.of(SourceMap.Key.SIGNER),
+                                name -> new SourceMap.Key(SourceMap.Key.SIGNER, name, null, 0));
+                    }
                 }
                 case Certificate bundle -> {
                     if (reading.once(lines, "certificate", bundle.span(), "the source")) {
@@ -152,7 +162,7 @@ final class HeaderReader {
                 }
             }
         }
-        source = new Source(url, headers, certificate, atOnce, rate);
+        source = new Source(url, headers, certificate, atOnce, rate, signer);
     }
 
     // the most requests of a limit, from 1; a stand-in of 1 when it is out of range, which is reported

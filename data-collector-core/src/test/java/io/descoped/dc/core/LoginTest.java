@@ -48,6 +48,7 @@ class LoginTest {
             specification LOGIN "a declared login" {
               uses api 1, jq 1, xpath 1, regex 1
               topic "login"
+              source "https://source.test"
               parameter password = "%s"
 
               auth api {
@@ -311,6 +312,7 @@ class LoginTest {
                     specification SIGNED "a signed login" {
                       uses api 1, jq 1
                       topic "login"
+                      source "https://source.test"
                       parameter clientId = "client-1"
 
                       identity grant jwt {
@@ -374,6 +376,7 @@ class LoginTest {
                     specification UNKNOWN "an unknown login" {
                       uses api 1
                       topic "login"
+                      source "https://source.test"
 
                       get page "https://source.test/page" {
                         auth missing
@@ -387,6 +390,7 @@ class LoginTest {
                     specification UNSEEN "a login that reads a variable of a function" {
                       uses api 1, jq 1
                       topic "login"
+                      source "https://source.test"
 
                       auth api {
                         post "https://source.test/token/${id}" {

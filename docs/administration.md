@@ -237,11 +237,18 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 
 - **Secret headers** keep their names; their values become `****`. A header is secret when it is `Authorization`,
   `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `signature` or
-  `password` (any case), when `data.collector.secret-headers` names it, or when a login (`auth`) of the
-  specification gives it. This applies to the request and response headers in `manifest.json`, in the message of a
+  `password` (any case), when `data.collector.secret-headers` names it, when a login (`auth`) of the
+  specification gives it, or when a signer (`signed by`) of the specification adds it. This applies to the request and response headers in `manifest.json`, in the message of a
   failed HTTP status, and to the source's headers on `/health`.
 - **A login** (`auth`) keeps its `next` values to itself: no function, log or message gets them, and the headers it
   gives are secret headers.
+- **Credentials go only to the hosts they are for**: the source's headers (or the worker's in their place) and its
+  signer to the origin of the source's URL, a login's headers to that origin and to those the login lists with `for`;
+  a request with a login to another origin fails before it is sent
+  ([Where credentials go](language/api.md#where-credentials-go)). The client certificate of a bundle is offered to any
+  server that asks for one; it is not a secret.
+- **A signer** (`signed by`): its arguments and the names they read are secret everywhere, and a signer that fails is
+  told by its name and the class of what it threw, never its message.
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
   information become `****`, and the fragment is left out.
 - **Bodies and documents** are given by their length and content type, never their content: a failed HTTP status, a
@@ -259,7 +266,8 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 - **Configuration values** are masked on `/health`.
 - **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
   values and state whose names are secret, as `****`, and the URL of a request with each name that is secret, each
-  setting and each call as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the
+  setting and each call as `****`. It runs no login, and gives each header of a login as `****`; it calls no signer,
+  and gives each header a signer adds as `****`. It reads none of the
   server's configuration as a setting, so no
   configuration value reaches its answer, and it logs nothing of its body, the text, a parameter's or an argument's
   value.

@@ -27,6 +27,7 @@ import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.core.signing.SignerProviders;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,9 +41,10 @@ import java.util.Set;
  * use, in the order of the model; then the specification's headers and parameters. What each part gives:
  * <ul>
  *   <li>a request: its URL, its headers and the value of a text or form body, and for a signed body every value of
- *       the identity; the when query of each accept;</li>
- *   <li>a login: each request as a request function's (its URL, its headers, its body and its accepts), the query of
- *       each <code>next</code> and of its <code>expires</code>; then its headers;</li>
+ *       the identity; the when query of each accept; its signer, against the providers of signers;</li>
+ *   <li>a login: each request as a request function's (its URL, its headers, its body, its accepts and its
+ *       signer), the query of each <code>next</code> and of its <code>expires</code>; then its headers and the
+ *       origins it lists;</li>
  *   <li>a feed: what it sends, as a request's; its start: a value, or a URL and its query; the query of its next and
  *       the queries of its stop;</li>
  *   <li>a step: the queries of items, a call and an each, and the split of items and each one that
@@ -50,8 +52,8 @@ import java.util.Set;
  *   <li>a query: compiled by its language, then its input; the text of a language that reads the document is not
  *       compiled when it holds a <code>${</code>; the bindings of a language that takes them checked, and none
  *       allowed on the split of an each or a query under it, which is evaluated without the run's names;</li>
- *   <li>the specification: its topic, the URL of its source and each of the source's header values, each
- *       parameter's default.</li>
+ *   <li>the specification: its topic, the URL of its source, each of the source's header values and its signer
+ *       (at the field {@code source.signer}), each parameter's default.</li>
  * </ul>
  * Each value's calls are checked against the function providers ({@link FunctionCodes#UNKNOWN}). An address is in
  * the model's terms, as the source map of a text finds it: a value of a record has the record's address and its
@@ -69,6 +71,7 @@ final class ModelTexts {
     private static final String SPLIT = "split";
     private static final String BODY = "body";
     private static final String HEADERS = "headers";
+    private static final String SIGNER = "signer";
 
     private final Specification model;
     private final TextTable table;
@@ -76,9 +79,9 @@ final class ModelTexts {
     private final Set<String> logins = new LinkedHashSet<>();
 
     private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions,
-                       LanguageFeatures features) {
+                       SignerProviders signers, LanguageFeatures features) {
         this.model = model;
-        this.table = new TextTable(languages, functions, model.uses().keySet(), features);
+        this.table = new TextTable(languages, functions, signers, model.uses().keySet(), features);
     }
 
     /**
@@ -87,12 +90,13 @@ final class ModelTexts {
      * @param model     the model
      * @param languages the query languages, which have every language the model names
      * @param functions the functions of the providers, which the calls of the model's values are checked against
+     * @param signers   the signers of the providers, which each signed by is checked against
      * @param features  the features dc has, which say what a name of the wrong kind is
      * @return the table, with its diagnostics
      */
     static TextTable compile(Specification model, QueryLanguages languages, FunctionProviders functions,
-                             LanguageFeatures features) {
-        ModelTexts texts = new ModelTexts(model, languages, functions, features);
+                             SignerProviders signers, LanguageFeatures features) {
+        ModelTexts texts = new ModelTexts(model, languages, functions, signers, features);
         texts.reach(model.start());
         for (Login login : model.logins()) {
             if (texts.logins.contains(login.id())) {
@@ -103,6 +107,7 @@ final class ModelTexts {
         texts.table.value(null, "topic", model.topic());
         if (model.source() != null) {
             texts.table.value(null, "source.url", model.source().url());
+            texts.table.signer(null, "source.signer", model.source().signer());
         }
         model.parameters().forEach((name, value) -> texts.table.value(null, "parameters[" + name + "]", value));
         return texts.table;
@@ -126,6 +131,7 @@ final class ModelTexts {
             logins.add(request.login());
         }
         sending(request.url(), request.headers(), request.body(), request.accept(), at);
+        table.signer(at, SIGNER, request.signer());
         steps(request.steps(), at);
     }
 
@@ -162,6 +168,7 @@ final class ModelTexts {
             LoginRequest request = login.requests().get(i);
             StepAddress requestAt = at.part("requests").index(i);
             sending(request.url(), request.headers(), request.body(), request.accept(), requestAt);
+            table.signer(requestAt, SIGNER, request.signer());
             for (int j = 0; j < request.next().size(); j++) {
                 query(request.next().get(j).query(), requestAt.part("next").index(j).part("query"), false);
             }
@@ -170,6 +177,9 @@ final class ModelTexts {
             }
         }
         headers(login.headers(), at.part(HEADERS));
+        for (int i = 0; i < login.origins().size(); i++) {
+            table.value(at.part("origins").index(i), null, login.origins().get(i));
+        }
     }
 
     private void headers(Map<String, List<Value>> headers, StepAddress at) {
@@ -211,6 +221,7 @@ final class ModelTexts {
             table.value(startAt, "value", start.value());
         }
         sending(feed.url(), feed.headers(), null, feed.accept(), at);
+        table.signer(at, SIGNER, feed.signer());
         steps(feed.steps(), at);
         query(feed.next().query(), at.part("next").part("query"), false);
         if (feed.stop() != null) {

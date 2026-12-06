@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Text;
@@ -31,7 +32,7 @@ import java.util.Map;
  * The lines of one request, the mirror of {@link RequestLineReader}: the values of a header are one line each, in
  * order; a multipart body is its <code>part</code> lines; one {@link Accept} is one <code>accept</code> line, and a
  * range of one code is the code alone; a retry waits for a duration in the largest unit that gives it exactly. The
- * lines are in the order auth, headers, body or parts, retry, accept.
+ * lines are in the order auth, signed by, headers, body or parts, retry, accept.
  */
 final class RequestLineWriter {
 
@@ -59,13 +60,17 @@ final class RequestLineWriter {
     /**
      * The lines of a request.
      *
-     * @param login the id of the login the request uses, or {@code null}
+     * @param login  the id of the login the request uses, or {@code null}
+     * @param signer the request's own signer, or {@code null}
      */
-    List<RequestLine> lines(String login, Map<String, List<Value>> headers, RequestBody body, Retry retry,
-                            List<Accept> accept) {
+    List<RequestLine> lines(String login, Signer signer, Map<String, List<Value>> headers, RequestBody body,
+                            Retry retry, List<Accept> accept) {
         if (login != null) {
             lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     printing.name(login, at, "login", "the login")));
+        }
+        if (signer != null) {
+            lines.add(ValueWriter.signer(printing, signer, at, "signer", owner));
         }
         headers(printing, headers, at, "headers", lines);
         if (body != null) {

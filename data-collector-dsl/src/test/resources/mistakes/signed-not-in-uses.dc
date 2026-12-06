@@ -1,0 +1,13 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+  source "https://example.org/api" {
+    signed by hmac.sha256(keyId = 'k')
+  }
+
+  get page "/items" {
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

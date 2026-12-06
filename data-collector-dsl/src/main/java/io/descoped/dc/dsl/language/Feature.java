@@ -5,9 +5,10 @@ import java.util.Objects;
 
 /**
  * A feature of the language, with its name and its version: the words it owns and where each stands, the blocks and
- * the kinds of slot it defines, the functions it gives, and the codes of the diagnostics it can give. A text names the
- * features it uses on its {@code uses} line, all but the core, which every text is. The parser reads the words of the
- * core and of {@code api}; the feature of a query language or of a provider of functions describes what it gives.
+ * the kinds of slot it defines, the functions or the signers it gives, and the codes of the diagnostics it can give.
+ * A text names the features it uses on its {@code uses} line, all but the core, which every text is. The parser reads
+ * the words of the core and of {@code api}; the feature of a query language, of a provider of functions or of a
+ * provider of signers describes what it gives.
  * {@link FeatureDocument} writes a feature as the JSON document tools read.
  *
  * @param name      the name a text uses it by, such as {@code api} or {@code jq}
@@ -21,11 +22,12 @@ import java.util.Objects;
  * @param words     its words, each where it stands
  * @param reserved  the words kept for a later version, which no statement may start with yet
  * @param functions for a feature of functions, the functions it gives; empty for any other kind
+ * @param signers   for a feature of signers, the signers it gives; empty for any other kind
  * @param codes     the codes of the diagnostics it can give
  */
 public record Feature(String name, Version version, Kind kind, String title, String meaning, Queries queries,
                       List<Block> blocks, List<SlotKind> slots, List<Word> words, List<String> reserved,
-                      List<FeatureFunction> functions, List<DiagnosticCode> codes) {
+                      List<FeatureFunction> functions, List<FeatureSigner> signers, List<DiagnosticCode> codes) {
 
     /**
      * What kind of feature it is.
@@ -46,7 +48,12 @@ public record Feature(String name, Version version, Kind kind, String title, Str
         /**
          * Functions a deployment gives: its one word is its name, which a call is written with.
          */
-        FUNCTIONS("functions");
+        FUNCTIONS("functions"),
+        /**
+         * Signers of requests a deployment gives: its one word is its name, which a signer is written with after
+         * {@code signed by}.
+         */
+        SIGNERS("signers");
 
         private final String written;
 
@@ -103,6 +110,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      * @param words     its words
      * @param reserved  its reserved words
      * @param functions its functions
+     * @param signers   its signers
      * @param codes     its codes
      * @throws IllegalArgumentException if a query language does not say what its queries read and give, or a feature
      *                                  of another kind does
@@ -122,6 +130,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
         words = List.copyOf(words);
         reserved = List.copyOf(reserved);
         functions = List.copyOf(functions);
+        signers = List.copyOf(signers);
         codes = List.copyOf(codes);
     }
 
@@ -147,7 +156,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
         Word word = new Word(name, "query", "query language", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
         return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, queries, List.of(), List.of(),
-                List.of(word), List.of(), List.of(), codes);
+                List.of(word), List.of(), List.of(), List.of(), codes);
     }
 
     /**
@@ -168,7 +177,29 @@ public record Feature(String name, Version version, Kind kind, String title, Str
         Word word = new Word(name, "value", "functions", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
         return new Feature(name, version, Kind.FUNCTIONS, "The functions of " + name, meaning, null, List.of(),
-                List.of(), List.of(word), List.of(), functions, codes);
+                List.of(), List.of(word), List.of(), functions, List.of(), codes);
+    }
+
+    /**
+     * The feature of a provider of signers. Its one word is its name, after {@code signed by}, followed by {@code .},
+     * the name of a signer, and the arguments by their names in parentheses.
+     *
+     * @param name    the name of the provider
+     * @param version its version
+     * @param meaning what its signers are for, in a sentence
+     * @param signers its signers
+     * @param codes   the codes of the diagnostics about a signer of it
+     * @return the feature
+     */
+    public static Feature signers(String name, Version version, String meaning, List<FeatureSigner> signers,
+                                  List<DiagnosticCode> codes) {
+        List<Part> follows = List.of(Part.sign("."), Part.slot(ApiFeature.SIGNER, "the name of a signer of " + name),
+                Part.sign("("), Part.option(Part.repeat(Part.slot("signer-argument", "an argument by its name"))),
+                Part.sign(")"));
+        Word word = new Word(name, ApiFeature.SIGNER, "signers", 0, follows, false, true, List.of(), null, meaning,
+                codes.stream().map(DiagnosticCode::code).toList());
+        return new Feature(name, version, Kind.SIGNERS, "The signers of " + name, meaning, null, List.of(),
+                List.of(), List.of(word), List.of(), List.of(), signers, codes);
     }
 
     /**

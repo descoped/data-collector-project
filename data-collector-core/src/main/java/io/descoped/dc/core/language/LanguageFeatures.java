@@ -4,6 +4,9 @@ import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.api.signing.ProvidedSigner;
+import io.descoped.dc.dsl.language.FeatureSigner;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
@@ -21,9 +24,9 @@ import java.util.Set;
 
 /**
  * The features of the language dc has, each with its version: the core and {@code api}, which dc builds in, every
- * query language a provider gives, and every provider of functions. A specification's {@code uses} line is checked
- * against them. A name that a query language and a
- * provider of functions both give is refused, as two providers of one kind are.
+ * query language a provider gives, every provider of functions and every provider of signers. A specification's
+ * {@code uses} line is checked against them. A name that two providers of different kinds both give is refused, as
+ * two providers of one kind are.
  */
 public final class LanguageFeatures {
 
@@ -37,11 +40,10 @@ public final class LanguageFeatures {
      * The features of the installed providers.
      *
      * @return the features
-     * @throws IllegalStateException if the providers are refused, or a query language and a provider of functions
-     *                               give one name
+     * @throws IllegalStateException if the providers are refused, or two providers of different kinds give one name
      */
     public static LanguageFeatures installed() {
-        return of(QueryLanguages.installed(), FunctionProviders.installed());
+        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed());
     }
 
     /**
@@ -53,6 +55,19 @@ public final class LanguageFeatures {
      * @throws IllegalStateException if a query language and a provider of functions give one name
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
+        return of(languages, functions, SignerProviders.of(List.of()));
+    }
+
+    /**
+     * The features of the given providers.
+     *
+     * @param languages the query languages
+     * @param functions the providers of functions
+     * @param signers   the providers of signers
+     * @return the features
+     * @throws IllegalStateException if two providers of different kinds give one name
+     */
+    static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers) {
         Map<String, Feature> byName = new LinkedHashMap<>();
         for (Feature feature : Language.BUILT_IN.features()) {
             byName.put(feature.name(), feature);
@@ -67,14 +82,21 @@ public final class LanguageFeatures {
             }
             byName.put(name, functions(name, functions));
         }
+        for (String name : signers.providers()) {
+            if (byName.containsKey(name)) {
+                throw new IllegalStateException("A signer provider and a query language or a function provider give"
+                        + " the name '" + name + "': a feature has one name");
+            }
+            byName.put(name, signers(name, signers));
+        }
         return new LanguageFeatures(byName);
     }
 
     /**
      * The features, in a fixed order: the core and {@code api} first, in the order of {@code Language.BUILT_IN}, then
      * the query languages sorted by name, as {@link QueryLanguages#names()} gives them, then the providers of functions
-     * sorted by name, as {@link FunctionProviders#providers()} gives them. The order does not hang on the order the
-     * {@code ServiceLoader} finds the providers in.
+     * sorted by name, as {@link FunctionProviders#providers()} gives them, then the providers of signers sorted by
+     * name. The order does not hang on the order the {@code ServiceLoader} finds the providers in.
      *
      * @return the features
      */
@@ -148,6 +170,7 @@ public final class LanguageFeatures {
             case DOMAIN -> "a domain of the language";
             case QUERY_LANGUAGE -> "a query language";
             case FUNCTIONS -> "a provider of functions";
+            case SIGNERS -> "a provider of signers";
         };
     }
 
@@ -190,6 +213,22 @@ public final class LanguageFeatures {
                 new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
                 new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
                         + " function takes.")));
+    }
+
+    private static Feature signers(String name, SignerProviders signers) {
+        List<FeatureSigner> schema = new ArrayList<>();
+        signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
+        return Feature.signers(name, version(signers.version(name)), signers.meaning(name), schema, List.of(
+                new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
+                new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
+                        + " one it does not take.")));
+    }
+
+    private static FeatureSigner signer(String name, ProvidedSigner provided) {
+        return new FeatureSigner(name, provided.meaning(), provided.arguments().stream()
+                .map(argument -> new FeatureFunction.Argument(argument.name(), argument.type().written(),
+                        argument.meaning()))
+                .toList(), provided.headers());
     }
 
     private static FeatureFunction function(String name, ProvidedFunction provided) {

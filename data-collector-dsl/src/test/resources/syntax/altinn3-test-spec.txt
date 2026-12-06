@@ -128,6 +128,7 @@ SpecificationFile 0-1924 1:1
                 Placeholder 1083-1097 29:36 written="${altinnToken}"
                   name Name 1085-1096 29:38 text="altinnToken" written="altinnToken"
                   call null
+        origins []
     functions
       Request 1106-1682 32:3 method=GET
         trivia blankLines=1

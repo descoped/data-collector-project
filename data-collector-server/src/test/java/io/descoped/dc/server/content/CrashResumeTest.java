@@ -54,7 +54,7 @@ class CrashResumeTest {
                 specification crash "pages" {
                   uses api 1, jq 1, xpath 1, regex 1
                   topic "crash"
-                  source "http://localhost" {
+                  source "%s" {
                     header accept = "application/xml"
                   }
 
@@ -66,7 +66,7 @@ class CrashResumeTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(testServer.testURL("/api/events"), stopAt));
+                """.formatted(testServer.testURL(""), testServer.testURL("/api/events"), stopAt));
     }
 
     static Map<String, String> configuration(Path store, Path temp) {
