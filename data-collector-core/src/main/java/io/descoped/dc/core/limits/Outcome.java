@@ -13,7 +13,7 @@ public enum Outcome {
     OK,
 
     /**
-     * Status 429, or 503 with {@code Retry-After}: the host is paused until then, and the limit halved.
+     * Status 429 or 503 with {@code Retry-After}: the host is paused until then, and the limit halved.
      */
     BUSY_TOLD,
 

@@ -114,4 +114,38 @@ class LimitPartsTest {
         early.add(-second);
         assertEquals(1, early.count(0), "a time before the origin counts");
     }
+
+    @Test
+    void thatDefaultsAreCheckedWhenMade() {
+        Defaults d = Defaults.STANDARD;
+        Duration zero = Duration.ZERO;
+        Duration second = Duration.ofSeconds(1);
+        assertThrows(IllegalArgumentException.class,
+                () -> new Defaults(null, d.cuts(), d.blocks(), d.baselines(), d.retries(), 0.1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Defaults(d.windows(), d.cuts(), d.blocks(), d.baselines(), d.retries(), 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Defaults(d.windows(), d.cuts(), d.blocks(), d.baselines(), d.retries(), -0.1));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(0, 50, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 4, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, null));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1, 2, 0.9, 0.7, 0.5, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 1.4, 0.9, 0.7, 0.5, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 1, 0.7, 0.5, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, second, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(zero, second, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, zero, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, second, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Retries(-0.1, 3, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Retries(1.1, 3, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Retries(0.1, -1, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Retries(0.1, 3, zero));
+        assertEquals(0, new Defaults.Retries(0, 0, second).extra(), "no retries at all is a budget too");
+    }
 }

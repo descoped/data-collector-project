@@ -308,6 +308,19 @@ class ControllerTest {
     }
 
     @Test
+    void thatTheEndOfAMeasureKeepsTheRefusalsOfItsWindow() {
+        startingAt(10);
+        window(100, 10);
+        idle(D.baselines().remeasureAfter().toNanos());
+        assertNull(answer(Outcome.REFUSED, c.generation()).block());
+        assertNull(answer(Outcome.REFUSED, c.generation()).block());
+        measure(100);
+        Decision third = answer(Outcome.REFUSED, c.generation());
+        assertNotNull(third.block(), "three refusals in one window, a measure ending between them");
+        assertEquals(Outcome.REFUSED, third.block().why());
+    }
+
+    @Test
     void thatAWindowAsQuickAsTheBaselineEndsItsMeasure() {
         startingAt(10);
         window(100, 10);

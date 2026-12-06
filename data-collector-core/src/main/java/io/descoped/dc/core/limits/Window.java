@@ -56,6 +56,12 @@ final class Window {
      *
      * @return the refusals of the window, this one included
      */
+    // takes over the bad signal and the refusals of a window this one replaces before its end
+    void carry(Window replaced) {
+        bad |= replaced.bad;
+        refusals += replaced.refusals;
+    }
+
     int refusal() {
         return ++refusals;
     }

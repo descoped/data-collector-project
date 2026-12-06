@@ -23,7 +23,8 @@ import java.util.random.RandomGenerator;
  * new window and a new generation: an answer to an attempt sent before it (an older {@link Sample#generationWhenSent()})
  * reports the load before the cut and never cuts again. So a window cuts at most once, and by the strongest of its
  * answers: a stronger answer of the generation that cut, coming later, makes that one cut stronger (from the L it
- * cut), it does not cut again.
+ * cut), it does not cut again. A {@code Retry-After} is obeyed whatever generation its answer is: the host's word on
+ * when to come back holds for every attempt, so an older answer still pauses the host, it only does not cut.
  * <p>
  * <b>Blocks.</b> {@link Outcome#BLOCKED}, or the {@link Defaults.Blocks#refusals()}-th {@link Outcome#REFUSED} in one
  * window on a host that answered OK before, is a block: no start until its cool-down ends, then L = 1 in slow start;
@@ -283,7 +284,10 @@ public final class Controller {
                 baseline.add(now, Window.percentile(measure, measured, MEDIAN));
                 refreshed(now);
                 settling = true;
-                window = newWindow(now);
+                // the climb back starts a window of its own, which keeps what the window so far saw against the host
+                Window climb = newWindow(now);
+                climb.carry(window);
+                window = climb;
             }
         }
     }

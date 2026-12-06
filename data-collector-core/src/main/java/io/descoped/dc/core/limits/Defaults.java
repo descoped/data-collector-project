@@ -17,6 +17,20 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
                        double jitter) {
 
     /**
+     * Checks the values, so that a bad setting fails when it is read, not inside the controller.
+     *
+     * @throws IllegalArgumentException when a part is missing or the jitter is not in [0, 1)
+     */
+    public Defaults {
+        if (windows == null || cuts == null || blocks == null || baselines == null || retries == null) {
+            throw new IllegalArgumentException("Every part of the limiter's defaults is required");
+        }
+        if (!(jitter >= 0 && jitter < 1)) {
+            throw new IllegalArgumentException("The jitter must be at least 0 and under 1: " + jitter);
+        }
+    }
+
+    /**
      * dc's values.
      */
     public static final Defaults STANDARD = new Defaults(
@@ -62,6 +76,22 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      * @param longest the longest a window lasts
      */
     public record Windows(int least, int most, Duration longest) {
+
+        /**
+         * Checks the values.
+         *
+         * @throws IllegalArgumentException when {@code least} is under 1, {@code most} under {@code least}, or
+         *                                  {@code longest} not positive
+         */
+        public Windows {
+            if (least < 1 || most < least) {
+                throw new IllegalArgumentException("A window has at least 1 answer and most at least least: "
+                        + least + ", " + most);
+            }
+        if (longest == null || longest.isNegative() || longest.isZero()) {
+            throw new IllegalArgumentException("longest must be a positive time: " + longest);
+        }
+        }
     }
 
     /**
@@ -76,6 +106,28 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      */
     public record Cuts(double holdOver, double cutOver, double slow, double busy, double busyTold,
                        Duration retryAfterMax) {
+
+        /**
+         * Checks the values.
+         *
+         * @throws IllegalArgumentException when {@code holdOver} is not over 1, {@code cutOver} under
+         *                                  {@code holdOver}, a cut not in (0, 1), or {@code retryAfterMax} not
+         *                                  positive
+         */
+        public Cuts {
+            if (!(holdOver > 1 && cutOver >= holdOver)) {
+                throw new IllegalArgumentException("The latency classes must be over 1 and in order: "
+                        + holdOver + ", " + cutOver);
+            }
+            for (double cut : new double[]{slow, busy, busyTold}) {
+                if (!(cut > 0 && cut < 1)) {
+                    throw new IllegalArgumentException("A cut must be over 0 and under 1: " + cut);
+                }
+            }
+        if (retryAfterMax == null || retryAfterMax.isNegative() || retryAfterMax.isZero()) {
+            throw new IllegalArgumentException("retryAfterMax must be a positive time: " + retryAfterMax);
+        }
+        }
     }
 
     /**
@@ -86,6 +138,22 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      * @param toEnd    the block that ends the run's work on a host: the how many-th
      */
     public record Blocks(int refusals, Duration coolDown, int toEnd) {
+
+        /**
+         * Checks the values.
+         *
+         * @throws IllegalArgumentException when {@code refusals} or {@code toEnd} is under 1, or {@code coolDown}
+         *                                  not positive
+         */
+        public Blocks {
+            if (refusals < 1 || toEnd < 1) {
+                throw new IllegalArgumentException("A block needs at least 1 refusal and ends at the first block or "
+                        + "later: " + refusals + ", " + toEnd);
+            }
+        if (coolDown == null || coolDown.isNegative() || coolDown.isZero()) {
+            throw new IllegalArgumentException("coolDown must be a positive time: " + coolDown);
+        }
+        }
     }
 
     /**
@@ -99,6 +167,24 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      * @param remeasureAt    the most attempts in flight while it is measured again
      */
     public record Baselines(Duration span, Duration remeasureAfter, int remeasureAt) {
+
+        /**
+         * Checks the values.
+         *
+         * @throws IllegalArgumentException when a time is not positive, or {@code remeasureAt} is under 1
+         */
+        public Baselines {
+        if (span == null || span.isNegative() || span.isZero()) {
+            throw new IllegalArgumentException("span must be a positive time: " + span);
+        }
+        if (remeasureAfter == null || remeasureAfter.isNegative() || remeasureAfter.isZero()) {
+            throw new IllegalArgumentException("remeasureAfter must be a positive time: " + remeasureAfter);
+        }
+            if (remeasureAt < 1) {
+                throw new IllegalArgumentException("The baseline is measured with at least 1 in flight: "
+                        + remeasureAt);
+            }
+        }
     }
 
     /**
@@ -110,5 +196,21 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      * @param span  the time counted
      */
     public record Retries(double ratio, int extra, Duration span) {
+
+        /**
+         * Checks the values.
+         *
+         * @throws IllegalArgumentException when {@code ratio} is not in [0, 1], {@code extra} is negative, or
+         *                                  {@code span} not positive
+         */
+        public Retries {
+            if (!(ratio >= 0 && ratio <= 1) || extra < 0) {
+                throw new IllegalArgumentException("A retry budget is a share in [0, 1] and extra retries of 0 or "
+                        + "more: " + ratio + ", " + extra);
+            }
+        if (span == null || span.isNegative() || span.isZero()) {
+            throw new IllegalArgumentException("span must be a positive time: " + span);
+        }
+        }
     }
 }
