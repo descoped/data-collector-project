@@ -40,7 +40,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * opened when that page is complete, after its mark is kept, or once it is known not to be kept. So a stop leaves the
  * topic's last position at most in the page after the last page mark, where a resumed run looks for it
  * ({@link CommittedPositions}). The pages are still read ahead, and the entries of a page published as they are done:
- * only the first entry of a page waits, for the page before it.
+ * only the page boundary waits, the entries of a page held until the page before it is complete.
  * <p>
  * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
  * page tells when it starts, and the positions it expects and those the writer released.

@@ -739,8 +739,8 @@ may change. Every such change is listed here.
   entry of the page after it is published. Before, a feed that read ahead could publish the entries of the next page
   while the mark of the page before was not yet kept; a stop or a crash then left the stream two pages past its last
   mark, and the resumed run, which looks for the topic's last position only in the first page it reads, wrote the
-  entries of both pages again. Only the first entry of a page waits, for the page before it; pages are still read
-  ahead.
+  entries of both pages again. Only the page boundary waits: the entries of a page are held until the page before it is
+  complete; pages are still read ahead.
 - **A manifest's request duration is in nanoseconds.** `request-duration-nano-time` was given the duration in
   milliseconds.
 - **The server limits the body of a specification.** `PUT /tasks`, `POST /specifications/validate` and

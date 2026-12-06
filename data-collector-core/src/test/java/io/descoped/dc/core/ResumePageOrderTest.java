@@ -1,6 +1,5 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.test.server.TestServer;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -71,17 +69,6 @@ class ResumePageOrderTest {
                 .formatted(2 * page + 1, 2 * page + 2, page + 1));
     }
 
-    // the store, but that the publish that holds the position stops the run first, then publishes
-    static ContentStore stoppingAt(ContentStore store, String position, AtomicReference<EngineCase.Run> run) {
-        return RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {
-            if ("publish".equals(method.getName()) && TOPIC.equals(args[0])
-                    && Arrays.asList((String[]) args[1]).contains(position)) {
-                run.get().stop();
-            }
-            return RunEndPinsTest.invoke(method, store, args);
-        });
-    }
-
     // Two places: item 6 of page 2 starts only when item 5 is done and gave its place back, while 4, the last item of
     // page 1, is held. So when 4 is released, 5 is done before it, and the run is stopped at the publish of 5. The
     // mark of page 1 is kept before 5 is published, and the resume starts at page 2, where 5 (and 6, when it was
@@ -97,7 +84,7 @@ class ResumePageOrderTest {
             AtomicReference<EngineCase.Run> run = new AtomicReference<>();
             Ending stopped;
             try {
-                run.set(engineCase.start(SPECIFICATION, stoppingAt(engineCase.store(), "5", run)));
+                run.set(engineCase.start(SPECIFICATION, RunEndPinsTest.stoppingAt(engineCase.store(), TOPIC, "5", () -> run.get().stop())));
                 assertTrue(fourth.awaitArrived(20, TimeUnit.SECONDS), "4 asks for its document");
                 EngineCase.await(() -> engineCase.source().lines().contains(DOC_6), "6 asks for its document");
             } finally {

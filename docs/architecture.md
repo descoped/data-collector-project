@@ -534,8 +534,9 @@ A stream is durable, and a position committed in the store is never written agai
   stream before its entries (`StreamWriter.gate`), which the feed opens once the page before it is complete: after its
   mark is kept, or once it is known not to be kept (no items, cut by the entry limit, kept by an earlier run). So no
   entry of a page is published before the mark of the page before it, and a stop or a crash leaves the topic's last
-  position at most in the page after the last page mark, where a resumed run looks for it. Only the first entry of a
-  page waits: the entries of a page are published as they are done, and the pages after it are still read ahead.
+  position at most in the page after the last page mark, where a resumed run looks for it. Only the page boundary
+  waits, the entries of a page held until the page before it is complete: inside a page, entries are published as
+  they are done, and the pages after it are still read ahead.
 - **A feed resumes from its page mark.** When the worker starts, `CommittedPositions` reads the page topic's last
   position and the topic's last position. A feed whose id and values are the mark's starts from the mark's next
   paging value, or from the page itself when the feed ended there; any other feed starts from its `start`. The

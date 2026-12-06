@@ -151,7 +151,8 @@ final class CaseRunner {
         source.script(answers::answer);
         ContentStore target = switch (fault.kind()) {
             case STORE_REFUSES -> RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at()));
-            case STOP_AT_PUBLISH -> stoppingAt(store, String.valueOf(fault.at()), () -> worker.get().terminate());
+            case STOP_AT_PUBLISH -> RunEndPinsTest.stoppingAt(store, CaseText.TOPIC, String.valueOf(fault.at()),
+                    () -> worker.get().terminate());
             default -> store;
         };
         boolean streams = generated.shape().split() == Split.STREAM;
@@ -182,17 +183,6 @@ final class CaseRunner {
             answers.streamed().forEach(body -> LeftBehindFiles.deleteHolding(before, body));
         }
         return new CaseRun(end, causes(failure.get()), read(store, CaseText.TOPIC), read(store, CaseText.PAGES), requests);
-    }
-
-    // the store, but that the publish that holds the position stops the run first, then publishes
-    private static ContentStore stoppingAt(ContentStore store, String position, Runnable stop) {
-        return RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {
-            if ("publish".equals(method.getName()) && CaseText.TOPIC.equals(args[0])
-                    && List.of((String[]) args[1]).contains(position)) {
-                stop.run();
-            }
-            return RunEndPinsTest.invoke(method, store, args);
-        });
     }
 
     // A run that failed or was stopped can have sent a request that the source has not got yet when the run returns:
