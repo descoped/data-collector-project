@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.Diagnostic;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ class SecretsTest {
     void noMessageShowsTheTextOfAStringARawLiteralOrACall() {
         String text = """
                 specification S "s3cr3t-0 ${f.g('s3cr3t-one')}" {
-                  uses api 1, jq 1, regex 1, f 1
+                  uses api 1, auth 1, jq 1, regex 1, f 1
                   topic "s3cr3t-2 ${f.g('s3cr3t-three')}"
                   source "https://example.org/s3cr3t-1" {
                     header Authorization = "Bearer \\${s3cr3t-5}"
@@ -32,12 +33,12 @@ class SecretsTest {
                   parameter token = "s3cr3t-6"
                   parameter token = f.g('s3cr3t-seven')
 
-                  identity grant jwt {
-                    bundle "${f.g('s3cr3t-eight')}"
+                  auth grant oauth {
                     issuer f.g('s3cr3t-nine')
-                    audience "s3cr3t-10"
+                    client id "s3cr3t-10"
+                    client certificate "${f.g('s3cr3t-eight')}"
+                    grant jwt bearer
                     scope "s3cr3t-10"
-                    ttl "s3cr3t-10"
                     claim c = "s3cr3t-11"
                     claim c = f.g('s3cr3t-twelve')
                   }
@@ -68,7 +69,7 @@ class SecretsTest {
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
         }
         assertEquals(new TreeSet<>(List.of(ModelCodes.NOT_PLAIN_TEXT, ModelCodes.ESCAPED_PLACEHOLDER,
-                ModelCodes.DUPLICATE_PARAMETER, ModelCodes.DUPLICATE_CLAIM, ModelCodes.MISPLACED_TERM,
+                ModelCodes.DUPLICATE_PARAMETER, AuthCodes.DUPLICATE_CLAIM, ModelCodes.MISPLACED_TERM,
                 ModelCodes.DUPLICATE_STATE, ModelCodes.DUPLICATE_ARGUMENT)), codes,
                 () -> Texts.diagnostics(diagnostics));
     }

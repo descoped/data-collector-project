@@ -152,7 +152,7 @@ class RequestStatusPinsTest {
     // sent. With NEVER it runs
     static final String WITH_CREDENTIALS = """
             specification statuses "statuses" {
-              uses api 1, jq 1
+              uses api 1, auth 1, jq 1
               topic "statuses"
               source "https://source.test" {
                 %s

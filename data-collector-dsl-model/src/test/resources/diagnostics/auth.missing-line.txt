@@ -1,0 +1,2 @@
+5:8 [63-68] auth.missing-line: the oauth login 'grant' has no client id line: the grant names the client by its id
+14:5 [258-273] auth.missing-line: a second client id line; the first is at 13:5

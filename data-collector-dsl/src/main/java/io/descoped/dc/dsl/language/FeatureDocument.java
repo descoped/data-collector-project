@@ -14,6 +14,7 @@ import java.util.Map;
  *     <li>{@code feature}, {@code version} (as a {@code uses} line writes it: {@code 1}, {@code 1.2}), {@code kind}
  *     ({@code core}, {@code domain}, {@code query-language}, {@code functions}, {@code signers} or {@code fetcher}),
  *     {@code title} and {@code meaning};</li>
+ *     <li>{@code buildsOn}, only for a feature that builds on others: their names;</li>
  *     <li>{@code blocks}: each block it defines, with {@code name}, {@code noun}, {@code meaning}, {@code sections}
  *     (its lines' sections, in order), {@code atLeastOne} (the group of words it has one of at least, or
  *     {@code null}) and {@code entry} (what a line is when its lines are entries, else empty);</li>
@@ -21,6 +22,8 @@ import java.util.Map;
  *     <li>{@code words}: each word where it stands, with {@code word}, {@code in}, {@code group}, {@code order} (the
  *     index of its section in its block), {@code follows} (the parts that follow it, in order), {@code required},
  *     {@code repeats}, {@code excludes}, {@code default} (or {@code null}), {@code meaning} and {@code codes};</li>
+ *     <li>{@code takes}, only for a feature whose blocks take words of the features it builds on: each such word
+ *     where it stands, in the form of {@code words}, with {@code owner}, the feature that defines it, first;</li>
  *     <li>{@code reserved}: the words kept for a later version;</li>
  *     <li>{@code queries}, for a query language only: {@code gives}, {@code readsInput}, {@code takesBindings} and
  *     {@code splits};</li>
@@ -67,9 +70,20 @@ public final class FeatureDocument {
         document.put("kind", feature.kind().written());
         document.put("title", feature.title());
         document.put("meaning", feature.meaning());
+        if (!feature.buildsOn().isEmpty()) {
+            document.put("buildsOn", feature.buildsOn());
+        }
         document.put("blocks", feature.blocks().stream().map(FeatureDocument::block).toList());
         document.put("slots", feature.slots().stream().map(FeatureDocument::slot).toList());
         document.put("words", feature.words().stream().map(FeatureDocument::word).toList());
+        if (!feature.takes().isEmpty()) {
+            document.put("takes", feature.takes().stream().map(taken -> {
+                Map<String, Object> object = new LinkedHashMap<>();
+                object.put("owner", taken.owner());
+                object.putAll(word(taken.word()));
+                return object;
+            }).toList());
+        }
         document.put("reserved", feature.reserved());
         if (feature.queries() != null) {
             document.put("queries", queries(feature.queries()));

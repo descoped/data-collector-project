@@ -34,7 +34,6 @@ class ModelRecordsTest {
     private static final Call CALL = call("target");
     private static final Start START = Start.of("page", new Literal(1L));
     private static final Next NEXT = new Next("page", jq(".next"));
-    private static final Sign SIGN = new Sign("identity", "bind");
     private static final Duration SECOND = Duration.ofSeconds(1);
     // keys out of alphabetical order, so a sorted copy would show
     private static final List<String> KEYS = List.of("zeta", "alpha", "mid");
@@ -45,26 +44,27 @@ class ModelRecordsTest {
         Map<String, Value> nullParameter = mapOfNull();
         Map<String, List<Value>> nullHeaderValue = ordered(entry("h", listOfNull()));
         Map<String, Value> nullClaim = mapOfNull();
-        assertThrows(NullPointerException.class, () -> new Specification(null, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, null, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, null, TOPIC, Map.of(), null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), null, Map.of(), null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, null, null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, nullParameter, null, List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(null, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, null, Map.of(), TOPIC, Map.of(), null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, null, TOPIC, Map.of(), null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), null, Map.of(), null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, null, null, List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, nullParameter, null, List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> Source.unlimited(null, Map.of(), null));
         assertThrows(NullPointerException.class, () -> Source.unlimited(TEMPLATE, null, null));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, null, List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), null, ID));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), functions, null));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, null, functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), null, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), functions, null));
         assertThrows(NullPointerException.class, () -> Source.unlimited(URL, nullHeaderValue, null));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(null, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, null, TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", null, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", TEMPLATE, null, TEMPLATE, TEMPLATE, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, null, TEMPLATE, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, TEMPLATE, null, Map.of()));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, null));
-        assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, nullClaim));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(null, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, null, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, null, "b", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, null, OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", null, null, List.of(), Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, null, Map.of(), List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, List.of(), null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, List.of(), nullClaim, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), null));
     }
 
     @Test
@@ -156,14 +156,12 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new AcceptWhen(null, values));
         assertThrows(NullPointerException.class, () -> new AcceptWhen(QUERY, null));
         assertThrows(NullPointerException.class, () -> new Retry(500, null));
-        assertThrows(NullPointerException.class, () -> new Text(null, SIGN));
-        assertThrows(NullPointerException.class, () -> new Form(null, SIGN));
+        assertThrows(NullPointerException.class, () -> new Text(null));
+        assertThrows(NullPointerException.class, () -> new Form(null));
         assertThrows(NullPointerException.class, () -> new Multipart(null));
         assertThrows(NullPointerException.class, () -> new Multipart(nullPart));
         assertThrows(NullPointerException.class, () -> new Part(null, null, TEMPLATE, null));
         assertThrows(NullPointerException.class, () -> new Part(NAME, null, null, null));
-        assertThrows(NullPointerException.class, () -> new Sign(null, "b"));
-        assertThrows(NullPointerException.class, () -> new Sign("i", null));
     }
 
     @Test
@@ -186,10 +184,10 @@ class ModelRecordsTest {
         List<String> twice = List.of("a", "a");
         List<String> blankYield = List.of("");
         Map<String, String> blankBinding = ordered(entry("a", " "));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(" ", NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), blankTopic, Map.of(), null, List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(" ", NAME, Map.of(), TOPIC, Map.of(), null, List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), blankTopic, Map.of(), null, List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> Source.unlimited(URL, Map.of(), " "));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, blankParameter, null, List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, blankParameter, null, List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Request("", List.of(), Method.GET, TEMPLATE, null, null, null,
                 Map.of(), null, null, List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, null,
@@ -209,13 +207,13 @@ class ModelRecordsTest {
                 Map.of(), null, List.of(), START, List.of(), NEXT, null));
         assertThrows(IllegalArgumentException.class, () -> new Next("", QUERY));
         assertThrows(IllegalArgumentException.class, () -> new ProcessStep("p", blankYield));
-        assertThrows(IllegalArgumentException.class, () -> new Sign("i", " "));
         assertThrows(IllegalArgumentException.class, () -> new Part(NAME, null, TEMPLATE, " "));
         assertThrows(IllegalArgumentException.class, () -> new Setting(" "));
         assertThrows(IllegalArgumentException.class, () -> new FunctionCall(" ", "f", List.of()));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(" ", ".", null, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(Models.JQ, ".", null, blankBinding));
-        assertThrows(IllegalArgumentException.class, () -> new JwtIdentity(ID, " ", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, " ", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new LoginRequest(Method.GET, TEMPLATE, " ", Map.of(), null, null, null, List.of(), List.of(), null));
     }
 
     @Test
@@ -274,16 +272,16 @@ class ModelRecordsTest {
     @Test
     void aFunctionIsUnderItsOwnId() {
         Map<String, Function> functions = ordered(entry(OTHER, feed(ID)));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), functions, ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), functions, ID));
     }
 
     @Test
     void theRootHoldsCopiesInTheOrderGiven() {
         Map<String, List<Value>> headers = ordered(entry("zeta", new ArrayList<>(List.of(TEMPLATE, SETTING))), entry("alpha", new ArrayList<>(List.of(TEMPLATE))));
         Map<String, Value> parameters = valuesByKey(SETTING);
-        List<JwtIdentity> identities = new ArrayList<>(List.of(identity("b"), identity("a")));
+        List<Login> logins = new ArrayList<>(List.of(login("b"), login("a")));
         Map<String, Function> functions = Models.functions(feed("zeta"), feed("alpha"));
-        Specification specification = new Specification(ID, NAME, Map.of(), TOPIC, parameters, Source.unlimited(URL, headers, null), identities, List.of(), functions, "zeta");
+        Specification specification = new Specification(ID, NAME, Map.of(), TOPIC, parameters, Source.unlimited(URL, headers, null), logins, functions, "zeta");
 
         assertEquals(List.of("zeta", "alpha"), List.copyOf(specification.sourceHeaders().keySet()));
         assertMapCopied(headers, specification::sourceHeaders, List.of());
@@ -293,10 +291,13 @@ class ModelRecordsTest {
         List<Value> zeta = specification.sourceHeaders().get("zeta");
         assertThrows(UnsupportedOperationException.class, () -> zeta.add(TEMPLATE));
         assertMapCopied(parameters, specification::parameters, TEMPLATE);
-        assertListCopied(identities, specification::identities, identity("c"));
+        assertListCopied(logins, specification::logins, login("c"));
         assertMapCopied(functions, specification::functions, feed("added"));
-        JwtIdentity identity = new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, valuesByKey(TEMPLATE));
-        assertMapCopied(valuesByKey(TEMPLATE), identity::claims, SETTING);
+        OAuthLogin login = new OAuthLogin(ID, TEMPLATE, TEMPLATE, "b", OAuthGrant.JWT_BEARER, null,
+                new ArrayList<>(List.of(TEMPLATE)), valuesByKey(TEMPLATE), new ArrayList<>(List.of(TEMPLATE)));
+        assertMapCopied(valuesByKey(TEMPLATE), login::claims, SETTING);
+        assertListCopied(new ArrayList<>(List.of(TEMPLATE)), login::resources, SETTING);
+        assertListCopied(new ArrayList<>(List.of(TEMPLATE)), login::origins, SETTING);
     }
 
     @Test
@@ -371,15 +372,13 @@ class ModelRecordsTest {
 
     @Test
     void anOptionalPartMayBeNull() {
-        Specification specification = new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), List.of(), Map.of(), ID);
+        Specification specification = new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), Map.of(), ID);
         assertNull(specification.certificate());
         Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, null, null, Map.of(), null, null, List.of(),
                 List.of());
         assertNull(request.body());
         assertNull(request.retry());
         assertNull(new Accept(List.of(code(200)), null).when());
-        assertNull(new Text(TEMPLATE, null).sign());
-        assertNull(new Form(TEMPLATE, null).sign());
         Part part = new Part(NAME, null, TEMPLATE, null);
         assertNull(part.file());
         assertNull(part.charset());
@@ -441,8 +440,9 @@ class ModelRecordsTest {
         return map;
     }
 
-    private static JwtIdentity identity(String id) {
-        return new JwtIdentity(id, "bundle", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of());
+    private static Login login(String id) {
+        return new OAuthLogin(id, TEMPLATE, TEMPLATE, "bundle", OAuthGrant.JWT_BEARER, null, List.of(), Map.of(),
+                List.of());
     }
 
     private static Feed feed(String id) {

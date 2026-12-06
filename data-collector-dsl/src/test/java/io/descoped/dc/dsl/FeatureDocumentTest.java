@@ -111,8 +111,8 @@ class FeatureDocumentTest {
         }
         Version first = Version.of(1);
         assertThrows(IllegalArgumentException.class, () -> new Feature("q", first,
-                Feature.Kind.QUERY_LANGUAGE, "q", "q", null, List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(), List.of(), List.of()));
+                Feature.Kind.QUERY_LANGUAGE, "q", "q", List.of(), null, List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
     }
 
     @Test

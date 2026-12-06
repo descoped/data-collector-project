@@ -2,19 +2,19 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
-import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
-import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
@@ -25,14 +25,13 @@ import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LiteralTerm;
@@ -53,6 +52,9 @@ import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
@@ -74,7 +76,6 @@ import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Uses;
@@ -95,7 +96,6 @@ final class Printer {
 
     private static final String INDENT = "  ";
     // bundle, issuer, audience, scope and ttl are padded to the width of the longest of them
-    private static final int IDENTITY_WORD_WIDTH = "audience".length();
     private static final String OPEN = "{";
     private static final String EQUALS = "=";
     private static final String COMMA = ",";
@@ -428,10 +428,8 @@ final class Printer {
     private void statement(Statement statement, int width) {
         switch (statement) {
             case Header header -> header(header, width);
-            case JwtLine line -> jwtLine(line);
+            case OAuthLine line -> oauthLine(line);
             case AuthRequest request -> authRequest(request);
-            case LoginOrigin origin -> line(origin.trivia(), new Line().word("for")
-                    .value(required(origin.origin(), "the origin")));
             case Expires expires -> line(expires.trivia(), new Line().word("expires").word("after")
                     .query(expires.seconds()).word("seconds"));
             case Function function -> function(function);
@@ -485,9 +483,9 @@ final class Printer {
             case Parameter parameter -> line(parameter.trivia(), new Line().word("parameter")
                     .padded(parameter.name().text(), width).word(EQUALS).value(parameter.value()));
             case Source source -> source(source);
-            case Identity identity -> {
-                open(identity.trivia(), new Line().word("identity").name(identity.name()).word("jwt").word(OPEN));
-                block(identity.trivia(), identity.lines(), identity.close());
+            case OAuth oauth -> {
+                open(oauth.trivia(), new Line().word("auth").name(oauth.name()).word("oauth").word(OPEN));
+                block(oauth.trivia(), oauth.lines(), oauth.close());
             }
             case Auth auth -> {
                 open(auth.trivia(), new Line().word("auth").name(auth.name()).word(OPEN));
@@ -555,21 +553,24 @@ final class Printer {
         line(line.trivia(), new Line().word("header").name(line.name()).word(EQUALS).value(line.value()));
     }
 
-    private void jwtLine(JwtLine line) {
+    private void oauthLine(OAuthLine line) {
         switch (line) {
-            case Bundle bundle -> line(bundle.trivia(), new Line().padded("bundle", IDENTITY_WORD_WIDTH)
-                    .word(bundle.bundle().written()));
-            case Issuer issuer -> identityValue(issuer.trivia(), "issuer", issuer.value());
-            case Audience audience -> identityValue(audience.trivia(), "audience", audience.value());
-            case Scope scope -> identityValue(scope.trivia(), "scope", scope.value());
-            case TimeToLive ttl -> identityValue(ttl.trivia(), "ttl", ttl.value());
+            case Issuer issuer -> line(issuer.trivia(), new Line().word("issuer")
+                    .value(required(issuer.value(), "the issuer")));
+            case ClientId client -> line(client.trivia(), new Line().word("client").word("id")
+                    .value(required(client.value(), "the client id")));
+            case ClientCertificate client -> line(client.trivia(), new Line().word("client").word("certificate")
+                    .word(client.bundle().written()));
+            case Grant grant -> line(grant.trivia(), new Line().word("grant").word(grant.kind().words()));
+            case Scope scope -> line(scope.trivia(), new Line().word("scope")
+                    .value(required(scope.value(), "the scope")));
+            case Resource resource -> line(resource.trivia(), new Line().word("resource")
+                    .value(required(resource.value(), "the resource")));
             case Claim claim -> line(claim.trivia(), new Line().word("claim").name(claim.name()).word(EQUALS)
                     .value(claim.value()));
+            case LoginOrigin origin -> line(origin.trivia(), new Line().word("for")
+                    .value(required(origin.origin(), "the origin")));
         }
-    }
-
-    private void identityValue(Trivia trivia, String word, Value value) {
-        line(trivia, new Line().padded(word, IDENTITY_WORD_WIDTH).value(value));
     }
 
     private void function(Function function) {
@@ -619,12 +620,8 @@ final class Printer {
             case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
             case FetchWith fetch -> line(fetch.trivia(), new Line().fetcher(fetch));
             case Body body -> {
-                Line text = new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT));
-                if (body.sign() != null) {
-                    text.word("sign").name(body.sign().identity()).word("as").name(body.sign().variable())
-                            .breakLine(level + 1);
-                }
-                line(body.trivia(), text.value(body.value()));
+                line(body.trivia(), new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT))
+                        .value(body.value()));
             }
             case Part part -> {
                 Line text = new Line().word("part").name(part.name());

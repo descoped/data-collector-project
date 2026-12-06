@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -21,8 +21,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One login (<code>auth</code>): its requests, each read as the lines of a request are ({@link RequestLineReader}),
- * with its <code>next</code> lines, whose names are the login's own and unique in it, and at most one
+ * One login by requests (<code>auth</code> without <code>oauth</code>): its requests, each read as the lines of a
+ * request are ({@link RequestLineReader}), an <code>auth</code> line among them, the login it uses, with its
+ * <code>next</code> lines, whose names are the login's own and unique in it, and at most one
  * <code>expires</code>; then its <code>header</code> lines, collected by name as a request's are; then its
  * <code>for</code> lines, the origins of its headers beside the source's. A login is at
  * {@code StepAddress.login(id)} in the source map, from its first word; its requests at
@@ -30,16 +31,13 @@ import java.util.Map;
  */
 final class LoginReader {
 
-    // what a login without a header takes, so that the reading goes on
-
-
     private final Reading reading;
 
     LoginReader(Reading reading) {
         this.reading = reading;
     }
 
-    Login read(Auth auth) {
+    RequestLogin read(Auth auth) {
         String id = auth.name().text();
         StepAddress at = StepAddress.login(id);
         reading.put(at, auth.span());
@@ -61,7 +59,7 @@ final class LoginReader {
             origins.add(ValueReader.value(reading, origin.origin()));
         }
         // the parser refuses a login without a header
-        return new Login(id, requests, headers, origins);
+        return new RequestLogin(id, requests, headers, origins);
     }
 
     private LoginRequest request(AuthRequest request, StepAddress at, Map<String, Span> nextNames) {
@@ -90,8 +88,7 @@ final class LoginReader {
                 }
             }
         }
-        return new LoginRequest(FunctionReader.method(request.method()), url, lines.headers(), lines.signer(),
-                lines.body(),
-                lines.retry(), lines.accept(), next, expires);
+        return new LoginRequest(FunctionReader.method(request.method()), url, lines.login(), lines.headers(),
+                lines.signer(), lines.body(), lines.retry(), lines.accept(), next, expires);
     }
 }

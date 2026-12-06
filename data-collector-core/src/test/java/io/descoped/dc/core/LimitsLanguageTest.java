@@ -173,7 +173,7 @@ class LimitsLanguageTest {
 
             Ending ending = engineCase.run("""
                     specification LIMITED "size" {
-                      uses api 1, jq 1
+                      uses api 1, auth 1, jq 1
                       topic "size"
                       source "https://source.test" {
                         limits {
@@ -266,7 +266,7 @@ class LimitsLanguageTest {
 
             Ending ending = engineCase.run("""
                     specification LIMITED "limits for" {
-                      uses api 1, jq 1
+                      uses api 1, auth 1, jq 1
                       topic "for"
                       source "https://source.test" {
                         limits {

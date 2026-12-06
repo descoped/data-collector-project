@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -161,7 +162,11 @@ final class LimitChecks {
             }
         }
         for (Login login : model.logins()) {
-            login.requests().stream().map(LoginRequest::url).forEach(urls::add);
+            if (!(login instanceof RequestLogin requests)) {
+                // the token endpoint of an oauth login is in its issuer's metadata, not in the text
+                return null;
+            }
+            requests.requests().stream().map(LoginRequest::url).forEach(urls::add);
             for (Value origin : login.origins()) {
                 String text = written(origin);
                 if (text == null || !Origin.isOrigin(text)) {

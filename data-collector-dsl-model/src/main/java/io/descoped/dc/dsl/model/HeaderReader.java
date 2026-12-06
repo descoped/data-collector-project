@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
@@ -12,7 +11,8 @@ import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SourceLine;
@@ -26,8 +26,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, the
- * identities and the logins, each by a name of its own. In the block of the source, the <code>header</code> lines of
+ * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, and the
+ * logins, by requests ({@link LoginReader}) or <code>oauth</code> ({@link OAuthReader}), each by a name of its own
+ * among the logins. In the block of the source, the <code>header</code> lines of
  * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is
  * <code>signed by</code>, and the <code>limits</code> block of the source's own host ({@link LimitsReader}); each
  * <code>limits for</code> block is read in order, whether its origin is one and its host another is for the checks of
@@ -38,10 +39,8 @@ final class HeaderReader {
     private final Reading reading;
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, Span> parameterNames = new HashMap<>();
-    private final Map<String, Span> identityIds = new HashMap<>();
     private final Map<String, Span> loginIds = new HashMap<>();
     private final Map<String, Value> parameters = new LinkedHashMap<>();
-    private final List<JwtIdentity> identities = new ArrayList<>();
     private final List<Login> logins = new ArrayList<>();
     private Template topic;
     private Source source;
@@ -56,8 +55,8 @@ final class HeaderReader {
                 case Topic topicLine -> topic(topicLine);
                 case Parameter parameter -> parameter(parameter);
                 case io.descoped.dc.dsl.syntax.Source sourceLine -> source(sourceLine);
-                case Identity identity -> identity(identity);
-                case Auth auth -> login(auth);
+                case Auth auth -> login(auth.name(), new LoginReader(reading).read(auth));
+                case OAuth oauth -> login(oauth.name(), new OAuthReader(reading, oauth).read());
             }
         }
     }
@@ -72,10 +71,6 @@ final class HeaderReader {
 
     Source source() {
         return source;
-    }
-
-    List<JwtIdentity> identities() {
-        return identities;
     }
 
     List<Login> logins() {
@@ -159,16 +154,8 @@ final class HeaderReader {
         source = new Source(url, headers, certificate, limits, limitsFor, signer);
     }
 
-    private void identity(Identity line) {
-        JwtIdentity identity = new IdentityReader(reading, line).read();
-        if (reading.unique(identityIds, line.name(), ModelCodes.DUPLICATE_IDENTITY, "the identity")) {
-            identities.add(identity);
-        }
-    }
-
-    private void login(Auth auth) {
-        Login login = new LoginReader(reading).read(auth);
-        if (reading.unique(loginIds, auth.name(), ModelCodes.DUPLICATE_AUTH, "the login")) {
+    private void login(Name name, Login login) {
+        if (reading.unique(loginIds, name, ModelCodes.DUPLICATE_AUTH, "the login")) {
             logins.add(login);
         }
     }

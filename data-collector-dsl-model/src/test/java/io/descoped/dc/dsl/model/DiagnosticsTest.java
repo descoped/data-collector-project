@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
@@ -23,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * What the model cannot hold, with the exact codes, messages and places: every
  * {@code src/test/resources/diagnostics/<code>.dc} parses without a mistake and gives the diagnostics of
  * {@code <code>.txt}, one per line, {@code line:column [start-end] code: message}, all with the code
- * {@code model.<code>}. And the parser's mistakes come through as they are.
+ * {@code model.<code>}, or the code itself when the name has a dot ({@code auth.duplicate-claim}, a code of the
+ * feature auth that the reading gives). And the parser's mistakes come through as they are.
  */
 class DiagnosticsTest {
 
@@ -55,7 +57,7 @@ class DiagnosticsTest {
             String name = file.getFileName().toString();
             String text = Texts.read(file);
             for (Diagnostic diagnostic : SpecificationReader.read(name, text).diagnostics()) {
-                assertEquals(PREFIX + Texts.name(file), diagnostic.code());
+                assertEquals(code(Texts.name(file)), diagnostic.code());
                 assertTrue(diagnostic.isError());
                 assertNull(diagnostic.address());
                 assertNull(diagnostic.field());
@@ -74,7 +76,14 @@ class DiagnosticsTest {
             SpecificationReader.read(TEST_FILE, Texts.read(file)).diagnostics()
                     .forEach(diagnostic -> codes.add(diagnostic.code()));
         }
-        assertEquals(new TreeSet<>(ModelCodes.ALL), codes);
+        Set<String> expected = new TreeSet<>(ModelCodes.ALL);
+        expected.addAll(List.of(AuthCodes.MISSING_LINE, AuthCodes.CLIENT_PROOF, AuthCodes.DUPLICATE_CLAIM));
+        assertEquals(expected, codes);
+    }
+
+    // the code of a file of diagnostics: model. and its name, or its name when that has a dot
+    private static String code(String name) {
+        return name.contains(".") ? name : PREFIX + name;
     }
 
     @Test

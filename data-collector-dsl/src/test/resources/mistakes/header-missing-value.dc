@@ -1,14 +1,14 @@
 specification MISTAKE "Mistakes" {
-  uses api 1, jq 1
+  uses api 1, auth 1, jq 1
   topic "mistakes"
   parameter baseURL =
 
-  identity grant jwt {
-    bundle "certs"
-    issuer "me"
-    audience "https://example.org/"
+  auth grant oauth {
+    issuer "https://example.org/"
+    client id "me"
+    client certificate "certs"
+    grant jwt bearer
     scope "read"
-    ttl 120
   }
 
   feed page "${baseURL}/items?page=${fromPage}" {

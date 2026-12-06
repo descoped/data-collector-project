@@ -218,7 +218,7 @@ class QueryLanguagesTest {
         assertEquals("spec.unknown-feature", diagnostic.code());
         assertNull(diagnostic.address());
         assertEquals("uses[jsonpath]", diagnostic.field());
-        assertEquals("The feature jsonpath is not one dc has: it has api 1, css 1, jq 1, regex 1, xpath 1",
+        assertEquals("The feature jsonpath is not one dc has: it has api 1, auth 1, css 1, jq 1, regex 1, xpath 1",
                 diagnostic.message());
     }
 
@@ -239,8 +239,8 @@ class QueryLanguagesTest {
                 }
                 """);
         Specification model = new Specification(read.id(), read.name(), Map.of("api", FeatureVersion.of(1), "jq",
-                FeatureVersion.of(1)), read.topic(), read.parameters(), read.source(), read.identities(),
-                read.logins(), read.functions(), read.start());
+                FeatureVersion.of(1)), read.topic(), read.parameters(), read.source(), read.logins(),
+                read.functions(), read.start());
         List<Diagnostic> diagnostics = CompiledModel.compile(model).diagnostics();
         assertEquals(List.of("spec.not-in-uses start#0:key language"), diagnostics.stream().map(diagnostic ->
                 diagnostic.code() + " " + diagnostic.address() + " " + diagnostic.field()).toList());

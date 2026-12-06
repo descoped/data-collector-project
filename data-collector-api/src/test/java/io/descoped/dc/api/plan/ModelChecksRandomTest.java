@@ -7,7 +7,9 @@ import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
@@ -19,7 +21,6 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -111,10 +112,11 @@ class ModelChecksRandomTest {
             for (String id : IDS.subList(0, count)) {
                 functions.put(id, random.nextInt(4) == 0 ? feed(id) : request(id));
             }
-            List<JwtIdentity> identities = random.nextBoolean() ? List.of() : List.of(new JwtIdentity("grant",
-                    "bundle", new Template("i"), new Template("a"), new Template("s"), new Template("30"), Map.of()));
+            List<Login> logins = random.nextBoolean() ? List.of() : List.of(new OAuthLogin("grant",
+                    new Template("https://maskinporten.no/"), new Template("c"), "bundle", OAuthGrant.JWT_BEARER,
+                    new Template("s"), List.of(), Map.of(), List.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
-            return new Specification("random", "random", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers(), null), identities, List.of(),
+            return new Specification("random", "random", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers(), null), logins,
                     functions, start);
         }
 
@@ -128,16 +130,16 @@ class ModelChecksRandomTest {
 
         private Request request(String id) {
             RequestBody body = switch (random.nextInt(4)) {
-                case 0 -> new Text(new Template("t"), sign());
-                case 1 -> new Form(new Setting("f"), sign());
+                case 0 -> new Text(new Template("t"));
+                case 1 -> new Form(new Setting("f"));
                 default -> null;
             };
-            return new Request(id, List.of(), Method.POST, new Template("u"), null, null, null, headers(), body, null,
+            return new Request(id, List.of(), Method.POST, new Template("u"), login(), null, null, headers(), body, null,
                     List.of(), steps(0));
         }
 
-        private Sign sign() {
-            return random.nextBoolean() ? null : new Sign(random.nextBoolean() ? "grant" : "nobody", "GRANT");
+        private String login() {
+            return random.nextBoolean() ? null : random.nextBoolean() ? "grant" : "nobody";
         }
 
         private Map<String, List<Value>> headers() {

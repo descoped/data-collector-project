@@ -4,7 +4,6 @@ import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
@@ -14,6 +13,7 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Source;
@@ -85,18 +85,14 @@ class ModelLimitsTest {
         return request(PAGE, Method.GET, null, null, List.of(), steps);
     }
 
-    static Specification specification(List<JwtIdentity> identities, String start, Function... functions) {
+    static Specification specification(Function... functions) {
         Map<String, Function> byId = new LinkedHashMap<>();
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", new TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq",
-                FeatureVersion.of(1), "xpath", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
-                new Template("topic"), Map.of(), null, identities, List.of(), byId, start);
-    }
-
-    static Specification specification(Function... functions) {
-        return specification(List.of(), functions[0].id(), functions);
+        return new Specification("test", "test", new TreeMap<>(Map.of("api", FeatureVersion.of(1), "auth",
+                FeatureVersion.of(1), "jq", FeatureVersion.of(1), "xpath", FeatureVersion.of(1), "regex",
+                FeatureVersion.of(1))), new Template("topic"), Map.of(), null, List.of(), byId, functions[0].id());
     }
 
     // the one diagnostic the check of the model gives
@@ -158,7 +154,7 @@ class ModelLimitsTest {
     // the model with other features on its uses line
     static Specification uses(Specification model, Map<String, FeatureVersion> uses) {
         return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
-                model.identities(), model.logins(), model.functions(), model.start());
+                model.logins(), model.functions(), model.start());
     }
 
     @Test
@@ -184,7 +180,7 @@ class ModelLimitsTest {
 
     @Test
     void aBodyOnARequestThatSendsNone() {
-        Request delete = request("remove", Method.DELETE, new Text(new Template(SECRET), null), null, List.of());
+        Request delete = request("remove", Method.DELETE, new Text(new Template(SECRET)), null, List.of());
         assertDiagnostic(LimitCodes.BODY_NOT_SENT, StepAddress.of("remove"), BODY, only(specification(delete)));
     }
 
@@ -219,29 +215,20 @@ class ModelLimitsTest {
                 only(specification(get)));
     }
 
-    @Test
-    void aNameDcUsesForSomethingElse() {
-        JwtIdentity identity = new JwtIdentity("maskinporten", "bundle", new Template("issuer"),
-                new Template("audience"), new Template("scope"), new Template("30"),
-                Map.of("issuer", new Template(SECRET)));
-        assertDiagnostic(LimitCodes.RESERVED_NAME, null, "identities[maskinporten]:claims[issuer]",
-                only(specification(List.of(identity), PAGE, get())));
-    }
-
     // a request of a login has the limits of a request function: here a get with a body, and a jq query with input
     @Test
     void aRequestOfALoginHasTheLimitsOfARequestFunction() {
         Template url = new Template("https://source.test/token");
         LanguageQuery withInput = new LanguageQuery("jq", ".token", jq(".data"), Map.of());
-        Login login = new Login("api", List.of(new LoginRequest(Method.GET, url, Map.of(),
-                null, new Text(new Template(SECRET), null), null, List.of(), List.of(new Next("token", withInput)),
+        Login login = new RequestLogin("api", List.of(new LoginRequest(Method.GET, url, null, Map.of(),
+                null, new Text(new Template(SECRET)), null, List.of(), List.of(new Next("token", withInput)),
                         null)),
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
         Request page = new Request(PAGE, List.of(), Method.GET, url, "api", null, null, Map.of(), null, null, List.of(),
                 List.of());
         Specification model = specification(page);
         Specification withLogin = new Specification(model.id(), model.name(), model.uses(), model.topic(), Map.of(),
-                Source.unlimited(new Template("https://source.test"), Map.of(), null), List.of(), List.of(login),
+                Source.unlimited(new Template("https://source.test"), Map.of(), null), List.of(login),
                 model.functions(), PAGE);
 
         List<Diagnostic> diagnostics = SpecificationCheck.of(withLogin).diagnostics();

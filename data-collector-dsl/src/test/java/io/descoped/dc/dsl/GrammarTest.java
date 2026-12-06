@@ -2,7 +2,6 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.AtMost;
-import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Binding;
@@ -13,11 +12,12 @@ import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.BusyStatus;
-import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Each;
@@ -25,8 +25,9 @@ import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Grant;
+import io.descoped.dc.dsl.syntax.GrantKind;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
@@ -47,6 +48,9 @@ import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.FetchWith;
@@ -60,7 +64,6 @@ import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
@@ -99,8 +102,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><th>Production</th><th>Test</th><th>Production</th><th>Test</th></tr>
  *     <tr><td>file</td><td>{@link #file()}</td><td>step</td><td>{@link #step()}</td></tr>
  *     <tr><td>header</td><td>{@link #header()}</td><td>call</td><td>{@link #call()}</td></tr>
- *     <tr><td>identity</td><td>{@link #identity()}</td><td>argument</td><td>{@link #argument()}</td></tr>
- *     <tr><td>jwt-line</td><td>{@link #jwtLine()}</td><td>items</td><td>{@link #items()}</td></tr>
+ *     <tr><td>login</td><td>{@link #login()}</td><td>argument</td><td>{@link #argument()}</td></tr>
+ *     <tr><td>oauth-line</td><td>{@link #oauthLine()}</td><td>items</td><td>{@link #items()}</td></tr>
  *     <tr><td>function</td><td>{@link #function()}</td><td>each</td><td>{@link #each()}</td></tr>
  *     <tr><td>request</td><td>{@link #request()}</td><td>store</td><td>{@link #store()}</td></tr>
  *     <tr><td>method</td><td>{@link #method()}</td><td>next</td><td>{@link #next()}</td></tr>
@@ -110,8 +113,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>feed</td><td>{@link #feed()}</td><td>binding</td><td>{@link #binding()}</td></tr>
  *     <tr><td>start</td><td>{@link #start()}</td><td>value</td><td>{@link #value()}</td></tr>
  *     <tr><td>stop</td><td>{@link #stop()}</td><td>comparison</td><td>{@link #comparison()}</td></tr>
- *     <tr><td>auth</td><td>{@link #auth()}</td><td>data-name</td><td>{@link #dataName()}</td></tr>
- *     <tr><td>auth-request</td><td>{@link #authRequest()}</td><td>auth-step</td><td>{@link #authStep()}</td></tr>
+ *     <tr><td>data-name</td><td>{@link #dataName()}</td><td></td><td></td></tr>
+ *     <tr><td>login-request</td><td>{@link #loginRequest()}</td><td>login-step</td><td>{@link #loginStep()}</td></tr>
  *     <tr><td>source</td><td>{@link #source()}</td><td>source-line</td><td>{@link #sourceLine()}</td></tr>
  *     <tr><td>parameters</td><td>{@link #parameters()}</td><td>uses</td><td>{@link #uses()}</td></tr>
  *     <tr><td>feature-use</td><td>{@link #featureUse()}</td><td>version</td><td>{@link #version()}</td></tr>
@@ -199,12 +202,11 @@ class GrammarTest {
                 parameter a = "1"
                 parameter b = "${a}"
                 source "https://example.org"
-                identity id jwt {
-                 bundle "b"
-                 issuer "i"
-                 audience "a"
-                 scope "s"
-                 ttl 30
+                auth id oauth {
+                 issuer "https://i.example/"
+                 client id "c"
+                 client certificate "b"
+                 grant jwt bearer
                 }
                 auth login {
                  post "u" {}
@@ -217,7 +219,7 @@ class GrammarTest {
         assertEquals("\"1\"", written(parameter.value()));
         assertEquals("\"${a}\"", written(assertInstanceOf(Parameter.class, headers.get(2)).value()));
         assertInstanceOf(Source.class, headers.get(3));
-        assertInstanceOf(Identity.class, headers.get(4));
+        assertInstanceOf(OAuth.class, headers.get(4));
         assertInstanceOf(Auth.class, headers.get(5));
     }
 
@@ -388,7 +390,7 @@ class GrammarTest {
     }
 
     @Test
-    void auth() {
+    void login() {
         Auth smallest = (Auth) specification(wrap("auth login {\n post \"u\" {}\n header a = \"b\"\n}"))
                 .headers().getFirst();
         assertEquals("login", smallest.name().text());
@@ -418,13 +420,14 @@ class GrammarTest {
     }
 
     @Test
-    void authRequest() {
+    void loginRequest() {
         Auth auth = (Auth) specification(wrap("""
                 auth login {
                  delete "d" {}
                  post "${url}/token" {
                   header accept = "a"
-                  body form sign id as JWT "x"
+                  auth other
+                  body form "x"
                   retry while 404 every 1s
                   accept 200
                   next token = jq '.access_token'
@@ -440,13 +443,14 @@ class GrammarTest {
         assertEquals(List.of(), smallest.lines());
         assertEquals(List.of(), smallest.steps());
         AuthRequest full = auth.requests().get(1);
-        assertEquals(4, full.lines().size());
-        assertInstanceOf(Body.class, full.lines().get(1));
+        assertEquals(5, full.lines().size());
+        assertEquals("other", assertInstanceOf(RequestAuth.class, full.lines().get(1)).name().text());
+        assertInstanceOf(Body.class, full.lines().get(2));
         assertEquals(3, full.steps().size());
     }
 
     @Test
-    void authStep() {
+    void loginStep() {
         AuthRequest request = ((Auth) specification(wrap("""
                 auth login {
                  post "u" {
@@ -461,47 +465,36 @@ class GrammarTest {
     }
 
     @Test
-    void identity() {
-        String required = " bundle \"b\"\n issuer \"i\"\n audience \"a\"\n scope \"s\"\n ttl 30\n";
-        Identity smallest = (Identity) specification(wrap("identity id jwt {\n" + required + "}")).headers()
-                .getFirst();
+    void oauthLine() {
+        OAuth smallest = (OAuth) specification(wrap("auth id oauth {\n issuer \"https://i.example/\"\n grant jwt"
+                + " bearer\n}")).headers().getFirst();
         assertEquals("id", smallest.name().text());
-        assertEquals(5, smallest.lines().size());
+        assertEquals(2, smallest.lines().size());
 
-        Identity full = (Identity) specification(wrap("identity id jwt {\n" + required + " claim c = \"v\"\n}"))
-                .headers().getFirst();
-        assertEquals(6, full.lines().size());
-    }
-
-    @Test
-    void jwtLine() {
-        Identity identity = (Identity) specification(wrap("""
-                identity id jwt {
-                 bundle "b"
-                 issuer setting 'i'
-                 audience "a"
+        OAuth oauth = (OAuth) specification(wrap("""
+                auth maskinporten oauth {
+                 issuer "https://test.maskinporten.no/"
+                 client id setting 'client'
+                 client certificate "b"
+                 grant jwt bearer
                  scope "s"
-                 ttl "30"
-                 claim resource = "r"
+                 resource "https://api.example/"
+                 resource "https://other.example/"
+                 claim consumer_org = "999999999"
+                 for "https://files.example"
                 }""")).headers().getFirst();
-        var lines = identity.lines();
-        assertEquals("\"b\"", assertInstanceOf(Bundle.class, lines.get(0)).bundle().written());
-        assertEquals("setting 'i'", written(assertInstanceOf(Issuer.class, lines.get(1)).value()));
-        assertEquals("\"a\"", written(assertInstanceOf(Audience.class, lines.get(2)).value()));
-        assertEquals("\"s\"", written(assertInstanceOf(Scope.class, lines.get(3)).value()));
-        assertEquals("\"30\"", written(assertInstanceOf(TimeToLive.class, lines.get(4)).value()));
-        Claim claim = assertInstanceOf(Claim.class, lines.get(5));
-        assertEquals("resource", claim.name().text());
-        assertEquals("\"r\"", written(claim.value()));
-        Identity other = (Identity) specification(wrap("""
-                identity other jwt {
-                 issuer "i"
-                 bundle "b"
-                 audience "a"
-                 scope "s"
-                 ttl 30
-                }""")).headers().getFirst();
-        assertInstanceOf(StringLiteral.class, assertInstanceOf(Issuer.class, other.lines().getFirst()).value());
+        var lines = oauth.lines();
+        assertEquals("\"https://test.maskinporten.no/\"", written(assertInstanceOf(Issuer.class, lines.get(0)).value()));
+        assertEquals("setting 'client'", written(assertInstanceOf(ClientId.class, lines.get(1)).value()));
+        assertEquals("\"b\"", assertInstanceOf(ClientCertificate.class, lines.get(2)).bundle().written());
+        assertEquals(GrantKind.JWT_BEARER, assertInstanceOf(Grant.class, lines.get(3)).kind());
+        assertEquals("\"s\"", written(assertInstanceOf(Scope.class, lines.get(4)).value()));
+        assertEquals("\"https://api.example/\"", written(assertInstanceOf(Resource.class, lines.get(5)).value()));
+        assertInstanceOf(Resource.class, lines.get(6));
+        Claim claim = assertInstanceOf(Claim.class, lines.get(7));
+        assertEquals("consumer_org", claim.name().text());
+        assertEquals("\"999999999\"", written(claim.value()));
+        assertEquals("\"https://files.example\"", written(assertInstanceOf(LoginOrigin.class, lines.get(8)).origin()));
     }
 
     @Test
@@ -547,12 +540,10 @@ class GrammarTest {
         assertEquals("login", assertInstanceOf(RequestAuth.class, lines.get(4)).name().text());
         Body form = assertInstanceOf(Body.class, lines.get(1));
         assertEquals(BodyEncoding.FORM, form.encoding());
-        assertNull(form.sign());
         assertEquals(BodyEncoding.TEXT, assertInstanceOf(Body.class, request("body text \"${t}\"").lines()
                 .getFirst()).encoding());
-        Body signed = assertInstanceOf(Body.class, request("body form sign id as JWT \"x\"").lines().getFirst());
-        assertEquals("id", signed.sign().identity().text());
-        assertEquals("JWT", signed.sign().variable().text());
+        Body called = assertInstanceOf(Body.class, request("body form sign.grant('x')").lines().getFirst());
+        assertEquals("sign.grant('x')", written(called.value()));
         List<RequestLine> parts = request("""
                 part p = "v"
                 part q file "f.txt" = "${v}" charset "UTF-8\"""").lines();
@@ -874,20 +865,18 @@ class GrammarTest {
                 .filter(Parameter.class::isInstance).map(Parameter.class::cast).toList().getFirst().value());
     }
 
-    // a number and a boolean are values wherever a value is taken: a header, a line of an identity, a body
+    // a number and a boolean are values wherever a value is taken: a header, a line of a login, a body
     @Test
     void aNumberAndABooleanAreValuesWhereverAValueIsTaken() {
         Specification specification = specification(wrap("""
                 source "u" {
                  header X-Page-Size = 20
                 }
-                identity id jwt {
-                 ttl 30
+                auth id oauth {
+                 issuer "https://i.example/"
+                 grant jwt bearer
+                 scope 30
                  claim admin = false
-                 bundle "b"
-                 issuer "i"
-                 audience "a"
-                 scope "s"
                 }
                 post f "u" {
                  body text 42
@@ -898,10 +887,9 @@ class GrammarTest {
                 }"""));
         assertEquals("20", written(((HeaderLine) ((Source) specification.headers().get(0)).lines().getFirst())
                 .value()));
-        Identity identity = (Identity) specification.headers().get(1);
-        assertEquals(30, assertInstanceOf(IntegerLiteral.class, ((TimeToLive) identity.lines().get(0)).value())
-                .value());
-        assertEquals("false", written(((Claim) identity.lines().get(1)).value()));
+        OAuth oauth = (OAuth) specification.headers().get(1);
+        assertEquals(30, assertInstanceOf(IntegerLiteral.class, ((Scope) oauth.lines().get(2)).value()).value());
+        assertEquals("false", written(((Claim) oauth.lines().get(3)).value()));
         Request request = (Request) specification.functions().getFirst();
         assertEquals("42", written(((Body) request.lines().getFirst()).value()));
         var entries = ((Store) request.steps().getFirst()).state().entries();
@@ -924,13 +912,10 @@ class GrammarTest {
                 source "u" {
                  header "X-Api.Version" = "1"
                 }
-                identity id jwt {
+                auth id oauth {
+                 issuer "https://i.example/"
+                 grant jwt bearer
                  claim "https://example.org/role" = "r"
-                 bundle "b"
-                 issuer "i"
-                 audience "a"
-                 scope "s"
-                 ttl 30
                 }
                 post f "u" {
                  header accept = "a"
@@ -942,7 +927,7 @@ class GrammarTest {
                 }"""));
         assertEquals("\"X-Api.Version\"", ((HeaderLine) ((Source) specification.headers().get(0)).lines().getFirst())
                 .name().written());
-        Claim claim = (Claim) ((Identity) specification.headers().get(1)).lines().getFirst();
+        Claim claim = (Claim) ((OAuth) specification.headers().get(1)).lines().get(2);
         assertEquals("https://example.org/role", claim.name().text());
         Request request = (Request) specification.functions().getFirst();
         assertEquals("accept", ((HeaderLine) request.lines().get(0)).name().written());
@@ -992,11 +977,9 @@ class GrammarTest {
                   part p = "v"
                 }""")));
         assertEquals(List.of("3:3 " + SyntaxCodes.MISSING), mistakes(wrap("""
-                identity id jwt {
-                 bundle "b"
-                 issuer "i"
-                 audience "a"
-                 ttl 30
+                auth id oauth {
+                 issuer "https://i.example/"
+                 client id "c"
                 }""")));
         assertEquals(List.of("6:4 " + SyntaxCodes.OUT_OF_ORDER), mistakes(wrap("""
                 source "u" {
@@ -1019,7 +1002,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(44, productions.size(), productions::toString);
+        assertEquals(43, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -1070,7 +1053,7 @@ class GrammarTest {
     private static String wrap(String body) {
         StringBuilder text = new StringBuilder("""
                 specification S "s" {
-                  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1, files 1
+                  uses api 1, auth 1, jq 1, xpath 1, regex 1, sign 1, hmac 1, files 1
                 """);
         boolean topic = body.contains("topic ");
         for (String line : body.lines().toList()) {

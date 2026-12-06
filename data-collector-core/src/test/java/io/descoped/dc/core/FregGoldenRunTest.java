@@ -73,8 +73,7 @@ class FregGoldenRunTest {
 
     Map<String, String> configuration() {
         StringBuilder mapping = new StringBuilder();
-        mapping.append(Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME));
-        mapping.append(';').append(Simulator.hostMapping(testServer, "https://maskinporten.no", MaskinportenSimulator.NAME));
+        mapping.append(MaskinportenSimulator.hostMapping(testServer));
         for (String origin : ORIGINS) {
             mapping.append(';').append(Simulator.hostMapping(testServer, origin, FregSimulator.NAME));
         }
@@ -85,7 +84,6 @@ class FregGoldenRunTest {
         // the settings the Maskinporten specifications read
         configuration.put("spec.ssb.ske.freg.clientId", "00000000-0000-0000-0000-00000000f4e9");
         configuration.put("spec.ssb.ske.freg.prod.clientId", "00000000-0000-0000-0000-00000000f4e9");
-        configuration.put("spec.ssb.jwtGrant.expiration", "30");
         return configuration;
     }
 

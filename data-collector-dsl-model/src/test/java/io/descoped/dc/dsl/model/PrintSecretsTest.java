@@ -1,5 +1,7 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
@@ -10,7 +12,6 @@ import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
@@ -80,11 +81,11 @@ class PrintSecretsTest {
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Setting(BROKEN),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
-        return new Specification("S", PLAIN, new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1), "sign", FeatureVersion.of(1))), new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), Source.unlimited(new Template("https://example.org"), Map.of("h", List.of(new Template(BROKEN_TEMPLATE),
+        return new Specification("S", PLAIN, new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "auth", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1), "sign", FeatureVersion.of(1))), new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), Source.unlimited(new Template("https://example.org"), Map.of("h", List.of(new Template(BROKEN_TEMPLATE),
                 new FunctionCall("sign", "hmac", List.of(new Template(BROKEN))))), PLAIN),
-                List.of(new JwtIdentity("grant", PLAIN, new Setting(BROKEN), new Template(BROKEN_TEMPLATE),
-                        new Template(BROKEN_TEMPLATE), new Setting(BROKEN), Map.<String, Value>of("c",
-                        new Template(BROKEN_TEMPLATE)))), List.of(), functions, F);
+                List.of(new OAuthLogin("grant", new Setting(BROKEN), new Template(BROKEN_TEMPLATE), PLAIN,
+                        OAuthGrant.JWT_BEARER, new Setting(BROKEN), List.of(new Template(BROKEN_TEMPLATE)),
+                        Map.<String, Value>of("c", new Template(BROKEN_TEMPLATE)), List.of())), functions, F);
     }
 
     private static Request request() {
@@ -94,7 +95,7 @@ class PrintSecretsTest {
                 new Call("g", Map.of("a", new LanguageQuery("regex", BROKEN, jq(BROKEN), Map.of()))),
                 new ProcessStep(PLAIN, List.of())));
         return new Request(F, List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null, null, null, Map.of(),
-                new Form(new Setting(BROKEN), null), null, List.of(), List.of(items));
+                new Form(new Setting(BROKEN)), null, List.of(), List.of(items));
     }
 
     private static LanguageQuery jq(String text) {

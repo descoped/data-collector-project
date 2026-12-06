@@ -9,11 +9,11 @@ import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Signer;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.Code;
@@ -68,6 +68,7 @@ final class RequestLineWriter {
     List<RequestLine> lines(String login, Signer signer, Fetch fetch, Map<String, List<Value>> headers,
                             RequestBody body, Retry retry, List<Accept> accept) {
         if (login != null) {
+            printing.uses(AuthFeature.NAME, () -> at, "login");
             lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     printing.name(login, at, "login", "the login")));
         }
@@ -109,8 +110,8 @@ final class RequestLineWriter {
     private void body(RequestBody body) {
         StepAddress field = at.part(BODY);
         switch (body) {
-            case Text(var value, var sign) -> lines.add(body(BodyEncoding.TEXT, value, sign, field));
-            case Form(var value, var sign) -> lines.add(body(BodyEncoding.FORM, value, sign, field));
+            case Text(var value) -> lines.add(body(BodyEncoding.TEXT, value, field));
+            case Form(var value) -> lines.add(body(BodyEncoding.FORM, value, field));
             case Multipart(var parts) -> {
                 if (parts.isEmpty()) {
                     printing.report(PrintCodes.EMPTY_MULTIPART, at, BODY, "the multipart body of "
@@ -124,15 +125,8 @@ final class RequestLineWriter {
         }
     }
 
-    private Body body(BodyEncoding encoding, Value value, Sign sign, StepAddress field) {
-        io.descoped.dc.dsl.syntax.Sign written = null;
-        if (sign != null) {
-            StepAddress signField = field.part("sign");
-            written = new io.descoped.dc.dsl.syntax.Sign(Printing.NO_SPAN,
-                    printing.name(sign.identity(), signField, "identity", "the identity that signs"),
-                    printing.name(sign.bind(), signField, "bind", "the variable of the signed grant"));
-        }
-        return new Body(Printing.NO_SPAN, Printing.NO_TRIVIA, encoding, written,
+    private Body body(BodyEncoding encoding, Value value, StepAddress field) {
+        return new Body(Printing.NO_SPAN, Printing.NO_TRIVIA, encoding,
                 ValueWriter.value(printing, value, field, VALUE, "the body of " + owner));
     }
 

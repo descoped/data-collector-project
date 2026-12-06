@@ -2,7 +2,6 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
-import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
@@ -10,7 +9,6 @@ import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
-import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
@@ -19,6 +17,8 @@ import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
@@ -28,14 +28,13 @@ import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LiteralTerm;
@@ -51,6 +50,9 @@ import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
@@ -73,7 +75,6 @@ import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Value;
@@ -212,20 +213,16 @@ final class TokenWalk {
                     close(own, source.close());
                 }
             }
-            case Identity identity -> {
-                Own own = new Own(identity.trivia()).token("identity").name(identity.name()).token("jwt").token("{");
-                identity.lines().forEach(this::jwtLine);
-                close(own, identity.close());
+            case OAuth oauth -> {
+                Own own = new Own(oauth.trivia()).token("auth").name(oauth.name()).token("oauth").token("{");
+                oauth.lines().forEach(this::oauthLine);
+                close(own, oauth.close());
             }
             case Auth auth -> {
                 Own own = new Own(auth.trivia()).token("auth").name(auth.name()).token("{");
                 auth.requests().forEach(this::authRequest);
                 auth.headers().forEach(this::headerLine);
-                for (LoginOrigin origin : auth.origins()) {
-                    Own line = new Own(origin.trivia()).token("for");
-                    value(line, origin.origin());
-                    line.end();
-                }
+                auth.origins().forEach(this::oauthLine);
                 close(own, auth.close());
             }
         }
@@ -309,18 +306,31 @@ final class TokenWalk {
         own.end();
     }
 
-    private void jwtLine(JwtLine line) {
+    private void oauthLine(OAuthLine line) {
         switch (line) {
-            case Bundle bundle -> new Own(bundle.trivia()).token("bundle").token(bundle.bundle().written()).end();
             case Issuer issuer -> valueLine(issuer.trivia(), "issuer", issuer.value());
-            case Audience audience -> valueLine(audience.trivia(), "audience", audience.value());
+            case ClientId client -> {
+                Own own = new Own(client.trivia()).token("client").token("id");
+                value(own, client.value());
+                own.end();
+            }
+            case ClientCertificate client -> new Own(client.trivia()).token("client").token("certificate")
+                    .token(client.bundle().written()).end();
+            case Grant grant -> {
+                Own own = new Own(grant.trivia()).token("grant");
+                for (String word : grant.kind().words().split(" ")) {
+                    own.token(word);
+                }
+                own.end();
+            }
             case Scope scope -> valueLine(scope.trivia(), "scope", scope.value());
-            case TimeToLive ttl -> valueLine(ttl.trivia(), "ttl", ttl.value());
+            case Resource resource -> valueLine(resource.trivia(), "resource", resource.value());
             case Claim claim -> {
                 Own own = new Own(claim.trivia()).token("claim").name(claim.name()).token("=");
                 value(own, claim.value());
                 own.end();
             }
+            case LoginOrigin origin -> valueLine(origin.trivia(), "for", origin.origin());
         }
     }
 
@@ -364,9 +374,6 @@ final class TokenWalk {
             case FetchWith fetch -> fetchWith(fetch);
             case Body body -> {
                 Own own = new Own(body.trivia()).token("body").token(body.encoding().name().toLowerCase(Locale.ROOT));
-                if (body.sign() != null) {
-                    own.token("sign").name(body.sign().identity()).token("as").name(body.sign().variable());
-                }
                 value(own, body.value());
                 own.end();
             }

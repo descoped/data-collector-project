@@ -1,1 +1,1 @@
-23:22 [550-552] syntax.expected: expected ',' or ')' after an argument, found 'jq'
+23:22 [578-580] syntax.expected: expected ',' or ')' after an argument, found 'jq'

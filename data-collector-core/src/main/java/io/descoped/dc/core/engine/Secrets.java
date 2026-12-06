@@ -104,7 +104,7 @@ public final class Secrets {
             headers(headers(function), name -> everywhere.isSecret(name) || own.contains(name), names);
         }
         for (Login login : model.logins()) {
-            for (LoginRequest request : login.requests()) {
+            for (LoginRequest request : Logins.requests(login)) {
                 headers(request.headers(), everywhere::isSecret, names);
             }
         }
@@ -151,7 +151,7 @@ public final class Secrets {
                 signers.add(signer);
             }
         }
-        model.logins().forEach(login -> login.requests().stream().map(LoginRequest::signer)
+        model.logins().forEach(login -> Logins.requests(login).stream().map(LoginRequest::signer)
                 .filter(Objects::nonNull).forEach(signers::add));
         Set<String> names = new LinkedHashSet<>();
         if (signers.isEmpty()) {

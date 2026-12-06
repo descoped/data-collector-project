@@ -3,7 +3,7 @@
   "version": "1",
   "kind": "domain",
   "title": "Collecting from an API",
-  "meaning": "Collecting from an API: the source and how to reach it, the identities and logins, the requests and feeds, the steps that split a response into items and store them, and the queries that read a response.",
+  "meaning": "Collecting from an API: the source and how to reach it, the requests and feeds, the steps that split a response into items and store them, and the queries that read a response.",
   "blocks": [
     {
       "name": "source",
@@ -18,30 +18,6 @@
       "noun": "the limits",
       "meaning": "What a host allows (its caps), where the limiter starts it, and how it says it is busy or has blocked dc; how the limiter learns and backs off is dc's.",
       "sections": ["the lines"],
-      "atLeastOne": null,
-      "entry": []
-    },
-    {
-      "name": "identity",
-      "noun": "the identity",
-      "meaning": "The lines of a JWT grant: bundle, issuer, audience, scope and ttl, each once, and claims.",
-      "sections": ["the lines"],
-      "atLeastOne": null,
-      "entry": []
-    },
-    {
-      "name": "auth",
-      "noun": "the login",
-      "meaning": "The requests of a login, at least one, then the headers it gives, then the origins beside the source's that those headers may go to.",
-      "sections": ["the requests", "the headers", "the origins"],
-      "atLeastOne": "request",
-      "entry": []
-    },
-    {
-      "name": "auth-request",
-      "noun": "the request of the login",
-      "meaning": "The lines of a request of a login, then the values it reads and when its headers expire.",
-      "sections": ["the request lines", "the next and expires lines"],
       "atLeastOne": null,
       "entry": []
     },
@@ -120,39 +96,6 @@
       "default": null,
       "meaning": "Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers and its signer go with every request to the origin of its URL, and what it allows holds for every request to its host.",
       "codes": ["check.no-source"]
-    },
-    {
-      "word": "identity",
-      "in": "specification",
-      "group": "header",
-      "order": 1,
-      "follows": [
-        {"slot": "name", "role": "the name of the identity"},
-        {"keyword": "jwt"},
-        {"opens": "identity"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "An identity that signs a JWT grant, as Maskinporten takes it.",
-      "codes": ["model.duplicate-identity"]
-    },
-    {
-      "word": "auth",
-      "in": "specification",
-      "group": "header",
-      "order": 1,
-      "follows": [
-        {"slot": "name", "role": "the name of the login"},
-        {"opens": "auth"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A login: the requests that get a token, and the headers the token gives to the requests that name the login, which go only to the origin of the source's URL and to those the login lists.",
-      "codes": ["model.duplicate-auth"]
     },
     {
       "word": "get",
@@ -484,388 +427,6 @@
       "codes": ["model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked", "limits.success-status", "limits.reserved-status"]
     },
     {
-      "word": "bundle",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "string", "role": "the name of a certificate bundle; plain text"}
-      ],
-      "required": true,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The bundle whose key signs the grant and whose certificates its header holds.",
-      "codes": []
-    },
-    {
-      "word": "issuer",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the issuer of the grant"}
-      ],
-      "required": true,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The issuer of the grant, its iss.",
-      "codes": []
-    },
-    {
-      "word": "audience",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the audience of the grant"}
-      ],
-      "required": true,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The audience of the grant, its aud.",
-      "codes": []
-    },
-    {
-      "word": "scope",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the scope of the grant"}
-      ],
-      "required": true,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The scope the grant asks for.",
-      "codes": []
-    },
-    {
-      "word": "ttl",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the ttl of the grant"}
-      ],
-      "required": true,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "How long the grant holds, in seconds, from when it is signed.",
-      "codes": []
-    },
-    {
-      "word": "claim",
-      "in": "identity",
-      "group": "identity line",
-      "order": 0,
-      "follows": [
-        {"slot": "data-name", "role": "the name of the claim"},
-        {"sign": "="},
-        {"slot": "value", "role": "its value"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A claim of the grant, sent under its own name.",
-      "codes": ["model.duplicate-claim", "lower.reserved-name"]
-    },
-    {
-      "word": "get",
-      "in": "auth",
-      "group": "request",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
-        {"opens": "auth-request"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
-      "codes": []
-    },
-    {
-      "word": "post",
-      "in": "auth",
-      "group": "request",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
-        {"opens": "auth-request"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
-      "codes": []
-    },
-    {
-      "word": "put",
-      "in": "auth",
-      "group": "request",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
-        {"opens": "auth-request"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
-      "codes": []
-    },
-    {
-      "word": "delete",
-      "in": "auth",
-      "group": "request",
-      "order": 0,
-      "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
-        {"opens": "auth-request"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
-      "codes": []
-    },
-    {
-      "word": "header",
-      "in": "auth",
-      "group": "login header",
-      "order": 1,
-      "follows": [
-        {"slot": "data-name", "role": "the name of the header"},
-        {"sign": "="},
-        {"slot": "value", "role": "its value, which reads the values of the login's requests"}
-      ],
-      "required": true,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A header the login gives every request that names it.",
-      "codes": ["check.header-name", "check.header-case"]
-    },
-    {
-      "word": "for",
-      "in": "auth",
-      "group": "login origin",
-      "order": 2,
-      "follows": [
-        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "An origin beside the source's that the login's headers may go to; a request that names the login and goes to any other origin fails before it is sent.",
-      "codes": ["check.not-an-origin"]
-    },
-    {
-      "word": "header",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"slot": "data-name", "role": "the name of the header"},
-        {"sign": "="},
-        {"slot": "value", "role": "its value"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A header of the request.",
-      "codes": ["check.header-name", "check.header-case"]
-    },
-    {
-      "word": "signed",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"keyword": "by"},
-        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
-        {"sign": "."},
-        {"slot": "signer", "role": "the name of a signer of the provider"},
-        {"sign": "("},
-        {
-          "option": [
-            {
-              "repeat": [
-                {"slot": "signer-argument", "role": "an argument of the signer"}
-              ],
-              "separator": ","
-            }
-          ]
-        },
-        {"sign": ")"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header.",
-      "codes": ["model.duplicate-argument"]
-    },
-    {
-      "word": "body",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {
-          "choice": [
-            [
-              {"keyword": "form"}
-            ],
-            [
-              {"keyword": "text"}
-            ]
-          ]
-        },
-        {
-          "option": [
-            {"keyword": "sign"},
-            {"slot": "name", "role": "the name of an identity"},
-            {"keyword": "as"},
-            {"slot": "name", "role": "the name the signed grant is filled in under"}
-          ]
-        },
-        {"slot": "value", "role": "the body"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": ["part"],
-      "default": null,
-      "meaning": "The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name.",
-      "codes": ["check.unknown-identity", "lower.body-not-sent"]
-    },
-    {
-      "word": "part",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"slot": "data-name", "role": "the name of the part"},
-        {
-          "option": [
-            {"keyword": "file"},
-            {"slot": "value", "role": "the name of the file"}
-          ]
-        },
-        {"sign": "="},
-        {"slot": "value", "role": "its value"},
-        {
-          "option": [
-            {"keyword": "charset"},
-            {"slot": "string", "role": "the name of a charset; plain text"}
-          ]
-        }
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": ["body"],
-      "default": null,
-      "meaning": "A part of a multipart body; the parts of a request make one body.",
-      "codes": ["lower.unknown-charset", "lower.body-not-sent"]
-    },
-    {
-      "word": "retry",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"keyword": "while"},
-        {"slot": "number", "role": "a status code from 100 to 599"},
-        {"keyword": "every"},
-        {"slot": "duration", "role": "the wait before the request is sent again"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
-      "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
-    },
-    {
-      "word": "accept",
-      "in": "auth-request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {
-          "repeat": [
-            {"slot": "code", "role": "a status code, or a range of them"}
-          ],
-          "separator": ","
-        },
-        {
-          "option": [
-            {"keyword": "when"},
-            {"slot": "query", "role": "a value of the body"},
-            {"keyword": "is"},
-            {
-              "repeat": [
-                {"slot": "string", "role": "a value it may give; plain text"}
-              ],
-              "separator": ","
-            }
-          ]
-        }
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": "200",
-      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
-      "codes": ["model.out-of-range", "model.reversed-range"]
-    },
-    {
-      "word": "next",
-      "in": "auth-request",
-      "group": "login line",
-      "order": 1,
-      "follows": [
-        {"slot": "name", "role": "the name of the value"},
-        {"sign": "="},
-        {"slot": "query", "role": "the value, read from the response"}
-      ],
-      "required": false,
-      "repeats": true,
-      "excludes": [],
-      "default": null,
-      "meaning": "A value of the login, read from the response of its request; the requests after it and the login's headers see it.",
-      "codes": ["model.duplicate-next"]
-    },
-    {
-      "word": "expires",
-      "in": "auth-request",
-      "group": "login line",
-      "order": 1,
-      "follows": [
-        {"keyword": "after"},
-        {"slot": "query", "role": "how many seconds the headers hold"},
-        {"keyword": "seconds"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "How long the login's headers hold, read from the response; then the login runs again.",
-      "codes": []
-    },
-    {
       "word": "header",
       "in": "request",
       "group": "request line",
@@ -881,21 +442,6 @@
       "default": null,
       "meaning": "A header of the request.",
       "codes": ["check.header-name", "check.header-case"]
-    },
-    {
-      "word": "auth",
-      "in": "request",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"slot": "name", "role": "the name of a login"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists.",
-      "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
       "word": "signed",
@@ -971,22 +517,14 @@
             ]
           ]
         },
-        {
-          "option": [
-            {"keyword": "sign"},
-            {"slot": "name", "role": "the name of an identity"},
-            {"keyword": "as"},
-            {"slot": "name", "role": "the name the signed grant is filled in under"}
-          ]
-        },
         {"slot": "value", "role": "the body"}
       ],
       "required": false,
       "repeats": false,
       "excludes": ["part"],
       "default": null,
-      "meaning": "The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name.",
-      "codes": ["check.unknown-identity", "lower.body-not-sent"]
+      "meaning": "The body of a post or a put: a form or a text, filled in once.",
+      "codes": ["lower.body-not-sent"]
     },
     {
       "word": "part",
@@ -1201,21 +739,6 @@
       "default": null,
       "meaning": "A header of the request.",
       "codes": ["check.header-name", "check.header-case"]
-    },
-    {
-      "word": "auth",
-      "in": "feed",
-      "group": "request line",
-      "order": 0,
-      "follows": [
-        {"slot": "name", "role": "the name of a login"}
-      ],
-      "required": false,
-      "repeats": false,
-      "excludes": [],
-      "default": null,
-      "meaning": "The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists.",
-      "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
       "word": "signed",
@@ -1816,13 +1339,9 @@
   "codes": [
     {"code": "syntax.too-deep", "meaning": "Items and each blocks nested in one another deeper than 64."},
     {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
-    {"code": "model.duplicate-identity", "meaning": "Two identities with the same id."},
-    {"code": "model.duplicate-auth", "meaning": "Two logins with the same name."},
-    {"code": "model.duplicate-claim", "meaning": "Two claims of an identity with the same name."},
     {"code": "model.duplicate-argument", "meaning": "Two arguments of a call or of a signer, or two options of a fetcher, with the same name."},
     {"code": "model.duplicate-state", "meaning": "Two entries of the with block of a store with the same name."},
     {"code": "model.duplicate-item-variable", "meaning": "Two var lines of an items block with the same name."},
-    {"code": "model.duplicate-next", "meaning": "Two next lines of one login with the same name."},
     {"code": "model.out-of-range", "meaning": "A status code that is not from 100 to 599, a duration of zero, below zero or too long, or a number of a block of limits below 1 or too large."},
     {"code": "model.reversed-range", "meaning": "A range of status codes whose first is above its last."},
     {"code": "model.misplaced-term", "meaning": "A term that takes no input after a |."},
@@ -1831,8 +1350,6 @@
     {"code": "check.no-start-function", "meaning": "The start of the specification is not one of its functions."},
     {"code": "check.unknown-function", "meaning": "A call names a function the specification does not have."},
     {"code": "check.cycle", "meaning": "Functions the start function reaches call each other in a cycle."},
-    {"code": "check.unknown-identity", "meaning": "A signed body names an identity the specification does not have."},
-    {"code": "check.unknown-auth", "meaning": "A request names a login the specification does not have."},
     {"code": "check.more-than-one-items", "meaning": "A request has more than one items step directly in it."},
     {"code": "check.nested-items", "meaning": "An items step inside another items or an each, in its function or through calls."},
     {"code": "check.next-name", "meaning": "The next of a feed names another value than its start."},
@@ -1845,8 +1362,7 @@
     {"code": "check.reserved-name", "meaning": "key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification."},
     {"code": "check.name-taken", "meaning": "A name of a value that the function already sees."},
     {"code": "check.no-source", "meaning": "A URL written with / first, or a request signed by a signer of its own, in a specification without a source."},
-    {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its login or its own signer is not for."},
-    {"code": "check.not-an-origin", "meaning": "An origin a login lists with for that is not one."},
+    {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its own signer is not for."},
     {"code": "check.unreachable-function", "meaning": "A function no call path from the start function reaches; a warning."},
     {"code": "check.header-case", "meaning": "Two headers whose names differ only in case; a warning."},
     {"code": "check.too-large", "meaning": "A model larger than the checks follow."},
@@ -1865,7 +1381,6 @@
     {"code": "lower.retry-not-taken", "meaning": "A retry on a request that is not a get."},
     {"code": "lower.unknown-charset", "meaning": "A part that names a charset the JDK does not have."},
     {"code": "lower.out-of-range", "meaning": "A wait of a retry that does not fit a whole number of one unit."},
-    {"code": "lower.reserved-name", "meaning": "A claim named as one of the fields of its identity."},
     {"code": "variable.paging-unread", "meaning": "The URL of a feed does not read its paging value."}
   ]
 }

@@ -1,0 +1,2 @@
+1:1 [0-13] syntax.missing: the specification has no function (get, post, put, delete, feed), which it must have
+6:5 [88-92] spec.not-in-uses: 'post' is a word of the feature api, which the uses line does not name: a text names every feature it uses there, such as uses api 1

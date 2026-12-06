@@ -1,29 +1,23 @@
 specification ALTINN-TEST "Altinn 3" {
-  uses api 1, jq 1, regex 1
+  uses api 1, auth 1, jq 1, regex 1
   topic "altinn-test"
   parameter appId = setting 'ssb.altinn.appId'
 
   source "https://platform.tt02.altinn.no"
 
-  identity maskinporten jwt {
-    bundle   "ssb-test-certs"
-    issuer   setting 'maskinporten.clientId'
-    audience "https://ver2.maskinporten.no/"
-    scope    "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-    ttl      setting 'maskinporten.jwtGrant.expiration'
-    claim resource = "https://tt02.altinn.no/maskinporten-api/"
+  auth maskinporten oauth {
+    issuer "https://test.maskinporten.no/"
+    client id setting 'maskinporten.clientId'
+    client certificate "ssb-test-certs"
+    grant jwt bearer
+    scope "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+    resource "https://tt02.altinn.no/maskinporten-api/"
   }
 
   auth altinn {
-    post "https://ver2.maskinporten.no/token/api/v1/token" {
-      body form sign maskinporten as JWT_GRANT
-        "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-      next maskinportenToken = jq '.access_token'
-      expires after jq '.expires_in' seconds
-    }
     get "/authentication/api/v1/exchange/maskinporten" {
+      auth maskinporten
       header Content-Type = "plain/text"
-      header Authorization = "Bearer ${maskinportenToken}"
       next altinnToken = body
     }
     header Authorization = "Bearer ${altinnToken}"

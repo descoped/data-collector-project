@@ -34,7 +34,7 @@ class DiagnosticPlacesTest {
         assertEquals(List.of(), read.diagnostics());
         Specification model = read.specification();
         Specification withoutApi = new Specification(model.id(), model.name(), Map.of(), model.topic(),
-                model.parameters(), model.source(), model.identities(), model.logins(), model.functions(),
+                model.parameters(), model.source(), model.logins(), model.functions(),
                 model.start());
 
         List<Diagnostic> placed = DiagnosticPlaces.of(SpecificationCheck.of(withoutApi), read.sourceMap());

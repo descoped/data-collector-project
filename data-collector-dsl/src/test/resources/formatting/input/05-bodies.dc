@@ -1,0 +1,15 @@
+specification BODIES "Bodies" {
+  uses api 1, jq 1
+  topic "t"
+
+  post token "u" {
+    body form
+      "grant_type=client_credentials"
+    call next(token = jq '.access_token')
+  }
+
+  post plain "u" {
+    body text
+      "plain"
+  }
+}

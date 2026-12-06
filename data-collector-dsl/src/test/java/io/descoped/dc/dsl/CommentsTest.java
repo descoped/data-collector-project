@@ -5,8 +5,8 @@ import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
@@ -47,7 +47,7 @@ class CommentsTest {
     @Test
     void theFileWithEveryPlaceHoldsComments() {
         List<String> tokens = TokenWalk.lex(Texts.read(EVERY_PLACE));
-        assertEquals(79, tokens.stream().filter(token -> token.startsWith("//")).count());
+        assertEquals(80, tokens.stream().filter(token -> token.startsWith("//")).count());
     }
 
     @Test
@@ -87,8 +87,8 @@ class CommentsTest {
     void commentsBeforeAClosingBraceBelongToTheBlock() {
         Specification specification = Texts.valid(Texts.read(EVERY_PLACE)).tree().specification();
         List<Header> headers = specification.headers();
-        Identity identity = assertInstanceOf(Identity.class, headers.get(headers.size() - 2));
-        assertEquals("// before the closing brace of an identity", identity.close().comments().getFirst().text());
+        OAuth oauth = assertInstanceOf(OAuth.class, headers.get(headers.size() - 2));
+        assertEquals("// before the closing brace of an oauth login", oauth.close().comments().getFirst().text());
         Auth login = assertInstanceOf(Auth.class, headers.getLast());
         assertEquals("// before the closing brace of a login", login.close().comments().getFirst().text());
         AuthRequest request = login.requests().getFirst();

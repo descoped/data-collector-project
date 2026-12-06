@@ -4,6 +4,8 @@ Specification
   uses
     "api"
       FeatureVersion 1.0
+    "auth"
+      FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
   topic
@@ -20,58 +22,19 @@ Specification
       limits null
       limitsFor []
       signer null
-  identities
-    JwtIdentity
+  logins
+    OAuthLogin
       id "maskinporten"
-      bundle "ske-p12-certs"
       issuer
-        Setting "ssb.ske.freg.prod.clientId"
-      audience
         Template "https://maskinporten.no/"
+      clientId
+        Setting "ssb.ske.freg.prod.clientId"
+      clientCertificate "ske-p12-certs"
+      grant JWT_BEARER
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-      timeToLive
-        Setting "ssb.jwtGrant.expiration"
+      resources []
       claims {}
-  logins
-    Login
-      id "maskinporten"
-      requests
-        LoginRequest
-          method POST
-          url
-            Template "https://maskinporten.no/token/v1/token"
-          headers {}
-          signer null
-          body
-            Form
-              value
-                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-              sign
-                Sign
-                  identity "maskinporten"
-                  bind "JWT_GRANT"
-          retry null
-          accept []
-          next
-            Next
-              name "accessToken"
-              query
-                LanguageQuery
-                  language "jq"
-                  text ".access_token"
-                  input null
-                  bindings {}
-              add 0
-          expires
-            LanguageQuery
-              language "jq"
-              text ".expires_in"
-              input null
-              bindings {}
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
       origins []
   functions
     Request

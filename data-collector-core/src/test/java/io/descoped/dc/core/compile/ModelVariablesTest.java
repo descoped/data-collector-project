@@ -35,7 +35,7 @@ class ModelVariablesTest {
     static String specification(String headers, String functions) {
         return """
                 specification checked "variables" {
-                  uses api 1, jq 1, xpath 1, regex 1
+                  uses api 1, auth 1, jq 1, xpath 1, regex 1
                   topic "checked"
                 %s
                 %s}
@@ -491,24 +491,25 @@ class ModelVariablesTest {
                 """)));
     }
 
-    // a signed body: the grant is set under its name for the body, and the identity reads the request's names
+    // an oauth login sees the parameters of the specification only
     @Test
-    void aSignedBody() {
+    void anOAuthLoginSeesTheParameters() {
         String text = specification("""
                 parameter clientId = "client"
-                identity grant jwt {
-                  bundle   "bundle"
-                  issuer   "${clientId}"
-                  audience "https://audience.test/"
-                  scope    "scope"
-                  ttl      "${ttl}"
+                source "https://source.test"
+                auth grant oauth {
+                  issuer "https://issuer.test/"
+                  client id "${clientId}"
+                  client certificate "bundle"
+                  grant jwt bearer
+                  scope "${scope}"
                 }
                 """, """
-                post start "https://source.test/token" {
-                  body form sign grant as JWT "assertion=${JWT}"
+                get start "https://source.test/list" {
+                  auth grant
                 }
                 """);
-        assertAt(START.part("body").part("sign"), "timeToLive", only(text, "ttl"));
+        assertAt(StepAddress.login("grant"), "scope", only(text, "scope"));
     }
 
     // a login sees the parameters of the specification and the next values of its requests before it; never a name of

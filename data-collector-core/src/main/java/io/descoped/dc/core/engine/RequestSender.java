@@ -72,7 +72,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * does one signed by a signer of its own that does not go to the source's origin; any other request to another origin
  * is sent with its own headers alone. A specification without a source sends the worker's headers with every request.
  * A request of a login goes where it says and carries its own lines alone: its headers, its body and its own signer,
- * never the source's headers, the worker's or the source's signer.
+ * and the headers of the login it names, which go to that login's origins only, never the source's headers, the
+ * worker's or the source's signer. An {@code oauth} login's requests (its issuer's metadata and its token endpoint)
+ * go the same way.
  * <p>
  * A signer ({@code signed by}, the request's own or else the source's) is called before each attempt, after the
  * attempt has its place among those the source allows, with the request as it will be sent; the headers it gives are
@@ -216,9 +218,9 @@ final class RequestSender {
     }
 
     /**
-     * Sends a request of a login, with its own lines alone.
+     * Sends a request of a login, with its own lines alone, and the headers of the login it names, if any.
      *
-     * @param function  the request, as a function with no login
+     * @param function  the request, as a function
      * @param variables its variables
      * @param retry     the {@code retry while} rule it follows, or {@code null}
      * @return the answer, accepted
@@ -293,6 +295,9 @@ final class RequestSender {
         List<Map.Entry<String, String>> own = new ArrayList<>();
         fill(own, variables, function.headers(), "headers");
         String url = url(values.fill(function.url(), variables, "url"));
+        if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
+            throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
+        }
         if (ofALogin) {
             return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true);
         }
@@ -306,9 +311,6 @@ final class RequestSender {
             } else {
                 workerHeaders.forEach((name, written) -> written.forEach(value -> shared.add(header(name, value))));
             }
-        }
-        if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
-            throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         Signer signer = function.signer();
         if (signer != null && !toSource) {

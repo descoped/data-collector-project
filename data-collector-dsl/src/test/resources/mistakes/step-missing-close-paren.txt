@@ -1,1 +1,1 @@
-24:5 [565-566] syntax.expected: expected ',' or ')' after an argument, found '}'
+24:5 [593-594] syntax.expected: expected ',' or ')' after an argument, found '}'

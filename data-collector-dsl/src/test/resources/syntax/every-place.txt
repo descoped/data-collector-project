@@ -1,538 +1,537 @@
-SpecificationFile 0-4633 1:1
-  specification Specification 145-4557 5:1
+SpecificationFile 0-4757 1:1
+  specification Specification 145-4681 5:1
     trivia blankLines=0
       before Comment 0-57 1:1 text="// A specification with a comment in every kind of place." blankLinesBefore=0
       before Comment 58-94 2:1 text="// Two lines at the top of the file." blankLinesBefore=0
       before Comment 96-144 4:1 text="// After a blank line, before the specification." blankLinesBefore=1
       inner afterToken=3 Comment 181-228 5:37 text="// after the opening brace of the specification" blankLinesBefore=0
-      lineEnd Comment 4558-4605 113:3 text="// after the closing brace of the specification" blankLinesBefore=0
+      lineEnd Comment 4682-4729 115:3 text="// after the closing brace of the specification" blankLinesBefore=0
     id Name 159-167 5:15 text="COMMENTS" written="COMMENTS"
     name StringLiteral 168-178 5:24 written="\"Comments\""
       parts
         TextPart 169-177 5:25 written="Comments" text="Comments"
-    uses Uses 231-264 6:3
+    uses Uses 231-272 6:3
       features
         FeatureUse 236-241 6:8
           feature Name 236-239 6:8 text="api" written="api"
           version VersionLiteral 240-241 6:12 written="1" major=1 minor=0
-        FeatureUse 243-247 6:15
-          feature Name 243-245 6:15 text="jq" written="jq"
-          version VersionLiteral 246-247 6:18 written="1" major=1 minor=0
-        FeatureUse 249-255 6:21
-          feature Name 249-253 6:21 text="hmac" written="hmac"
+        FeatureUse 243-249 6:15
+          feature Name 243-247 6:15 text="auth" written="auth"
+          version VersionLiteral 248-249 6:20 written="1" major=1 minor=0
+        FeatureUse 251-255 6:23
+          feature Name 251-253 6:23 text="jq" written="jq"
           version VersionLiteral 254-255 6:26 written="1" major=1 minor=0
-        FeatureUse 257-264 6:29
-          feature Name 257-262 6:29 text="files" written="files"
-          version VersionLiteral 263-264 6:35 written="1" major=1 minor=0
+        FeatureUse 257-263 6:29
+          feature Name 257-261 6:29 text="hmac" written="hmac"
+          version VersionLiteral 262-263 6:34 written="1" major=1 minor=0
+        FeatureUse 265-272 6:37
+          feature Name 265-270 6:37 text="files" written="files"
+          version VersionLiteral 271-272 6:43 written="1" major=1 minor=0
     headers
-      Topic 289-305 8:3
+      Topic 297-313 8:3
         trivia blankLines=0
-          before Comment 267-286 7:3 text="// before the topic" blankLinesBefore=0
-          lineEnd Comment 306-332 8:20 text="// at the end of the topic" blankLinesBefore=0
-        topic StringLiteral 295-305 8:9 written="\"comments\""
+          before Comment 275-294 7:3 text="// before the topic" blankLinesBefore=0
+          lineEnd Comment 314-340 8:20 text="// at the end of the topic" blankLinesBefore=0
+        topic StringLiteral 303-313 8:9 written="\"comments\""
           parts
-            TextPart 296-304 8:10 written="comments" text="comments"
-      Source 335-783 9:3
+            TextPart 304-312 8:10 written="comments" text="comments"
+      Source 343-791 9:3
         trivia blankLines=0
-          inner afterToken=2 Comment 370-410 9:38 text="// after the opening brace of the source" blankLinesBefore=0
-          lineEnd Comment 784-824 19:5 text="// after the closing brace of the source" blankLinesBefore=0
-        url StringLiteral 342-367 9:10 written="\"https://example.org/api\""
+          inner afterToken=2 Comment 378-418 9:38 text="// after the opening brace of the source" blankLinesBefore=0
+          lineEnd Comment 792-832 19:5 text="// after the closing brace of the source" blankLinesBefore=0
+        url StringLiteral 350-375 9:10 written="\"https://example.org/api\""
           parts
-            TextPart 343-366 9:11 written="https://example.org/api" text="https://example.org/api"
+            TextPart 351-374 9:11 written="https://example.org/api" text="https://example.org/api"
         lines
-          HeaderLine 415-480 10:5
+          HeaderLine 423-488 10:5
             trivia blankLines=0
-              inner afterToken=2 Comment 431-455 10:21 text="// after the equals sign" blankLinesBefore=0
-            name Name 422-428 10:12 text="accept" written="accept"
-            value StringLiteral 462-480 11:7 written="\"application/json\""
+              inner afterToken=2 Comment 439-463 10:21 text="// after the equals sign" blankLinesBefore=0
+            name Name 430-436 10:12 text="accept" written="accept"
+            value StringLiteral 470-488 11:7 written="\"application/json\""
               parts
-                TextPart 463-479 11:8 written="application/json" text="application/json"
-          SignedBy 485-647 12:5
+                TextPart 471-487 11:8 written="application/json" text="application/json"
+          SignedBy 493-655 12:5
             trivia blankLines=0
-              inner afterToken=5 Comment 508-552 12:28 text="// after the opening parenthesis of a signer" blankLinesBefore=0
-              inner afterToken=9 Comment 572-604 13:20 text="// after an argument of a signer" blankLinesBefore=0
-              lineEnd Comment 648-665 15:7 text="// after a signer" blankLinesBefore=0
-            provider Name 495-499 12:15 text="hmac" written="hmac"
-            signer Name 500-506 12:20 text="sha256" written="sha256"
+              inner afterToken=5 Comment 516-560 12:28 text="// after the opening parenthesis of a signer" blankLinesBefore=0
+              inner afterToken=9 Comment 580-612 13:20 text="// after an argument of a signer" blankLinesBefore=0
+              lineEnd Comment 656-673 15:7 text="// after a signer" blankLinesBefore=0
+            provider Name 503-507 12:15 text="hmac" written="hmac"
+            signer Name 508-514 12:20 text="sha256" written="sha256"
             arguments
-              SignerArgument 559-570 13:7
-                name Name 559-564 13:7 text="keyId" written="keyId"
-                value RawLiteral 567-570 13:15 written="'k'" text="k"
-              SignerArgument 611-641 14:7
-                name Name 611-617 14:7 text="secret" written="secret"
-                value SettingValue 620-641 14:16
-                  name RawLiteral 628-641 14:24 written="'hmac.secret'" text="hmac.secret"
-          Certificate 670-733 16:5
+              SignerArgument 567-578 13:7
+                name Name 567-572 13:7 text="keyId" written="keyId"
+                value RawLiteral 575-578 13:15 written="'k'" text="k"
+              SignerArgument 619-649 14:7
+                name Name 619-625 14:7 text="secret" written="secret"
+                value SettingValue 628-649 14:16
+                  name RawLiteral 636-649 14:24 written="'hmac.secret'" text="hmac.secret"
+          Certificate 678-741 16:5
             trivia blankLines=0
-              inner afterToken=0 Comment 682-718 16:17 text="// after a word on a line of its own" blankLinesBefore=0
-            bundle StringLiteral 725-733 17:7 written="\"bundle\""
+              inner afterToken=0 Comment 690-726 16:17 text="// after a word on a line of its own" blankLinesBefore=0
+            bundle StringLiteral 733-741 17:7 written="\"bundle\""
               parts
-                TextPart 726-732 17:8 written="bundle" text="bundle"
+                TextPart 734-740 17:8 written="bundle" text="bundle"
         close blankLines=0
-          before Comment 738-779 18:5 text="// before the closing brace of the source" blankLinesBefore=0
-      Parameter 889-909 24:3
+          before Comment 746-787 18:5 text="// before the closing brace of the source" blankLinesBefore=0
+      Parameter 897-917 24:3
         trivia blankLines=1
-          before Comment 829-885 22:3 text="// two blank lines before this comment, and one after it" blankLinesBefore=2
-          lineEnd Comment 910-924 24:24 text="// a parameter" blankLinesBefore=0
-        name Name 899-904 24:13 text="plain" written="plain"
-        value StringLiteral 907-909 24:21 written="\"\""
+          before Comment 837-893 22:3 text="// two blank lines before this comment, and one after it" blankLinesBefore=2
+          lineEnd Comment 918-932 24:24 text="// a parameter" blankLinesBefore=0
+        name Name 907-912 24:13 text="plain" written="plain"
+        value StringLiteral 915-917 24:21 written="\"\""
           parts []
-      Parameter 927-968 25:3
+      Parameter 935-976 25:3
         trivia blankLines=0
-          lineEnd Comment 969-1012 25:45 text="// a string with // inside is not a comment" blankLinesBefore=0
-        name Name 937-940 25:13 text="url" written="url"
-        value StringLiteral 943-968 25:19 written="\"https://example.org/api\""
+          lineEnd Comment 977-1020 25:45 text="// a string with // inside is not a comment" blankLinesBefore=0
+        name Name 945-948 25:13 text="url" written="url"
+        value StringLiteral 951-976 25:19 written="\"https://example.org/api\""
           parts
-            TextPart 944-967 25:20 written="https://example.org/api" text="https://example.org/api"
-      Parameter 1015-1047 26:3
+            TextPart 952-975 25:20 written="https://example.org/api" text="https://example.org/api"
+      Parameter 1023-1055 26:3
         trivia blankLines=0
-          lineEnd Comment 1048-1064 26:36 text="// after a value" blankLinesBefore=0
-        name Name 1025-1030 26:13 text="first" written="first"
-        value StringLiteral 1033-1047 26:21 written="\"//no comment\""
+          lineEnd Comment 1056-1072 26:36 text="// after a value" blankLinesBefore=0
+        name Name 1033-1038 26:13 text="first" written="first"
+        value StringLiteral 1041-1055 26:21 written="\"//no comment\""
           parts
-            TextPart 1034-1046 26:22 written="//no comment" text="//no comment"
-      Identity 1068-1381 28:3
+            TextPart 1042-1054 26:22 written="//no comment" text="//no comment"
+      OAuth 1076-1461 28:3
         trivia blankLines=1
-          inner afterToken=3 Comment 1089-1130 28:24 text="// after the opening brace of an identity" blankLinesBefore=0
-          lineEnd Comment 1382-1423 37:5 text="// after the closing brace of an identity" blankLinesBefore=0
-        name Name 1077-1082 28:12 text="grant" written="grant"
+          inner afterToken=3 Comment 1095-1139 28:22 text="// after the opening brace of an oauth login" blankLinesBefore=0
+          lineEnd Comment 1462-1506 38:5 text="// after the closing brace of an oauth login" blankLinesBefore=0
+        name Name 1081-1086 28:8 text="grant" written="grant"
         lines
-          Bundle 1135-1150 29:5
+          Issuer 1144-1173 29:5
             trivia blankLines=0
-              lineEnd Comment 1151-1170 29:21 text="// after the bundle" blankLinesBefore=0
-            bundle StringLiteral 1142-1150 29:12 written="\"bundle\""
+              lineEnd Comment 1174-1193 29:35 text="// after the issuer" blankLinesBefore=0
+            value StringLiteral 1151-1173 29:12 written="\"https://example.org/\""
               parts
-                TextPart 1143-1149 29:13 written="bundle" text="bundle"
-          Issuer 1175-1195 30:5
-            value StringLiteral 1182-1195 30:12 written="\"${clientId}\""
+                TextPart 1152-1172 29:13 written="https://example.org/" text="https://example.org/"
+          ClientId 1198-1221 30:5
+            value StringLiteral 1208-1221 30:15 written="\"${clientId}\""
               parts
-                Placeholder 1183-1194 30:13 written="${clientId}"
-                  name Name 1185-1193 30:15 text="clientId" written="clientId"
+                Placeholder 1209-1220 30:16 written="${clientId}"
+                  name Name 1211-1219 30:18 text="clientId" written="clientId"
                   call null
-          Audience 1227-1258 32:5
+          ClientCertificate 1263-1290 32:5
             trivia blankLines=0
-              before Comment 1200-1222 31:5 text="// before the audience" blankLinesBefore=0
-            value StringLiteral 1236-1258 32:14 written="\"https://example.org/\""
+              before Comment 1226-1258 31:5 text="// before the client certificate" blankLinesBefore=0
+            bundle StringLiteral 1282-1290 32:24 written="\"bundle\""
               parts
-                TextPart 1237-1257 32:15 written="https://example.org/" text="https://example.org/"
-          Scope 1263-1275 33:5
-            value StringLiteral 1269-1275 33:11 written="\"read\""
+                TextPart 1283-1289 32:25 written="bundle" text="bundle"
+          Grant 1295-1311 33:5 kind=JWT_BEARER
+          Scope 1316-1328 34:5
+            value StringLiteral 1322-1328 34:11 written="\"read\""
               parts
-                TextPart 1270-1274 33:12 written="read" text="read"
-          TimeToLive 1280-1288 34:5
-            value StringLiteral 1284-1288 34:9 written="\"30\""
+                TextPart 1323-1327 34:12 written="read" text="read"
+          Resource 1333-1367 35:5
+            value StringLiteral 1342-1367 35:14 written="\"https://example.org/api\""
               parts
-                TextPart 1285-1287 34:10 written="30" text="30"
-          Claim 1293-1313 35:5
+                TextPart 1343-1366 35:15 written="https://example.org/api" text="https://example.org/api"
+          Claim 1372-1390 36:5
             trivia blankLines=0
-              lineEnd Comment 1314-1330 35:26 text="// after a claim" blankLinesBefore=0
-            name Name 1299-1307 35:11 text="resource" written="resource"
-            value StringLiteral 1310-1313 35:22 written="\"r\""
+              lineEnd Comment 1391-1407 36:24 text="// after a claim" blankLinesBefore=0
+            name Name 1378-1384 36:11 text="tenant" written="tenant"
+            value StringLiteral 1387-1390 36:20 written="\"t\""
               parts
-                TextPart 1311-1312 35:23 written="r" text="r"
+                TextPart 1388-1389 36:21 written="t" text="t"
         close blankLines=0
-          before Comment 1335-1377 36:5 text="// before the closing brace of an identity" blankLinesBefore=0
-      Auth 1427-2119 39:3
+          before Comment 1412-1457 37:5 text="// before the closing brace of an oauth login" blankLinesBefore=0
+      Auth 1510-2257 40:3
         trivia blankLines=1
-          inner afterToken=2 Comment 1440-1477 39:16 text="// after the opening brace of a login" blankLinesBefore=0
-        name Name 1432-1437 39:8 text="login" written="login"
+          inner afterToken=2 Comment 1523-1560 40:16 text="// after the opening brace of a login" blankLinesBefore=0
+        name Name 1515-1520 40:8 text="login" written="login"
         requests
-          AuthRequest 1519-1881 41:5 method=POST
+          AuthRequest 1602-2019 42:5 method=POST
             trivia blankLines=0
-              before Comment 1482-1514 40:5 text="// before the request of a login" blankLinesBefore=0
-              inner afterToken=2 Comment 1541-1591 41:27 text="// after the opening brace of a request of a login" blankLinesBefore=0
-              lineEnd Comment 1882-1932 48:7 text="// after the closing brace of a request of a login" blankLinesBefore=0
-            url StringLiteral 1524-1538 41:10 written="\"${url}/token\""
+              before Comment 1565-1597 41:5 text="// before the request of a login" blankLinesBefore=0
+              inner afterToken=2 Comment 1624-1674 42:27 text="// after the opening brace of a request of a login" blankLinesBefore=0
+              lineEnd Comment 2020-2070 50:7 text="// after the closing brace of a request of a login" blankLinesBefore=0
+            url StringLiteral 1607-1621 42:10 written="\"${url}/token\""
               parts
-                Placeholder 1525-1531 41:11 written="${url}"
-                  name Name 1527-1530 41:13 text="url" written="url"
+                Placeholder 1608-1614 42:11 written="${url}"
+                  name Name 1610-1613 42:13 text="url" written="url"
                   call null
-                TextPart 1531-1537 41:17 written="/token" text="/token"
+                TextPart 1614-1620 42:17 written="/token" text="/token"
             lines
-              Body 1598-1652 42:7 encoding=FORM
-                sign Sign 1608-1625 42:17
-                  identity Name 1613-1618 42:22 text="grant" written="grant"
-                  variable Name 1622-1625 42:31 text="JWT" written="JWT"
-                value StringLiteral 1634-1652 43:9 written="\"assertion=${JWT}\""
-                  parts
-                    TextPart 1635-1645 43:10 written="assertion=" text="assertion="
-                    Placeholder 1645-1651 43:20 written="${JWT}"
-                      name Name 1647-1650 43:22 text="JWT" written="JWT"
-                      call null
-            steps
-              Next 1659-1690 44:7
+              RequestAuth 1681-1691 43:7
                 trivia blankLines=0
-                  lineEnd Comment 1691-1717 44:39 text="// after a next of a login" blankLinesBefore=0
-                name Name 1664-1669 44:12 text="token" written="token"
-                query Query 1672-1690 44:20
+                  lineEnd Comment 1692-1734 43:18 text="// after the login of a request of a login" blankLinesBefore=0
+                name Name 1686-1691 43:12 text="grant" written="grant"
+              Body 1741-1790 44:7 encoding=FORM
+                value StringLiteral 1759-1790 45:9 written="\"grant_type=client_credentials\""
+                  parts
+                    TextPart 1760-1789 45:10 written="grant_type=client_credentials" text="grant_type=client_credentials"
+            steps
+              Next 1797-1828 46:7
+                trivia blankLines=0
+                  lineEnd Comment 1829-1855 46:39 text="// after a next of a login" blankLinesBefore=0
+                name Name 1802-1807 46:12 text="token" written="token"
+                query Query 1810-1828 46:20
                   terms
-                    LanguageTerm 1672-1690 44:20
-                      language Name 1672-1674 44:20 text="jq" written="jq"
-                      text RawLiteral 1675-1690 44:23 written="'.access_token'" text=".access_token"
+                    LanguageTerm 1810-1828 46:20
+                      language Name 1810-1812 46:20 text="jq" written="jq"
+                      text RawLiteral 1813-1828 46:23 written="'.access_token'" text=".access_token"
                       bindings []
                 offset null
-              Expires 1724-1800 45:7
+              Expires 1862-1938 47:7
                 trivia blankLines=0
-                  inner afterToken=3 Comment 1755-1784 45:38 text="// after the query of expires" blankLinesBefore=0
-                  lineEnd Comment 1801-1817 46:17 text="// after seconds" blankLinesBefore=0
-                seconds Query 1738-1754 45:21
+                  inner afterToken=3 Comment 1893-1922 47:38 text="// after the query of expires" blankLinesBefore=0
+                  lineEnd Comment 1939-1955 48:17 text="// after seconds" blankLinesBefore=0
+                seconds Query 1876-1892 47:21
                   terms
-                    LanguageTerm 1738-1754 45:21
-                      language Name 1738-1740 45:21 text="jq" written="jq"
-                      text RawLiteral 1741-1754 45:24 written="'.expires_in'" text=".expires_in"
+                    LanguageTerm 1876-1892 47:21
+                      language Name 1876-1878 47:21 text="jq" written="jq"
+                      text RawLiteral 1879-1892 47:24 written="'.expires_in'" text=".expires_in"
                       bindings []
             close blankLines=0
-              before Comment 1824-1875 47:7 text="// before the closing brace of a request of a login" blankLinesBefore=0
+              before Comment 1962-2013 49:7 text="// before the closing brace of a request of a login" blankLinesBefore=0
         headers
-          HeaderLine 1937-1977 49:5
+          HeaderLine 2075-2115 51:5
             trivia blankLines=0
-              lineEnd Comment 1978-2006 49:46 text="// after a header of a login" blankLinesBefore=0
-            name Name 1944-1957 49:12 text="Authorization" written="Authorization"
-            value StringLiteral 1960-1977 49:28 written="\"Bearer ${token}\""
+              lineEnd Comment 2116-2144 51:46 text="// after a header of a login" blankLinesBefore=0
+            name Name 2082-2095 51:12 text="Authorization" written="Authorization"
+            value StringLiteral 2098-2115 51:28 written="\"Bearer ${token}\""
               parts
-                TextPart 1961-1968 49:29 written="Bearer " text="Bearer "
-                Placeholder 1968-1976 49:36 written="${token}"
-                  name Name 1970-1975 49:38 text="token" written="token"
+                TextPart 2099-2106 51:29 written="Bearer " text="Bearer "
+                Placeholder 2106-2114 51:36 written="${token}"
+                  name Name 2108-2113 51:38 text="token" written="token"
                   call null
         origins
-          LoginOrigin 2011-2042 50:5
+          LoginOrigin 2149-2180 52:5
             trivia blankLines=0
-              lineEnd Comment 2043-2072 50:37 text="// after an origin of a login" blankLinesBefore=0
-            origin StringLiteral 2015-2042 50:9 written="\"https://files.example.org\""
+              lineEnd Comment 2181-2210 52:37 text="// after an origin of a login" blankLinesBefore=0
+            origin StringLiteral 2153-2180 52:9 written="\"https://files.example.org\""
               parts
-                TextPart 2016-2041 50:10 written="https://files.example.org" text="https://files.example.org"
+                TextPart 2154-2179 52:10 written="https://files.example.org" text="https://files.example.org"
         close blankLines=0
-          before Comment 2077-2115 51:5 text="// before the closing brace of a login" blankLinesBefore=0
+          before Comment 2215-2253 53:5 text="// before the closing brace of a login" blankLinesBefore=0
     functions
-      Request 2123-2857 54:3 method=POST
+      Request 2261-2981 56:3 method=POST
         trivia blankLines=1
-        name Name 2128-2133 54:8 text="token" written="token"
+        name Name 2266-2271 56:8 text="token" written="token"
         parameters []
-        url StringLiteral 2134-2148 54:14 written="\"${url}/token\""
+        url StringLiteral 2272-2286 56:14 written="\"${url}/token\""
           parts
-            Placeholder 2135-2141 54:15 written="${url}"
-              name Name 2137-2140 54:17 text="url" written="url"
+            Placeholder 2273-2279 56:15 written="${url}"
+              name Name 2275-2278 56:17 text="url" written="url"
               call null
-            TextPart 2141-2147 54:21 written="/token" text="/token"
+            TextPart 2279-2285 56:21 written="/token" text="/token"
         lines
-          Body 2155-2260 55:5 encoding=FORM
+          Body 2293-2384 57:5 encoding=FORM
             trivia blankLines=0
-              inner afterToken=5 Comment 2183-2235 55:33 text="// after the sign, before the value on the next line" blankLinesBefore=0
-            sign Sign 2165-2182 55:15
-              identity Name 2170-2175 55:20 text="grant" written="grant"
-              variable Name 2179-2182 55:29 text="JWT" written="JWT"
-            value StringLiteral 2242-2260 56:7 written="\"assertion=${JWT}\""
+              inner afterToken=1 Comment 2303-2359 57:15 text="// after the encoding, before the value on the next line" blankLinesBefore=0
+            value StringLiteral 2366-2384 58:7 written="\"assertion=${JWT}\""
               parts
-                TextPart 2243-2253 56:8 written="assertion=" text="assertion="
-                Placeholder 2253-2259 56:18 written="${JWT}"
-                  name Name 2255-2258 56:20 text="JWT" written="JWT"
+                TextPart 2367-2377 58:8 written="assertion=" text="assertion="
+                Placeholder 2377-2383 58:18 written="${JWT}"
+                  name Name 2379-2382 58:20 text="JWT" written="JWT"
                   call null
-          Retry 2265-2290 57:5
+          Retry 2389-2414 59:5
             trivia blankLines=0
-              lineEnd Comment 2291-2307 57:31 text="// after a retry" blankLinesBefore=0
-            status IntegerLiteral 2277-2280 57:17 written="404" value=404
-            every DurationLiteral 2287-2290 57:27 written="15s" amount=15 unit="s"
-          FetchWith 2312-2447 58:5
+              lineEnd Comment 2415-2431 59:31 text="// after a retry" blankLinesBefore=0
+            status IntegerLiteral 2401-2404 59:17 written="404" value=404
+            every DurationLiteral 2411-2414 59:27 written="15s" amount=15 unit="s"
+          FetchWith 2436-2571 60:5
             trivia blankLines=0
-              inner afterToken=3 Comment 2330-2375 58:23 text="// after the opening parenthesis of a fetcher" blankLinesBefore=0
-              inner afterToken=7 Comment 2397-2428 59:22 text="// after an option of a fetcher" blankLinesBefore=0
-              lineEnd Comment 2448-2466 61:7 text="// after a fetcher" blankLinesBefore=0
-            fetcher Name 2323-2328 58:16 text="files" written="files"
+              inner afterToken=3 Comment 2454-2499 60:23 text="// after the opening parenthesis of a fetcher" blankLinesBefore=0
+              inner afterToken=7 Comment 2521-2552 61:22 text="// after an option of a fetcher" blankLinesBefore=0
+              lineEnd Comment 2572-2590 63:7 text="// after a fetcher" blankLinesBefore=0
+            fetcher Name 2447-2452 60:16 text="files" written="files"
             options
-              FetchOption 2382-2395 59:7
-                name Name 2382-2386 59:7 text="root" written="root"
-                value RawLiteral 2389-2395 59:14 written="'site'" text="site"
-              FetchOption 2435-2441 60:7
-                name Name 2435-2441 60:7 text="strict" written="strict"
+              FetchOption 2506-2519 61:7
+                name Name 2506-2510 61:7 text="root" written="root"
+                value RawLiteral 2513-2519 61:14 written="'site'" text="site"
+              FetchOption 2559-2565 62:7
+                name Name 2559-2565 62:7 text="strict" written="strict"
                 value null
-          Accept 2471-2525 62:5
+          Accept 2595-2649 64:5
             trivia blankLines=0
-              lineEnd Comment 2526-2544 62:60 text="// after an accept" blankLinesBefore=0
+              lineEnd Comment 2650-2668 64:60 text="// after an accept" blankLinesBefore=0
             codes
-              Code 2478-2481 62:12
-                from IntegerLiteral 2478-2481 62:12 written="200" value=200
+              Code 2602-2605 64:12
+                from IntegerLiteral 2602-2605 64:12 written="200" value=200
                 to null
-              Code 2483-2491 62:17
-                from IntegerLiteral 2483-2486 62:17 written="202" value=202
-                to IntegerLiteral 2488-2491 62:22 written="206" value=206
-            when Query 2497-2509 62:31
+              Code 2607-2615 64:17
+                from IntegerLiteral 2607-2610 64:17 written="202" value=202
+                to IntegerLiteral 2612-2615 64:22 written="206" value=206
+            when Query 2621-2633 64:31
               terms
-                LanguageTerm 2497-2509 62:31
-                  language Name 2497-2499 62:31 text="jq" written="jq"
-                  text RawLiteral 2500-2509 62:34 written="'.status'" text=".status"
+                LanguageTerm 2621-2633 64:31
+                  language Name 2621-2623 64:31 text="jq" written="jq"
+                  text RawLiteral 2624-2633 64:34 written="'.status'" text=".status"
                   bindings []
             values
-              StringLiteral 2513-2517 62:47 written="\"ok\""
+              StringLiteral 2637-2641 64:47 written="\"ok\""
                 parts
-                  TextPart 2514-2516 62:48 written="ok" text="ok"
-              StringLiteral 2519-2525 62:53 written="\"done\""
+                  TextPart 2638-2640 64:48 written="ok" text="ok"
+              StringLiteral 2643-2649 64:53 written="\"done\""
                 parts
-                  TextPart 2520-2524 62:54 written="done" text="done"
+                  TextPart 2644-2648 64:54 written="done" text="done"
         steps
-          Call 2549-2790 63:5
+          Call 2673-2914 65:5
             trivia blankLines=0
-              inner afterToken=2 Comment 2560-2592 63:16 text="// after the opening parenthesis" blankLinesBefore=0
-              inner afterToken=2 Comment 2599-2627 64:7 text="// before the first argument" blankLinesBefore=0
-              inner afterToken=7 Comment 2668-2709 65:41 text="// after the first argument and its comma" blankLinesBefore=0
-              inner afterToken=11 Comment 2730-2758 66:21 text="// after the second argument" blankLinesBefore=0
-              inner afterToken=12 Comment 2769-2784 67:11 text="// a name alone" blankLinesBefore=0
-              lineEnd Comment 2791-2808 68:7 text="// after the call" blankLinesBefore=0
-            function Name 2554-2558 63:10 text="page" written="page"
+              inner afterToken=2 Comment 2684-2716 65:16 text="// after the opening parenthesis" blankLinesBefore=0
+              inner afterToken=2 Comment 2723-2751 66:7 text="// before the first argument" blankLinesBefore=0
+              inner afterToken=7 Comment 2792-2833 67:41 text="// after the first argument and its comma" blankLinesBefore=0
+              inner afterToken=11 Comment 2854-2882 68:21 text="// after the second argument" blankLinesBefore=0
+              inner afterToken=12 Comment 2893-2908 69:11 text="// a name alone" blankLinesBefore=0
+              lineEnd Comment 2915-2932 70:7 text="// after the call" blankLinesBefore=0
+            function Name 2678-2682 65:10 text="page" written="page"
             arguments
-              Argument 2634-2666 65:7
-                name Name 2634-2645 65:7 text="accessToken" written="accessToken"
-                query Query 2648-2666 65:21
+              Argument 2758-2790 67:7
+                name Name 2758-2769 67:7 text="accessToken" written="accessToken"
+                query Query 2772-2790 67:21
                   terms
-                    LanguageTerm 2648-2666 65:21
-                      language Name 2648-2650 65:21 text="jq" written="jq"
-                      text RawLiteral 2651-2666 65:24 written="'.access_token'" text=".access_token"
+                    LanguageTerm 2772-2790 67:21
+                      language Name 2772-2774 67:21 text="jq" written="jq"
+                      text RawLiteral 2775-2790 67:24 written="'.access_token'" text=".access_token"
                       bindings []
-              Argument 2716-2728 66:7
-                name Name 2716-2721 66:7 text="other" written="other"
-                query Query 2724-2728 66:15
+              Argument 2840-2852 68:7
+                name Name 2840-2845 68:7 text="other" written="other"
+                query Query 2848-2852 68:15
                   terms
-                    BodyTerm 2724-2728 66:15
-              Argument 2765-2768 67:7
-                name Name 2765-2768 67:7 text="url" written="url"
+                    BodyTerm 2848-2852 68:15
+              Argument 2889-2892 69:7
+                name Name 2889-2892 69:7 text="url" written="url"
                 query null
         close blankLines=0
-          before Comment 2813-2853 69:5 text="// before the closing brace of a request" blankLinesBefore=0
-      Feed 2861-4266 72:3
+          before Comment 2937-2977 71:5 text="// before the closing brace of a request" blankLinesBefore=0
+      Feed 2985-4390 74:3
         trivia blankLines=1
-          inner afterToken=10 Comment 2923-2959 72:65 text="// after the opening brace of a feed" blankLinesBefore=0
-        name Name 2866-2870 72:8 text="page" written="page"
+          inner afterToken=10 Comment 3047-3083 74:65 text="// after the opening brace of a feed" blankLinesBefore=0
+        name Name 2990-2994 74:8 text="page" written="page"
         parameters
-          Name 2871-2882 72:13 text="accessToken" written="accessToken"
-          Name 2884-2889 72:26 text="other" written="other"
-          Name 2891-2894 72:33 text="url" written="url"
-        url StringLiteral 2896-2920 72:38 written="\"/page?from=${fromPage}\""
+          Name 2995-3006 74:13 text="accessToken" written="accessToken"
+          Name 3008-3013 74:26 text="other" written="other"
+          Name 3015-3018 74:33 text="url" written="url"
+        url StringLiteral 3020-3044 74:38 written="\"/page?from=${fromPage}\""
           parts
-            TextPart 2897-2908 72:39 written="/page?from=" text="/page?from="
-            Placeholder 2908-2919 72:50 written="${fromPage}"
-              name Name 2910-2918 72:52 text="fromPage" written="fromPage"
+            TextPart 3021-3032 74:39 written="/page?from=" text="/page?from="
+            Placeholder 3032-3043 74:50 written="${fromPage}"
+              name Name 3034-3042 74:52 text="fromPage" written="fromPage"
               call null
         lines
-          RequestAuth 2964-2974 73:5
+          RequestAuth 3088-3098 75:5
             trivia blankLines=0
-              lineEnd Comment 2975-3002 73:16 text="// after the auth of a feed" blankLinesBefore=0
-            name Name 2969-2974 73:10 text="login" written="login"
-          SignedBy 3007-3067 74:5
+              lineEnd Comment 3099-3126 75:16 text="// after the auth of a feed" blankLinesBefore=0
+            name Name 3093-3098 75:10 text="login" written="login"
+          SignedBy 3131-3191 76:5
             trivia blankLines=0
-              lineEnd Comment 3068-3097 74:66 text="// after the signer of a feed" blankLinesBefore=0
-            provider Name 3017-3021 74:15 text="hmac" written="hmac"
-            signer Name 3022-3028 74:20 text="sha256" written="sha256"
+              lineEnd Comment 3192-3221 76:66 text="// after the signer of a feed" blankLinesBefore=0
+            provider Name 3141-3145 76:15 text="hmac" written="hmac"
+            signer Name 3146-3152 76:20 text="sha256" written="sha256"
             arguments
-              SignerArgument 3029-3034 74:27
-                name Name 3029-3034 74:27 text="keyId" written="keyId"
+              SignerArgument 3153-3158 76:27
+                name Name 3153-3158 76:27 text="keyId" written="keyId"
                 value null
-              SignerArgument 3036-3066 74:34
-                name Name 3036-3042 74:34 text="secret" written="secret"
-                value SettingValue 3045-3066 74:43
-                  name RawLiteral 3053-3066 74:51 written="'hmac.secret'" text="hmac.secret"
-          HeaderLine 3102-3148 75:5
+              SignerArgument 3160-3190 76:34
+                name Name 3160-3166 76:34 text="secret" written="secret"
+                value SettingValue 3169-3190 76:43
+                  name RawLiteral 3177-3190 76:51 written="'hmac.secret'" text="hmac.secret"
+          HeaderLine 3226-3272 77:5
             trivia blankLines=0
-              lineEnd Comment 3149-3176 75:52 text="// after a header of a feed" blankLinesBefore=0
-            name Name 3109-3122 75:12 text="Authorization" written="Authorization"
-            value StringLiteral 3125-3148 75:28 written="\"Bearer ${accessToken}\""
+              lineEnd Comment 3273-3300 77:52 text="// after a header of a feed" blankLinesBefore=0
+            name Name 3233-3246 77:12 text="Authorization" written="Authorization"
+            value StringLiteral 3249-3272 77:28 written="\"Bearer ${accessToken}\""
               parts
-                TextPart 3126-3133 75:29 written="Bearer " text="Bearer "
-                Placeholder 3133-3147 75:36 written="${accessToken}"
-                  name Name 3135-3146 75:38 text="accessToken" written="accessToken"
+                TextPart 3250-3257 77:29 written="Bearer " text="Bearer "
+                Placeholder 3257-3271 77:36 written="${accessToken}"
+                  name Name 3259-3270 77:38 text="accessToken" written="accessToken"
                   call null
         paging
-          Start 3205-3280 77:5
+          Start 3329-3404 79:5
             trivia blankLines=0
-              before Comment 3181-3200 76:5 text="// before the start" blankLinesBefore=0
-              inner afterToken=4 Comment 3235-3262 77:35 text="// after the URL of a start" blankLinesBefore=0
-              lineEnd Comment 3281-3310 78:19 text="// after the query of a start" blankLinesBefore=0
-            name Name 3211-3219 77:11 text="fromPage" written="fromPage"
+              before Comment 3305-3324 78:5 text="// before the start" blankLinesBefore=0
+              inner afterToken=4 Comment 3359-3386 79:35 text="// after the URL of a start" blankLinesBefore=0
+              lineEnd Comment 3405-3434 80:19 text="// after the query of a start" blankLinesBefore=0
+            name Name 3335-3343 79:11 text="fromPage" written="fromPage"
             value null
-            url StringLiteral 3226-3234 77:26 written="\"/first\""
+            url StringLiteral 3350-3358 79:26 written="\"/first\""
               parts
-                TextPart 3227-3233 77:27 written="/first" text="/first"
-            query Query 3269-3280 78:7
+                TextPart 3351-3357 79:27 written="/first" text="/first"
+            query Query 3393-3404 80:7
               terms
-                LanguageTerm 3269-3280 78:7
-                  language Name 3269-3271 78:7 text="jq" written="jq"
-                  text RawLiteral 3272-3280 78:10 written="'.first'" text=".first"
+                LanguageTerm 3393-3404 80:7
+                  language Name 3393-3395 80:7 text="jq" written="jq"
+                  text RawLiteral 3396-3404 80:10 written="'.first'" text=".first"
                   bindings []
-          Next 4081-4111 96:5
+          Next 4205-4235 98:5
             trivia blankLines=0
-              lineEnd Comment 4112-4125 96:36 text="// after next" blankLinesBefore=0
-            name Name 4086-4094 96:10 text="fromPage" written="fromPage"
-            query Query 4097-4107 96:21
+              lineEnd Comment 4236-4249 98:36 text="// after next" blankLinesBefore=0
+            name Name 4210-4218 98:10 text="fromPage" written="fromPage"
+            query Query 4221-4231 98:21
               terms
-                LanguageTerm 4097-4107 96:21
-                  language Name 4097-4099 96:21 text="jq" written="jq"
-                  text RawLiteral 4100-4107 96:24 written="'.next'" text=".next"
+                LanguageTerm 4221-4231 98:21
+                  language Name 4221-4223 98:21 text="jq" written="jq"
+                  text RawLiteral 4224-4231 98:24 written="'.next'" text=".next"
                   bindings []
-            offset Offset 4108-4111 96:32 minus=false
-              amount IntegerLiteral 4110-4111 96:34 written="1" value=1
-          Stop 4130-4204 97:5 comparison=GREATER_OR_EQUAL
+            offset Offset 4232-4235 98:32 minus=false
+              amount IntegerLiteral 4234-4235 98:34 written="1" value=1
+          Stop 4254-4328 99:5 comparison=GREATER_OR_EQUAL
             trivia blankLines=0
-              inner afterToken=3 Comment 4151-4183 97:26 text="// after the left side of a stop" blankLinesBefore=0
-              lineEnd Comment 4205-4220 98:22 text="// after a stop" blankLinesBefore=0
-            left Query 4140-4150 97:15
+              inner afterToken=3 Comment 4275-4307 99:26 text="// after the left side of a stop" blankLinesBefore=0
+              lineEnd Comment 4329-4344 100:22 text="// after a stop" blankLinesBefore=0
+            left Query 4264-4274 99:15
               terms
-                LanguageTerm 4140-4150 97:15
-                  language Name 4140-4142 97:15 text="jq" written="jq"
-                  text RawLiteral 4143-4150 97:18 written="'.page'" text=".page"
+                LanguageTerm 4264-4274 99:15
+                  language Name 4264-4266 99:15 text="jq" written="jq"
+                  text RawLiteral 4267-4274 99:18 written="'.page'" text=".page"
                   bindings []
-            right Query 4193-4204 98:10
+            right Query 4317-4328 100:10
               terms
-                LanguageTerm 4193-4204 98:10
-                  language Name 4193-4195 98:10 text="jq" written="jq"
-                  text RawLiteral 4196-4204 98:13 written="'.pages'" text=".pages"
+                LanguageTerm 4317-4328 100:10
+                  language Name 4317-4319 100:10 text="jq" written="jq"
+                  text RawLiteral 4320-4328 100:13 written="'.pages'" text=".pages"
                   bindings []
         steps
-          Items 3315-4040 79:5
+          Items 3439-4164 81:5
             trivia blankLines=0
-              inner afterToken=2 Comment 3335-3374 79:25 text="// after the query of items, before key" blankLinesBefore=0
-              inner afterToken=14 Comment 3422-3457 80:48 text="// after the opening brace of items" blankLinesBefore=0
-              lineEnd Comment 4041-4076 95:7 text="// after the closing brace of items" blankLinesBefore=0
-            split Query 3321-3334 79:11
+              inner afterToken=2 Comment 3459-3498 81:25 text="// after the query of items, before key" blankLinesBefore=0
+              inner afterToken=14 Comment 3546-3581 82:48 text="// after the opening brace of items" blankLinesBefore=0
+              lineEnd Comment 4165-4200 97:7 text="// after the closing brace of items" blankLinesBefore=0
+            split Query 3445-3458 81:11
               terms
-                LanguageTerm 3321-3334 79:11
-                  language Name 3321-3323 79:11 text="jq" written="jq"
-                  text RawLiteral 3324-3334 79:14 written="'.items[]'" text=".items[]"
+                LanguageTerm 3445-3458 81:11
+                  language Name 3445-3447 81:11 text="jq" written="jq"
+                  text RawLiteral 3448-3458 81:14 written="'.items[]'" text=".items[]"
                   bindings []
-            key Query 3385-3419 80:11
+            key Query 3509-3543 82:11
               terms
-                LanguageTerm 3385-3419 80:11
-                  language Name 3385-3387 80:11 text="jq" written="jq"
-                  text RawLiteral 3388-3393 80:14 written="'.id'" text=".id"
+                LanguageTerm 3509-3543 82:11
+                  language Name 3509-3511 82:11 text="jq" written="jq"
+                  text RawLiteral 3512-3517 82:14 written="'.id'" text=".id"
                   bindings
-                    Binding 3401-3403 80:27
-                      name Name 3401-3403 80:27 text="id" written="id"
+                    Binding 3525-3527 82:27
+                      name Name 3525-3527 82:27 text="id" written="id"
                       variable null
-                    Binding 3405-3417 80:31
-                      name Name 3405-3410 80:31 text="other" written="other"
-                      variable Name 3413-3417 80:39 text="name" written="name"
+                    Binding 3529-3541 82:31
+                      name Name 3529-3534 82:31 text="other" written="other"
+                      variable Name 3537-3541 82:39 text="name" written="name"
             variables
-              ItemVariable 3504-3525 82:7
+              ItemVariable 3628-3649 84:7
                 trivia blankLines=0
-                  before Comment 3464-3497 81:7 text="// before the variable of an item" blankLinesBefore=0
-                  lineEnd Comment 3526-3558 82:29 text="// after the variable of an item" blankLinesBefore=0
-                name Name 3508-3512 82:11 text="name" written="name"
-                query Query 3515-3525 82:18
+                  before Comment 3588-3621 83:7 text="// before the variable of an item" blankLinesBefore=0
+                  lineEnd Comment 3650-3682 84:29 text="// after the variable of an item" blankLinesBefore=0
+                name Name 3632-3636 84:11 text="name" written="name"
+                query Query 3639-3649 84:18
                   terms
-                    LanguageTerm 3515-3525 82:18
-                      language Name 3515-3517 82:18 text="jq" written="jq"
-                      text RawLiteral 3518-3525 82:21 written="'.name'" text=".name"
+                    LanguageTerm 3639-3649 84:18
+                      language Name 3639-3641 84:18 text="jq" written="jq"
+                      text RawLiteral 3642-3649 84:21 written="'.name'" text=".name"
                       bindings []
             steps
-              Store 3565-3753 83:7
+              Store 3689-3877 85:7
                 trivia blankLines=0
-                  inner afterToken=3 Comment 3584-3618 83:26 text="// after the opening brace of with" blankLinesBefore=0
-                  lineEnd Comment 3754-3788 88:9 text="// after the closing brace of with" blankLinesBefore=0
-                name Name 3571-3576 83:13 text="entry" written="entry"
+                  inner afterToken=3 Comment 3708-3742 85:26 text="// after the opening brace of with" blankLinesBefore=0
+                  lineEnd Comment 3878-3912 90:9 text="// after the closing brace of with" blankLinesBefore=0
+                name Name 3695-3700 85:13 text="entry" written="entry"
                 value null
-                state State 3577-3753 83:19
+                state State 3701-3877 85:19
                   entries
-                    StateEntry 3654-3661 85:9
+                    StateEntry 3778-3785 87:9
                       trivia blankLines=0
-                        before Comment 3627-3645 84:9 text="// before an entry" blankLinesBefore=0
-                        lineEnd Comment 3662-3679 85:17 text="// after an entry" blankLinesBefore=0
-                      name Name 3654-3655 85:9 text="a" written="a"
-                      value StringLiteral 3658-3661 85:13 written="\"1\""
+                        before Comment 3751-3769 86:9 text="// before an entry" blankLinesBefore=0
+                        lineEnd Comment 3786-3803 87:17 text="// after an entry" blankLinesBefore=0
+                      name Name 3778-3779 87:9 text="a" written="a"
+                      value StringLiteral 3782-3785 87:13 written="\"1\""
                         parts
-                          TextPart 3659-3660 85:14 written="1" text="1"
-                    StateEntry 3688-3701 86:9
-                      name Name 3688-3689 86:9 text="b" written="b"
-                      value StringLiteral 3692-3701 86:13 written="\"${name}\""
+                          TextPart 3783-3784 87:14 written="1" text="1"
+                    StateEntry 3812-3825 88:9
+                      name Name 3812-3813 88:9 text="b" written="b"
+                      value StringLiteral 3816-3825 88:13 written="\"${name}\""
                         parts
-                          Placeholder 3693-3700 86:14 written="${name}"
-                            name Name 3695-3699 86:16 text="name" written="name"
+                          Placeholder 3817-3824 88:14 written="${name}"
+                            name Name 3819-3823 88:16 text="name" written="name"
                             call null
                   close blankLines=0
-                    before Comment 3710-3745 87:9 text="// before the closing brace of with" blankLinesBefore=0
-              Each 3795-3964 89:7
+                    before Comment 3834-3869 89:9 text="// before the closing brace of with" blankLinesBefore=0
+              Each 3919-4088 91:7
                 trivia blankLines=0
-                  inner afterToken=3 Comment 3816-3850 89:28 text="// after the opening brace of each" blankLinesBefore=0
-                query Query 3800-3813 89:12
+                  inner afterToken=3 Comment 3940-3974 91:28 text="// after the opening brace of each" blankLinesBefore=0
+                query Query 3924-3937 91:12
                   terms
-                    LanguageTerm 3800-3813 89:12
-                      language Name 3800-3802 89:12 text="jq" written="jq"
-                      text RawLiteral 3803-3813 89:15 written="'.parts[]'" text=".parts[]"
+                    LanguageTerm 3924-3937 91:12
+                      language Name 3924-3926 91:12 text="jq" written="jq"
+                      text RawLiteral 3927-3937 91:15 written="'.parts[]'" text=".parts[]"
                       bindings []
                 steps
-                  Process 3859-3895 90:9
+                  Process 3983-4019 92:9
                     trivia blankLines=0
-                      lineEnd Comment 3896-3912 90:46 text="// after process" blankLinesBefore=0
-                    processor StringLiteral 3867-3874 90:17 written="\"split\""
+                      lineEnd Comment 4020-4036 92:46 text="// after process" blankLinesBefore=0
+                    processor StringLiteral 3991-3998 92:17 written="\"split\""
                       parts
-                        TextPart 3868-3873 90:18 written="split" text="split"
+                        TextPart 3992-3997 92:18 written="split" text="split"
                     yields
-                      Name 3882-3887 90:32 text="first" written="first"
-                      Name 3889-3895 90:39 text="second" written="second"
+                      Name 4006-4011 92:32 text="first" written="first"
+                      Name 4013-4019 92:39 text="second" written="second"
                 close blankLines=0
-                  before Comment 3921-3956 91:9 text="// before the closing brace of each" blankLinesBefore=0
-              Store 3971-3991 93:7
+                  before Comment 4045-4080 93:9 text="// before the closing brace of each" blankLinesBefore=0
+              Store 4095-4115 95:7
                 name null
-                value StringLiteral 3977-3991 93:13 written="\"file-${name}\""
+                value StringLiteral 4101-4115 95:13 written="\"file-${name}\""
                   parts
-                    TextPart 3978-3983 93:14 written="file-" text="file-"
-                    Placeholder 3983-3990 93:19 written="${name}"
-                      name Name 3985-3989 93:21 text="name" written="name"
+                    TextPart 4102-4107 95:14 written="file-" text="file-"
+                    Placeholder 4107-4114 95:19 written="${name}"
+                      name Name 4109-4113 95:21 text="name" written="name"
                       call null
                 state null
             close blankLines=0
-              before Comment 3998-4034 94:7 text="// before the closing brace of items" blankLinesBefore=0
+              before Comment 4122-4158 96:7 text="// before the closing brace of items" blankLinesBefore=0
         close blankLines=0
-          before Comment 4225-4262 99:5 text="// before the closing brace of a feed" blankLinesBefore=0
-      Request 4270-4357 102:3 method=DELETE
+          before Comment 4349-4386 101:5 text="// before the closing brace of a feed" blankLinesBefore=0
+      Request 4394-4481 104:3 method=DELETE
         trivia blankLines=1
-          inner afterToken=3 Comment 4300-4329 102:33 text="// a block with only comments" blankLinesBefore=0
-        name Name 4277-4282 102:10 text="empty" written="empty"
+          inner afterToken=3 Comment 4424-4453 104:33 text="// a block with only comments" blankLinesBefore=0
+        name Name 4401-4406 104:10 text="empty" written="empty"
         parameters []
-        url StringLiteral 4283-4297 102:16 written="\"${url}/empty\""
+        url StringLiteral 4407-4421 104:16 written="\"${url}/empty\""
           parts
-            Placeholder 4284-4290 102:17 written="${url}"
-              name Name 4286-4289 102:19 text="url" written="url"
+            Placeholder 4408-4414 104:17 written="${url}"
+              name Name 4410-4413 104:19 text="url" written="url"
               call null
-            TextPart 4290-4296 102:23 written="/empty" text="/empty"
+            TextPart 4414-4420 104:23 written="/empty" text="/empty"
         lines []
         steps []
         close blankLines=0
-          before Comment 4334-4353 103:5 text="// and nothing else" blankLinesBefore=0
-      Request 4361-4392 106:3 method=PUT
+          before Comment 4458-4477 105:5 text="// and nothing else" blankLinesBefore=0
+      Request 4485-4516 108:3 method=PUT
         trivia blankLines=1
-        name Name 4365-4372 106:7 text="nothing" written="nothing"
+        name Name 4489-4496 108:7 text="nothing" written="nothing"
         parameters []
-        url StringLiteral 4373-4389 106:15 written="\"${url}/nothing\""
+        url StringLiteral 4497-4513 108:15 written="\"${url}/nothing\""
           parts
-            Placeholder 4374-4380 106:16 written="${url}"
-              name Name 4376-4379 106:18 text="url" written="url"
+            Placeholder 4498-4504 108:16 written="${url}"
+              name Name 4500-4503 108:18 text="url" written="url"
               call null
-            TextPart 4380-4388 106:22 written="/nothing" text="/nothing"
+            TextPart 4504-4512 108:22 written="/nothing" text="/nothing"
         lines []
         steps []
-      Request 4396-4503 108:3 method=POST
+      Request 4520-4627 110:3 method=POST
         trivia blankLines=1
-        name Name 4401-4407 108:8 text="upload" written="upload"
+        name Name 4525-4531 110:8 text="upload" written="upload"
         parameters []
-        url StringLiteral 4408-4423 108:15 written="\"${url}/upload\""
+        url StringLiteral 4532-4547 110:15 written="\"${url}/upload\""
           parts
-            Placeholder 4409-4415 108:16 written="${url}"
-              name Name 4411-4414 108:18 text="url" written="url"
+            Placeholder 4533-4539 110:16 written="${url}"
+              name Name 4535-4538 110:18 text="url" written="url"
               call null
-            TextPart 4415-4422 108:22 written="/upload" text="/upload"
+            TextPart 4539-4546 110:22 written="/upload" text="/upload"
         lines
-          Part 4430-4483 109:5
+          Part 4554-4607 111:5
             trivia blankLines=0
-              lineEnd Comment 4484-4499 109:59 text="// after a part" blankLinesBefore=0
-            name Name 4435-4439 109:10 text="data" written="data"
-            file StringLiteral 4445-4455 109:20 written="\"data.txt\""
+              lineEnd Comment 4608-4623 111:59 text="// after a part" blankLinesBefore=0
+            name Name 4559-4563 111:10 text="data" written="data"
+            file StringLiteral 4569-4579 111:20 written="\"data.txt\""
               parts
-                TextPart 4446-4454 109:21 written="data.txt" text="data.txt"
-            value StringLiteral 4458-4467 109:33 written="\"content\""
+                TextPart 4570-4578 111:21 written="data.txt" text="data.txt"
+            value StringLiteral 4582-4591 111:33 written="\"content\""
               parts
-                TextPart 4459-4466 109:34 written="content" text="content"
-            charset StringLiteral 4476-4483 109:51 written="\"UTF-8\""
+                TextPart 4583-4590 111:34 written="content" text="content"
+            charset StringLiteral 4600-4607 111:51 written="\"UTF-8\""
               parts
-                TextPart 4477-4482 109:52 written="UTF-8" text="UTF-8"
+                TextPart 4601-4606 111:52 written="UTF-8" text="UTF-8"
         steps []
     close blankLines=1
-      before Comment 4506-4554 111:3 text="// before the closing brace of the specification" blankLinesBefore=0
+      before Comment 4630-4678 113:3 text="// before the closing brace of the specification" blankLinesBefore=0
   end blankLines=0
-    before Comment 4607-4632 115:1 text="// at the end of the file" blankLinesBefore=1
+    before Comment 4731-4756 117:1 text="// at the end of the file" blankLinesBefore=1

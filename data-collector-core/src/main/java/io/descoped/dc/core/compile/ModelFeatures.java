@@ -1,10 +1,13 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.SpecCodes;
@@ -18,8 +21,8 @@ import java.util.Optional;
  * The conformance of a model to the features dc has, the first check of a specification: each feature its
  * {@code uses} names is one dc has, in a version dc reads ({@link SpecCodes#UNKNOWN_FEATURE},
  * {@link SpecCodes#UNKNOWN_VERSION}), the core is not named ({@link SpecCodes#CORE_NAMED}), and {@code api}, which
- * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}). A specification that fails here is checked no
- * further. That every query language and provider of functions the model uses is named is checked where the queries
+ * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}), and so is {@code auth} when the specification
+ * has a login or a request names one. A specification that fails here is checked no further. That every query language and provider of functions the model uses is named is checked where the queries
  * and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field is
  * {@code uses[feature]}, or {@code uses}, which the server places at the text.
  */
@@ -58,7 +61,20 @@ final class ModelFeatures {
                     + " does not name api, which every specification uses: name it with its version, api "
                     + ApiFeature.VERSION.written()));
         }
+        if (!model.uses().containsKey(AuthFeature.NAME) && usesALogin(model)) {
+            diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a login,"
+                    + " which is a word of auth, and its uses does not name auth: name it with its version, auth "
+                    + AuthFeature.VERSION.written()));
+        }
         return diagnostics;
+    }
+
+    // a login, or a request or a feed that names one
+    private static boolean usesALogin(Specification model) {
+        return !model.logins().isEmpty() || model.functions().values().stream().anyMatch(function -> switch (function) {
+            case Request request -> request.login() != null;
+            case Feed feed -> feed.login() != null;
+        });
     }
 
     private static String has(LanguageFeatures features) {

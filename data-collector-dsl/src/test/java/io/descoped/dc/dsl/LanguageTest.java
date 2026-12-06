@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -123,21 +124,109 @@ class LanguageTest {
         assertTrue(core.containsAll(SyntaxCodes.ALL), "the core lists every code of the syntax");
     }
 
+    // auth builds on api: a request and a feed take its auth line, and the blocks of a login by requests take api's
+    // request words, which stay api's; a feature may do neither with a feature it does not build on
+    @Test
+    void aBlockOfAuthTakesTheRequestWordsOfApiWhichStayApis() {
+        Language language = Language.BUILT_IN;
+        assertEquals(List.of(ApiFeature.NAME), AuthFeature.FEATURE.buildsOn());
+        assertEquals(AuthFeature.NAME, language.ownerOf("auth").name());
+        assertEquals(AuthFeature.NAME, language.owner(language.word(ApiFeature.REQUEST, "auth")).name());
+        assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.LOGIN_REQUEST, "expires")).name());
+        for (String word : List.of("get", "post", "put", "delete", "header")) {
+            assertEquals(ApiFeature.NAME, language.owner(language.word(AuthFeature.LOGIN, word)).name(), word);
+        }
+        for (String word : List.of("header", "signed", "body", "part", "retry", "accept", "next")) {
+            assertEquals(ApiFeature.NAME, language.owner(language.word(AuthFeature.LOGIN_REQUEST, word)).name(),
+                    word);
+        }
+        assertEquals(AuthFeature.NAME, language.blockOwner(AuthFeature.LOGIN).name());
+        assertEquals(List.of(), language.words(AuthFeature.OAUTH).stream()
+                .filter(word -> !language.owner(word).name().equals(AuthFeature.NAME)).toList(), "oauth takes none");
+
+        Word get = language.word(AuthFeature.LOGIN, "get");
+        Block block = new Block("other-block", "the other block", "A block.", List.of("the lines"), null, List.of());
+        Word inOther = new Word("get", "other-block", "line", 0, List.of(), false, true, List.of(), null, "A word.",
+                List.of());
+        IllegalArgumentException notABase = assertThrows(IllegalArgumentException.class, () -> new Language(List.of(
+                CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block, List.of(),
+                        List.of(new Feature.Taken(ApiFeature.NAME, inOther))))));
+        assertTrue(notABase.getMessage().contains("takes get"), notABase.getMessage());
+        IllegalArgumentException notItsBlock = assertThrows(IllegalArgumentException.class, () -> new Language(
+                List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, AuthFeature.FEATURE, domain(List.of(ApiFeature.NAME),
+                        block, List.of(), List.of(new Feature.Taken(ApiFeature.NAME, get))))));
+        assertTrue(notItsBlock.getMessage().contains("not a block of its own"), notItsBlock.getMessage());
+        Word inRequest = new Word("other", ApiFeature.REQUEST, "line", 0, List.of(), false, true, List.of(), null,
+                "A word.", List.of());
+        IllegalArgumentException notBuilt = assertThrows(IllegalArgumentException.class, () -> new Language(List.of(
+                CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block, List.of(inRequest), List.of()))));
+        assertTrue(notBuilt.getMessage().contains("does not build on"), notBuilt.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> new Language(List.of(CoreFeature.FEATURE,
+                AuthFeature.FEATURE)), "auth without api, which it builds on");
+    }
+
+    // conformance holds the rule: a word of auth needs auth on the uses line, and a login by requests, whose block
+    // takes api's words, needs api
+    @Test
+    void aWordOfAuthNeedsAuthAndALoginByRequestsNeedsApi() {
+        List<SyntaxDiagnostic> noAuth = SpecificationParser.parse("t.dc", """
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  auth login oauth {
+                    issuer "https://i.example/"
+                    grant jwt bearer
+                  }
+                  get f "/f" {
+                    auth login
+                  }
+                }
+                """).diagnostics();
+        assertEquals(List.of(SpecCodes.NOT_IN_USES), noAuth.stream().map(SyntaxDiagnostic::code).toList());
+        assertTrue(noAuth.getFirst().message().startsWith("'auth' is a word of the feature auth"),
+                noAuth.getFirst().message());
+        List<SyntaxDiagnostic> noApi = SpecificationParser.parse("t.dc", """
+                specification S "s" {
+                  uses auth 1
+                  topic "t"
+                  auth login {
+                    post "/token" {}
+                    header a = "b"
+                  }
+                }
+                """).diagnostics();
+        List<SyntaxDiagnostic> notInUses = noApi.stream()
+                .filter(diagnostic -> diagnostic.code().equals(SpecCodes.NOT_IN_USES)).toList();
+        assertEquals(1, notInUses.size(), noApi::toString);
+        assertEquals(5, notInUses.getFirst().span().line(), "at post, the first word of api, in the login");
+        assertTrue(notInUses.getFirst().message().startsWith("'post' is a word of the feature api"),
+                notInUses.getFirst().message());
+    }
+
+    // a domain feature named other, of one block, with the words and the taken words given
+    private static Feature domain(List<String> buildsOn, Block block, List<Word> words, List<Feature.Taken> takes) {
+        List<Word> all = new ArrayList<>(words);
+        all.add(new Word("other-word", block.name(), "line", 0, List.of(), false, true, List.of(), null, "A word.",
+                List.of()));
+        return new Feature("other", ONE, Feature.Kind.DOMAIN, "Other", "Another.", buildsOn, null, List.of(block),
+                List.of(), all, takes, List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
     @Test
     void theParserReadsEachBlockByItsTable() {
         // a required word missing, a word that stands once written twice, two words that exclude each other, and a
         // word out of the order of its block's sections
         String text = """
                 specification S "s" {
-                  uses api 1, jq 1
+                  uses api 1, auth 1, jq 1
                   topic "t"
                   topic "u"
                   source "https://example.org" {
                     certificate "bundle"
                     header a = "b"
                   }
-                  identity id jwt {
-                    bundle "b"
+                  auth id oauth {
+                    issuer "https://i.example/"
                   }
                   post f "/f" {
                     body text "x"

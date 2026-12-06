@@ -71,7 +71,7 @@ class TollGoldenRunTest {
         return Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME)
+                "data.collector.http.hostMapping", MaskinportenSimulator.hostMapping(testServer)
                         + ";" + Simulator.hostMapping(testServer, "https://api-test.toll.no", TollSimulator.NAME));
     }
 

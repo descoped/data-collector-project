@@ -12,7 +12,6 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
@@ -20,16 +19,18 @@ import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Limits;
@@ -88,6 +89,7 @@ final class RandomModels {
     // the characters of a string's text, which holds a line break as an escape
     private static final String TEXT_CHARACTERS = CHARACTERS + "\n";
     private static final int STEP_DEPTH = 3;
+    private static final String AUTH = "auth";
 
     private final Random random;
     // the features the model being made uses: its query languages and the providers of its calls
@@ -114,13 +116,9 @@ final class RandomModels {
         for (String name : distinctNames(random.nextInt(4))) {
             parameters.put(name, value());
         }
-        List<JwtIdentity> identities = new ArrayList<>();
-        for (String id : distinctNames(random.nextInt(3))) {
-            identities.add(identity(id));
-        }
         List<Login> logins = new ArrayList<>();
-        for (String id : distinctNames(random.nextInt(3))) {
-            logins.add(login(id));
+        for (String id : distinctNames(random.nextInt(4))) {
+            logins.add(random.nextBoolean() ? oauth(id) : login(id));
         }
         Source source = random.nextInt(3) == 0 ? null
                 : new Source(value(), headers(), optional(() -> plain(true)), optional(this::limits),
@@ -133,20 +131,38 @@ final class RandomModels {
         uses.put("api", FeatureVersion.of(1));
         used.forEach(feature -> uses.put(feature, random.nextBoolean() ? FeatureVersion.of(1)
                 : new FeatureVersion(1, random.nextInt(3))));
-        return new Specification(name(), plain(true), uses, topic, parameters, source, identities, logins, functions,
+        return new Specification(name(), plain(true), uses, topic, parameters, source, logins, functions,
                 ids.get(random.nextInt(ids.size())));
     }
 
-    private JwtIdentity identity(String id) {
+    // an oauth login: its scope now and then, up to two resources, claims and origins
+    private OAuthLogin oauth(String id) {
+        used.add(AUTH);
+        List<Value> resources = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            resources.add(value());
+        }
         Map<String, Value> claims = new LinkedHashMap<>();
         for (String name : distinctStringNames(random.nextInt(3))) {
             claims.put(name, value());
         }
-        return new JwtIdentity(id, plain(true), value(), value(), value(), value(), claims);
+        List<Value> origins = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            origins.add(value());
+        }
+        return new OAuthLogin(id, value(), value(), plain(true), OAuthGrant.JWT_BEARER, optional(this::value),
+                resources, claims, origins);
+    }
+
+    // the name of a login a request uses, which the text says with a word of auth
+    private String loginName() {
+        used.add(AUTH);
+        return name();
     }
 
     // a login: one or two requests, the names of its next values its own, and at least one header
     private Login login(String id) {
+        used.add(AUTH);
         nextNames = new HashSet<>();
         List<LoginRequest> requests = new ArrayList<>();
         for (int i = 1 + random.nextInt(2); i > 0; i--) {
@@ -162,7 +178,7 @@ final class RandomModels {
                 }
             }
             requests.add(new LoginRequest(Method.values()[random.nextInt(Method.values().length)], loginUrl(),
-                    headers(), optional(this::signer), optional(this::body), optional(this::retry), accept, next,
+                    optional(this::loginName), headers(), optional(this::signer), optional(this::body), optional(this::retry), accept, next,
                     optional(this::query)));
         }
         Map<String, List<Value>> headers = headers();
@@ -173,7 +189,7 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             origins.add(value());
         }
-        return new Login(id, requests, headers, origins);
+        return new RequestLogin(id, requests, headers, origins);
     }
 
     // ---- functions
@@ -183,7 +199,7 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             accept.add(accept());
         }
-        return new Request(id, distinctNames(random.nextInt(3)), Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
+        return new Request(id, distinctNames(random.nextInt(3)), Method.values()[random.nextInt(Method.values().length)], value(), optional(this::loginName),
                 optional(this::signer), optional(this::fetch), headers(),
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
@@ -198,7 +214,7 @@ final class RandomModels {
         Start start = random.nextBoolean() ? Start.of(paging, value()) : Start.get(paging, value(), query());
         Stop stop = random.nextBoolean() ? null
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
-        return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), optional(this::signer),
+        return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::loginName), optional(this::signer),
                 optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
                 new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
     }
@@ -217,8 +233,8 @@ final class RandomModels {
 
     private RequestBody body() {
         return switch (random.nextInt(3)) {
-            case 0 -> new Text(value(), optional(this::sign));
-            case 1 -> new Form(value(), optional(this::sign));
+            case 0 -> new Text(value());
+            case 1 -> new Form(value());
             default -> {
                 List<Part> parts = new ArrayList<>();
                 for (int i = 1 + random.nextInt(3); i > 0; i--) {
@@ -227,10 +243,6 @@ final class RandomModels {
                 yield new Multipart(parts);
             }
         };
-    }
-
-    private Sign sign() {
-        return new Sign(name(), name());
     }
 
     private Retry retry() {

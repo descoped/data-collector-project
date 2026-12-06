@@ -19,19 +19,9 @@ public final class ModelCodes {
     public static final String DUPLICATE_PARAMETER = "model.duplicate-parameter";
 
     /**
-     * Two identities with the same id.
-     */
-    public static final String DUPLICATE_IDENTITY = "model.duplicate-identity";
-
-    /**
      * Two logins (<code>auth</code>) with the same name.
      */
     public static final String DUPLICATE_AUTH = "model.duplicate-auth";
-
-    /**
-     * Two <code>claim</code> lines of an identity with the same name.
-     */
-    public static final String DUPLICATE_CLAIM = "model.duplicate-claim";
 
     /**
      * Two arguments of a <code>call</code> with the same name.
@@ -94,7 +84,7 @@ public final class ModelCodes {
 
     /**
      * A placeholder (<code>${...}</code>) in a string where the model holds plain text: the name of the
-     * specification, the certificate, the bundle of an identity, the charset of a part, the processor of a
+     * specification, the certificate, the client certificate of a login, the charset of a part, the processor of a
      * <code>process</code> and the values of an <code>accept ... when</code>; and a <code>${</code> in a text in
      * quotes that is an argument of a call, which is plain text.
      */
@@ -102,15 +92,15 @@ public final class ModelCodes {
 
     /**
      * An empty or blank string where the model needs a name: the name of the specification, the topic, the
-     * certificate, the bundle of an identity, the charset of a part and the processor of a <code>process</code>.
+     * certificate, the client certificate of a login, the charset of a part and the processor of a <code>process</code>.
      */
     public static final String BLANK_TEXT = "model.blank-text";
 
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
-            DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
+    public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER,
+            DUPLICATE_AUTH, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
             DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT, DUPLICATE_LIMITS,
             MISPLACED_TERM,
             ESCAPED_PLACEHOLDER,

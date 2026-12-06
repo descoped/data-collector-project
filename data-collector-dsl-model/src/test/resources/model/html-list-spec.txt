@@ -32,7 +32,6 @@ Specification
           blockedUnder null
       limitsFor []
       signer null
-  identities []
   logins []
   functions
     Feed

@@ -1,26 +1,16 @@
 specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
-  uses api 1, jq 1, xpath 1, regex 1
+  uses api 1, auth 1, xpath 1, regex 1
   topic "freg-brsv-konsument-test"
   parameter base = "https://folkeregisteret-api-konsument.sits.no"
 
   source "${base}/folkeregisteret/api/brsv/v1"
 
-  identity maskinporten jwt {
-    bundle   "ssb-test-certs"
-    issuer   setting 'ssb.ske.freg.clientId'
-    audience "https://ver2.maskinporten.no/"
-    scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-    ttl      setting 'ssb.jwtGrant.expiration'
-  }
-
-  auth maskinporten {
-    post "https://ver2.maskinporten.no/token/v1/token" {
-      body form sign maskinporten as JWT_GRANT
-        "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-      next accessToken = jq '.access_token'
-      expires after jq '.expires_in' seconds
-    }
-    header Authorization = "Bearer ${accessToken}"
+  auth maskinporten oauth {
+    issuer "https://test.maskinporten.no/"
+    client id setting 'ssb.ske.freg.clientId'
+    client certificate "ssb-test-certs"
+    grant jwt bearer
+    scope "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
   }
 
   feed events "/hendelser/feed/?seq=${sequence}" {

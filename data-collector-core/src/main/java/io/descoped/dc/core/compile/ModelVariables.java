@@ -7,19 +7,19 @@ import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -60,9 +60,10 @@ import java.util.Set;
  *       them, as the engine fills them in; the default of a parameter reads the parameters written before it; one a
  *       task gives is a value and is not read;</li>
  *   <li>a login, which runs apart from the request that uses it: the specification's parameters; a request of a login
- *       sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of a request
- *       those of its request before it too, and the login's headers all of them. Each login a reached function uses
- *       is checked once.</li>
+ *       by requests sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of
+ *       a request those of its request before it too, and the login's headers all of them; the lines of an
+ *       {@code oauth} login the parameters only. Each login a reached function uses, or a request of a login, is
+ *       checked once.</li>
  * </ul>
  * What a value reads is its names ({@link Values#names}): each <code>${name}</code> of a template, and each name that
  * is an argument of a call; a binding and a {@link Reference} read their name. A setting reads no name.
@@ -122,10 +123,15 @@ final class ModelVariables {
             }
         }
         variables.notSeen = IN_A_LOGIN;
-        for (Login login : model.logins()) {
-            if (variables.logins.contains(login.id())) {
-                variables.login(login, new Scope(parameters, false));
+        // a login of a login is reached through the login that uses it, which may come later in the model
+        Set<String> checked = new LinkedHashSet<>();
+        while (checked.size() < variables.logins.size()) {
+            for (Login login : model.logins()) {
+                if (variables.logins.contains(login.id()) && checked.add(login.id())) {
+                    variables.login(login, new Scope(parameters, false));
+                }
             }
+            variables.logins.retainAll(model.logins().stream().map(Login::id).toList());
         }
         diagnostics.addAll(variables.findings.values());
         return diagnostics;
@@ -268,8 +274,8 @@ final class ModelVariables {
             }
         });
         switch (body) {
-            case Text(var value, var sign) -> body(value, sign, at.part("body"), scope);
-            case Form(var value, var sign) -> body(value, sign, at.part("body"), scope);
+            case Text(var value) -> template(value, at.part("body"), "value", scope, "the body");
+            case Form(var value) -> template(value, at.part("body"), "value", scope, "the body");
             case Multipart(var parts) -> {
                 for (int i = 0; i < parts.size(); i++) {
                     Part part = parts.get(i);
@@ -295,10 +301,33 @@ final class ModelVariables {
     private void login(Login login, Scope parameters) {
         StepAddress at = StepAddress.login(login.id());
         String of = " of the login " + login.id();
+        switch (login) {
+            case RequestLogin requests -> requests(requests, at, parameters, of);
+            case OAuthLogin oauth -> {
+                template(oauth.issuer(), at, "issuer", parameters, "the issuer" + of);
+                template(oauth.clientId(), at, "clientId", parameters, "the client id" + of);
+                template(oauth.scope(), at, "scope", parameters, "the scope" + of);
+                for (int i = 0; i < oauth.resources().size(); i++) {
+                    template(oauth.resources().get(i), at.part("resources").index(i), null, parameters,
+                            "a resource" + of);
+                }
+                oauth.claims().forEach((claim, value) -> template(value, at.part("claims").key(claim), null,
+                        parameters, "the claim " + claim + of));
+            }
+        }
+        for (int i = 0; i < login.origins().size(); i++) {
+            template(login.origins().get(i), at.part("origins").index(i), null, parameters, "an origin" + of);
+        }
+    }
+
+    private void requests(RequestLogin login, StepAddress at, Scope parameters, String of) {
         Scope scope = parameters;
         for (int i = 0; i < login.requests().size(); i++) {
             LoginRequest request = login.requests().get(i);
             StepAddress requestAt = at.part("requests").index(i);
+            if (request.login() != null) {
+                logins.add(request.login());
+            }
             sending(request.url(), request.headers(), request.body(), request.accept(), requestAt, scope,
                     "the request " + (i + 1) + of);
             signer(request.signer(), requestAt, SIGNER, scope, "the signer of the request " + (i + 1) + of);
@@ -319,9 +348,6 @@ final class ModelVariables {
                         + of);
             }
         });
-        for (int i = 0; i < login.origins().size(); i++) {
-            template(login.origins().get(i), at.part("origins").index(i), null, parameters, "an origin" + of);
-        }
     }
 
     // the names the arguments of a signer read, with the names of the request it signs
@@ -338,27 +364,6 @@ final class ModelVariables {
             reads(fetch.options().values().stream().filter(Reference.class::isInstance)
                     .map(option -> ((Reference) option).name()).toList(), at, "fetch", scope, where);
         }
-    }
-
-    // a signed body: the identity's values over the request's names, then the value with the grant under its name
-    private void body(Value value, Sign sign, StepAddress at, Scope scope) {
-        Scope filled = scope;
-        if (sign != null) {
-            JwtIdentity identity = model.identities().stream().filter(each -> each.id().equals(sign.identity()))
-                    .findFirst().orElse(null);
-            if (identity != null) {
-                String of = " of the identity " + identity.id();
-                StepAddress signAt = at.part("sign");
-                template(identity.issuer(), signAt, "issuer", scope, "the issuer" + of);
-                template(identity.audience(), signAt, "audience", scope, "the audience" + of);
-                template(identity.scope(), signAt, "scope", scope, "the scope" + of);
-                template(identity.timeToLive(), signAt, "timeToLive", scope, "the time to live" + of);
-                identity.claims().forEach((claim, claimed) -> template(claimed, signAt, "claims[" + claim + "]", scope,
-                        "the claim " + claim + of));
-            }
-            filled = scope.with(List.of(sign.bind()));
-        }
-        template(value, at, "value", filled, "the body");
     }
 
     // a feed: its start in the function's scope, a request with what it sends; then each page, with the paging value

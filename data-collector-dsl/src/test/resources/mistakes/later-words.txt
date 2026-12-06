@@ -1,8 +1,8 @@
-5:3 [123-126] syntax.not-yet-supported: 'use' is not yet supported: the word is kept for a later version of the language
-18:5 [398-402] syntax.not-yet-supported: 'poll' is not yet supported: the word is kept for a later version of the language
-20:5 [449-454] syntax.not-yet-supported: 'delay' is not yet supported: the word is kept for a later version of the language
-21:5 [462-469] syntax.not-yet-supported: 'backoff' is not yet supported: the word is kept for a later version of the language
-24:7 [546-548] syntax.not-yet-supported: 'if' is not yet supported: the word is kept for a later version of the language
-27:7 [593-597] syntax.not-yet-supported: 'else' is not yet supported: the word is kept for a later version of the language
-40:5 [826-834] syntax.not-yet-supported: 'fragment' is not yet supported: the word is kept for a later version of the language
-44:3 [866-871] syntax.not-yet-supported: 'crawl' is not yet supported: the word is kept for a later version of the language
+5:3 [131-134] syntax.not-yet-supported: 'use' is not yet supported: the word is kept for a later version of the language
+18:5 [426-430] syntax.not-yet-supported: 'poll' is not yet supported: the word is kept for a later version of the language
+20:5 [477-482] syntax.not-yet-supported: 'delay' is not yet supported: the word is kept for a later version of the language
+21:5 [490-497] syntax.not-yet-supported: 'backoff' is not yet supported: the word is kept for a later version of the language
+24:7 [574-576] syntax.not-yet-supported: 'if' is not yet supported: the word is kept for a later version of the language
+27:7 [621-625] syntax.not-yet-supported: 'else' is not yet supported: the word is kept for a later version of the language
+40:5 [854-862] syntax.not-yet-supported: 'fragment' is not yet supported: the word is kept for a later version of the language
+44:3 [894-899] syntax.not-yet-supported: 'crawl' is not yet supported: the word is kept for a later version of the language

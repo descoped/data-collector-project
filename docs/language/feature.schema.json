@@ -27,6 +27,12 @@
       "description": "What the feature is, in a sentence or two.",
       "$ref": "#/$defs/text"
     },
+    "buildsOn": {
+      "description": "The features it builds on, only for a feature that builds on others: a word of theirs stands in a block of its own only as one it takes (takes), or in a block of theirs only when it builds on them.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/name"}
+    },
     "blocks": {
       "description": "The blocks the feature defines.",
       "type": "array",
@@ -42,6 +48,12 @@
       "type": "array",
       "minItems": 1,
       "items": {"$ref": "#/$defs/word"}
+    },
+    "takes": {
+      "description": "The words of the features it builds on that its own blocks take, each where it stands there, only for a feature whose blocks take such words. A taken word stays its owner's: a text that writes it names the owner on its uses line.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/taken"}
     },
     "reserved": {
       "description": "The words kept for a later version: no statement may start with one yet.",
@@ -148,6 +160,32 @@
       "properties": {
         "kind": {"$ref": "#/$defs/name"},
         "meaning": {"$ref": "#/$defs/text"}
+      }
+    },
+    "taken": {
+      "description": "A word of another feature where a block of this one takes it: the word as its owner defines it, and where it stands here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "word", "in", "group", "order", "follows", "required", "repeats", "excludes", "default", "meaning", "codes"],
+      "properties": {
+        "owner": {
+          "description": "The feature that owns the word, which a text that writes it names.",
+          "$ref": "#/$defs/name"
+        },
+        "word": {"$ref": "#/$defs/name"},
+        "in": {
+          "description": "The block of this feature it starts a line of.",
+          "$ref": "#/$defs/name"
+        },
+        "group": {"$ref": "#/$defs/text"},
+        "order": {"type": "integer", "minimum": 0},
+        "follows": {"$ref": "#/$defs/parts"},
+        "required": {"type": "boolean"},
+        "repeats": {"type": "boolean"},
+        "excludes": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+        "default": {"type": ["string", "null"]},
+        "meaning": {"$ref": "#/$defs/text"},
+        "codes": {"type": "array", "items": {"$ref": "#/$defs/codeName"}}
       }
     },
     "word": {

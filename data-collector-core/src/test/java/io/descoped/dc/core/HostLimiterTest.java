@@ -350,7 +350,7 @@ class HostLimiterTest {
 
             Ending ending = engineCase.run("""
                     specification LIMITED "one at once with a login" {
-                      uses api 1, jq 1
+                      uses api 1, auth 1, jq 1
                       topic "login-one"
                       source "https://source.test" {
                         limits {
@@ -538,7 +538,7 @@ class HostLimiterTest {
             });
             String text = """
                     specification LIMITED "refused" {
-                      uses api 1, jq 1
+                      uses api 1, auth 1, jq 1
                       topic "%s"
                       source "https://source.test"
 

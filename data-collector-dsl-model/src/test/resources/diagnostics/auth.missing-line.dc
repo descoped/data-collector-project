@@ -1,0 +1,23 @@
+specification S "s" {
+  uses api 1, auth 1
+  topic "t"
+
+  auth grant oauth {
+    issuer "https://login.example.org/"
+    client certificate "certs"
+    grant jwt bearer
+  }
+
+  auth twice oauth {
+    issuer "https://login.example.org/"
+    client id "me"
+    client id "you"
+    client certificate "certs"
+    grant jwt bearer
+  }
+
+  get page "https://example.org/a" {
+    auth grant
+    store a
+  }
+}

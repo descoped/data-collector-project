@@ -59,7 +59,7 @@ public final class CoreFeature {
             "What every text is, whatever it collects: the characters and tokens, the file, how a statement and a"
                     + " block are written, values, parameters, the topic and the uses line. It knows no HTTP, no"
                     + " feed and no query language.",
-            null,
+            List.of(), null,
             List.of(
                     new Block(FILE, "the file", "A text: one specification, and the comments and blank lines"
                             + " around it.", List.of("the specification"), null, List.of()),
@@ -117,6 +117,7 @@ public final class CoreFeature {
                                     + " when it is not set.").build(),
                     word("true", VALUE, VALUE, 0).means("The boolean true.").build(),
                     word("false", VALUE, VALUE, 0).means("The boolean false.").build()),
+            List.of(),
             List.of("delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"),
             List.of(),
             List.of(), List.of(), List.of(

@@ -266,6 +266,7 @@ A specification is refused for:
 | `spec.*` | The text does not conform to its `uses` line: no `uses` line first, a word of a feature the line does not name, or a feature or a version the server does not have (`spec.unknown-feature`, `spec.unknown-version`, whose messages name the features the server has): [core and features](language/README.md). |
 | `model.*` | The text parses, but the model cannot hold it, for example a name written twice: [what the model cannot hold](developer-guide.md#reading-a-text-into-the-model). |
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](language/api.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
+| `auth.*` | A login does not hold together: an `oauth` login without its client id or its client certificate, or with two, a claim twice or one dc sets itself, an issuer that is not one, or logins that use each other in a ring ([auth 1](language/auth.md#checks-on-the-model)). |
 | `limits.*` | The limits of the source do not fit together: a `start with` above its cap, a status both busy and blocked, a status dc reads itself (2xx, 3xx, 401, 404, 410; 429 and 503 as busy), a `limits for` that is not for an origin, is for the source's host or another block's, or for an origin no request goes to ([Limits](language/api.md#limits)). |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
 | `function.*`, `signer.*`, `fetch.*`, `query.*` | A value or a query a run evaluates is wrong: a call of a function its provider does not give (`function.unknown`) or with another number of arguments than it takes (`function.arguments`), a signer its provider does not give (`signer.unknown`) or with an argument it lacks or does not take (`signer.arguments`), a fetcher dc does not have or `http` named (`fetch.unknown`), its options wrong (`fetch.options`), a request through it with a login, a signer or a secret header (`fetch.credentials`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
@@ -678,6 +679,12 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/language
     "kind" : "domain",
     "title" : "Collecting from an API",
     "document" : "/language/api/1"
+  }, {
+    "feature" : "auth",
+    "version" : "1",
+    "kind" : "domain",
+    "title" : "Logins",
+    "document" : "/language/auth/1"
   }, {
     "feature" : "css",
     "version" : "1",

@@ -1,0 +1,255 @@
+package io.descoped.dc.dsl.language;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static io.descoped.dc.dsl.language.Part.choice;
+import static io.descoped.dc.dsl.language.Part.keyword;
+import static io.descoped.dc.dsl.language.Part.opens;
+import static io.descoped.dc.dsl.language.Part.sign;
+import static io.descoped.dc.dsl.language.Part.slot;
+import static io.descoped.dc.dsl.language.WordBuilder.word;
+
+/**
+ * The feature {@code auth 1}: the logins, which give a request the credentials a source asks for, and the line of a
+ * request that uses one. A login is one of two kinds: a login by requests, whose requests and headers the text writes,
+ * and {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes. It builds on {@code api}: a request
+ * and a feed take its {@code auth} line, and the blocks of a login by requests take {@code api}'s request words, which
+ * stay {@code api}'s, so a text with such a login names {@code api} too.
+ */
+public final class AuthFeature {
+
+    /**
+     * The name of the feature.
+     */
+    public static final String NAME = "auth";
+
+    /**
+     * The version of the feature.
+     */
+    public static final Version VERSION = Version.of(1);
+
+    /**
+     * The word of a login, and of the line of a request that uses one.
+     */
+    public static final String AUTH = "auth";
+
+    /**
+     * The block of a login by requests.
+     */
+    public static final String LOGIN = "auth";
+
+    /**
+     * The block of a request of a login by requests.
+     */
+    public static final String LOGIN_REQUEST = "auth-request";
+
+    /**
+     * The word after the name of a login that makes it a standard OAuth 2.0 login, and the name of its block.
+     */
+    public static final String OAUTH = "oauth";
+
+    /**
+     * The word of an origin a login lists: <code>for "https://files.example.no"</code>.
+     */
+    public static final String FOR = "for";
+
+    /**
+     * The word of the issuer of an {@code oauth} login.
+     */
+    public static final String ISSUER = "issuer";
+
+    /**
+     * The word of the client of an {@code oauth} login: <code>client id ...</code>, <code>client certificate
+     * "..."</code>.
+     */
+    public static final String CLIENT = "client";
+
+    /**
+     * The word of the grant of an {@code oauth} login: <code>grant jwt bearer</code>.
+     */
+    public static final String GRANT = "grant";
+
+    /**
+     * The word of the scope an {@code oauth} login asks for.
+     */
+    public static final String SCOPE = "scope";
+
+    /**
+     * The word of a resource indicator of an {@code oauth} login.
+     */
+    public static final String RESOURCE = "resource";
+
+    /**
+     * The word of a further claim of a JWT bearer grant.
+     */
+    public static final String CLAIM = "claim";
+
+    /**
+     * The word of how long the session of a login by requests holds.
+     */
+    public static final String EXPIRES = "expires";
+
+    // the codes of auth, as data-collector-api names them: this module depends on nothing but the JDK
+    private static final String MISSING_LINE = "auth.missing-line";
+    private static final String CLIENT_PROOF = "auth.client-proof";
+    private static final String DUPLICATE_CLAIM = "auth.duplicate-claim";
+    private static final String RESERVED_CLAIM = "auth.reserved-claim";
+    private static final String NOT_AN_ISSUER = "auth.not-an-issuer";
+    private static final String CYCLE = "auth.cycle";
+    private static final String VALUE = "value";
+    private static final String NAME_SLOT = "name";
+    private static final String QUERY_SLOT = "query";
+    private static final String REQUEST_LINE = "request line";
+    private static final String LOGIN_LINE = "login line";
+    private static final String LOGIN_ORIGIN = "login origin";
+    private static final String OAUTH_LINE = "oauth line";
+    private static final String AN_ORIGIN = "an origin, http:// or https://, a host and an optional port, which the"
+            + " parameters fill in";
+    private static final String ORIGIN_MEANING = "An origin beside the source's that the login's session may go to;"
+            + " a request that names the login and goes to any other origin fails before it is sent.";
+
+    /**
+     * The feature.
+     */
+    public static final Feature FEATURE = feature();
+
+    private AuthFeature() {
+    }
+
+    private static Feature feature() {
+        List<Word> words = new ArrayList<>();
+        words.add(word(AUTH, CoreFeature.SPECIFICATION, "header", 1)
+                .follows(slot(NAME_SLOT, "the name of the login"), choice(List.of(opens(LOGIN)),
+                        List.of(keyword(OAUTH), opens(OAUTH))))
+                .means("A login: by requests, a block of the requests that get a token and the headers the token"
+                        + " gives; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as"
+                        + " Authorization: Bearer. Its session goes only to the origin of the source's URL and to"
+                        + " those the login lists.")
+                .codes("model.duplicate-auth").build());
+        for (String in : List.of(ApiFeature.REQUEST, ApiFeature.FEED)) {
+            words.add(word(AUTH, in, REQUEST_LINE, 0).once()
+                    .follows(slot(NAME_SLOT, "the name of a login"))
+                    .means("The login whose session the request sends; the request goes to the origin of the source's"
+                            + " URL or to one the login lists.")
+                    .codes("check.unknown-auth", "check.not-for-host").build());
+        }
+        // a login by requests and its requests
+        words.add(word(FOR, LOGIN, LOGIN_ORIGIN, 2)
+                .follows(slot(VALUE, AN_ORIGIN))
+                .means(ORIGIN_MEANING)
+                .codes("check.not-an-origin").build());
+        words.add(word(AUTH, LOGIN_REQUEST, REQUEST_LINE, 0).once()
+                .follows(slot(NAME_SLOT, "the name of another login"))
+                .means("The login whose session this request of a login sends: a login may use another, never one that"
+                        + " uses it; the request goes to the origin of the source's URL or to one that login lists.")
+                .codes("check.unknown-auth", "check.not-for-host", CYCLE).build());
+        words.add(word(EXPIRES, LOGIN_REQUEST, LOGIN_LINE, 1).once()
+                .follows(keyword("after"), slot(QUERY_SLOT, "how many seconds the headers hold"),
+                        keyword("seconds"))
+                .means("How long the login's headers hold, read from the response; dc renews them a little before"
+                        + " that, and the login runs again.")
+                .build());
+        // an oauth login
+        words.add(word(ISSUER, OAUTH, OAUTH_LINE, 0).required().once()
+                .follows(slot(VALUE, "the issuer identifier: https://, a host, an optional port and path, no query"
+                        + " and no fragment"))
+                .means("The authorization server: dc reads its metadata (RFC 8414, else OpenID Connect discovery),"
+                        + " requires the metadata's issuer to be this one exactly, and takes the token endpoint from"
+                        + " it.")
+                .codes(NOT_AN_ISSUER).build());
+        words.add(word(CLIENT, OAUTH, OAUTH_LINE, 0)
+                .follows(choice(List.of(keyword("id"), slot(VALUE, "the client id; not secret")),
+                        List.of(keyword("certificate"), slot("string", "the name of a certificate bundle; plain"
+                                + " text"))))
+                .means("The client: its id, once and required, and how it proves itself, once: certificate, the"
+                        + " bundle whose key signs the grant and whose certificates its header holds (x5c).")
+                .codes(MISSING_LINE, CLIENT_PROOF).build());
+        words.add(word(GRANT, OAUTH, OAUTH_LINE, 1).required().once()
+                .follows(keyword("jwt"), keyword("bearer"))
+                .means("How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs"
+                        + " with the client's key and posts as the grant, with only iss (the client id), aud (the"
+                        + " issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines.")
+                .build());
+        words.add(word(SCOPE, OAUTH, OAUTH_LINE, 2).once()
+                .follows(slot(VALUE, "the scope, its values separated by spaces"))
+                .means("The scope the login asks for: in a JWT bearer grant, its scope claim.").build());
+        words.add(word(RESOURCE, OAUTH, OAUTH_LINE, 2)
+                .follows(slot(VALUE, "a resource indicator, an absolute URL"))
+                .means("A resource the token is for (RFC 8707): in a JWT bearer grant, its resource claim.").build());
+        words.add(word(CLAIM, OAUTH, OAUTH_LINE, 2)
+                .follows(slot("data-name", "the name of the claim"), sign("="), slot(VALUE, "its value"))
+                .means("A further claim of the grant, such as consumer_org; never one dc sets, nor scope or"
+                        + " resource.")
+                .codes(DUPLICATE_CLAIM, RESERVED_CLAIM).build());
+        words.add(word(FOR, OAUTH, LOGIN_ORIGIN, 3)
+                .follows(slot(VALUE, AN_ORIGIN))
+                .means(ORIGIN_MEANING)
+                .codes("check.not-an-origin").build());
+        return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "Logins",
+                "The logins: what gives a request the credentials a source asks for, by requests the text writes or"
+                        + " by a standard OAuth 2.0 grant dc makes, and the line of a request that uses one.",
+                List.of(ApiFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(), List.of(), List.of(),
+                List.of(), codes());
+    }
+
+    // api's request words in the blocks of a login by requests: a request of the login, its headers, its lines, and
+    // the values it reads
+    private static List<Feature.Taken> takes() {
+        List<Word> taken = new ArrayList<>();
+        for (String method : ApiFeature.METHODS) {
+            taken.add(word(method, LOGIN, ApiFeature.REQUEST, 0)
+                    .follows(slot(VALUE, "the URL; one that starts with / is relative to the source's"),
+                            opens(LOGIN_REQUEST))
+                    .means("A request of the login, sent in order with the others; it has no name.").build());
+        }
+        taken.add(word("header", LOGIN, "login header", 1).required()
+                .follows(slot("data-name", "the name of the header"), sign("="), slot(VALUE, "its value, which"
+                        + " reads the values of the login's requests"))
+                .means("A header the login gives every request that names it.")
+                .codes("check.header-name", "check.header-case").build());
+        taken.addAll(ApiFeature.loginRequestLines(LOGIN_REQUEST));
+        taken.add(word("next", LOGIN_REQUEST, LOGIN_LINE, 1)
+                .follows(slot(NAME_SLOT, "the name of the value"), sign("="), slot(QUERY_SLOT, "the value, read"
+                        + " from the response"))
+                .means("A value of the login, read from the response of its request; the requests after it and"
+                        + " the login's headers see it.")
+                .codes("model.duplicate-next").build());
+        return taken.stream().map(word -> new Feature.Taken(ApiFeature.NAME, word)).toList();
+    }
+
+    private static List<Block> blocks() {
+        return List.of(
+                new Block(LOGIN, "the login", "A login by requests: its requests, at least one, then the headers it"
+                        + " gives, then the origins beside the source's that those headers may go to.",
+                        List.of("the requests", "the headers", "the origins"), ApiFeature.REQUEST, List.of()),
+                new Block(LOGIN_REQUEST, "the request of the login", "The lines of a request of a login, the login"
+                        + " it uses among them, then the values it reads and when its headers expire.",
+                        List.of("the request lines", "the next and expires lines"), null, List.of()),
+                new Block(OAUTH, "the oauth login", "A standard OAuth 2.0 login: the issuer and the client, the"
+                        + " grant, what the grant asks for, then the origins beside the source's that its session"
+                        + " may go to.", List.of("the issuer and the client", "the grant", "what the grant asks for",
+                        "the origins"), null, List.of()));
+    }
+
+    private static List<DiagnosticCode> codes() {
+        return List.of(
+                new DiagnosticCode("model.duplicate-auth", "Two logins with the same name."),
+                new DiagnosticCode("model.duplicate-next", "Two next lines of one login with the same name."),
+                new DiagnosticCode("check.unknown-auth", "A request, or a request of a login, names a login the"
+                        + " specification does not have."),
+                new DiagnosticCode("check.not-for-host", "A request whose URL, as its text says, goes to an origin"
+                        + " its login is not for."),
+                new DiagnosticCode("check.not-an-origin", "An origin a login lists with for that is not one."),
+                new DiagnosticCode(MISSING_LINE, "An oauth login without its client id, or with two."),
+                new DiagnosticCode(CLIENT_PROOF, "An oauth login with no client certificate, or with"
+                        + " two."),
+                new DiagnosticCode(DUPLICATE_CLAIM, "Two claim lines of one login with the same"
+                        + " name."),
+                new DiagnosticCode(RESERVED_CLAIM, "A claim that dc sets itself (iss, aud, iat, exp,"
+                        + " jti), or scope or resource, which have lines of their own."),
+                new DiagnosticCode(NOT_AN_ISSUER, "An issuer, written in full, that is not https://, a"
+                        + " host, an optional port and path, with no query and no fragment."),
+                new DiagnosticCode(CYCLE, "Logins that use each other in a ring."));
+    }
+}

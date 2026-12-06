@@ -476,43 +476,6 @@ class DryRunTest {
                   }
                 }
                 """, "list", ok));
-        String signing = """
-                specification SIGN "a signed grant" {
-                  uses api 1, jq 1
-                  topic "sign"
-
-                  identity grant jwt {
-                    bundle   "certs"
-                    issuer   "me"
-                    audience "https://token.example/"
-                    scope    "read"
-                    ttl      "30"
-                  }
-
-                  post token "https://token.example/token" {
-                    body form sign grant as GRANT "assertion=${GRANT}"
-                    call list(accessToken = jq '.access_token')
-                  }
-
-                  get list(accessToken) "https://source.test/list" {
-                    header Authorization = "Bearer ${accessToken}"
-                    items jq '.items[]' key jq '.id' {
-                      store item
-                      call refresh()
-                    }
-                  }
-
-                  post refresh "https://token.example/token" {
-                    body text sign grant as GRANT "assertion=${GRANT}"
-                  }
-                }
-                """;
-        messages.put("a signed body", refusal(signing, "token", ok));
-        Specification signingModel = TextModels.read(signing);
-        Map<String, Object> accessToken = Map.of("accessToken", "t");
-        messages.put("a call of a function that signs", assertThrows(DryRunRefusedException.class,
-                () -> DryRun.run(signingModel, "list", ok, Map.of(), accessToken, Map.of())).getMessage());
-
         assertEquals(List.of(
                         "The specification has no function 'missing'",
                         "The start of the feed 'page' is a request, and a dry run has one answer, the page's: give the"
@@ -522,12 +485,7 @@ class DryRunTest {
                                 + " that ends the retry",
                         "The function 'list' has a process step ('io.descoped.Reader'): a dry run runs no processor,"
                                 + " which is code dc does not see into and could send or store; try a function it"
-                                + " calls, with what the processor yields given as its arguments",
-                        "The function 'token' signs its body with the grant of identity 'grant': a dry run loads no"
-                                + " certificate bundle and signs nothing",
-                        "The function 'list' calls 'refresh', whose request 'refresh' signs its body with the grant of"
-                                + " identity 'grant': a dry run tells the request a call would send, and cannot make it"
-                                + " without signing, which needs a certificate bundle it does not load"),
+                                + " calls, with what the processor yields given as its arguments"),
                 new ArrayList<>(messages.values()), messages.keySet().toString());
     }
 

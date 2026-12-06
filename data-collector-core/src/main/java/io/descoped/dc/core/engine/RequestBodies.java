@@ -3,11 +3,9 @@ package io.descoped.dc.core.engine;
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Form;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.core.value.Values;
@@ -17,7 +15,6 @@ import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -28,8 +25,7 @@ import java.util.concurrent.TimeoutException;
 /**
  * The body of a request, made once before its first attempt: a text is the template
  * filled in, in the platform's charset, with no {@code Content-Type}; a form is the same with the {@code Content-Type}
- * {@code application/x-www-form-urlencoded}, its values not encoded. A signed body is filled with the grant of its
- * identity under its name. A multipart body sends its parts, each value and file name filled in, with the
+ * {@code application/x-www-form-urlencoded}, its values not encoded. A multipart body sends its parts, each value and file name filled in, with the
  * {@code Content-Type} {@code multipart/form-data} and a random boundary: a text part is sent in UTF-8 whatever charset
  * it names, and a file part is the value in the platform's charset, with no
  * {@code Content-Type} of its own. A request without a body sends an empty one.
@@ -40,14 +36,10 @@ final class RequestBodies {
     private static final String MULTIPART = "multipart/form-data;boundary=";
     private static final byte[] NONE = new byte[0];
 
-    private final Map<String, JwtIdentity> identities = new LinkedHashMap<>();
     private final Values values;
-    private final GrantSigner signer;
 
-    RequestBodies(Iterable<JwtIdentity> identities, Values values, GrantSigner signer) {
-        identities.forEach(identity -> this.identities.put(identity.id(), identity));
+    RequestBodies(Values values) {
         this.values = values;
-        this.signer = signer;
     }
 
     /**
@@ -133,7 +125,8 @@ final class RequestBodies {
         }
 
         /**
-         * The {@code Content-Type} and the size of the bytes; the bytes, which may hold a signed grant, are not shown.
+         * The {@code Content-Type} and the size of the bytes; the bytes, which may hold a grant or a secret, are not
+         * shown.
          *
          * @return the text
          */
@@ -154,8 +147,8 @@ final class RequestBodies {
     Body body(RequestBody body, Map<String, Object> variables) {
         return switch (body) {
             case null -> new Body(HttpRequest.BodyPublishers.noBody(), null, NONE);
-            case Text(var value, var sign) -> bytes(value, sign, variables, null);
-            case Form(var value, var sign) -> bytes(value, sign, variables, FORM);
+            case Text(var value) -> bytes(value, variables, null);
+            case Form(var value) -> bytes(value, variables, FORM);
             case Multipart multipart -> multipart(multipart, variables);
         };
     }
@@ -176,16 +169,8 @@ final class RequestBodies {
         return new Body(body, MULTIPART + body.boundary(), null);
     }
 
-    private Body bytes(Value value, Sign sign, Map<String, Object> variables, String contentType) {
-        String text;
-        if (sign == null) {
-            text = values.fill(value, variables, "text");
-        } else {
-            Map<String, Object> signed = new LinkedHashMap<>(variables);
-            signed.put(sign.bind(), signer.sign(identities.get(sign.identity()), variables));
-            text = values.fill(value, signed, "token");
-        }
-        byte[] bytes = text.getBytes();
+    private Body bytes(Value value, Map<String, Object> variables, String contentType) {
+        byte[] bytes = values.fill(value, variables, "text").getBytes();
         return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), contentType, bytes);
     }
 }

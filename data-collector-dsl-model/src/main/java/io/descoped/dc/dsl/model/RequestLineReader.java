@@ -5,7 +5,6 @@ import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Text;
@@ -158,12 +157,7 @@ final class RequestLineReader {
         reading.put(field, body.span());
         reading.put(field.part(VALUE), body.value().span());
         Value value = ValueReader.value(reading, body.value());
-        Sign sign = null;
-        if (body.sign() != null) {
-            reading.put(field.part("sign"), body.sign().span());
-            sign = new Sign(body.sign().identity().text(), body.sign().variable().text());
-        }
-        this.body = body.encoding() == BodyEncoding.FORM ? new Form(value, sign) : new Text(value, sign);
+        this.body = body.encoding() == BodyEncoding.FORM ? new Form(value) : new Text(value);
     }
 
     private void part(Part part) {

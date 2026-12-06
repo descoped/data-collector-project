@@ -4,6 +4,8 @@ Specification
   uses
     "api"
       FeatureVersion 1.0
+    "auth"
+      FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
   topic
@@ -24,22 +26,21 @@ Specification
       limits null
       limitsFor []
       signer null
-  identities []
   logins
-    Login
+    RequestLogin
       id "moveit"
       requests
         LoginRequest
           method POST
           url
             Template "/api/v1/token"
+          login null
           headers {}
           signer null
           body
             Text
               value
                 Template "grant_type=password&username=${username}&password=${password}"
-              sign null
           retry null
           accept []
           next

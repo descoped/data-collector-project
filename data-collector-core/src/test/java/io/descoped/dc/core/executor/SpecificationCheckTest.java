@@ -128,11 +128,11 @@ class SpecificationCheckTest {
 
         Specification read = model(CALL_OF_NOTHING);
         Specification withoutApi = new Specification(read.id(), read.name(), Map.of(), read.topic(), read.parameters(),
-                read.source(), read.identities(), read.logins(), read.functions(), read.start());
+                read.source(), read.logins(), read.functions(), read.start());
         assertEquals(List.of("spec.not-in-uses uses"), codesAndFields(SpecificationCheck.of(withoutApi)));
         Specification withCore = new Specification(read.id(), read.name(), new TreeMap<>(Map.of("api",
                 FeatureVersion.of(1), "core", FeatureVersion.of(1))), read.topic(), read.parameters(), read.source(),
-                read.identities(), read.logins(), read.functions(), read.start());
+                read.logins(), read.functions(), read.start());
         assertEquals(List.of("spec.core-named uses[core]"), codesAndFields(SpecificationCheck.of(withCore)));
     }
 

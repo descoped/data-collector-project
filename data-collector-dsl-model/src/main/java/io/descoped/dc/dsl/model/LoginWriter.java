@@ -4,26 +4,44 @@ import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.RequestLogin;
+import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
+import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.Grant;
+import io.descoped.dc.dsl.syntax.GrantKind;
+import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Resource;
+import io.descoped.dc.dsl.syntax.Scope;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * One login, the mirror of {@link LoginReader}: its requests in order, each with its lines
+ * One login, the mirror of {@link LoginReader} and {@link OAuthReader}. A login by requests has its requests in order, each with its lines
  * ({@link RequestLineWriter}), its <code>next</code> lines and its <code>expires</code> line, in that order; then
  * its headers, one line for each value; then its origins, one <code>for</code> line each. The names of the
- * <code>next</code> lines of one login are its own, as the reader takes them.
+ * <code>next</code> lines of one login are its own, as the reader takes them. An <code>oauth</code> login has its
+ * lines in the order of the fields of {@code OAuthLogin}: issuer, client id, client certificate, grant, scope, its
+ * resources, its claims and its origins.
  */
 final class LoginWriter {
 
@@ -35,7 +53,56 @@ final class LoginWriter {
         this.printing = printing;
     }
 
-    Auth login(Login login) {
+    Header login(Login login) {
+        printing.uses(AuthFeature.NAME, () -> StepAddress.login(login.id()), "id");
+        return switch (login) {
+            case RequestLogin requests -> requests(requests);
+            case OAuthLogin oauth -> oauth(oauth);
+        };
+    }
+
+    private OAuth oauth(OAuthLogin login) {
+        StepAddress at = StepAddress.login(login.id());
+        String block = Printing.named("login", login.id());
+        List<OAuthLine> lines = new ArrayList<>();
+        lines.add(new Issuer(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.issuer(), at,
+                "issuer", "the issuer of " + block)));
+        lines.add(new ClientId(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.clientId(), at,
+                "clientId", "the client id of " + block)));
+        lines.add(new ClientCertificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
+                login.clientCertificate(), at, "clientCertificate", "the client certificate of " + block)));
+        lines.add(new Grant(Printing.NO_SPAN, Printing.NO_TRIVIA, switch (login.grant()) {
+            case JWT_BEARER -> GrantKind.JWT_BEARER;
+        }));
+        if (login.scope() != null) {
+            lines.add(new Scope(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.scope(), at,
+                    "scope", "the scope of " + block)));
+        }
+        for (int i = 0; i < login.resources().size(); i++) {
+            lines.add(new Resource(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
+                    login.resources().get(i), at.part("resources").index(i), null, "a resource of " + block)));
+        }
+        for (Map.Entry<String, Value> claim : login.claims().entrySet()) {
+            StepAddress field = at.part("claims").key(claim.getKey());
+            String what = Printing.named("claim", claim.getKey()) + " of " + block;
+            lines.add(new Claim(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.stringOrName(claim.getKey(), field,
+                    null, what), ValueWriter.value(printing, claim.getValue(), field, null, what)));
+        }
+        origins(login.origins(), at, block).forEach(lines::add);
+        return new OAuth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"), lines,
+                Leading.NONE);
+    }
+
+    private List<LoginOrigin> origins(List<Value> origins, StepAddress at, String block) {
+        List<LoginOrigin> lines = new ArrayList<>(origins.size());
+        for (int i = 0; i < origins.size(); i++) {
+            lines.add(new LoginOrigin(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
+                    origins.get(i), at.part("origins").index(i), null, "an origin of " + block)));
+        }
+        return lines;
+    }
+
+    private Auth requests(RequestLogin login) {
         StepAddress at = StepAddress.login(login.id());
         String block = Printing.named("login", login.id());
         Set<String> nextNames = new HashSet<>();
@@ -45,13 +112,8 @@ final class LoginWriter {
         }
         List<HeaderLine> headers = new ArrayList<>();
         RequestLineWriter.headers(printing, login.headers(), at, "headers", headers);
-        List<LoginOrigin> origins = new ArrayList<>(login.origins().size());
-        for (int i = 0; i < login.origins().size(); i++) {
-            origins.add(new LoginOrigin(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
-                    login.origins().get(i), at.part("origins").index(i), null, "an origin of " + block)));
-        }
         return new Auth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"),
-                requests, headers, origins, Leading.NONE);
+                requests, headers, origins(login.origins(), at, block), Leading.NONE);
     }
 
     // block: the login, for a message
@@ -84,7 +146,7 @@ final class LoginWriter {
                     QueryWriter.query(printing, request.expires(), at.part("expires"))));
         }
         return new AuthRequest(Printing.NO_SPAN, Printing.NO_TRIVIA, FunctionWriter.method(request.method()), url,
-                lines.lines(null, request.signer(), null, request.headers(), request.body(), request.retry(),
+                lines.lines(request.login(), request.signer(), null, request.headers(), request.body(), request.retry(),
                         request.accept()), steps,
                 Leading.NONE);
     }

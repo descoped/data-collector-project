@@ -108,11 +108,11 @@ public final class LanguageFeatures {
     }
 
     /**
-     * The features, in a fixed order: the core and {@code api} first, in the order of {@code Language.BUILT_IN}, then
-     * the query languages sorted by name, as {@link QueryLanguages#names()} gives them, then the providers of functions
-     * sorted by name, as {@link FunctionProviders#providers()} gives them, then the providers of signers sorted by
-     * name, then the fetchers sorted by name. The order does not hang on the order the {@code ServiceLoader} finds
-     * the providers in.
+     * The features, in a fixed order: the core, {@code api} and {@code auth} first, in the order of
+     * {@code Language.BUILT_IN}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
+     * them, then the providers of functions sorted by name, as {@link FunctionProviders#providers()} gives them, then
+     * the providers of signers sorted by name, then the fetchers sorted by name. The order does not hang on the order
+     * the {@code ServiceLoader} finds the providers in.
      *
      * @return the features
      */

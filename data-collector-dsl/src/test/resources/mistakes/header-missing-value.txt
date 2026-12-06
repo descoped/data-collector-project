@@ -1,1 +1,1 @@
-6:3 [98-106] syntax.expected: expected a value (a string, a whole number, true, false, setting '...' or a call) after '=', found 'identity'
+6:3 [106-110] syntax.expected: expected a value (a string, a whole number, true, false, setting '...' or a call) after '=', found 'auth'

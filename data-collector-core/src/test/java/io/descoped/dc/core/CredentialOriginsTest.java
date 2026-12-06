@@ -40,7 +40,7 @@ class CredentialOriginsTest {
     // blanks are the lines of the source and of the feed
     static final String NEXT_LINK = """
             specification ORIGINS "credentials and their origins" {
-              uses api 1, jq 1
+              uses api 1, auth 1, jq 1
               topic "origins"
               parameter token = setting 'token'
               source "https://source.test" {
@@ -69,7 +69,7 @@ class CredentialOriginsTest {
     // a page of items that calls a detail on the files origin with the login, which lists the origin given in the blank
     static final String SECOND_ORIGIN = """
             specification ORIGINS "a login for a second origin" {
-              uses api 1, jq 1
+              uses api 1, auth 1, jq 1
               topic "origins"
               parameter files = "%s"
               source "https://source.test" {

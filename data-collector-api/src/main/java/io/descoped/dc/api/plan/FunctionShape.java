@@ -4,20 +4,16 @@ import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
-import io.descoped.dc.api.model.Text;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -31,14 +27,13 @@ import java.util.Set;
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
  * on every function, reached or not: a call of a function the specification does not have, a call that misses a
- * parameter of its function or gives one it does not take, a body signed by an identity it does not have, a login the
- * specification does not have, more than one items step in the function, an items step inside items or each, a next
+ * parameter of its function or gives one it does not take, a login the specification does not have, more than one items step in the function, an items step inside items or each, a next
  * value of a feed that has another name than its paging value, json-items or xml-items elsewhere than as the split of
  * items directly in the request or the feed, headers whose names differ only in case, a name of a parameter, a
  * paging value or an item's variable that is {@code key} or that the function already sees, a URL that starts
  * with {@code /} without a source, and a URL that goes to an origin the request's login or signer is not for
  * ({@link HostBinding}). Its addresses start at the function: they do not depend on the call path. The same checks are
- * made on every login, its addresses starting at the login.
+ * made on every login by requests, its addresses starting at the login.
  */
 final class FunctionShape {
 
@@ -56,17 +51,15 @@ final class FunctionShape {
     private final Map<String, List<String>> parameters;
     private final Set<String> specificationParameters;
     private final boolean hasSource;
-    private final Set<String> identityIds;
     private final Set<String> loginIds;
     private final HostBinding hosts;
     private final CheckFindings findings;
 
     FunctionShape(Map<String, List<String>> parameters, Set<String> specificationParameters, boolean hasSource,
-                  Set<String> identityIds, Set<String> loginIds, HostBinding hosts, CheckFindings findings) {
+                  Set<String> loginIds, HostBinding hosts, CheckFindings findings) {
         this.parameters = parameters;
         this.specificationParameters = specificationParameters;
         this.hasSource = hasSource;
-        this.identityIds = identityIds;
         this.loginIds = loginIds;
         this.hosts = hosts;
         this.findings = findings;
@@ -78,20 +71,24 @@ final class FunctionShape {
     }
 
     /**
-     * Checks one login: the headers it gives, and each of its requests as a request is checked.
+     * Checks one login by requests: the headers it gives, and each of its requests as a request is checked, the login
+     * it uses among them.
      *
      * @param login the login
      */
-    void check(Login login) {
+    void check(RequestLogin login) {
         StepAddress at = StepAddress.login(login.id());
         String of = " of the login " + login.id();
         headers(login.headers(), at, "the login " + login.id());
         for (int i = 0; i < login.requests().size(); i++) {
             LoginRequest request = login.requests().get(i);
             StepAddress requestAt = at.part("requests").index(i);
+            String what = "the request " + (i + 1) + of;
+            login(request.login(), requestAt, "request " + (i + 1) + of);
             url(request.url(), requestAt, URL);
-            headers(request.headers(), requestAt, "the request " + (i + 1) + of);
-            sign(request.body(), requestAt);
+            // a login's request goes where its URL says, signed by its own signer wherever that is
+            hosts.check(requestAt, URL, request.url(), request.login(), null, what);
+            headers(request.headers(), requestAt, what);
             accepts(request.accept(), requestAt);
             for (int j = 0; j < request.next().size(); j++) {
                 query(request.next().get(j).query(), false, requestAt.part("next").index(j), "query");
@@ -181,7 +178,6 @@ final class FunctionShape {
         url(request.url(), at, URL);
         hosts.check(at, URL, request.url(), request.login(), request.signer(), "the request " + request.id());
         headers(request.headers(), at, "the request " + request.id());
-        sign(request.body(), at);
         accepts(request.accept(), at);
         steps(request.steps(), at, seen);
     }
@@ -222,20 +218,6 @@ final class FunctionShape {
         if (login != null && !loginIds.contains(login)) {
             findings.error(ModelCheckCodes.UNKNOWN_AUTH, at, "login", "The " + kind + " names the login " + login
                     + ", which the specification does not have");
-        }
-    }
-
-    // a body signed by an identity the specification does not have
-    private void sign(RequestBody body, StepAddress at) {
-        Sign sign = switch (body) {
-            case Text text -> text.sign();
-            case Form form -> form.sign();
-            case null, default -> null;
-        };
-        if (sign != null && !identityIds.contains(sign.identity())) {
-            findings.error(ModelCheckCodes.UNKNOWN_IDENTITY, at.part("body"), "sign",
-                    "The body is signed by the identity " + sign.identity()
-                            + ", which the specification does not have");
         }
     }
 

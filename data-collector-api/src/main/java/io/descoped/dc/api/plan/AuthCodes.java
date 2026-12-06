@@ -1,0 +1,61 @@
+package io.descoped.dc.api.plan;
+
+import java.util.List;
+
+/**
+ * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
+ * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #NOT_AN_ISSUER}), and those the reading of a text gives,
+ * where the model cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF},
+ * {@link #DUPLICATE_CLAIM}).
+ */
+public final class AuthCodes {
+
+    /**
+     * An {@code oauth} login without its {@code client id} line, or with two.
+     */
+    public static final String MISSING_LINE = "auth.missing-line";
+
+    /**
+     * An {@code oauth} login with no proof of the client, or with two: its grant signs with the key of one
+     * {@code client certificate}.
+     */
+    public static final String CLIENT_PROOF = "auth.client-proof";
+
+    /**
+     * Two {@code claim} lines of one login with the same name.
+     */
+    public static final String DUPLICATE_CLAIM = "auth.duplicate-claim";
+
+    /**
+     * A {@code claim} that dc sets itself ({@code iss}, {@code aud}, {@code iat}, {@code exp}, {@code jti}), or
+     * {@code scope} or {@code resource}, which have lines of their own.
+     */
+    public static final String RESERVED_CLAIM = "auth.reserved-claim";
+
+    /**
+     * An issuer, written in full, that is not an issuer identifier: an {@code https} URL with a host and no query or
+     * fragment.
+     */
+    public static final String NOT_AN_ISSUER = "auth.not-an-issuer";
+
+    /**
+     * Logins that use each other in a ring, a login that uses itself among them.
+     */
+    public static final String CYCLE = "auth.cycle";
+
+    /**
+     * The claims dc sets itself in what it signs, which no {@code claim} line may name; {@code scope} and
+     * {@code resource} have lines of their own.
+     */
+    public static final List<String> RESERVED_CLAIMS = List.of("iss", "aud", "iat", "exp", "jti", "scope",
+            "resource");
+
+    /**
+     * Every code, in the order above.
+     */
+    public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
+            NOT_AN_ISSUER, CYCLE);
+
+    private AuthCodes() {
+    }
+}

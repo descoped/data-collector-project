@@ -10,7 +10,6 @@ Specification
     Template "enhetsregister"
   parameters {}
   source null
-  identities []
   logins []
   functions
     Request

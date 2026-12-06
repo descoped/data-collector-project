@@ -4,6 +4,8 @@ Specification
   uses
     "api"
       FeatureVersion 1.2
+    "auth"
+      FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
   topic
@@ -62,31 +64,33 @@ Specification
               Setting "hmac.secret"
             "keyId"
               Template "it's"
-  identities
-    JwtIdentity
+  logins
+    OAuthLogin
       id "signer"
-      bundle "signer-certs"
       issuer
-        Template "${clientId}"
-      audience
         Template "https://auth.example/"
+      clientId
+        Template "${clientId}"
+      clientCertificate "signer-certs"
+      grant JWT_BEARER
       scope
         Template "read write"
-      timeToLive
-        Template "30"
+      resources
+        Template "https://api.example/"
+        Template "https://files.example/"
       claims
-        "resource"
-          Template "https://api.example/"
         "tenant"
           Template "${tenantId}"
-  logins
-    Login
+      origins
+        Template "https://files.example"
+    RequestLogin
       id "api"
       requests
         LoginRequest
           method POST
           url
             Template "/oauth/token"
+          login "signer"
           headers
             "Accept"
               Template "application/json"
@@ -94,11 +98,7 @@ Specification
           body
             Form
               value
-                Template "grant_type=client_credentials&assertion=${GRANT}"
-              sign
-                Sign
-                  identity "signer"
-                  bind "GRANT"
+                Template "grant_type=client_credentials"
           retry null
           accept
             Accept
@@ -127,6 +127,7 @@ Specification
           method GET
           url
             Template "https://${host}/exchange"
+          login null
           headers
             "Authorization"
               Template "Bearer ${grant}"
@@ -172,11 +173,7 @@ Specification
       body
         Text
           value
-            Template "assertion=${GRANT}"
-          sign
-            Sign
-              identity "signer"
-              bind "GRANT"
+            Template "assertion=${clientId}"
       retry null
       accept
         Accept
@@ -273,7 +270,6 @@ Specification
         Form
           value
             Template "a=b&token=${token}"
-          sign null
       retry null
       accept []
       steps

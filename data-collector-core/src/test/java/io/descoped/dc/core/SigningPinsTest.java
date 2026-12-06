@@ -25,17 +25,17 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of a signed body, as a closed source (Maskinporten) receives it: the body with the grant in it, and the grant's
- * header and claims, decoded (inventory F9, X6, X8; section 5: `body text sign`, and an identity whose audience and
- * scope read names, which no example has). JwtGrantPinTest pins the grant against the simulated Maskinporten
- * with literal values; these runs are from text, against the scripted source, which keeps the bytes.
+ * Pins of the token request of an oauth login, as a closed source (Maskinporten) receives it: the form with the grant
+ * in it, and the grant's header and claims, decoded, with the lines of the login filled in from the parameters of the
+ * specification. JwtGrantPinTest pins the grant against the simulated Maskinporten; these runs are from text,
+ * against the scripted source, which serves the issuer's metadata and keeps the bytes.
  *
  * The bundle is made by TestCertificates in a directory the case gives the worker, as the server gives its
  * certificate directory.
@@ -47,28 +47,31 @@ class SigningPinsTest {
     static final String DOT = "\\.";
     static final String JTI = "jti";
     static final String ASSERTION = "assertion=";
-    static final String GRANT_TYPE = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&client=client one&" + ASSERTION;
+    static final String GRANT_TYPE = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&" + ASSERTION;
     static final String CLIENT_ID = "client one";
+    static final String TOKEN = "POST /token";
 
-    // an identity whose audience, scope and claim read names, and a POST of a grant;
-    // the blank is the body's encoding, form or text
+    // an oauth login whose client id, scope, resource and claim read names, and a request that uses it
     static final String SPECIFICATION = """
             specification signing "a signed grant" {
-              uses api 1, jq 1, xpath 1, regex 1
+              uses api 1, auth 1
               topic "signing"
+              source "https://source.test"
               parameter clientId = "client one"
-              parameter aud      = "https://audience.example/"
-              identity grant jwt {
-                bundle   "test-certs"
-                issuer   "${clientId}"
-                audience "${aud}"
-                scope    "scope:${clientId}"
-                ttl      "30"
-                claim resource = "https://resource.example/${clientId}"
+              parameter org      = "999999999"
+
+              auth grant oauth {
+                issuer "https://source.test/"
+                client id "${clientId}"
+                client certificate "test-certs"
+                grant jwt bearer
+                scope "scope:${clientId}"
+                resource "https://resource.example/${clientId}"
+                claim consumer_org = "${org}"
               }
 
-              post token "https://source.test/token" {
-                body %s sign grant as JWT_GRANT "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&client=${clientId}&assertion=${JWT_GRANT}"
+              get page "https://source.test/page" {
+                auth grant
               }
             }
             """;
@@ -86,17 +89,24 @@ class SigningPinsTest {
         material = TestCertificates.generate("dc-signing-pins");
     }
 
-    // the one request of a run of the specification with a body of the encoding
-    Received grant(String encoding) throws Exception {
+    // the token request of a run of the specification
+    Received grant() throws Exception {
         TestCertificates.pemBundle(scanDir, BUNDLE, material);
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir);
-            engineCase.source().script(request -> Answer.json("{}"));
-            Ending ending = engineCase.run(SPECIFICATION.formatted(encoding));
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/.well-known/oauth-authorization-server" -> Answer.json("{\"issuer\": \"https://source.test/\","
+                        + " \"token_endpoint\": \"https://source.test/token\"}");
+                case "/token" -> Answer.json("{\"access_token\": \"t\", \"token_type\": \"Bearer\"}");
+                default -> Answer.json("{}");
+            });
+            Ending ending = engineCase.run(SPECIFICATION);
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
-            assertEquals(1, requests.size(), requests::toString);
-            return requests.getFirst();
+            assertEquals(List.of("GET /.well-known/oauth-authorization-server", TOKEN, "GET /page"),
+                    requests.stream().map(Received::line).toList());
+            assertEquals("Bearer t", requests.get(2).header("Authorization"));
+            return requests.get(1);
         }
     }
 
@@ -110,46 +120,31 @@ class SigningPinsTest {
         });
     }
 
-    // X6, F9: a signed form is the filled text with the grant put in, nothing URL-encoded (the space of the client id
-    // is sent as it is), with its Content-Type
+    // the token request is a form of grant_type and the assertion, nothing else and nothing URL-encoded, with its
+    // Content-Type, and no Authorization header: the grant is the proof of the client
     @Test
     @Tag("odd")
     @Timeout(60)
-    void thatASignedFormSendsTheFilledTextWithTheGrantAndEncodesNothing() throws Exception {
-        Received request = grant("form");
+    void thatTheTokenRequestIsAFormOfTheGrantTypeAndTheAssertion() throws Exception {
+        Received request = grant();
 
-        assertEquals("POST /token", request.line());
+        assertEquals(TOKEN, request.line());
         assertTrue(request.bodyText().startsWith(GRANT_TYPE), request::bodyText);
         assertEquals(3, token(request).split(DOT).length, "the grant is a JWT: header, claims and signature");
         assertEquals("application/x-www-form-urlencoded", request.header("Content-Type"));
         assertEquals(String.valueOf(request.body().length), request.header("Content-Length"));
+        assertEquals(null, request.header("Authorization"));
     }
 
-    // section 5, `body text sign`: the same text with the grant put in, and no Content-Type
-    @Test
-    @Timeout(60)
-    void thatASignedTextBodySendsTheFilledTextWithTheGrantAndNoContentType() throws Exception {
-        Received request = grant("text");
-
-        assertEquals("POST /token", request.line());
-        assertTrue(request.bodyText().startsWith(GRANT_TYPE), request::bodyText);
-        assertEquals(3, token(request).split(DOT).length, "the grant is a JWT: header, claims and signature");
-        assertNull(request.header("Content-Type"));
-        assertEquals(String.valueOf(request.body().length), request.header("Content-Length"));
-    }
-
-    // X8, F9: the grant's header is alg, x5c (the bundle's certificate) and typ, in that order. Its claims, in this
-    // order: iss, the issuer filled in; aud, the audience filled in; then every field of the identity again under its
-    // own name, filled in as every value is (audience, issuer, scope, timeToLiveInSeconds), with the claims, filled in
-    // too, sorted by name among them; then iat (now), exp (iat plus the time to live) and jti (a random UUID). The
-    // scope is sent only as the claim scope. The signature is RS256 with the bundle's key (before, every field but the
-    // issuer went out as written: finding N10)
+    // the grant's header is alg, x5c (the bundle's certificate) and typ, in that order. Its claims are aud, the issuer;
+    // iss, the client id filled in; iat now, exp 60 seconds later, jti a random UUID; the scope, the resource and the
+    // claim, each filled in. The signature is RS256 with the bundle's key
     @Test
     @Tag("odd")
     @Timeout(60)
-    void thatTheGrantSendsEveryFieldOfTheIdentityFilledIn() throws Exception {
+    void thatTheGrantHoldsTheLinesOfTheLoginFilledIn() throws Exception {
         long before = Instant.now().getEpochSecond();
-        String[] token = token(grant("form")).split(DOT);
+        String[] token = token(grant()).split(DOT);
         long after = Instant.now().getEpochSecond();
 
         Map<String, Object> header = decoded(token[0]);
@@ -159,18 +154,15 @@ class SigningPinsTest {
         assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())), header.get("x5c"));
 
         Map<String, Object> claims = decoded(token[1]);
-        assertEquals(List.of("iss", "aud", "audience", "issuer", "resource", "scope", "timeToLiveInSeconds", "iat", "exp", JTI),
-                List.copyOf(claims.keySet()));
-        assertEquals("client one", claims.get("iss"));
-        assertEquals("https://audience.example/", claims.get("aud"), "the audience is filled in");
-        assertEquals("https://audience.example/", claims.get("audience"));
-        assertEquals(CLIENT_ID, claims.get("issuer"), "the issuer is sent again, filled in");
-        assertEquals("https://resource.example/" + CLIENT_ID, claims.get("resource"), "a claim is filled in");
+        assertEquals(Set.of("aud", "iss", "iat", "exp", JTI, "scope", "resource", "consumer_org"), claims.keySet());
+        assertEquals("https://source.test/", claims.get("aud"), "the audience is the issuer");
+        assertEquals(CLIENT_ID, claims.get("iss"), "the client id is filled in");
         assertEquals("scope:" + CLIENT_ID, claims.get("scope"), "the scope is filled in");
-        assertEquals("30", claims.get("timeToLiveInSeconds"));
+        assertEquals("https://resource.example/" + CLIENT_ID, claims.get("resource"), "a resource is filled in");
+        assertEquals("999999999", claims.get("consumer_org"), "a claim is filled in");
         long issuedAt = ((Number) claims.get("iat")).longValue();
         assertTrue(issuedAt >= before && issuedAt <= after, () -> "iat is the time of the request: " + claims);
-        assertEquals(issuedAt + 30, ((Number) claims.get("exp")).longValue());
+        assertEquals(issuedAt + 60, ((Number) claims.get("exp")).longValue());
         assertEquals(claims.get(JTI), UUID.fromString((String) claims.get(JTI)).toString());
 
         Signature signature = Signature.getInstance("SHA256withRSA");

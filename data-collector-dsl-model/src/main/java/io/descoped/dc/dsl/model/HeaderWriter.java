@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
@@ -8,22 +7,14 @@ import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.syntax.AtMost;
-import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.BlockedBody;
 import io.descoped.dc.dsl.syntax.BlockedStatus;
 import io.descoped.dc.dsl.syntax.BusyStatus;
-import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Certificate;
-import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.Identity;
-import io.descoped.dc.dsl.syntax.Issuer;
-import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.LimitLine;
-import io.descoped.dc.dsl.syntax.Scope;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.StartWith;
@@ -37,20 +28,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
- * {@link IdentityReader}, in the order <code>topic</code>, <code>parameter</code>, <code>source</code>,
- * <code>identity</code>, <code>auth</code> ({@link LoginWriter}): the source with a block of its <code>header</code>
- * lines, its <code>certificate</code>, its <code>limits</code> block and its <code>limits for</code> blocks when it has
- * any, and an identity with its lines in the order of the
- * model's fields, its claims last. A field of the specification or of an identity has no address in a
- * diagnostic, only its field.
+ * The lines of the specification before its functions, the mirror of {@link HeaderReader}, in the order
+ * <code>topic</code>, <code>parameter</code>, <code>source</code>, <code>auth</code> ({@link LoginWriter}): the source
+ * with a block of its <code>header</code> lines, its <code>certificate</code>, its <code>limits</code> block and its
+ * <code>limits for</code> blocks when it has any. A field of the specification has no address in a diagnostic, only
+ * its field.
  */
 final class HeaderWriter {
 
-    private static final String IDENTITIES = "identities";
     private static final String PARAMETERS = "parameters";
     private static final String SOURCE = "source";
-    private static final String IDENTITY = "identity";
 
     private final Printing printing;
 
@@ -70,14 +57,6 @@ final class HeaderWriter {
         }
         if (specification.source() != null) {
             lines.add(source(specification.source()));
-        }
-        Set<String> ids = new HashSet<>();
-        for (JwtIdentity identity : specification.identities()) {
-            if (!ids.add(identity.id())) {
-                printing.report(PrintCodes.DUPLICATE_IDENTITY, null, IDENTITIES, Printing.named(IDENTITY,
-                        identity.id()) + " is there twice; the text names each identity once, by its id");
-            }
-            lines.add(identity(identity));
         }
         Set<String> loginIds = new HashSet<>();
         LoginWriter logins = new LoginWriter(printing);
@@ -159,27 +138,5 @@ final class HeaderWriter {
     private void duplicate(String field, String what, int status, String line) {
         printing.report(PrintCodes.DUPLICATE_LIMIT, null, field, "the status " + status + " is twice in " + line
                 + " of " + what + "; the text names it once");
-    }
-
-    private Identity identity(JwtIdentity identity) {
-        String block = Printing.named(IDENTITY, identity.id());
-        List<JwtLine> lines = new ArrayList<>();
-        lines.add(new Bundle(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing, identity.bundle(),
-                null, IDENTITIES, "the bundle of " + block)));
-        lines.add(new Issuer(Printing.NO_SPAN, Printing.NO_TRIVIA, value(identity.issuer(), "the issuer of " + block)));
-        lines.add(new Audience(Printing.NO_SPAN, Printing.NO_TRIVIA, value(identity.audience(),
-                "the audience of " + block)));
-        lines.add(new Scope(Printing.NO_SPAN, Printing.NO_TRIVIA, value(identity.scope(), "the scope of " + block)));
-        lines.add(new TimeToLive(Printing.NO_SPAN, Printing.NO_TRIVIA, value(identity.timeToLive(),
-                "the time to live of " + block)));
-        identity.claims().forEach((name, value) -> lines.add(new Claim(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                printing.stringOrName(name, null, IDENTITIES, "the claim of " + block), value(value, "the claim '"
-                + Printing.shown(name) + "' of " + block))));
-        return new Identity(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                printing.name(identity.id(), null, IDENTITIES, "the identity"), lines, Leading.NONE);
-    }
-
-    private io.descoped.dc.dsl.syntax.Value value(Value value, String what) {
-        return ValueWriter.value(printing, value, null, IDENTITIES, what);
     }
 }

@@ -56,10 +56,12 @@ class LanguageControllerTest {
         return listed;
     }
 
-    // the features of the server: the core, api, its query languages and its providers of functions, in that order
+    // the features of the server: the core, its domains (api, auth), its query languages and its providers of
+    // functions, in that order
     private static final List<String> FEATURES = List.of(
             "core 1 core /language/core/1",
             "api 1 domain /language/api/1",
+            "auth 1 domain /language/auth/1",
             "css 1 query-language /language/css/1",
             "jq 1 query-language /language/jq/1",
             "regex 1 query-language /language/regex/1",

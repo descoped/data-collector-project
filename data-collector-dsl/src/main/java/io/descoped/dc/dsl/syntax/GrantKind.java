@@ -1,0 +1,26 @@
+package io.descoped.dc.dsl.syntax;
+
+/**
+ * The grant of an <code>oauth</code> login, after <code>grant</code>.
+ */
+public enum GrantKind {
+    /**
+     * <code>jwt bearer</code>: the JWT bearer grant of RFC 7523.
+     */
+    JWT_BEARER("jwt bearer");
+
+    private final String words;
+
+    GrantKind(String words) {
+        this.words = words;
+    }
+
+    /**
+     * The words after <code>grant</code>, as written.
+     *
+     * @return the words
+     */
+    public String words() {
+        return words;
+    }
+}

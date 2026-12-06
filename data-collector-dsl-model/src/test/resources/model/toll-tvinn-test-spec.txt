@@ -4,7 +4,7 @@ Specification
   uses
     "api"
       FeatureVersion 1.0
-    "jq"
+    "auth"
       FeatureVersion 1.0
     "xpath"
       FeatureVersion 1.0
@@ -22,58 +22,19 @@ Specification
       limits null
       limitsFor []
       signer null
-  identities
-    JwtIdentity
+  logins
+    OAuthLogin
       id "maskinporten"
-      bundle "ssb-test-certs"
       issuer
+        Template "https://test.maskinporten.no/"
+      clientId
         Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
-      audience
-        Template "https://ver2.maskinporten.no/"
+      clientCertificate "ssb-test-certs"
+      grant JWT_BEARER
       scope
         Template "toll:declaration/clearance/feed.read"
-      timeToLive
-        Literal 30
+      resources []
       claims {}
-  logins
-    Login
-      id "maskinporten"
-      requests
-        LoginRequest
-          method POST
-          url
-            Template "https://ver2.maskinporten.no/token/v1/token"
-          headers {}
-          signer null
-          body
-            Form
-              value
-                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-              sign
-                Sign
-                  identity "maskinporten"
-                  bind "JWT_GRANT"
-          retry null
-          accept []
-          next
-            Next
-              name "accessToken"
-              query
-                LanguageQuery
-                  language "jq"
-                  text ".access_token"
-                  input null
-                  bindings {}
-              add 0
-          expires
-            LanguageQuery
-              language "jq"
-              text ".expires_in"
-              input null
-              bindings {}
-      headers
-        "Authorization"
-          Template "Bearer ${accessToken}"
       origins []
   functions
     Feed

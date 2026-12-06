@@ -279,7 +279,7 @@ class LimitsTextTest {
     void theOriginOfALoginIsReached() {
         String text = """
                 specification S "s" {
-                  uses api 1, jq 1
+                  uses api 1, auth 1, jq 1
                   topic "t"
 
                   source "https://www.example.no" {
