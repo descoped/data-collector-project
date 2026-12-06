@@ -1,146 +1,160 @@
-SpecificationFile 0-1092 1:1
-  specification Specification 0-1091 1:1
+SpecificationFile 0-1129 1:1
+  specification Specification 0-1128 1:1
     id Name 14-29 1:15 text="TOLL-TVINN-TEST" written="TOLL-TVINN-TEST"
     name StringLiteral 30-50 1:31 written="\"Collect Tvinn Test\""
       parts
         TextPart 31-49 1:32 written="Collect Tvinn Test" text="Collect Tvinn Test"
+    uses Uses 55-89 2:3
+      features
+        FeatureUse 60-65 2:8
+          feature Name 60-63 2:8 text="api" written="api"
+          version VersionLiteral 64-65 2:12 written="1" major=1 minor=0
+        FeatureUse 67-71 2:15
+          feature Name 67-69 2:15 text="jq" written="jq"
+          version VersionLiteral 70-71 2:18 written="1" major=1 minor=0
+        FeatureUse 73-80 2:21
+          feature Name 73-78 2:21 text="xpath" written="xpath"
+          version VersionLiteral 79-80 2:27 written="1" major=1 minor=0
+        FeatureUse 82-89 2:30
+          feature Name 82-87 2:30 text="regex" written="regex"
+          version VersionLiteral 88-89 2:36 written="1" major=1 minor=0
     headers
-      Topic 55-73 2:3
-        topic StringLiteral 61-73 2:9 written="\"tvinn-test\""
+      Topic 92-110 3:3
+        topic StringLiteral 98-110 3:9 written="\"tvinn-test\""
           parts
-            TextPart 62-72 2:10 written="tvinn-test" text="tvinn-test"
-      Source 77-110 4:3
+            TextPart 99-109 3:10 written="tvinn-test" text="tvinn-test"
+      Source 114-147 5:3
         trivia blankLines=1
-        url StringLiteral 84-110 4:10 written="\"https://api-test.toll.no\""
+        url StringLiteral 121-147 5:10 written="\"https://api-test.toll.no\""
           parts
-            TextPart 85-109 4:11 written="https://api-test.toll.no" text="https://api-test.toll.no"
+            TextPart 122-146 5:11 written="https://api-test.toll.no" text="https://api-test.toll.no"
         lines []
         close null
-      Identity 114-340 6:3
+      Identity 151-377 7:3
         trivia blankLines=1
-        name Name 123-135 6:12 text="maskinporten" written="maskinporten"
+        name Name 160-172 7:12 text="maskinporten" written="maskinporten"
         lines
-          Bundle 146-171 7:5
-            bundle StringLiteral 155-171 7:14 written="\"ssb-test-certs\""
+          Bundle 183-208 8:5
+            bundle StringLiteral 192-208 8:14 written="\"ssb-test-certs\""
               parts
-                TextPart 156-170 7:15 written="ssb-test-certs" text="ssb-test-certs"
-          Issuer 176-223 8:5
-            value StringLiteral 185-223 8:14 written="\"30ccfd37-84dd-4448-9c48-23d58432a6b1\""
+                TextPart 193-207 8:15 written="ssb-test-certs" text="ssb-test-certs"
+          Issuer 213-260 9:5
+            value StringLiteral 222-260 9:14 written="\"30ccfd37-84dd-4448-9c48-23d58432a6b1\""
               parts
-                TextPart 186-222 8:15 written="30ccfd37-84dd-4448-9c48-23d58432a6b1" text="30ccfd37-84dd-4448-9c48-23d58432a6b1"
-          Audience 228-268 9:5
-            value StringLiteral 237-268 9:14 written="\"https://ver2.maskinporten.no/\""
+                TextPart 223-259 9:15 written="30ccfd37-84dd-4448-9c48-23d58432a6b1" text="30ccfd37-84dd-4448-9c48-23d58432a6b1"
+          Audience 265-305 10:5
+            value StringLiteral 274-305 10:14 written="\"https://ver2.maskinporten.no/\""
               parts
-                TextPart 238-267 9:15 written="https://ver2.maskinporten.no/" text="https://ver2.maskinporten.no/"
-          Scope 273-320 10:5
-            value StringLiteral 282-320 10:14 written="\"toll:declaration/clearance/feed.read\""
+                TextPart 275-304 10:15 written="https://ver2.maskinporten.no/" text="https://ver2.maskinporten.no/"
+          Scope 310-357 11:5
+            value StringLiteral 319-357 11:14 written="\"toll:declaration/clearance/feed.read\""
               parts
-                TextPart 283-319 10:15 written="toll:declaration/clearance/feed.read" text="toll:declaration/clearance/feed.read"
-          TimeToLive 325-336 11:5
-            value IntegerLiteral 334-336 11:14 written="30" value=30
-      Auth 344-705 14:3
+                TextPart 320-356 11:15 written="toll:declaration/clearance/feed.read" text="toll:declaration/clearance/feed.read"
+          TimeToLive 362-373 12:5
+            value IntegerLiteral 371-373 12:14 written="30" value=30
+      Auth 381-742 15:3
         trivia blankLines=1
-        name Name 349-361 14:8 text="maskinporten" written="maskinporten"
+        name Name 386-398 15:8 text="maskinporten" written="maskinporten"
         requests
-          AuthRequest 368-650 15:5 method=POST
-            url StringLiteral 373-418 15:10 written="\"https://ver2.maskinporten.no/token/v1/token\""
+          AuthRequest 405-687 16:5 method=POST
+            url StringLiteral 410-455 16:10 written="\"https://ver2.maskinporten.no/token/v1/token\""
               parts
-                TextPart 374-417 15:11 written="https://ver2.maskinporten.no/token/v1/token" text="https://ver2.maskinporten.no/token/v1/token"
+                TextPart 411-454 16:11 written="https://ver2.maskinporten.no/token/v1/token" text="https://ver2.maskinporten.no/token/v1/token"
             lines
-              Body 427-555 16:7 encoding=FORM
-                sign Sign 437-467 16:17
-                  identity Name 442-454 16:22 text="maskinporten" written="maskinporten"
-                  variable Name 458-467 16:38 text="JWT_GRANT" written="JWT_GRANT"
-                value StringLiteral 476-555 17:9 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
+              Body 464-592 17:7 encoding=FORM
+                sign Sign 474-504 17:17
+                  identity Name 479-491 17:22 text="maskinporten" written="maskinporten"
+                  variable Name 495-504 17:38 text="JWT_GRANT" written="JWT_GRANT"
+                value StringLiteral 513-592 18:9 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
                   parts
-                    TextPart 477-542 17:10 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
-                    Placeholder 542-554 17:75 written="${JWT_GRANT}"
-                      name Name 544-553 17:77 text="JWT_GRANT" written="JWT_GRANT"
+                    TextPart 514-579 18:10 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
+                    Placeholder 579-591 18:75 written="${JWT_GRANT}"
+                      name Name 581-590 18:77 text="JWT_GRANT" written="JWT_GRANT"
                       call null
             steps
-              Next 562-599 18:7
-                name Name 567-578 18:12 text="accessToken" written="accessToken"
-                query Query 581-599 18:26
+              Next 599-636 19:7
+                name Name 604-615 19:12 text="accessToken" written="accessToken"
+                query Query 618-636 19:26
                   terms
-                    LanguageTerm 581-599 18:26
-                      language Name 581-583 18:26 text="jq" written="jq"
-                      text RawLiteral 584-599 18:29 written="'.access_token'" text=".access_token"
+                    LanguageTerm 618-636 19:26
+                      language Name 618-620 19:26 text="jq" written="jq"
+                      text RawLiteral 621-636 19:29 written="'.access_token'" text=".access_token"
                       bindings []
                 offset null
-              Expires 606-644 19:7
-                seconds Query 620-636 19:21
+              Expires 643-681 20:7
+                seconds Query 657-673 20:21
                   terms
-                    LanguageTerm 620-636 19:21
-                      language Name 620-622 19:21 text="jq" written="jq"
-                      text RawLiteral 623-636 19:24 written="'.expires_in'" text=".expires_in"
+                    LanguageTerm 657-673 20:21
+                      language Name 657-659 20:21 text="jq" written="jq"
+                      text RawLiteral 660-673 20:24 written="'.expires_in'" text=".expires_in"
                       bindings []
         headers
-          HeaderLine 655-701 21:5
-            name Name 662-675 21:12 text="Authorization" written="Authorization"
-            value StringLiteral 678-701 21:28 written="\"Bearer ${accessToken}\""
+          HeaderLine 692-738 22:5
+            name Name 699-712 22:12 text="Authorization" written="Authorization"
+            value StringLiteral 715-738 22:28 written="\"Bearer ${accessToken}\""
               parts
-                TextPart 679-686 21:29 written="Bearer " text="Bearer "
-                Placeholder 686-700 21:36 written="${accessToken}"
-                  name Name 688-699 21:38 text="accessToken" written="accessToken"
+                TextPart 716-723 22:29 written="Bearer " text="Bearer "
+                Placeholder 723-737 22:36 written="${accessToken}"
+                  name Name 725-736 22:38 text="accessToken" written="accessToken"
                   call null
     functions
-      Feed 709-1089 24:3
+      Feed 746-1126 25:3
         trivia blankLines=1
-        name Name 714-726 24:8 text="declarations" written="declarations"
+        name Name 751-763 25:8 text="declarations" written="declarations"
         parameters []
-        url StringLiteral 727-821 24:21 written="\"/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=10&direction=forward\""
+        url StringLiteral 764-858 25:21 written="\"/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=10&direction=forward\""
           parts
-            TextPart 728-784 24:22 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
-            Placeholder 784-793 24:78 written="${marker}"
-              name Name 786-792 24:80 text="marker" written="marker"
+            TextPart 765-821 25:22 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
+            Placeholder 821-830 25:78 written="${marker}"
+              name Name 823-829 25:80 text="marker" written="marker"
               call null
-            TextPart 793-820 24:87 written="&limit=10&direction=forward" text="&limit=10&direction=forward"
+            TextPart 830-857 25:87 written="&limit=10&direction=forward" text="&limit=10&direction=forward"
         lines
-          RequestAuth 828-845 25:5
-            name Name 833-845 25:10 text="maskinporten" written="maskinporten"
-          HeaderLine 850-889 26:5
-            name Name 857-869 26:12 text="Content-Type" written="Content-Type"
-            value StringLiteral 872-889 26:27 written="\"application/xml\""
+          RequestAuth 865-882 26:5
+            name Name 870-882 26:10 text="maskinporten" written="maskinporten"
+          HeaderLine 887-926 27:5
+            name Name 894-906 27:12 text="Content-Type" written="Content-Type"
+            value StringLiteral 909-926 27:27 written="\"application/xml\""
               parts
-                TextPart 873-888 26:28 written="application/xml" text="application/xml"
+                TextPart 910-925 27:28 written="application/xml" text="application/xml"
         paging
-          Start 894-915 27:5
-            name Name 900-906 27:11 text="marker" written="marker"
-            value StringLiteral 909-915 27:20 written="\"last\""
+          Start 931-952 28:5
+            name Name 937-943 28:11 text="marker" written="marker"
+            value StringLiteral 946-952 28:20 written="\"last\""
               parts
-                TextPart 910-914 27:21 written="last" text="last"
+                TextPart 947-951 28:21 written="last" text="last"
             url null
             query null
-          Next 998-1085 31:5
-            name Name 1003-1009 31:10 text="marker" written="marker"
-            query Query 1012-1085 31:19
+          Next 1035-1122 32:5
+            name Name 1040-1046 32:10 text="marker" written="marker"
+            query Query 1049-1122 32:19
               terms
-                LanguageTerm 1012-1053 31:19
-                  language Name 1012-1017 31:19 text="xpath" written="xpath"
-                  text RawLiteral 1018-1053 31:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
+                LanguageTerm 1049-1090 32:19
+                  language Name 1049-1054 32:19 text="xpath" written="xpath"
+                  text RawLiteral 1055-1090 32:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
                   bindings []
-                LanguageTerm 1056-1085 31:63
-                  language Name 1056-1061 31:63 text="regex" written="regex"
-                  text RawLiteral 1062-1085 31:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
+                LanguageTerm 1093-1122 32:63
+                  language Name 1093-1098 32:63 text="regex" written="regex"
+                  text RawLiteral 1099-1122 32:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
                   bindings []
             offset null
         steps
-          Items 920-993 28:5
-            split Query 926-945 28:11
+          Items 957-1030 29:5
+            split Query 963-982 29:11
               terms
-                LanguageTerm 926-945 28:11
-                  language Name 926-931 28:11 text="xpath" written="xpath"
-                  text RawLiteral 932-945 28:17 written="'/feed/entry'" text="/feed/entry"
+                LanguageTerm 963-982 29:11
+                  language Name 963-968 29:11 text="xpath" written="xpath"
+                  text RawLiteral 969-982 29:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
-            key Query 950-967 28:35
+            key Query 987-1004 29:35
               terms
-                LanguageTerm 950-967 28:35
-                  language Name 950-955 28:35 text="xpath" written="xpath"
-                  text RawLiteral 956-967 28:41 written="'/entry/id'" text="/entry/id"
+                LanguageTerm 987-1004 29:35
+                  language Name 987-992 29:35 text="xpath" written="xpath"
+                  text RawLiteral 993-1004 29:41 written="'/entry/id'" text="/entry/id"
                   bindings []
             variables []
             steps
-              Store 976-987 29:7
-                name Name 982-987 29:13 text="entry" written="entry"
+              Store 1013-1024 30:7
+                name Name 1019-1024 30:13 text="entry" written="entry"
                 value null
                 state null

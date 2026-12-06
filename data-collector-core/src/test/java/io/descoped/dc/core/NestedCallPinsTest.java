@@ -37,6 +37,7 @@ class NestedCallPinsTest {
     // and fetches the referral it points to, which stores itself
     static final String ENTITIES_FEED = """
             specification NESTED "entities" {
+              uses api 1, jq 1
               topic "nested"
               parameter nextPage = "0"
 
@@ -133,6 +134,7 @@ class NestedCallPinsTest {
                     {"parts": [{"name": "from-doc-a"}, {"name": "from-doc-b"}]}"""));
             Ending ending = engineCase.run("""
                     specification NESTED "each below an item" {
+                      uses api 1, jq 1
                       topic "nested"
 
                       get list "https://source.test/list" {

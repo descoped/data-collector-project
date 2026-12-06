@@ -15,6 +15,7 @@ specification as text ([REST API](rest-api.md#put-tasks)).
 - [An example](#an-example)
 - [Lexical rules](#lexical-rules)
 - [Grammar](#grammar)
+- [Core and features](#core-and-features)
 - [Reading a text](#reading-a-text)
 - [The syntax tree](#the-syntax-tree)
 - [Comments and blank lines](#comments-and-blank-lines)
@@ -34,6 +35,7 @@ specification as text ([REST API](rest-api.md#put-tasks)).
 
 ```
 specification Enhetsregisteret "Collect enhetsregiseret" {
+  uses api 1, jq 1
   topic "enhetsregister"
   parameter pageSize = 20
 
@@ -84,7 +86,11 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 ## Grammar
 
 ```
-file       = "specification" name string "{" { header } function { function } "}" ;
+file       = "specification" name string "{" uses { header } function { function } "}" ;
+uses       = "uses" feature-use { "," feature-use } ;
+feature-use
+           = name version ;
+version    = integer [ "." integer ] ;
 
 header     = "topic" string
            | "parameter" name "=" value
@@ -145,13 +151,22 @@ data-name  = name | string ;
 ```
 
 Every statement but an entry of a store's `with` block starts with its own word, so the grammar needs no line ends.
-The order the grammar gives is a rule: headers before functions, a source's `header` lines before its `certificate`,
-a request's lines before its steps, the `var` lines
-of an items block before its steps, in a feed its request lines, then `start`, its steps, `next` and last `stop`, the
-requests of a login before its headers, and a login request's lines before its `next` and `expires` lines. A line out of order is reported and read all the same. A
-file holds one specification. A request of a login has no `auth` line: the parser takes the other request lines
-there.
-The grammar does not make a block unique: two `items` in one request parse. In a `store`, `true` and `false` are
+The order the grammar gives is a rule: the `uses` line first, headers before functions, a source's `header` lines
+before its `certificate`, a request's lines before its steps, the `var` lines of an items block before its steps, in
+a feed its request lines, then `start`, its steps, `next` and last `stop`, the requests of a login before its
+headers, and a login request's lines before its `next` and `expires` lines. A line out of order is reported and read
+all the same. A file holds one specification. A request of a login has no `auth` line: the parser takes the other
+request lines there.
+
+**What a block must have, and what stands once.** A specification has its `uses` line and its `topic`, once each, and
+at least one function. An identity has each of `bundle`, `issuer`, `audience`, `scope` and `ttl` once. A login has at
+least one request and one `header`. A feed has its `start` and its `next`, and at most one `stop`. A source has at
+most one `certificate`; a request at most one `auth`, `body` and `retry`, and a `body` or `part` lines, never both;
+a request of a login at most one `expires`. A line a block must have and does not is `syntax.missing` at the block, a
+second line of a word that stands once is `syntax.repeated` at the second, and two lines that may not stand together
+are `syntax.excluded` at the later. The parser reads these rules from the tables of the language (see
+[Core and features](#core-and-features)), as it reads the order. Steps may repeat: two `items` in one request parse.
+In a `store`, `true` and `false` are
 values, not names: `store true` has the boolean `true` as its key, which is the key `true`. A name and a `.` start a
 call wherever a value is expected, so `sign.hmac(x)` after `body text` and `get.first()` after `start name =` are
 calls, not a signed body or a request. The `+ n` or `- n` of a `next` is a sign, a space and a whole number of 0 or
@@ -178,6 +193,57 @@ that starts with a name.
 The words `fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use` and `crawl` are kept for later
 versions of the language. Where a statement is expected, each is refused with "not yet supported".
 Elsewhere they are names like any other word.
+
+## Core and features
+
+The language is a small core and versioned features. The core is what every text has: the `specification` block, its
+`uses` line, `topic`, `parameter`, and the values (strings with names and calls, numbers, `true`, `false`,
+`setting`). Everything else is a feature with a name and a version:
+
+| Feature | Version | What it gives |
+|---|---|---|
+| `api` | 1 | the HTTP collection: `source`, `identity`, `auth`, the functions `get`, `post`, `put`, `delete` and `feed`, their lines and steps, and the query terms `body`, `json-items` and `xml-items` |
+| `jq` | 1 | the query language jq (data-collector-core) |
+| `xpath` | 1 | the query language XPath (data-collector-core) |
+| `regex` | 1 | regular expressions (data-collector-core) |
+| `css` | 1 | CSS selectors on HTML (data-collector-query-css) |
+| a provider of functions | its own | the functions of a call `name.function(...)`, such as `sign 1` |
+
+The first line of every specification names the features it uses, each with its version:
+
+```
+specification Enhetsregisteret "Collect enhetsregiseret" {
+  uses api 1, jq 1
+  topic "enhetsregister"
+  ...
+```
+
+**Conformance is strict.** The text uses a feature only when its `uses` line names it: a query in `xpath` when
+`xpath` is named, a call `sign.hmac(...)` when `sign` is named. The parser reports a word of a feature the line does
+not name at the word (`spec.not-in-uses`, once per feature); a text without its `uses` line first is
+`spec.missing-uses`, a feature named twice `spec.duplicate-feature`, and the core named `spec.core-named`, since every
+text is the core. When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose
+message names the features dc has) in a version it reads (`spec.unknown-version`), and `api` must be named; a
+specification that fails here is checked no further. The codes of conformance are the family `spec.*`.
+
+**Versions.** A version is a major and a minor: `1` is `1.0`, `1.2` is major 1, minor 2. dc reads a text written for a
+version of the same major and the same or an earlier minor: dc's `jq 1.2` reads `uses jq 1` and `uses jq 1.1`, not
+`uses jq 1.3` or `uses jq 2`. A minor version only adds: new words, new lines, new codes; a text that one minor reads,
+every later minor of that major reads alike. A major version may remove or change what a word means. A new feature,
+or a new major of one, needs the owner's decision.
+
+**Every word has one owner.** A feature declares its words as data: each word, the block it stands in, what follows
+it, its section of the block (the order), whether the block must have it, whether it may repeat, the words it may not
+stand with, what holds without it, what it means and its codes. The parser reads the core and hands each line to the
+grammar of the feature that owns its first word; the order, the lines a block must have, those that stand once and
+those that exclude each other are read from the same tables. No feature takes a word of the core or of another
+feature: dc refuses a query language or a provider of functions whose name is a word of the core or of `api`, a word
+kept for later, or the name of a feature dc builds in (`core`, `api`), and a query language and a provider of
+functions that give one name. The tables are `io.descoped.dc.dsl.language` (`CoreFeature`, `ApiFeature`,
+`Language`); a query language gives its version, what it reads and what it gives (`QueryLanguage.version()`,
+`meaning()`, `gives()`), and a provider of functions its version and each function's arguments and result
+(`FunctionProvider.version()`, `functions()` of `ProvidedFunction`). dc checks a call's number of arguments against
+its function (`function.arguments`).
 
 ## Reading a text
 
@@ -245,7 +311,8 @@ lines).
 
 ## Mistakes
 
-Each mistake is a `SyntaxDiagnostic` (`io.descoped.dc.dsl`): a code that starts with `syntax.`, the file, the span
+Each mistake is a `SyntaxDiagnostic` (`io.descoped.dc.dsl`): a code that starts with `syntax.`, or `spec.` for the
+conformance of a text to its `uses` line ([Core and features](#core-and-features)), the file, the span
 (the offsets in the text, and the line and the column of its start, from 1) and a message for people. Every syntax
 diagnostic is a mistake, so it has no severity. Its `toString()` is `file:line:column code: message`. The diagnostics
 come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan.Diagnostic` maps each
@@ -265,6 +332,13 @@ come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan
 | `syntax.invalid-name` | A name written as a string that is empty or holds a control character, also one written as an escape. |
 | `syntax.unclosed-block` | A block whose closing `}` is missing. It is reported where the next function (a function word first on its line, not followed by `=`) or the end of the file starts, since nothing else ends a statement. |
 | `syntax.out-of-order` | A line in the wrong order (see [Grammar](#grammar)). |
+| `syntax.missing` | A block without a line it must have, or without any word of a group it has one of at least: a specification without `topic` or a function, an identity without one of its five lines, a login without a request or a `header`, a feed without `start` or `next`. At the block. |
+| `syntax.repeated` | A second line of a word that stands once in its block: a second `topic`, `source`, `certificate`, `auth`, `body`, `retry`, `expires`, `start`, `next` or `stop`, or a second line but `claim` of an identity. |
+| `syntax.excluded` | Two lines of a block that may not stand together: `body` and `part`. At the later. |
+| `spec.missing-uses` | The first line of the specification is not its `uses` line. |
+| `spec.duplicate-feature` | A feature named twice on the `uses` line. |
+| `spec.core-named` | The core named on the `uses` line. |
+| `spec.not-in-uses` | A word of a feature the `uses` line does not name: a query of a language, a call of a provider. Once per feature. |
 | `syntax.not-yet-supported` | A word kept for a later version, where a statement is expected. |
 | `syntax.second-specification` | A second specification in the file. |
 | `syntax.after-end` | Text after the closing `}` of the specification. |
@@ -368,7 +442,7 @@ The rules:
 Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 
 ```
-specification EXAMPLE "Example" { topic "example"
+specification EXAMPLE "Example" { uses api 1, jq 1 topic "example"
 parameter pageSize = 20 // per page
 parameter sort="name"
 source "https://example.org/api" { header accept="application/json" }
@@ -380,6 +454,7 @@ next page = // the next page
 
 ```
 specification EXAMPLE "Example" {
+  uses api 1, jq 1
   topic "example"
   parameter pageSize = 20 // per page
   parameter sort     = "name"
@@ -432,6 +507,8 @@ together is checked on the model, after the reading: see [Checks on the model](#
 Most lines map to one record each, as their names say. Where the text alone does not say it:
 
 - **The start function is the first function in the file.** The text has no word for it.
+- **The `uses` line** is the specification's `uses`: each feature by its name with its `FeatureVersion` (a major and
+  a minor, `1` is `1.0`), in the written order. The source map has the place of each (`SourceMap.use(feature)`).
 - **Parameters.** `parameter name = value` is an entry of the specification's `parameters`, in the written order,
   its value the default. `source "url" { ... }` is the `Source`: its URL, a template, its `header` lines and its
   `certificate`. The names in `(...)` after a function's id are its `parameters`, in order. A call's argument written
@@ -490,10 +567,7 @@ twice, the second one.
 | `model.duplicate-item-variable` | Two `var` lines of an `items` block with the same name. |
 | `model.duplicate-binding` | Two bindings in the `with` of a query with the same name. |
 | `model.duplicate-next` | Two `next` lines of one login with the same name. |
-| `model.repeated-line` | A second `topic` or `source` in the specification, a second `certificate` in a source; a second `auth`, `body` or `retry` in a request or a feed; a second `expires` in a request of a login; a second `start`, `next` or `stop` in a feed; a second line of a kind but `claim` in an identity. |
-| `model.body-with-parts` | A request with both a `body` and `part` lines. |
-| `model.missing-topic` | A specification without a `topic`. |
-| `model.missing-line` | A feed without `start` or `next`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
+
 | `model.out-of-range` | A status code that is not from 100 to 599, or a duration of zero, below zero or too long to hold. |
 | `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
 | `model.misplaced-term` | A term that takes no input after a `\|`: `body`, `json-items` or `xml-items`, each of which reads the response, a name alone, or a whole number or a boolean. |
@@ -606,6 +680,7 @@ never shows the text of a template, a setting, a call or a query: it names the f
 | `print.duplicate-auth` | Two logins with the same id. |
 | `print.duplicate-next` | Two `next` values of one login with the same name. |
 | `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
+| `print.not-in-uses` | A feature the model uses that its `uses` does not name (`api`, a query language of a query, a provider of a call), or the core named in its `uses`. |
 
 The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
 is no deeper than the items and each blocks of the model nest.
@@ -859,11 +934,13 @@ parameter of the specification; a specification cannot have a parameter named `l
 
 A query reads a value or a list of parts from a document. A pipeline `a | b` gives the result of `a` to `b`.
 
-A query in a **query language** is the language's name and its text in a raw literal: `jq '.id'`. The name is looked
-up among the query languages dc has, `jq`, `xpath`, `regex` and `css`, and among those a deployment adds
+A query in a **query language** is the language's name and its text in a raw literal: `jq '.id'`. A query language is
+a feature: the `uses` line names it with its version, `uses api 1, jq 1`, and a query of a language the line does not
+name is refused at the query (`spec.not-in-uses`). The name is looked up among the query languages dc has, `jq`,
+`xpath`, `regex` and `css`, and among those a deployment adds
 ([developer guide](developer-guide.md#adding-a-query-language)); a specification never names a class. A name dc does
-not have refuses the specification at the query (`query.unknown-language`), and so does a text the language does not
-read (`query.syntax`). A language reads the document at hand (the response, the item, or the element of an `each`),
+not have refuses the specification at its `uses` line (`spec.unknown-feature`), and a text the language does not read
+at the query (`query.syntax`). A language reads the document at hand (the response, the item, or the element of an `each`),
 or, as `regex` does, the text of the query before it in a pipeline. An item that one language split is read by
 another from the bytes the first wrote for it: an item of `css` read by `jq` is its HTML parsed as JSON, and fails.
 
@@ -1097,31 +1174,34 @@ name, each setting and each call as `****`.
 
 ### A call of a function no provider gives
 
-A specification that calls a provider dc does not have, or a function its provider does not give, does not run:
-`WorkerBuilder.build()` refuses it with a `PlanException`; the server answers `PUT /tasks` with the diagnostics, and
-`POST /specifications/validate` gives them without running anything
-([REST API](rest-api.md#post-specificationsvalidate)). Every call of every value a run fills in is looked up. Each
-call that is not there is one `Diagnostic`, with
+A provider of functions is a feature: the `uses` line names it with its version, `uses api 1, sign 1`. A
+specification that names a provider dc does not have is refused at its `uses` line (`spec.unknown-feature`, whose
+message names the features dc has), one that calls a provider its `uses` line does not name at the call
+(`spec.not-in-uses`), and one that calls a function its provider does not give, or gives a call another number of
+arguments than the function takes, does not run either: `WorkerBuilder.build()` refuses it with a `PlanException`;
+the server answers `PUT /tasks` with the diagnostics, and `POST /specifications/validate` gives them without running
+anything ([REST API](rest-api.md#post-specificationsvalidate)). Every call of every value a run fills in is looked
+up. Each call that is not there is one `Diagnostic`, with
 
-- the code `function.unknown`;
+- the code `function.unknown`, or `function.arguments` for a call with the wrong number of arguments;
 - the address of the part of the model that holds the value, and the field, as for any value: the record's component
   (`url`, `value` of a body, `key` of a store, `value` of a feed's start), or, for a value in a list or a map, an
   address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the fields
   of the identity of a signed body are at the body's `sign`. The topic, the source and a parameter of the
   specification have no address, and the field `topic`, `source.url`, `source.headers[name]` or `parameters[name]`;
-- a message that names the call and the providers, or the functions of the provider, dc has.
+- a message that names the call and the functions of the provider.
 
 The server gives each diagnostic its place in the text through the source map, so it points at the text itself. For
-example, in a dc that has no provider of functions, the start function
+example, in a dc whose provider `sign` gives the function `hmac` only, the start function
 
 ```
-get start "https://api.example.test/${sign.hmac(page)}" { ... }
+get start "https://api.example.test/${sign.md5(page)}" { ... }
 ```
 
 is refused with
 
 ```text
-ERROR function.unknown start (url) [25-43]: The call sign.hmac names a provider of functions dc does not have: it has no provider
+ERROR function.unknown start (url) [25-42]: The call sign.md5 names a function the provider sign does not give: it has hmac
 ```
 
 ### A wrong query
@@ -1129,8 +1209,7 @@ ERROR function.unknown start (url) [25-43]: The call sign.hmac names a provider 
 `WorkerBuilder.build()` refuses a specification with a wrong query in the same way, with a `Diagnostic` for each, at
 the query's address and the field `text` (or `bindings`, or `language`):
 
-- `query.unknown-language`: a query whose language dc does not have, at the field `language`. The message names the
-  language and the languages dc has; it is found with the limits of dc, so it hides the other `query.*` diagnostics.
+
 - `query.syntax`: a query its language does not read: a jq query, an XPath expression, a regular expression or a CSS
   selector that does not compile. The message names the language and shows the query's text, which is the
   specification's, and the language's problem. The offsets are those of the character the language names (the end of

@@ -126,6 +126,16 @@ public final class SourceMap {
     }
 
     /**
+     * A feature of the <code>uses</code> line, its name and its version.
+     *
+     * @param feature the feature's name
+     * @return the place, or empty when the line does not name it
+     */
+    public Optional<SourcePlace> use(String feature) {
+        return get(new Key(Key.USE, feature, null, 0));
+    }
+
+    /**
      * The <code>parameter</code> line of a parameter of the specification.
      *
      * @param name the parameter's name
@@ -260,6 +270,7 @@ public final class SourceMap {
         static final String CERTIFICATE = "certificate";
         static final String HEADER = "header";
         static final String PARAMETER = "parameter";
+        static final String USE = "use";
         static final String IDENTITY = "identity";
         static final String CLAIM = "claim";
         static final String FUNCTION_NAME = "function";

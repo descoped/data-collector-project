@@ -1,0 +1,69 @@
+package io.descoped.dc.core.compile;
+
+import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.core.language.LanguageFeatures;
+import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.SpecCodes;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The conformance of a model to the features dc has, the first check of a specification: each feature its
+ * {@code uses} names is one dc has, in a version dc reads ({@link SpecCodes#UNKNOWN_FEATURE},
+ * {@link SpecCodes#UNKNOWN_VERSION}), the core is not named ({@link SpecCodes#CORE_NAMED}), and {@code api}, which
+ * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}). A specification that fails here is checked no
+ * further. That every query language and provider of functions the model uses is named is checked where the queries
+ * and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field is
+ * {@code uses[feature]}, or {@code uses}, which the server places at the text.
+ */
+final class ModelFeatures {
+
+    private ModelFeatures() {
+    }
+
+    /**
+     * Checks the features a model uses.
+     *
+     * @param model    the model
+     * @param features the features dc has
+     * @return the errors; empty when there is none
+     */
+    static List<Diagnostic> check(Specification model, LanguageFeatures features) {
+        List<Diagnostic> diagnostics = new ArrayList<>();
+        for (Map.Entry<String, FeatureVersion> use : model.uses().entrySet()) {
+            String name = use.getKey();
+            String field = "uses[" + name + "]";
+            Optional<Feature> feature = features.find(name);
+            if (name.equals(CoreFeature.NAME)) {
+                diagnostics.add(Diagnostic.error(SpecCodes.CORE_NAMED, null, field, "The uses of the specification"
+                        + " names the core, which it never names: every specification is the core"));
+            } else if (feature.isEmpty()) {
+                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_FEATURE, null, field, "The feature " + name
+                        + " is not one dc has: it has " + has(features)));
+            } else if (!LanguageFeatures.version(feature.get()).reads(use.getValue())) {
+                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_VERSION, null, field, "dc has "
+                        + feature.get().use() + ", which does not read " + name + " " + use.getValue().written()
+                        + ": a version reads a text of its major, written for its minor or an earlier one"));
+            }
+        }
+        if (!model.uses().containsKey(ApiFeature.NAME)) {
+            diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The uses of the specification"
+                    + " does not name api, which every specification uses: name it with its version, api "
+                    + ApiFeature.VERSION.written()));
+        }
+        return diagnostics;
+    }
+
+    private static String has(LanguageFeatures features) {
+        return String.join(", ", features.features().stream()
+                .filter(feature -> !feature.name().equals(CoreFeature.NAME))
+                .map(Feature::use).toList());
+    }
+}

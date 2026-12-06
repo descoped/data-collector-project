@@ -32,6 +32,7 @@ class MockDataTest {
             engineCase.settings().header("Accept", "application/xml");
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification MOCK "the mock feed" {
+                      uses api 1, jq 1, xpath 1, regex 1
                       topic "mock"
 
                       get page "%s" {

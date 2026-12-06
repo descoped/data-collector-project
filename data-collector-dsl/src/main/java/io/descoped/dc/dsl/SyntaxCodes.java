@@ -3,8 +3,9 @@ package io.descoped.dc.dsl;
 import java.util.List;
 
 /**
- * The codes of the diagnostics that {@link SpecificationParser} gives ({@link SyntaxDiagnostic#code()}): each names
- * what is wrong in the text.
+ * The codes of the diagnostics about the grammar that {@link SpecificationParser} gives
+ * ({@link SyntaxDiagnostic#code()}): each names what is wrong in the text. The parser gives the codes of conformance
+ * too, {@link io.descoped.dc.dsl.language.SpecCodes}.
  */
 public final class SyntaxCodes {
 
@@ -69,11 +70,29 @@ public final class SyntaxCodes {
     public static final String UNCLOSED_BLOCK = "syntax.unclosed-block";
 
     /**
-     * A line in the wrong order: a header after the first function, a request line after a step, a <code>var</code>
-     * after a step of an items block, or a line of a feed out of the order request lines, start, steps, next, stop.
-     * The line is read all the same.
+     * A line in the wrong order: a line of a later section of its block before a line of an earlier one, such as a
+     * header after the first function, a request line after a step, or a line of a feed out of the order request
+     * lines, start, steps, next, stop. The line is read all the same.
      */
     public static final String OUT_OF_ORDER = "syntax.out-of-order";
+
+    /**
+     * A block without a line it must have, such as a specification without a topic or a feed without a next, or
+     * without any word of the group it has one of at least, such as a specification without a function.
+     */
+    public static final String MISSING = "syntax.missing";
+
+    /**
+     * A second line of a word that stands once in its block, such as a second topic, a second body of a request or a
+     * second start of a feed. It is reported at the second.
+     */
+    public static final String REPEATED = "syntax.repeated";
+
+    /**
+     * Two lines of a block that may not stand together: a body and a part of one request. It is reported at the
+     * later one.
+     */
+    public static final String EXCLUDED = "syntax.excluded";
 
     /**
      * A word kept for a later version of the language, where a statement is expected.
@@ -106,7 +125,7 @@ public final class SyntaxCodes {
      */
     public static final List<String> ALL = List.of(UNEXPECTED_CHARACTER, UNCLOSED_STRING,
             UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, PLACEHOLDER, PLACEHOLDER_IN_NAME,
-            INVALID_NAME, UNCLOSED_BLOCK, OUT_OF_ORDER, NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP,
+            INVALID_NAME, UNCLOSED_BLOCK, OUT_OF_ORDER, MISSING, REPEATED, EXCLUDED, NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP,
             TOO_MANY_MISTAKES);
 
     private SyntaxCodes() {

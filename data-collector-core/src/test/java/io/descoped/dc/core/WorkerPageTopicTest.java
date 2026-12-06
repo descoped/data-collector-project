@@ -37,6 +37,7 @@ class WorkerPageTopicTest {
     // times, after the worker opened the producers; the feed never runs. The blank: the start function's step
     static final String SPECIFICATION = """
             specification page-topic "page topic" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "page-topic"
               parameter first = "1"
 

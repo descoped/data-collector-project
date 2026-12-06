@@ -28,6 +28,7 @@ class TypedValuesTest {
 
     static final String JQ_PAGE = """
             specification TYPES "values with types" {
+              uses api 1, jq 1, regex 1
               topic "types"
               parameter perPage = 5
               parameter below   = -1
@@ -69,6 +70,7 @@ class TypedValuesTest {
 
     static final String XML_PAGE = """
             specification TYPES "values with types" {
+              uses api 1, xpath 1, regex 1
               topic "types"
 
               get feed "https://source.test/feed" {

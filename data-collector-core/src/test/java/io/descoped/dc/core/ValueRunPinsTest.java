@@ -30,6 +30,7 @@ class ValueRunPinsTest {
 
     static final String SPECIFICATION = """
             specification values "values" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "values"
 
               get list "https://source.test/items" {
@@ -91,18 +92,19 @@ class ValueRunPinsTest {
         }
     }
 
-    // a call of a function no provider gives refuses the worker, at the value that makes it; the message names the
-    // call and the providers dc has, and nothing is asked
+    // a call of a provider dc does not have refuses the worker, at the uses line that names it; the message names the
+    // features dc has, and nothing is asked
     @Test
     @Timeout(60)
     void thatACallOfAFunctionNoProviderGivesRefusesTheWorker() {
         try (EngineCase engineCase = engineCase()) {
             String text = SPECIFICATION.formatted("key").replace("body text \"[${v}]\"",
-                    "body text \"[${sign.hmac(v)}]\"");
+                    "body text \"[${sign.hmac(v)}]\"").replace("regex 1", "regex 1, sign 1");
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
 
-            assertTrue(refused.getMessage().contains("function.unknown send:body (value): The call sign.hmac names a"
-                    + " provider of functions dc does not have: it has no provider"), refused::getMessage);
+            assertTrue(refused.getMessage().contains("spec.unknown-feature"), refused::getMessage);
+            assertTrue(refused.getMessage().contains("The feature sign is not one dc has: it has api 1, css 1, jq 1,"
+                    + " regex 1, xpath 1"), refused::getMessage);
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

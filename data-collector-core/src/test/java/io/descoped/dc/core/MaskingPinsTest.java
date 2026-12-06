@@ -42,6 +42,7 @@ class MaskingPinsTest {
     // a page whose items are split by the blank
     static final String PAGE = """
             specification MASKING "a page that does not parse" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "masking"
 
               get page "https://source.test/page" {
@@ -92,6 +93,7 @@ class MaskingPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             PlanException refusal = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification MASKING "a refused text" {
+                      uses api 1
                       topic "masking"
                       source "https://secret.example" {
                         header Authorization = "Bearer s3cr3t-header"
@@ -127,6 +129,7 @@ class MaskingPinsTest {
             try {
                 ending = engineCase.start("""
                         specification MASKING "a secret header" {
+                          uses api 1, jq 1
                           topic "masking"
                           source "https://source.test" {
                             header Authorization = "Bearer s3cr3t-token"

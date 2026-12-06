@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -71,6 +72,25 @@ public final class JqLanguage implements QueryLanguage {
     @Override
     public String title() {
         return "jq query";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "A jq program, as jackson-jq reads it with the function set of jq 1.6, that reads the JSON"
+                + " document at hand; the document is a JSON object at the top, and json-items splits an"
+                + " array.";
+    }
+
+    @Override
+    public String gives() {
+        return "As a split, each result is an item. As a value, the first result: a whole number as a"
+                + " whole number (also one written 2.0), any other number as a decimal, a boolean as a"
+                + " boolean, a string as text, and null, an object or an array as nothing.";
     }
 
     @Override

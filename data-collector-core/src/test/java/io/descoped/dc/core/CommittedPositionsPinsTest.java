@@ -35,6 +35,7 @@ class CommittedPositionsPinsTest {
     // one list with no resume: every run asks for the same list and publishes its items
     static final String SPECIFICATION = """
             specification COMMITTED "no resume" {
+              uses api 1, jq 1
               topic "committed"
 
               get list "https://source.test/items" {

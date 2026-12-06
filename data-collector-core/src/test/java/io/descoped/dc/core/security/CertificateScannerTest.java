@@ -217,6 +217,7 @@ class CertificateScannerTest {
         return Worker.newBuilder()
                 .specification(TextModels.read("""
                         specification test "secured" {
+                          uses api 1, jq 1, xpath 1, regex 1
                           topic "topic"
                           source "https://localhost" {
                             certificate "%s"

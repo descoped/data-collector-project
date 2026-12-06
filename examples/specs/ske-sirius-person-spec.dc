@@ -1,4 +1,5 @@
 specification SKE-SIRIUS-PERSON "Collect Sirius" {
+  uses api 1, xpath 1
   topic "sirius-person-${event}"
   parameter event = "utkast"
 

@@ -1,1 +1,1 @@
-21:5 [500-505] syntax.out-of-order: 'start' belongs before the steps of the feed
+25:5 [584-589] syntax.out-of-order: 'start' belongs before the steps of the feed

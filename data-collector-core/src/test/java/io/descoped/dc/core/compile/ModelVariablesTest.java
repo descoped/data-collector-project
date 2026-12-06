@@ -35,6 +35,7 @@ class ModelVariablesTest {
     static String specification(String headers, String functions) {
         return """
                 specification checked "variables" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "checked"
                 %s
                 %s}
@@ -378,6 +379,7 @@ class ModelVariablesTest {
         assertEquals("source.url", url.field());
         Diagnostic topic = only("""
                 specification checked "variables" {
+                  uses api 1
                   topic "checked-${event}"
 
                   get start "https://source.test/" {
@@ -388,6 +390,7 @@ class ModelVariablesTest {
         assertEquals("topic", topic.field());
         assertEquals(List.of(), check("""
                 specification checked "variables" {
+                  uses api 1
                   topic "checked-${event}"
                   parameter event = "utkast"
                   parameter host  = "source.test"

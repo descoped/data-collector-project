@@ -60,6 +60,7 @@ class ConcurrencyPinsTest {
     // a GET of a page, split as the blank says; each item asks for its document, then is stored
     static final String SPECIFICATION = """
             specification concurrency "concurrency" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "concurrency"
 
               get list "https://source.test/items" {
@@ -78,6 +79,7 @@ class ConcurrencyPinsTest {
     // blank is the split, the second the query of the next page
     static final String PAGES = """
             specification concurrency "pages" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "concurrency"
               parameter next = "0"
               parameter none = setting 'none'

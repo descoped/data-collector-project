@@ -122,6 +122,7 @@ class EngineObserverMetricsTest {
             engineCase.source().script(WorkerHealthEventsTest::events);
             rise = rise(samples, () -> assertEquals(Status.COMPLETED, engineCase.run("""
                     specification observer-feed "feed" {
+                      uses api 1, jq 1
                       topic "observer-topic"
                       parameter nextPosition = "1"
 
@@ -188,6 +189,7 @@ class EngineObserverMetricsTest {
             rise = rise(samples, () -> {
                 Ending ending = engineCase.run("""
                         specification %s "failure" {
+                          uses api 1, jq 1, xpath 1, regex 1
                           topic "observer-failure"
 
                           %s page "https://source.test/does-not-exist" {
@@ -255,6 +257,7 @@ class EngineObserverMetricsTest {
             ContentStore refusing = RefusingContentStore.refusingFrom(engineCase.store(), topic, "2");
             rise = rise(samples, () -> assertEquals(Status.FAILED, engineCase.run("""
                     specification observer-refused "refused" {
+                      uses api 1, jq 1
                       topic "observer-refused"
 
                       get list "https://source.test/items" {

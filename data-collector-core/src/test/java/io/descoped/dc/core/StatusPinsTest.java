@@ -32,6 +32,7 @@ class StatusPinsTest {
     // one GET of /status; the blanks: its accept lines, the status and the error the source answers
     static final String STATUS = """
             specification STATUS "accepted statuses" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "status"
 
               get status "https://source.test/status?code=%s&error=%s" {

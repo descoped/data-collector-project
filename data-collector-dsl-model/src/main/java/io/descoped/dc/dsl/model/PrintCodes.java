@@ -78,11 +78,18 @@ public final class PrintCodes {
     public static final String TOO_DEEP = "print.too-deep";
 
     /**
+     * A feature the model uses that its {@code uses} does not name: {@code api}, which every specification uses, a
+     * query language of a query, or a provider of a call; or the core named, which the text never names. The text
+     * would be refused at the word.
+     */
+    public static final String NOT_IN_USES = "print.not-in-uses";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE,
             INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, DUPLICATE_AUTH,
-            TOO_DEEP);
+            TOO_DEEP, NOT_IN_USES);
 
     private PrintCodes() {
     }

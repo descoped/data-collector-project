@@ -1,4 +1,5 @@
-specification wrong-function "A call of a function no provider gives in the URL" {
+specification wrong-function "A call of a provider of functions dc does not have, in the URL" {
+  uses api 1, sign 1
   topic "wrong-function"
 
   get list "http://localhost/list?from=${sign.hmac()}" {

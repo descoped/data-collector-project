@@ -1,6 +1,7 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
@@ -25,6 +26,8 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.query.QueryCodes;
+import io.descoped.dc.dsl.language.SpecCodes;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -83,7 +86,9 @@ class ModelLimitsTest {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", new Template("topic"), Map.of(), null, identities, List.of(), byId, start);
+        return new Specification("test", "test", new TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq",
+                FeatureVersion.of(1), "xpath", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
+                new Template("topic"), Map.of(), null, identities, List.of(), byId, start);
     }
 
     static Specification specification(Function... functions) {
@@ -108,9 +113,9 @@ class ModelLimitsTest {
     }
 
     @Test
-    void aQueryLanguageDcDoesNotHave() {
+    void aQueryLanguageTheUsesDoesNotName() {
         LanguageQuery key = new LanguageQuery("jsonpath", SECRET, null, Map.of());
-        assertDiagnostic(QueryCodes.UNKNOWN_LANGUAGE, FIRST_STEP.part(KEY), "language",
+        assertDiagnostic(SpecCodes.NOT_IN_USES, FIRST_STEP.part(KEY), "language",
                 only(specification(get(items(key, store())))));
     }
 
@@ -190,7 +195,7 @@ class ModelLimitsTest {
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))));
         Request page = new Request(PAGE, List.of(), Method.GET, url, "api", Map.of(), null, null, List.of(), List.of());
         Specification model = specification(page);
-        Specification withLogin = new Specification(model.id(), model.name(), model.topic(), Map.of(), null, List.of(), List.of(login), model.functions(), PAGE);
+        Specification withLogin = new Specification(model.id(), model.name(), model.uses(), model.topic(), Map.of(), null, List.of(), List.of(login), model.functions(), PAGE);
 
         List<Diagnostic> diagnostics = SpecificationCheck.of(withLogin).diagnostics();
 

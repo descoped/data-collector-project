@@ -56,11 +56,7 @@ final class LoginReader {
             reading.put(at.part("headers").key(name).index(values.size()), header.value().span());
             values.add(ValueReader.value(reading, header.value()));
         }
-        if (headers.isEmpty()) {
-            reading.report(ModelCodes.MISSING_LINE, auth.name().span(), block + " has no 'header' line: a login"
-                    + " gives its headers to the requests that name it");
-            headers.put(STAND_IN, List.of(new Template(STAND_IN)));
-        }
+        // the parser refuses a login without a header
         return new Login(id, requests, headers);
     }
 

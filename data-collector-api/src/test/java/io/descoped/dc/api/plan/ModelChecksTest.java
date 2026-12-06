@@ -146,7 +146,7 @@ class ModelChecksTest {
     }
 
     private static Specification withLogins(List<Login> logins, Request start) {
-        return new Specification("test", "test", new Template("topic"), Map.of(), null, List.of(), logins,
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), null, List.of(), logins,
                 Map.of(start.id(), start), start.id());
     }
 

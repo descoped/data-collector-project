@@ -1,1 +1,1 @@
-29:3 [608-617] syntax.out-of-order: 'parameter' belongs before the first function
+33:3 [692-701] syntax.out-of-order: 'parameter' belongs before the functions of the specification

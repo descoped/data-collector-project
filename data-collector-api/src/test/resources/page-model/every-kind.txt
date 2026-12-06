@@ -1,6 +1,11 @@
 Specification
   id "EVERY-KIND"
   name "Every kind"
+  uses
+    "api"
+      FeatureVersion 1.2
+    "jq"
+      FeatureVersion 1.0
   topic
     Template "every-kind-${host}"
   parameters

@@ -98,13 +98,8 @@ final class Reading {
      * @param block the block, for the message ("the feed 'events'")
      */
     boolean once(Map<String, Span> seen, String word, Span span, String block) {
-        Span first = seen.putIfAbsent(word, span);
-        if (first == null) {
-            return true;
-        }
-        report(ModelCodes.REPEATED_LINE, span, block + " has a second '" + word + "' line; the first is at "
-                + at(first));
-        return false;
+        // the parser refuses a second line of a word that stands once, so this keeps the first
+        return seen.putIfAbsent(word, span) == null;
     }
 
     /**

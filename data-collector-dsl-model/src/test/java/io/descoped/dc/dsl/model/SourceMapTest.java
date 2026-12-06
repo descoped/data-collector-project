@@ -44,13 +44,14 @@ class SourceMapTest {
     private static final String INPUT = "input";
     private static final String TEXT = """
             specification S "s" {
+              uses api 1, jq 1, regex 1
               topic "t"
               parameter baseURL = "https://example.org"
               parameter nextPage = 1
               source "https://example.org" {
-                certificate "certs"
                 header Accept = "application/json"
                 header Accept = "text/xml"
+                certificate "certs"
               }
 
               identity grant jwt {
@@ -293,9 +294,9 @@ class SourceMapTest {
     @Test
     void aPlaceIsADiagnosticsOriginAndRange() {
         SourcePlace place = MAP.topic().orElseThrow();
-        assertEquals(new Diagnostic.Origin(FILE, 2, 3), place.origin());
+        assertEquals(new Diagnostic.Origin(FILE, 3, 3), place.origin());
         assertEquals(new Diagnostic.Range(place.start(), place.end()), place.range());
-        assertEquals(FILE + ":2:3", place.toString());
+        assertEquals(FILE + ":3:3", place.toString());
     }
 
     @TestFactory

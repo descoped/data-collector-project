@@ -83,6 +83,7 @@ class TaskSettingsTest {
     void thatATaskWithAWrongSettingIsRefused() throws Exception {
         String specification = """
                 specification settings "settings" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "settings"
 
                   get list "%s" {
@@ -105,6 +106,7 @@ class TaskSettingsTest {
     void thatATaskWithAWrongParameterIsRefused() throws Exception {
         String specification = """
                 specification parameters "parameters" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "parameters-${pages}"
                   parameter pages = 1
 
@@ -130,6 +132,7 @@ class TaskSettingsTest {
     void thatATaskWhoseTopicIsNoTopicNameIsRefused() throws Exception {
         String specification = """
                 specification topics "topics" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "topics-${event}"
                   parameter event = "utkast"
                   parameter none  = setting 'none'

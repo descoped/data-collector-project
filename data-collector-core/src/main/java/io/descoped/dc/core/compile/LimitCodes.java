@@ -2,8 +2,8 @@ package io.descoped.dc.core.compile;
 
 /**
  * The codes of the limits of dc that a model can go past ({@code ModelLimits}): what the engine cannot run. Each names
- * the kind of finding; the diagnostic's address and field say where it is. A query whose language no provider has is
- * {@code query.unknown-language}, a code of the queries.
+ * the kind of finding; the diagnostic's address and field say where it is. A query whose language the uses line does
+ * not name is {@code spec.not-in-uses}, a code of conformance.
  */
 public final class LimitCodes {
 

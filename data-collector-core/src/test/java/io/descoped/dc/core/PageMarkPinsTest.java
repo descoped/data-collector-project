@@ -40,6 +40,7 @@ class PageMarkPinsTest {
     // a feed called with the folder of the list's answer
     static final String CALLED = """
             specification MARKS "called" {
+              uses api 1, jq 1
               topic "marks"
 
               get folders "https://source.test/folders" {
@@ -59,6 +60,7 @@ class PageMarkPinsTest {
     // a feed whose folder is a parameter of the specification, a key of the configuration by default
     static final String CONFIGURED = """
             specification MARKS "configured" {
+              uses api 1, jq 1
               topic "marks"
               parameter folder = setting 'folder'
 
@@ -76,6 +78,7 @@ class PageMarkPinsTest {
     // name reads; the task gives the secrets
     static final String SECRET = """
             specification MARKS "secret" {
+              uses api 1, jq 1
               topic "marks"
               parameter givenKey        = ""
               parameter givenCredential = ""
@@ -199,6 +202,7 @@ class PageMarkPinsTest {
     void thatAnArgumentThatReadsASecretDoesNotChangeTheMark() throws Exception {
         String text = """
                 specification MARKS "a secret argument" {
+                  uses api 1, jq 1
                   topic "marks"
                   parameter apiKey = setting 'api.key'
 
@@ -259,6 +263,7 @@ class PageMarkPinsTest {
 
             Ending ending = engineCase.run("""
                     specification MARKS "long" {
+                      uses api 1, jq 1
                       topic "marks"
 
                       feed files "https://source.test/files?token=${token}" {

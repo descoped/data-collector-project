@@ -1,0 +1,10 @@
+specification MISTAKE "Mistakes" {
+  topic "mistakes"
+  parameter baseURL = "https://example.org/api"
+
+  get page "${baseURL}/items" {
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

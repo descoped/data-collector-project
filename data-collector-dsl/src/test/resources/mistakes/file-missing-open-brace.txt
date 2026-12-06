@@ -1,1 +1,1 @@
-2:3 [35-40] syntax.expected: expected '{' to open the specification, found 'topic'
+2:3 [35-39] syntax.expected: expected '{' to open the specification, found 'uses'

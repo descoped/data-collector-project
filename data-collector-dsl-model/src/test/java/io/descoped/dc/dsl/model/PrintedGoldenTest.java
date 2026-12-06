@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
@@ -56,6 +57,15 @@ class PrintedGoldenTest {
 
     private static final Path GOLDEN = Texts.RESOURCES.resolve("printer/every-kind.dc");
     private static final String TOKEN = "token";
+    private static final Map<String, FeatureVersion> USES = uses("api", "jq", "xpath", "regex", "sign");
+
+    private static Map<String, FeatureVersion> uses(String... features) {
+        Map<String, FeatureVersion> uses = new LinkedHashMap<>();
+        for (String feature : features) {
+            uses.put(feature, FeatureVersion.of(1));
+        }
+        return uses;
+    }
     private static final String FIRST_PAGE = "firstPage";
     private static final String FROM_PAGE = "fromPage";
     private static final String PAGE = "page";
@@ -82,7 +92,7 @@ class PrintedGoldenTest {
         for (Function function : List.of(grant(), loop(), links(), page(), download(), upload(), remove())) {
             functions.put(function.id(), function);
         }
-        return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", new Template("every-kind-${host}"),
+        return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", USES, new Template("every-kind-${host}"),
                 parameters, new Source(new Template("https://${host}/api"), headers(), "client-certs"),
                 List.of(new JwtIdentity(GRANT, "jwt-certs", new Setting("grant.clientId"),
                 new Template("https://example.org/"), new Template("read write"), new Literal(30L),

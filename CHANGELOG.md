@@ -128,9 +128,10 @@ may change. Every such change is listed here.
 - **Query languages are plug-ins.** A query language is a provider of `QueryLanguage` (`io.descoped.dc.api.query`),
   found by its name with `ServiceLoader`: it compiles a query's text, splits a document into items, gives one value
   with its type, and writes an item as the bytes that are stored. jq, XPath and regex are providers in core, with the
-  same behaviour as before; a deployment adds a language with one class and one service line. A query whose language
-  no provider has is refused at its place with `query.unknown-language` (before, `lower.unknown-language`), whose
-  message names the languages dc has; two providers of one name refuse every specification. A language that takes no
+  same behaviour as before; a deployment adds a language with one class and one service line. A language is a feature
+  the `uses` line names: one no provider has refuses the specification at that line with `spec.unknown-feature`
+  (before, `lower.unknown-language`), whose message names the features dc has; two providers of one name refuse every
+  specification. A language that takes no
   bindings refuses them (`lower.bindings-not-taken`, as regex did), and a `${` in the text of any language that reads
   the document is `query.template`. The split of `items` or `each` that gives one value (a regular expression, a CSS
   query that gives an attribute, `body`, an expression) is refused before the run at the step's field `split`, with
@@ -199,8 +200,9 @@ may change. Every such change is listed here.
 - **Functions a deployment gives.** A provider of `io.descoped.dc.api.function.FunctionProvider` gives a name and its
   functions by name, each a `ValueFunction` from the values of its arguments to a value; it is registered with
   `provides` and `META-INF/services` and loaded once with the `ServiceLoader`. A specification calls one as a value or
-  in a string. A call of a provider or a function dc does not have refuses the specification at its place
-  (`function.unknown`), and a function that throws fails the step with a message that names the call and the class of
+  in a string. A provider is a feature the `uses` line names; one dc does not have refuses the specification at that
+  line (`spec.unknown-feature`), and a call of a function its provider does not give at its place
+  (`function.unknown`). A function that throws fails the step with a message that names the call and the class of
   what was thrown, never its message or a value. See [Developer guide](docs/developer-guide.md#functions).
 - **What holds a setting or a call is secret.** A parameter whose default reads a setting, also as an argument of a
   call, makes a call, or reads a secret name, is secret whatever its name. So is a parameter of a function that a call
@@ -211,6 +213,32 @@ may change. Every such change is listed here.
 - **A dry run masks the URL of a request.** The `url` of a request a dry run tells, the function's own and the one a
   call would send, is filled in with each name that is secret, each setting and each call written as `****`, the
   source's URL too. The engine tells it, through the `Rehearsal`, as it makes the request.
+- **The language is a core and versioned features, and a specification names those it uses.** The first line of
+  every specification is its `uses` line, which names each feature it uses with its version: `uses api 1, jq 1`. The
+  core is the `specification` block, `uses`, `topic`, `parameter` and the values; `api 1` is the HTTP collection
+  (`source`, `identity`, `auth`, the functions, their lines and steps, and the terms `body`, `json-items` and
+  `xml-items`); each query language (`jq 1`, `xpath 1`, `regex 1`, `css 1`) and each provider of functions (such as
+  `sign 1`) is a feature of its own. Conformance is strict: a query of a language or a call of a provider the line
+  does not name is refused at the word (`spec.not-in-uses`), a text without its `uses` line first is
+  `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, the core named `spec.core-named`; dc refuses a
+  feature it does not have (`spec.unknown-feature`, naming those it has) or a version it does not read
+  (`spec.unknown-version`: a version reads a text of its major written for its minor or an earlier one), and a model
+  whose `uses` does not name `api`. A specification that fails its conformance is checked no further. The model holds
+  the line (`Specification.uses`, a `FeatureVersion` per feature), and the printer writes it, or reports
+  `print.not-in-uses`. See [Specification language](docs/specification-language.md#core-and-features).
+- **Each feature declares its words as data, and the parser reads blocks from those tables.** The new package
+  `io.descoped.dc.dsl.language` holds the tables: per word its block, what follows it, its section, whether the block
+  must have it, may repeat it, which words it may not stand with, what holds without it, what it means and its
+  codes. The parser reads the core and hands each line to the grammar of the feature that owns its word; the order of
+  a block, the lines it must have (`syntax.missing`), those that stand once (`syntax.repeated`) and those that exclude
+  each other (`syntax.excluded`) come from the same tables. No feature takes a word of the core or of another
+  feature: dc refuses a query language or a provider of functions named as a word of the core or of `api`, a word
+  kept for later, `core` or `api`, and a query language and a provider of functions that give one name.
+- **A query language and a provider of functions say what they are.** `QueryLanguage` gives its `version()`, what a
+  query reads (`meaning()`) and what it gives (`gives()`); `FunctionProvider` gives its `version()`, `meaning()` and
+  its functions as `ProvidedFunction`s, each with what it means, its arguments (name, type, meaning), what it gives
+  and its `ValueFunction`. A call with another number of arguments than its function takes is refused at its place
+  (`function.arguments`).
 
 ### Changed
 

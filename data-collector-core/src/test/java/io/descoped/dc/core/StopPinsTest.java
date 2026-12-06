@@ -64,6 +64,7 @@ class StopPinsTest {
             ScriptedSource.Hold second = engineCase.source().hold(GET, "/second");
             EngineCase.Run run = engineCase.start("""
                     specification STOP "a chain" {
+                      uses api 1
                       topic "stop"
 
                       get first "https://source.test/first" {
@@ -106,6 +107,7 @@ class StopPinsTest {
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
             EngineCase.Run run = engineCase.start("""
                     specification STOP "items" {
+                      uses api 1, jq 1
                       topic "stop"
 
                       get list "https://source.test/list" {
@@ -158,6 +160,7 @@ class StopPinsTest {
                 });
                 EngineCase.Run run = engineCase.start("""
                         specification STOP "items" {
+                          uses api 1, jq 1
                           topic "stop"
 
                           get list "https://source.test/list" {
@@ -192,6 +195,7 @@ class StopPinsTest {
             ScriptedSource.Hold slow = engineCase.source().hold(GET, SLOW);
             EngineCase.Run run = engineCase.start("""
                     specification STOP "retries" {
+                      uses api 1
                       topic "stop"
 
                       get slow "https://source.test/slow" {
@@ -223,6 +227,7 @@ class StopPinsTest {
                     {"status": "not yet"}"""));
             EngineCase.Run run = engineCase.start("""
                     specification STOP "retry while" {
+                      uses api 1
                       topic "stop"
 
                       get poll "https://source.test/poll" {
@@ -242,6 +247,7 @@ class StopPinsTest {
 
     static final String LIMITED = """
             specification STOP "limit" {
+              uses api 1, jq 1
               topic "stop"
               parameter nextPage = "0"
 
@@ -324,6 +330,7 @@ class StopPinsTest {
             engineCase.settings().stopAtNumberOfIterations(5);
             Ending ending = engineCase.run("""
                     specification STOP "limit" {
+                      uses api 1, jq 1
                       topic "stop"
                       get page "https://source.test/items?page=0" {
                         items jq '.items[]' key jq '.id' {
@@ -355,6 +362,7 @@ class StopPinsTest {
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
             EngineCase.Run run = engineCase.start("""
                     specification STOP "json-items" {
+                      uses api 1, jq 1
                       topic "stop"
                       parameter nextPage = "0"
                       parameter none     = setting 'none'
@@ -395,6 +403,7 @@ class StopPinsTest {
             ScriptedSource.Hold page = engineCase.source().hold(GET, PAGE_0);
             EngineCase.Run run = engineCase.start("""
                     specification STOP "a feed in a call" {
+                      uses api 1, jq 1
                       topic "stop"
                       parameter nextPage = "0"
 

@@ -44,6 +44,7 @@ class RoutingTest {
         String name = "s1-bl\u00e5b\u00e6r-\u65e5\u672c";
         String specification = """
                 specification s1-utf8 "%s" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "s1-utf8"
 
                   get list "%s" {

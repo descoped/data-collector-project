@@ -1,7 +1,8 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.api.function.ValueFunction;
+import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Reference;
@@ -12,10 +13,12 @@ import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,6 +44,21 @@ class TextTableTest {
         @Override
         public String title() {
             return "failing query";
+        }
+
+        @Override
+        public FeatureVersion version() {
+            return FeatureVersion.of(1);
+        }
+
+        @Override
+        public String meaning() {
+            return "A language of the tests.";
+        }
+
+        @Override
+        public String gives() {
+            return "Nothing a run reads.";
         }
 
         @Override
@@ -82,7 +100,8 @@ class TextTableTest {
     @Test
     void thatACompileThatFailsIsASyntaxErrorAtTheQuery() {
         Failing failing = new Failing();
-        TextTable table = new TextTable(QueryLanguages.of(List.of(failing)), FunctionProviders.of(List.of()));
+        TextTable table = new TextTable(QueryLanguages.of(List.of(failing)), FunctionProviders.of(List.of()),
+                Set.of("api", "failing"));
         StepAddress at = StepAddress.of("start").step("steps", 0).part("split");
 
         table.query(at, failing, "a b");
@@ -110,24 +129,38 @@ class TextTableTest {
             }
 
             @Override
-            public Map<String, ValueFunction> functions() {
-                return Map.of("hmac", arguments -> "x");
+            public FeatureVersion version() {
+                return FeatureVersion.of(1);
+            }
+
+            @Override
+            public String meaning() {
+                return "Signs.";
+            }
+
+            @Override
+            public Map<String, ProvidedFunction> functions() {
+                return Map.of("hmac", new ProvidedFunction("A signature.", List.of(new ProvidedFunction.Argument(
+                        "text", "text", "what is signed")), "text", arguments -> "x"));
             }
         };
     }
 
     @Test
     void thatACallOfAProviderOrAFunctionDcDoesNotHaveIsAnErrorAtTheValue() {
-        TextTable table = new TextTable(QueryLanguages.of(List.of()), FunctionProviders.of(List.of(sign())));
+        TextTable table = new TextTable(QueryLanguages.of(List.of()), FunctionProviders.of(List.of(sign())),
+                Set.of("api", "sign"));
         StepAddress at = StepAddress.of("start");
 
         table.value(at, "url", new Template("/items?sig=${sign.hmac(page)}"));
         table.value(at, "url", new FunctionCall("sign", "md5", List.of(new Reference("page"))));
         table.value(at.part("headers").key("X-Sig").index(0), null, new Template("${hash.sha(page)}"));
+        table.value(at, "url", new FunctionCall("sign", "hmac", List.of()));
 
         List<Diagnostic> diagnostics = table.diagnostics();
-        assertEquals(List.of(FunctionCodes.UNKNOWN, FunctionCodes.UNKNOWN),
+        assertEquals(List.of(FunctionCodes.UNKNOWN, SpecCodes.NOT_IN_USES, FunctionCodes.ARGUMENTS),
                 diagnostics.stream().map(Diagnostic::code).toList(), diagnostics::toString);
+        assertEquals("The call sign.hmac gives 0 arguments; the function takes 1", diagnostics.get(2).message());
         assertEquals(at, diagnostics.getFirst().address());
         assertEquals("url", diagnostics.getFirst().field());
         assertNull(diagnostics.getFirst().range(), "a call that is the whole value is found at its field");
@@ -136,7 +169,7 @@ class TextTableTest {
         assertEquals(at.part("headers").key("X-Sig").index(0), diagnostics.get(1).address());
         assertNull(diagnostics.get(1).field());
         assertEquals(new Diagnostic.Range(0, 17), diagnostics.get(1).range(), "a call in a text is found at its ${...}");
-        assertEquals("The call hash.sha names a provider of functions dc does not have: it has sign",
-                diagnostics.get(1).message());
+        assertEquals("The call hash.sha calls the feature hash, which the uses of the specification does not name:"
+                + " name it with its version, hash 1", diagnostics.get(1).message());
     }
 }

@@ -1,4 +1,7 @@
 specification CALLS "Calls" {
+  uses api 1, jq 1
+  topic "t"
+
   get page "u" {
     call none()
     call one(a = jq '.a')

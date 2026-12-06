@@ -49,6 +49,7 @@ class DryRunTest {
 
     static final String PAGES = """
             specification DRY "a dry run" {
+              uses api 1, jq 1
               topic "dry"
               source "https://source.test" {
                 header accept = "application/json"
@@ -164,6 +165,7 @@ class DryRunTest {
     void thatThePagingValuesOfASecretNameAreMaskedInTheMark() {
         String text = """
                 specification DRY "a secret paging value" {
+                  uses api 1, jq 1
                   topic "dry"
 
                   feed page "https://source.test/list?token=${pageToken}" {
@@ -212,6 +214,7 @@ class DryRunTest {
     void thatADryRunGivesWhatARunPublishes() throws Exception {
         String text = """
                 specification COMPARE "a dry run and a run" {
+                  uses api 1, jq 1
                   topic "compare"
 
                   get list "https://source.test/list" {
@@ -253,6 +256,7 @@ class DryRunTest {
     void thatAnItemStreamIsTried() {
         DryRun.Result result = dryRun("""
                 specification STREAM "an item stream" {
+                  uses api 1, jq 1
                   topic "stream"
 
                   get download "https://source.test/all" {
@@ -297,6 +301,7 @@ class DryRunTest {
     void thatASecretFollowsItsValueThroughACall() {
         Specification model = TextModels.read("""
                 specification SECRET "a secret argument" {
+                  uses api 1, jq 1
                   topic "secret"
                   parameter apiKey = setting 'api.key'
 
@@ -356,6 +361,7 @@ class DryRunTest {
     void thatAParameterOfTheFunctionIsGivenAsAnArgument() {
         String text = """
                 specification TOKEN "a token from a processor" {
+                  uses api 1, jq 1
                   topic "token"
 
                   get login "https://source.test/login" {
@@ -393,6 +399,7 @@ class DryRunTest {
     void thatACallOfAFeedIsToldWithItsFirstRequest() {
         DryRun.Result result = dryRun("""
                 specification START "a start" {
+                  uses api 1, jq 1
                   topic "start"
 
                   get start "https://source.test/start" {
@@ -433,6 +440,7 @@ class DryRunTest {
     static String retryWhile() {
         return """
                 specification RETRY "retry while" {
+                  uses api 1, jq 1
                   topic "retry"
 
                   get list "https://source.test/list" {
@@ -456,6 +464,7 @@ class DryRunTest {
         messages.put("the saved status the retry while sends again", refusal(retryWhile(), "list", json(404, "{}")));
         messages.put("a process step", refusal("""
                 specification PROCESS "a processor" {
+                  uses api 1, jq 1
                   topic "process"
 
                   get list "https://source.test/list" {
@@ -468,6 +477,7 @@ class DryRunTest {
                 """, "list", ok));
         String signing = """
                 specification SIGN "a signed grant" {
+                  uses api 1, jq 1
                   topic "sign"
 
                   identity grant jwt {
@@ -528,6 +538,7 @@ class DryRunTest {
     void thatAModelWithAnErrorIsNotTried() {
         PlanException refused = assertThrows(PlanException.class, () -> dryRun("""
                 specification WRONG "a wrong call" {
+                  uses api 1, sign 1
                   topic "wrong"
 
                   get list "https://source.test/list?from=${sign.hmac()}" {
@@ -535,6 +546,6 @@ class DryRunTest {
                 }
                 """, "list", json(200, "{}")));
 
-        assertEquals("function.unknown", refused.diagnostics().getFirst().code());
+        assertEquals("spec.unknown-feature", refused.diagnostics().getFirst().code());
     }
 }

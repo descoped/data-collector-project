@@ -134,9 +134,11 @@ class TokensTest {
     void everyTokenReadsBackInASpecification() {
         String text = """
                 specification S %s {
+                  uses api 1, jq 1, f 1
                   source "u" {
                     header %s = %s
                   }
+                  topic "t"
                   parameter v = %s
 
                   feed f "u" {

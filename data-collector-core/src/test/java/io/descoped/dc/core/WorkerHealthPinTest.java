@@ -57,6 +57,7 @@ class WorkerHealthPinTest {
     // three pages of 2, 1 and 0 entries, the page number in each; a run resumes at the page after the last kept page
     static final String SPECIFICATION = """
             specification SAMPLE-ITEMS "items" {
+              uses api 1, jq 1
               topic "sample-items"
               source "https://source.test" {
                 header accept = "application/json"
@@ -164,6 +165,7 @@ class WorkerHealthPinTest {
         try (EngineCase engineCase = sampleItems()) {
             EngineCase.Run run = engineCase.start("""
                     specification SAMPLE-ITEMS "one page" {
+                      uses api 1, jq 1
                       topic "sample-items"
 
                       get page "https://source.test/api/items?page=0&size=2" {

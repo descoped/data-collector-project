@@ -1,4 +1,5 @@
 specification ENDS "Line ends" {   
+  uses api 1
   topic "t"		
   // a comment with white space at its end   	
 

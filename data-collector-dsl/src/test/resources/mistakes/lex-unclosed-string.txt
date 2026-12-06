@@ -1,1 +1,1 @@
-7:12 [156-159] syntax.unclosed-string: unclosed string: the " that ends the string started here is missing before the end of the line
+8:12 [175-178] syntax.unclosed-string: unclosed string: the " that ends the string started here is missing before the end of the line

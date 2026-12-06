@@ -1,6 +1,13 @@
 Specification
   id "HTML-LIST"
   name "Collect the books of an HTML list"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "regex"
+      FeatureVersion 1.0
+    "css"
+      FeatureVersion 1.0
   topic
     Template "books"
   parameters {}

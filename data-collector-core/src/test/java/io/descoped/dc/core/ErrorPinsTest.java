@@ -68,6 +68,7 @@ class ErrorPinsTest {
     // the feed, read ahead as the blank says; each item asks for its document, then stores itself
     static final String FEED = """
             specification ERRORS "errors" {
+              uses api 1, jq 1
               topic "errors"
               parameter nextPage = "0"
 
@@ -217,6 +218,7 @@ class ErrorPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification ERRORS "a part refused" {
+                      uses api 1, jq 1
                       topic "errors"
 
                       get list "https://source.test/list" {
@@ -248,6 +250,7 @@ class ErrorPinsTest {
             engineCase.source().script(request -> Answer.json(DOC));
             Ending ending = engineCase.run("""
                     specification ERRORS "an invalid URL" {
+                      uses api 1
                       topic "errors"
                       parameter q = "a b"
 
@@ -271,6 +274,7 @@ class ErrorPinsTest {
             engineCase.source().script(request -> Answer.text(404, ""));
             Ending ending = engineCase.run("""
                     specification ERRORS "accept when on an empty body" {
+                      uses api 1, xpath 1
                       topic "errors"
 
                       get missing "https://source.test/missing" {
@@ -291,6 +295,7 @@ class ErrorPinsTest {
     // a call that passes token by its name, after the lines the blank gives
     static final String PASSES_TOKEN = """
             specification ERRORS "a name passed on" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "errors"
 
               get start "https://source.test/start" {
@@ -349,6 +354,7 @@ class ErrorPinsTest {
             engineCase.source().script(request -> Answer.json(DOC));
             Ending ending = engineCase.run("""
                     specification ERRORS "a null argument" {
+                      uses api 1, jq 1
                       topic "errors"
 
                       get start "https://source.test/start" {
@@ -375,6 +381,7 @@ class ErrorPinsTest {
                     : Answer.json(DOC));
             Ending ending = engineCase.run("""
                     specification ERRORS "each with xpath" {
+                      uses api 1, xpath 1
                       topic "errors"
 
                       get feed "https://source.test/feed" {
@@ -407,6 +414,7 @@ class ErrorPinsTest {
                     [{"id": "1"}, {"id": "2"}]"""));
             Ending ending = engineCase.run("""
                     specification ERRORS "an array" {
+                      uses api 1, jq 1
                       topic "errors"
 
                       get list "https://source.test/list" {
@@ -433,6 +441,7 @@ class ErrorPinsTest {
             engineCase.source().script(request -> Answer.xml("<feed><entry><id>1</id></entry></feed>"));
             Ending ending = engineCase.run("""
                     specification ERRORS "a missing next link" {
+                      uses api 1, xpath 1
                       topic "errors"
                       parameter nextPage = "0"
 
@@ -475,6 +484,7 @@ class ErrorPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification ERRORS "items that fail at once" {
+                      uses api 1, jq 1
                       topic "errors"
 
                       get list "https://source.test/items" {

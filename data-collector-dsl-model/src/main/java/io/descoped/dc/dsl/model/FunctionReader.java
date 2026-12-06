@@ -92,14 +92,7 @@ final class FunctionReader {
                 }
             }
         }
-        if (start == null) {
-            missing(feed, START);
-            start = Start.of(STAND_IN, new Template(STAND_IN));
-        }
-        if (next == null) {
-            missing(feed, NEXT);
-            next = new Next(STAND_IN, new ResponseBody());
-        }
+        // the parser refuses a feed without its start or its next
         return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.headers(), lines.retry(),
                 lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
     }
@@ -155,11 +148,6 @@ final class FunctionReader {
         io.descoped.dc.api.model.Query left = QueryReader.query(reading, stop.left(), at.part("left"));
         io.descoped.dc.api.model.Query right = QueryReader.query(reading, stop.right(), at.part("right"));
         return new Stop(left, comparison(stop.comparison()), right);
-    }
-
-    private void missing(io.descoped.dc.dsl.syntax.Feed feed, String word) {
-        reading.report(ModelCodes.MISSING_LINE, feed.name().span(), Reading.block("feed", feed.name())
-                + " has no '" + word + "' line");
     }
 
     // the function's places: the whole of it, and its name

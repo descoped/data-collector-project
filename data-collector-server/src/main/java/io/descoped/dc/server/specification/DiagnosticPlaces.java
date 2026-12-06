@@ -24,6 +24,7 @@ final class DiagnosticPlaces {
 
     private static final Pattern SOURCE_HEADER = Pattern.compile("source\\.headers\\[([^\\]]+)](?:\\[(\\d+)])?");
     private static final Pattern PARAMETER = Pattern.compile("parameters\\[([^\\]]+)]");
+    private static final Pattern USES = Pattern.compile("uses\\[([^\\]]+)]");
 
     private DiagnosticPlaces() {
     }
@@ -59,7 +60,7 @@ final class DiagnosticPlaces {
     }
 
     // a part of the specification itself, by its field: topic, source.url, source.headers[name] or
-    // source.headers[name][i], parameters[name]
+    // source.headers[name][i], uses[feature], parameters[name]
     private static Optional<SourcePlace> specification(String field, SourceMap sourceMap) {
         if (field == null) {
             return Optional.empty();
@@ -73,6 +74,10 @@ final class DiagnosticPlaces {
         Matcher header = SOURCE_HEADER.matcher(field);
         if (header.matches()) {
             return sourceMap.header(header.group(1), header.group(2) == null ? 0 : Integer.parseInt(header.group(2)));
+        }
+        Matcher use = USES.matcher(field);
+        if (use.matches()) {
+            return sourceMap.use(use.group(1));
         }
         Matcher parameter = PARAMETER.matcher(field);
         return parameter.matches() ? sourceMap.parameter(parameter.group(1)) : Optional.empty();

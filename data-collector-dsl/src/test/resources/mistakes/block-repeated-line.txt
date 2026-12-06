@@ -1,0 +1,1 @@
+5:3 [123-128] syntax.repeated: a second 'topic' in the specification, which has one at most; the first is at 3:3

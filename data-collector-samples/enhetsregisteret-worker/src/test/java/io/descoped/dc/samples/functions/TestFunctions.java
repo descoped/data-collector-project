@@ -1,13 +1,16 @@
 package io.descoped.dc.samples.functions;
 
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.api.function.ValueFunction;
+import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.model.FeatureVersion;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Gives the functions {@code sign.hmac} and {@code sign.fail}, registered in this module's test resources, as a
- * deployment registers its own.
+ * deployment registers its own: the feature {@code sign 1}.
  */
 public final class TestFunctions implements FunctionProvider {
 
@@ -22,11 +25,26 @@ public final class TestFunctions implements FunctionProvider {
     }
 
     @Override
-    public Map<String, ValueFunction> functions() {
-        return Map.of(
-                "hmac", arguments -> "signed:" + arguments.getFirst(),
-                "fail", arguments -> {
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "Signs a text, as a sample of a deployment's own functions.";
+    }
+
+    @Override
+    public Map<String, ProvidedFunction> functions() {
+        Map<String, ProvidedFunction> functions = new LinkedHashMap<>();
+        functions.put("hmac", new ProvidedFunction("The text, signed.",
+                List.of(new ProvidedFunction.Argument("text", "text", "the text to sign")), "text",
+                arguments -> "signed:" + arguments.getFirst()));
+        functions.put("fail", new ProvidedFunction("Fails, with a message the step must not show.",
+                List.of(new ProvidedFunction.Argument("text", "text", "any text")), "text",
+                arguments -> {
                     throw new IllegalStateException(FAILURE);
-                });
+                }));
+        return functions;
     }
 }

@@ -27,6 +27,12 @@
             <artifactId>data-collector-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the tables of the language: the features, their words and codes -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.descoped.rawdata</groupId>
             <artifactId>rawdata-client-api</artifactId>

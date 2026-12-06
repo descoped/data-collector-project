@@ -46,7 +46,8 @@ class SpecificationAnswerTest {
     static final String TASKS = "/tasks";
     static final String VALIDATE = "/specifications/validate";
     static final String DIAGNOSTICS = "diagnostics";
-    static final String FUNCTION_UNKNOWN = "function.unknown";
+    static final String UNKNOWN_FEATURE = "spec.unknown-feature";
+    static final String VARIABLE_UNSET = "variable.unset";
     static final String LINE = "line";
     static final String COLUMN = "column";
     static final String CODE = "code";
@@ -64,21 +65,22 @@ class SpecificationAnswerTest {
     static String specification(String id, String functions) {
         return """
                 specification %s "a specification" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "%s"
 
                 %s}
                 """.formatted(id, id, functions.indent(2));
     }
 
-    // a call of a function no provider gives, in the URL
+    // a call of a provider of functions the server does not have, which the uses line names
     static String wrongCall() {
         return specification("wrong-call", """
                 get list "http://localhost/list?from=${sign.hmac()}" {
                 }
-                """);
+                """).replace("regex 1", "regex 1, sign 1");
     }
 
-    // the wrong call is in a step inside the items block of a feed that the start function calls
+    // a name no one sets, read in a step inside the items block of a feed that the start function calls
     static String wrongCallInANestedStep() {
         return specification("wrong-nested-call", """
                 get start "http://localhost/start" {
@@ -88,7 +90,7 @@ class SpecificationAnswerTest {
                 feed page "http://localhost/list?from=${from}" {
                   start from = 0
                   items jq '.items[]' key jq '.id' {
-                    store "${sign.hmac(id)}"
+                    store "${unset}"
                   }
                   next from = jq '.next'
                 }
@@ -116,8 +118,8 @@ class SpecificationAnswerTest {
     // a wrong call in the URL, and one in a header, of the same step: the URL comes first
     static String twoErrors() {
         return specification("two-errors", """
-                get list "http://localhost/list?from=${sign.hmac()}" {
-                  header Accept = "${sign.hmac()}"
+                get list "http://localhost/list?from=${unset}" {
+                  header Accept = "${unset}"
                 }
                 """);
     }
@@ -125,7 +127,7 @@ class SpecificationAnswerTest {
     // a function no call reaches, the checks' warning, and a wrong call, the compile's error
     static String warningAndError() {
         return specification("warning-and-error", """
-                get list "http://localhost/list?from=${sign.hmac()}" {
+                get list "http://localhost/list?from=${unset}" {
                 }
 
                 get unused "http://localhost/unused" {
@@ -137,6 +139,7 @@ class SpecificationAnswerTest {
     static String broken() {
         return """
                 specification broken "n" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "broken"
                   source "http://localhost" {
                     header Authorization = "Bearer %s"
@@ -150,6 +153,7 @@ class SpecificationAnswerTest {
     static String notASpecification() {
         return """
                 specification unknown "n" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "unknown"
                   token "%s"
 
@@ -212,9 +216,9 @@ class SpecificationAnswerTest {
         }
     }
 
-    // a diagnostic of a text has the place of the text: the compile names the part of the model that holds it (B1)
+    // a feature the server does not have is answered at the uses line that names it
     @Test
-    void thatAWrongCallIsAnsweredWithItsDiagnosticAtItsText() {
+    void thatAFeatureTheServerDoesNotHaveIsAnsweredAtItsUsesLine() {
         JsonNode answer = refused(wrongCall());
 
         assertEquals(1, answer.get(DIAGNOSTICS).size(), answer::toString);
@@ -222,14 +226,29 @@ class SpecificationAnswerTest {
         assertEquals(List.of("severity", CODE, ADDRESS, FIELD, RANGE, LINE, COLUMN, "message"), names(diagnostic),
                 "every property, in order");
         assertEquals("ERROR", diagnostic.get("severity").textValue());
-        assertEquals(FUNCTION_UNKNOWN, diagnostic.get(CODE).textValue());
-        assertEquals("list", diagnostic.get(ADDRESS).textValue());
-        assertEquals("url", diagnostic.get(FIELD).textValue());
-        assertTrue(diagnostic.get(RANGE).get("start").isInt() && diagnostic.get(RANGE).get("end").isInt(), diagnostic::toString);
-        assertEquals(List.of(4, 12), place(diagnostic), "the URL");
-        assertFalse(diagnostic.get("message").textValue().isBlank());
+        assertEquals(UNKNOWN_FEATURE, diagnostic.get(CODE).textValue());
+        assertTrue(diagnostic.get(ADDRESS).isNull(), diagnostic::toString);
+        assertEquals("uses[sign]", diagnostic.get(FIELD).textValue());
+        assertEquals(List.of(2, 39), place(diagnostic), "sign 1 on the uses line");
+        assertTrue(diagnostic.get("message").textValue().startsWith("The feature sign is not one dc has: it has"
+                + " api 1, "), diagnostic::toString);
 
         assertNoTask("wrong-call");
+    }
+
+    // a diagnostic of a text has the place of the text: the compile names the part of the model that holds it (B1)
+    @Test
+    void thatAWrongValueIsAnsweredWithItsDiagnosticAtItsText() {
+        JsonNode answer = refused(twoErrors());
+
+        JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
+        assertEquals(VARIABLE_UNSET, diagnostic.get(CODE).textValue());
+        assertEquals("list", diagnostic.get(ADDRESS).textValue());
+        assertEquals("url", diagnostic.get(FIELD).textValue());
+        assertEquals(List.of(5, 12), place(diagnostic), "the URL");
+        assertFalse(diagnostic.get("message").textValue().isBlank());
+
+        assertNoTask("two-errors");
     }
 
     // a diagnostic of a nested step has the place of the text it is about, in the function it is written in
@@ -237,10 +256,10 @@ class SpecificationAnswerTest {
     void thatAWrongCallInANestedStepIsAnsweredAtItsText() {
         JsonNode answer = refused(wrongCallInANestedStep());
 
-        assertEquals(List.of(FUNCTION_UNKNOWN), codes(answer), answer::toString);
+        assertEquals(List.of(VARIABLE_UNSET), codes(answer), answer::toString);
         JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
         assertTrue(diagnostic.get(ADDRESS).textValue().contains("page"), diagnostic::toString);
-        assertEquals(List.of(11, 13), place(diagnostic), "the store's key in the feed page, not the function that"
+        assertEquals(List.of(12, 13), place(diagnostic), "the store's key in the feed page, not the function that"
                 + " calls it");
     }
 
@@ -252,7 +271,7 @@ class SpecificationAnswerTest {
         assertTrue(diagnostic.get(ADDRESS).textValue().startsWith("list#0"), diagnostic::toString);
         assertEquals("text", diagnostic.get(FIELD).textValue());
         assertEquals("list#0:split", diagnostic.get(ADDRESS).textValue());
-        assertEquals(5, place(diagnostic).getFirst(), "the query's text");
+        assertEquals(6, place(diagnostic).getFirst(), "the query's text");
     }
 
     // a diagnostic of the checks on the model has the place of what it is about
@@ -265,19 +284,19 @@ class SpecificationAnswerTest {
         assertEquals("list#0", diagnostic.get(ADDRESS).textValue());
         assertEquals("target", diagnostic.get(FIELD).textValue());
         assertTrue(diagnostic.get(RANGE).isNull());
-        assertEquals(5, place(diagnostic).getFirst(), "the line of the call");
+        assertEquals(6, place(diagnostic).getFirst(), "the line of the call");
     }
 
     @Test
     void thatTwoErrorsAreTwoDiagnosticsInOrder() {
         JsonNode answer = refused(twoErrors());
 
-        assertEquals(List.of(FUNCTION_UNKNOWN, FUNCTION_UNKNOWN), codes(answer));
+        assertEquals(List.of(VARIABLE_UNSET, VARIABLE_UNSET), codes(answer));
         assertEquals("url", answer.get(DIAGNOSTICS).get(0).get(FIELD).textValue());
         // the header's value has an address of its own
         assertTrue(answer.get(DIAGNOSTICS).get(1).get(FIELD).isNull());
         assertEquals("list:headers[Accept][0]", answer.get(DIAGNOSTICS).get(1).get(ADDRESS).textValue());
-        assertEquals(5, place(answer.get(DIAGNOSTICS).get(1)).getFirst(), "the header's value");
+        assertEquals(6, place(answer.get(DIAGNOSTICS).get(1)).getFirst(), "the header's value");
     }
 
     // the answer to a refused text holds its warnings too, the model's first, and validate gives the same
@@ -285,10 +304,10 @@ class SpecificationAnswerTest {
     void thatTheWarningsOfTheChecksComeFirstAndWithTheirPlace() {
         JsonNode answer = refused(warningAndError());
 
-        assertEquals(List.of("check.unreachable-function", FUNCTION_UNKNOWN), codes(answer));
+        assertEquals(List.of("check.unreachable-function", VARIABLE_UNSET), codes(answer));
         JsonNode warning = answer.get(DIAGNOSTICS).get(0);
         assertEquals("WARNING", warning.get("severity").textValue());
-        assertEquals(List.of(7, 3), place(warning), "the function unused");
+        assertEquals(List.of(8, 3), place(warning), "the function unused");
         assertEquals(answer.get(DIAGNOSTICS), validated(warningAndError()).get(DIAGNOSTICS));
     }
 
@@ -318,6 +337,7 @@ class SpecificationAnswerTest {
     void thatValidateChecksTheParametersGiven() {
         String text = """
                 specification parameters "parameters" {
+                  uses api 1
                   topic "parameters-${event}"
                   parameter event = "utkast"
                   parameter pages = 10
@@ -344,6 +364,7 @@ class SpecificationAnswerTest {
     void thatValidateReadsTheQueryAsATaskDoes() {
         String text = """
                 specification parameters "parameters" {
+                  uses api 1
                   topic "parameters-${event}"
                   parameter event = "utkast"
 
@@ -378,7 +399,7 @@ class SpecificationAnswerTest {
             assertTrue(place(diagnostic).getFirst() > 1, diagnostic::toString);
             assertFalse(answer.toString().contains(SECRET), answer::toString);
         }
-        assertEquals(3, place(notASpecification.get(DIAGNOSTICS).get(0)).getFirst(), "the line of token");
+        assertEquals(4, place(notASpecification.get(DIAGNOSTICS).get(0)).getFirst(), "the line of token");
         assertTrue(log.toString().contains("syntax."), "the refusal is logged");
         assertFalse(log.toString().contains(SECRET), log::toString);
     }
@@ -396,18 +417,19 @@ class SpecificationAnswerTest {
         }
     }
 
-    // what the model cannot hold is a mistake of the text, at its place
+    // a block without a line it must have is a mistake of the text, at its place
     @Test
     void thatATextWithoutATopicIsAnsweredAtItsId() {
         JsonNode answer = refused("""
                 specification no-topic "n" {
+                  uses api 1
                   get list "http://localhost/list" {
                   }
                 }
                 """);
 
-        assertEquals(List.of("model.missing-topic"), codes(answer));
-        assertEquals(List.of(1, 15), place(answer.get(DIAGNOSTICS).get(0)));
+        assertEquals(List.of("syntax.missing"), codes(answer));
+        assertEquals(List.of(1, 1), place(answer.get(DIAGNOSTICS).get(0)));
         assertNoTask("no-topic");
     }
 
@@ -480,12 +502,12 @@ class SpecificationAnswerTest {
         JsonNode url = validation.get(DIAGNOSTICS).get(0);
         assertEquals("list", url.get(ADDRESS).textValue());
         assertEquals("url", url.get(FIELD).textValue());
-        assertEquals(List.of(4, 12), place(url), "the URL of list");
+        assertEquals(List.of(5, 12), place(url), "the URL of list");
         assertTrue(url.get("message").textValue().contains("missing"), url::toString);
         assertFalse(url.get("message").textValue().contains("localhost"), url::toString);
         JsonNode item = validation.get(DIAGNOSTICS).get(1);
         assertEquals("item", item.get(ADDRESS).textValue());
-        assertEquals(List.of(8, 12), place(item), "the URL of item, the function that reads id");
+        assertEquals(List.of(9, 12), place(item), "the URL of item, the function that reads id");
         assertEquals(validation.get(DIAGNOSTICS), refused(specification).get(DIAGNOSTICS));
         assertNoTask("unset-variable");
     }

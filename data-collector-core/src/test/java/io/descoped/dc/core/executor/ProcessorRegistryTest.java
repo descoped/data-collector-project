@@ -73,6 +73,7 @@ class ProcessorRegistryTest {
     static Specification specification() {
         return TextModels.read("""
                 specification processors "processors" {
+                  uses api 1, jq 1
                   topic "processors"
 
                   get start "http://localhost/" {

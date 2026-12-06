@@ -1,4 +1,5 @@
 specification SKE-FREG-PLAYGROUND "Collect FREG" {
+  uses api 1, xpath 1, regex 1
   topic "freg-playground"
 
   source "https://folkeregisteret-api-konsument-playground.sits.no/folkeregisteret/offentlig-med-hjemmel/api/v1" {

@@ -1,4 +1,6 @@
 specification IDENTITIES "Aligned identity lines" {
+  uses api 1
+  topic "t"
   identity grant jwt {
     bundle "b"
     issuer "${clientId}"
@@ -12,6 +14,9 @@ specification IDENTITIES "Aligned identity lines" {
   identity small jwt {
     ttl "30"
     scope "s"
+    bundle "b"
+    issuer "i"
+    audience "a"
   }
 
   get page "u" {

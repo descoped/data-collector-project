@@ -1,4 +1,5 @@
 specification SKE-FREG-KONSUMENT-TEST "Collect FREG Konsument Test" {
+  uses api 1, xpath 1, regex 1
   topic "freg-konsument-test"
   parameter base = "https://folkeregisteret-api-konsument.sits.no"
 

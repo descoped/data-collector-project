@@ -38,6 +38,7 @@ class QueryLanguageProviderTest {
 
     static final String SPECIFICATION = """
             specification LINES "lines" {
+              uses api 1, regex 1, lines 1
               topic "lines"
 
               get list "https://api.example.test/list" {
@@ -54,11 +55,12 @@ class QueryLanguageProviderTest {
         assertEquals(List.of(), check.diagnostics());
 
         List<Diagnostic> unknown = SpecificationCheck.of(ExampleSpecifications.read("lines.dc",
-                SPECIFICATION.replace("key lines", "key words"))).diagnostics();
+                SPECIFICATION.replace("key lines", "key words").replace("lines 1", "lines 1, words 1")))
+                .diagnostics();
         assertEquals(1, unknown.size(), unknown::toString);
-        assertEquals("query.unknown-language", unknown.getFirst().code());
-        assertEquals("The query language words is not one dc has: css, jq, lines, regex, xpath",
-                unknown.getFirst().message());
+        assertEquals("spec.unknown-feature", unknown.getFirst().code());
+        assertEquals("The feature words is not one dc has: it has api 1, css 1, jq 1, lines 1, regex 1, xpath 1,"
+                + " sign 1", unknown.getFirst().message());
     }
 
     @Test

@@ -1,1 +1,1 @@
-4:1 [102-103] syntax.expected: expected a function (get, post, put, delete, feed), found '}': a specification has at least one function
+1:1 [0-13] syntax.missing: the specification has no function (get, post, put, delete, feed), which it must have

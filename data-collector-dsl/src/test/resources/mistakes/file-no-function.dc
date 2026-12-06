@@ -1,4 +1,5 @@
 specification MISTAKE "Mistakes" {
+  uses api 1
   topic "mistakes"
   parameter baseURL = "https://example.org/api"
 }

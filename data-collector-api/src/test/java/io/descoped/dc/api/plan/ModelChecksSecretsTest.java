@@ -97,7 +97,7 @@ class ModelChecksSecretsTest {
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);
         }
-        return new Specification("test", "test", new Template("topic"), Map.of("variable", CALL), new Source(new Template("https://example.org"), headers, null),
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of("variable", CALL), new Source(new Template("https://example.org"), headers, null),
                 List.of(), List.of(), functions, start);
     }
 }

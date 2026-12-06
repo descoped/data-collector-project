@@ -21,6 +21,7 @@ class RecoveryTest {
     private static final String FILE = "recover.dc";
     private static final String TEXT = """
             specification RECOVER "Recover" {
+              uses api 1, jq 1
               tpoic "recover"
               parameter baseURL = "https://example.org"
 
@@ -46,19 +47,19 @@ class RecoveryTest {
         String text = TEXT.replace("  tpoic \"recover\"\n", "  topic \"recover\"\n")
                 .replace("    header Authorization =\n", "");
         assertEquals(List.of(
-                "8:7 syntax.expected",
-                "11:5 syntax.expected",
-                "15:16 syntax.expected"), places(text));
+                "9:7 syntax.expected",
+                "12:5 syntax.expected",
+                "16:16 syntax.expected"), places(text));
     }
 
     @Test
     void fiveMistakesAtEveryLevelAreEachReportedOnceInOrder() {
         assertEquals(List.of(
-                "2:3 syntax.expected",
-                "7:5 syntax.expected",
-                "9:7 syntax.expected",
-                "12:5 syntax.expected",
-                "16:16 syntax.expected"), places(TEXT));
+                "3:3 syntax.expected",
+                "8:5 syntax.expected",
+                "10:7 syntax.expected",
+                "13:5 syntax.expected",
+                "17:16 syntax.expected"), places(TEXT));
     }
 
     @Test
@@ -66,7 +67,7 @@ class RecoveryTest {
         String text = TEXT.replace("    nxet fromPage = jq '.next'", "    next = = jq '.next' 'x'");
         List<String> places = places(text);
         assertEquals(5, places.size(), places::toString);
-        assertEquals("12:10 syntax.expected", places.get(3));
+        assertEquals("13:10 syntax.expected", places.get(3));
     }
 
     @Test
@@ -87,7 +88,7 @@ class RecoveryTest {
     void aMissingClosingBraceOfANestedBlockIsReportedOnceAtTheNextFunction() {
         String text = TEXT.replace("      call detail(id = jq '.id')\n    }\n", "      call detail(id = jq '.id')\n");
         List<String> places = places(text);
-        assertEquals("14:3 syntax.unclosed-block", places.get(places.size() - 2), places::toString);
+        assertEquals("15:3 syntax.unclosed-block", places.get(places.size() - 2), places::toString);
         assertEquals(6, places.size(), places::toString);
     }
 
@@ -95,6 +96,7 @@ class RecoveryTest {
     void aMissingClosingBraceOfAWithBlockIsReportedAtTheNextFunction() {
         String text = """
                 specification RECOVER "Recover" {
+                  uses api 1
                   topic "recover"
 
                   get page "u" {
@@ -110,7 +112,7 @@ class RecoveryTest {
                   }
                 }
                 """;
-        assertEquals(List.of("12:3 syntax.unclosed-block"), places(text));
+        assertEquals(List.of("13:3 syntax.unclosed-block"), places(text));
         Request page = (Request) SpecificationParser.parse(FILE, text).tree().specification().functions()
                 .getFirst();
         Items items = assertInstanceOf(Items.class, page.steps().getFirst());
@@ -123,6 +125,7 @@ class RecoveryTest {
     void anEntryOfAWithBlockAfterAMistakeIsReadAgainAlsoWhenItIsAString() {
         String text = """
                 specification RECOVER "Recover" {
+                  uses api 1
                   topic "recover"
 
                   get page "u" {
@@ -136,7 +139,7 @@ class RecoveryTest {
                   }
                 }
                 """;
-        assertEquals(List.of("7:11 syntax.expected"), places(text));
+        assertEquals(List.of("8:11 syntax.expected"), places(text));
         Request page = (Request) SpecificationParser.parse(FILE, text).tree().specification().functions()
                 .getFirst();
         Store store = (Store) ((Items) page.steps().getFirst()).steps().getFirst();

@@ -55,6 +55,7 @@ public class MoveItDeleteTest {
      */
     static final String UPLOAD = """
             specification MOVEIT-UPLOAD-FILE "MoveIt upload file" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "moveit-test-upload"
 
               parameter baseURL    = setting 'moveIt.server.url'

@@ -54,6 +54,7 @@ class CompiledQueriesTest {
     static String start(String steps) {
         return """
                 specification QUERIES "queries" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "queries"
 
                   get start "https://api.example.test/items" {
@@ -270,6 +271,7 @@ class CompiledQueriesTest {
     void thatABindingOnTheSplitOfAnEachIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
                 specification QUERIES "queries" {
+                  uses api 1, jq 1
                   topic "queries"
 
                   get start "https://api.example.test/items" {
@@ -319,6 +321,7 @@ class CompiledQueriesTest {
     void thatAWrongQueryInAFunctionCalledFromTwoPlacesIsOneDiagnostic() {
         List<Diagnostic> diagnostics = refused(TextModels.read("""
                 specification QUERIES "queries" {
+                  uses api 1, jq 1
                   topic "queries"
 
                   get start "https://api.example.test/items" {

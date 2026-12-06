@@ -78,6 +78,7 @@ class EngineNodeKindPinsTest {
         try (EngineCase engineCase = captureCase()) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "put and delete" {
+                      uses api 1, jq 1
                       topic "kinds"
                       parameter name = "first"
 
@@ -114,6 +115,7 @@ class EngineNodeKindPinsTest {
         try (EngineCase engineCase = captureCase()) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "form and multipart" {
+                      uses api 1
                       topic "kinds"
                       parameter name = "first second"
 
@@ -148,6 +150,7 @@ class EngineNodeKindPinsTest {
             engineCase.settings().processor(Recorder.class);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "process" {
+                      uses api 1, jq 1
                       topic "kinds"
                       parameter name = "first"
 
@@ -179,6 +182,7 @@ class EngineNodeKindPinsTest {
             engineCase.settings().processor(Recorder.class);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "process given back" {
+                      uses api 1
                       topic "kinds"
                       parameter fromProcessor = "unset"
 

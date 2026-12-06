@@ -76,7 +76,7 @@ final class ModelTexts {
 
     private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions) {
         this.model = model;
-        this.table = new TextTable(languages, functions);
+        this.table = new TextTable(languages, functions, model.uses().keySet());
     }
 
     /**

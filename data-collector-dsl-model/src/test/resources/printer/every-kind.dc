@@ -1,4 +1,5 @@
 specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
+  uses api 1, jq 1, xpath 1, regex 1, sign 1
   topic "every-kind-${host}"
   parameter host      = "example.org"
   parameter firstPage = 1

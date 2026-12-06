@@ -49,6 +49,7 @@ class RetryWhileTest {
             engineCase.source().script(RetryWhileTest::feed);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification RETRY-WHILE "retry while" {
+                      uses api 1, xpath 1
                       topic "retry-while"
                       source "https://source.test" {
                         header accept = "application/xml"

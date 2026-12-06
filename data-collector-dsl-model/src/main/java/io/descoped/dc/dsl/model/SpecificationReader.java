@@ -1,11 +1,14 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
+import io.descoped.dc.dsl.syntax.FeatureUse;
+import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.HashMap;
@@ -65,10 +68,9 @@ public final class SpecificationReader {
         String name = ValueReader.name(reading, syntax.name(), "the name of the specification");
         HeaderReader headers = new HeaderReader(reading);
         headers.read(syntax.headers());
+        // the parser refuses a specification without its topic or its uses line
         Template topic = headers.topic();
-        if (topic == null) {
-            reading.report(ModelCodes.MISSING_TOPIC, syntax.id().span(), "the specification has no topic");
-        }
+        Map<String, FeatureVersion> uses = uses(reading, syntax.uses());
         FunctionReader functions = new FunctionReader(reading);
         Map<String, Function> byId = new LinkedHashMap<>();
         Map<String, Span> seen = new HashMap<>();
@@ -80,8 +82,18 @@ public final class SpecificationReader {
         }
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
-        return new Specification(syntax.id().text(), name, topic == null ? new Template("-") : topic,
-                headers.parameters(), headers.source(), headers.identities(), headers.logins(), byId, start);
+        return new Specification(syntax.id().text(), name, uses, topic, headers.parameters(), headers.source(), headers.identities(), headers.logins(), byId, start);
+    }
+
+    // the features of the uses line, by name, each at its place; the parser refuses one named twice
+    private static Map<String, FeatureVersion> uses(Reading reading, Uses uses) {
+        Map<String, FeatureVersion> features = new LinkedHashMap<>();
+        for (FeatureUse use : uses.features()) {
+            String feature = use.feature().text();
+            features.put(feature, new FeatureVersion(use.version().major(), use.version().minor()));
+            reading.put(new SourceMap.Key(SourceMap.Key.USE, feature, null, 0), use.span());
+        }
+        return features;
     }
 
     private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {

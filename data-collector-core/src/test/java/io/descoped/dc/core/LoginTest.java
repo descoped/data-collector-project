@@ -46,6 +46,7 @@ class LoginTest {
     // the blank is the expires line, or nothing
     static final String SPECIFICATION = """
             specification LOGIN "a declared login" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "login"
               parameter password = "%s"
 
@@ -308,6 +309,7 @@ class LoginTest {
 
             Ending ending = engineCase.run("""
                     specification SIGNED "a signed login" {
+                      uses api 1, jq 1
                       topic "login"
                       parameter clientId = "client-1"
 
@@ -370,6 +372,7 @@ class LoginTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             PlanException unknown = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification UNKNOWN "an unknown login" {
+                      uses api 1
                       topic "login"
 
                       get page "https://source.test/page" {
@@ -382,6 +385,7 @@ class LoginTest {
 
             PlanException unseen = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification UNSEEN "a login that reads a variable of a function" {
+                      uses api 1, jq 1
                       topic "login"
 
                       auth api {

@@ -84,6 +84,7 @@ class StorePinsTest {
                     {"document": 1}"""));
             Ending ending = engineCase.run("""
                     specification STORE "state" {
+                      uses api 1, jq 1
                       topic "store"
 
                       get list "https://source.test/list" {
@@ -135,6 +136,7 @@ class StorePinsTest {
             engineCase.source().script(request -> Answer.json(PAGE_BODY));
             Ending ending = engineCase.run("""
                     specification STORE "each" {
+                      uses api 1, jq 1
                       topic "store"
 
                       get list "https://source.test/list" {
@@ -170,6 +172,7 @@ class StorePinsTest {
                     {"document": 1}"""));
             Ending ending = engineCase.run("""
                     specification STORE "each after a call" {
+                      uses api 1, jq 1
                       topic "store"
 
                       get list "https://source.test/list" {
@@ -207,6 +210,7 @@ class StorePinsTest {
             }));
             Ending ending = engineCase.run("""
                     specification STORE "again" {
+                      uses api 1, jq 1
                       topic "store"
                       parameter nextPage = "0"
 
@@ -239,6 +243,7 @@ class StorePinsTest {
                     {"items": [{"id": "1"}, {"name": "no id"}, {"id": "3"}]}"""));
             Ending ending = engineCase.run("""
                     specification STORE "no key" {
+                      uses api 1, jq 1
                       topic "store"
 
                       get list "https://source.test/list" {
@@ -268,6 +273,7 @@ class StorePinsTest {
             engineCase.source().script(request -> new Answer(200, "application/json", zipped.toByteArray(), Duration.ZERO));
             Ending ending = engineCase.run("""
                     specification STORE "gzip" {
+                      uses api 1, jq 1
                       topic "store"
 
                       get list "https://source.test/list.json.gz" {
@@ -296,6 +302,7 @@ class StorePinsTest {
                     [{"id": "1"}, {"id": "2"}]"""));
             Ending ending = engineCase.run("""
                     specification STORE "json-items" {
+                      uses api 1, jq 1
                       topic "store"
                       parameter nextPage = "0"
                       parameter none     = setting 'none'

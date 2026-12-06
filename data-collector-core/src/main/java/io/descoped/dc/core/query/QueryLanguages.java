@@ -1,6 +1,7 @@
 package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.language.LanguageWords;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -96,6 +97,15 @@ public final class QueryLanguages {
             if (name == null || !NAME.matcher(name).matches() || TERMS.contains(name)) {
                 throw new IllegalStateException("A query language's name is not a name of the text, or is a term of a"
                         + " query: " + name + " (" + provider.getClass().getName() + ")");
+            }
+            if (LanguageWords.taken(name)) {
+                throw new IllegalStateException("A query language's name is a word of the language or the name of"
+                        + " one of its features, which no feature may take: " + name + " ("
+                        + provider.getClass().getName() + ")");
+            }
+            if (provider.version() == null || provider.meaning() == null || provider.gives() == null) {
+                throw new IllegalStateException("The query language " + name + " gives no version, meaning or"
+                        + " result (" + provider.getClass().getName() + ")");
             }
             QueryLanguage other = byName.putIfAbsent(name, provider);
             if (other != null) {

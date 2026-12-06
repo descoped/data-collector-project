@@ -1,0 +1,1 @@
+2:8 [42-46] spec.core-named: the core is not named on the uses line: every text is the core

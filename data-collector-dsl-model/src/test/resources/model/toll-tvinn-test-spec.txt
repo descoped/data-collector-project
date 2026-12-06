@@ -1,6 +1,15 @@
 Specification
   id "TOLL-TVINN-TEST"
   name "Collect Tvinn Test"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+    "xpath"
+      FeatureVersion 1.0
+    "regex"
+      FeatureVersion 1.0
   topic
     Template "tvinn-test"
   parameters {}

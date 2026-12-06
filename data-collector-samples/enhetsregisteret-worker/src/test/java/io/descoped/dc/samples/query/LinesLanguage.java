@@ -1,5 +1,6 @@
 package io.descoped.dc.samples.query;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -24,6 +25,21 @@ public final class LinesLanguage implements QueryLanguage {
     @Override
     public String title() {
         return "lines query";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "A sample language that reads a text document as its lines.";
+    }
+
+    @Override
+    public String gives() {
+        return "As a split, each line is an item; as a value, text.";
     }
 
     @Override

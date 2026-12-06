@@ -46,6 +46,7 @@ class LeftBehindPinsTest {
     // a GET of a page of three items; each asks for its document, then is stored
     static final String SPECIFICATION = """
             specification leftbehind "left behind" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "leftbehind"
 
               get list "https://source.test/items" {

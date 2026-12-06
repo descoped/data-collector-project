@@ -52,6 +52,7 @@ class CrashResumeTest {
     static Specification specification(TestUriResolver testServer, int stopAt) {
         return SpecificationTexts.read("""
                 specification crash "pages" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "crash"
                   source "http://localhost" {
                     header accept = "application/xml"

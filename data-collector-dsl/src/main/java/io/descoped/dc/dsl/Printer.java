@@ -20,6 +20,7 @@ import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
@@ -64,6 +65,7 @@ import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
@@ -383,6 +385,7 @@ final class Printer {
             case StateEntry entry -> line(entry.trivia(), new Line().name(entry.name()).word(EQUALS)
                     .value(entry.value()));
             case Specification specification -> specification(specification);
+            case Uses uses -> uses(uses);
         }
     }
 
@@ -390,9 +393,30 @@ final class Printer {
         StringLiteral name = required(specification.name(), "the name of the specification");
         open(specification.trivia(), new Line().word("specification").name(specification.id())
                 .word(name.written()).word(OPEN));
-        List<Statement> statements = new ArrayList<>(specification.headers());
+        List<Statement> statements = new ArrayList<>();
+        statements.add(required(specification.uses(), "the uses line"));
+        statements.addAll(specification.headers());
         statements.addAll(specification.functions());
         block(specification.trivia(), statements, specification.close());
+    }
+
+    private void uses(Uses uses) {
+        Line line = new Line().word("uses");
+        List<FeatureUse> features = required(uses.features().isEmpty() ? null : uses.features(), "a feature");
+        for (int i = 0; i < features.size(); i++) {
+            String version = features.get(i).version().written();
+            int dot = version.indexOf('.');
+            line.name(features.get(i).feature());
+            if (dot < 0) {
+                line.word(version);
+            } else {
+                line.word(version.substring(0, dot)).tight(".").tight(version.substring(dot + 1));
+            }
+            if (i < features.size() - 1) {
+                line.tight(COMMA);
+            }
+        }
+        line(uses.trivia(), line);
     }
 
     private void header(Header header, int width) {

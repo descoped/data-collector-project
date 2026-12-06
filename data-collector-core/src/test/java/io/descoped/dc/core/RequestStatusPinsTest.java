@@ -53,6 +53,7 @@ class RequestStatusPinsTest {
     // one GET of a page; the blank holds the request's lines (accept, retry while)
     static final String SPECIFICATION = """
             specification statuses "statuses" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "statuses"
 
               get list "https://source.test/items" {
@@ -67,6 +68,7 @@ class RequestStatusPinsTest {
     // the same with an XML page, split with XPath
     static final String XML_SPECIFICATION = """
             specification statuses "statuses" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "statuses"
 
               get list "https://source.test/items" {

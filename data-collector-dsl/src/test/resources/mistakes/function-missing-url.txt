@@ -1,1 +1,1 @@
-24:14 [537-538] syntax.expected: expected the URL (a string, a whole number, true, false, setting '...' or a call) after the name of the function, found '{'
+28:14 [621-622] syntax.expected: expected the URL (a string, a whole number, true, false, setting '...' or a call) after the name of the function, found '{'

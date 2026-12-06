@@ -1,6 +1,13 @@
 Specification
   id "SKE-FREG-PLAYGROUND"
   name "Collect FREG"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "xpath"
+      FeatureVersion 1.0
+    "regex"
+      FeatureVersion 1.0
   topic
     Template "freg-playground"
   parameters {}

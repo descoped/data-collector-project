@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class LimitsTest {
 
-    private static final String HEAD = "specification S \"s\" {\n  get f \"u\" {\n";
+    private static final String HEAD = "specification S \"s\" {\n  uses api 1, jq 1\n  topic \"t\"\n  get f \"u\" {\n";
     private static final String TAIL = "  }\n}\n";
     private static final int LIMIT = SpecificationParser.MAX_NESTING;
 
@@ -45,7 +45,7 @@ class LimitsTest {
         assertEquals(1, result.diagnostics().size(), () -> Texts.diagnostics(result));
         SyntaxDiagnostic diagnostic = result.diagnostics().getFirst();
         assertEquals(SyntaxCodes.TOO_DEEP, diagnostic.code());
-        assertEquals(LIMIT + 3, diagnostic.span().line());
+        assertEquals(LIMIT + 5, diagnostic.span().line());
         assertEquals("blocks nest too deep here: at most 64 items and each blocks can be nested in one another",
                 diagnostic.message());
     }
@@ -59,7 +59,8 @@ class LimitsTest {
 
     @Test
     void fiveHundredMistakesGiveAHundredDiagnosticsAndTheLastOne() {
-        StringBuilder text = new StringBuilder("specification S \"s\" {\n  feed f \"u\" {\n");
+        StringBuilder text = new StringBuilder("specification S \"s\" {\n  uses api 1\n  topic \"t\"\n"
+                + "  feed f \"u\" {\n");
         for (int i = 0; i < 500; i++) {
             text.append("    next n =\n");
         }
@@ -67,18 +68,19 @@ class LimitsTest {
         List<SyntaxDiagnostic> diagnostics = result.diagnostics();
         assertEquals(SpecificationParser.MAX_DIAGNOSTICS + 1, diagnostics.size());
         assertTrue(diagnostics.subList(0, 100).stream().allMatch(d -> d.code().equals(SyntaxCodes.EXPECTED)));
-        assertEquals(4, diagnostics.get(0).span().line());
-        assertEquals(103, diagnostics.get(99).span().line());
+        assertEquals(6, diagnostics.get(0).span().line());
+        assertEquals(105, diagnostics.get(99).span().line());
         SyntaxDiagnostic last = diagnostics.getLast();
         assertEquals(SyntaxCodes.TOO_MANY_MISTAKES, last.code());
         assertEquals("more than 100 mistakes: the rest are not reported", last.message());
-        assertEquals(104, last.span().line());
+        assertEquals(106, last.span().line());
     }
 
     @Test
     @Timeout(60)
     void aTwoMegabyteTextParses() {
-        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  topic \"large\"\n");
+        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  uses api 1, jq 1, regex 1\n"
+                + "  topic \"large\"\n");
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
                     .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)

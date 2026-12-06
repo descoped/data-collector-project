@@ -1,6 +1,13 @@
 Specification
   id "ALTINN-TEST"
   name "Altinn 3"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+    "regex"
+      FeatureVersion 1.0
   topic
     Template "altinn-test"
   parameters

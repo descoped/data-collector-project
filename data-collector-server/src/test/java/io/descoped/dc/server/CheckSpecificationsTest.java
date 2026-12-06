@@ -64,14 +64,15 @@ class CheckSpecificationsTest {
     }
 
     @Test
-    void thatAnUnknownFunctionIsOneLineWithThePathFirst() {
+    void thatAnUnknownFeatureIsOneLineWithThePathFirst() {
         Run run = check(WRONG);
 
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(1, run.lines().size(), run::toString);
-        // the call's ${...} in the URL, at the place of the URL
-        assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR function.unknown list (url) [27-41] at " + WRONG
-                + ":4:12: "), run::toString);
+        // the feature on the uses line, at its place
+        assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR spec.unknown-feature (specification)"
+                + " (uses[sign]) at " + WRONG + ":2:15: The feature sign is not one dc has: it has api 1, "),
+                run::toString);
         assertEquals("", run.err());
     }
 
@@ -80,6 +81,7 @@ class CheckSpecificationsTest {
     void thatAMistakeOfTheTextIsOneDiagnosticThatDoesNotShowTheFile() throws IOException {
         String broken = file("broken.dc", """
                 specification broken "not finished" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "broken"
                   source "http://localhost" {
                     header Authorization = "Bearer %s"
@@ -105,7 +107,7 @@ class CheckSpecificationsTest {
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(2, run.lines().size(), run::toString);
         assertEquals(VALID + ": valid", run.lines().get(0));
-        assertTrue(run.lines().get(1).startsWith(WRONG + ": ERROR function.unknown "), run::toString);
+        assertTrue(run.lines().get(1).startsWith(WRONG + ": ERROR spec.unknown-feature "), run::toString);
     }
 
     @Test
@@ -169,6 +171,7 @@ class CheckSpecificationsTest {
         // the characters themselves: the text language has no escape for them
         Path wrong = file("control.dc", """
                 specification control "a query with control characters" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "control"
 
                   get list "http://localhost/list" {

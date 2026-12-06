@@ -30,7 +30,6 @@ final class IdentityReader {
     private static final String AUDIENCE = "audience";
     private static final String SCOPE = "scope";
     private static final String TTL = "ttl";
-    private static final List<String> REQUIRED = List.of(BUNDLE, ISSUER, AUDIENCE, SCOPE, TTL);
     // what a missing line takes, so that the reading goes on
     private static final String STAND_IN = "-";
 
@@ -63,12 +62,7 @@ final class IdentityReader {
                 case Claim claim -> claim(claim);
             }
         }
-        for (String word : REQUIRED) {
-            if (!seen.containsKey(word)) {
-                reading.report(ModelCodes.MISSING_LINE, identity.name().span(), block + " has no '" + word
-                        + "' line");
-            }
-        }
+        // the parser refuses an identity without one of its lines
         return new JwtIdentity(id, bundle == null ? STAND_IN : bundle, valueOf(ISSUER), valueOf(AUDIENCE),
                 valueOf(SCOPE), valueOf(TTL), claims);
     }

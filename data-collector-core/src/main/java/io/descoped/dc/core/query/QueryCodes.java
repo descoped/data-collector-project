@@ -12,10 +12,7 @@ import java.util.regex.Pattern;
  */
 public final class QueryCodes {
 
-    /**
-     * The code of a query whose language no provider has.
-     */
-    public static final String UNKNOWN_LANGUAGE = "query.unknown-language";
+
     /**
      * The code of a query text that does not compile.
      */

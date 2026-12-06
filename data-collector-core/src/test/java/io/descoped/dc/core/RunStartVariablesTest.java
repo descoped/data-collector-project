@@ -64,6 +64,7 @@ class RunStartVariablesTest {
         try (EngineCase engineCase = variablesCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
+                      uses api 1
                       topic "variables"
                       parameter pageSize = 10
                       parameter a        = "${pageSize}1"
@@ -88,6 +89,7 @@ class RunStartVariablesTest {
             engineCase.settings().parameter("v", "${worker}").parameter("kind", "w");
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "worker variables" {
+                      uses api 1, jq 1
                       topic "variables"
                       parameter kind = "k"
                       parameter v    = "${undefinedName}"
@@ -120,6 +122,7 @@ class RunStartVariablesTest {
         try (EngineCase engineCase = variablesCase(testServer)) {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification VARIABLES "a failing variable" {
+                      uses api 1
                       topic "variables"
                       parameter secret = setting 'token'
                       parameter bad    = "${secret}${undefinedName}"
@@ -148,6 +151,7 @@ class RunStartVariablesTest {
         try (EngineCase engineCase = variablesCase(testServer)) {
             ParameterException failed = assertThrows(ParameterException.class, () -> engineCase.run("""
                     specification VARIABLES "a failing default" {
+                      uses api 1
                       topic "variables"
                       parameter secret = setting 'token'
                       parameter absent = setting 'absent'
@@ -172,6 +176,7 @@ class RunStartVariablesTest {
     void thatTheTopicIsFilledInAndCheckedWithoutAWorker() {
         String text = """
                 specification TOPICS "a topic of a parameter" {
+                  uses api 1
                   topic "events-${event}"
                   parameter event = "utkast"
                   parameter none  = setting 'none'
@@ -204,6 +209,7 @@ class RunStartVariablesTest {
         try (EngineCase engineCase = variablesCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "two feeds" {
+                      uses api 1, jq 1
                       topic "variables"
                       parameter from = 0
 

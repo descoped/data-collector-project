@@ -90,6 +90,7 @@ class ItemsFanOutTest {
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/1");
             EngineCase.Run run = engineCase.start("""
                     specification FAN-OUT "a page" {
+                      uses api 1, xpath 1
                       topic "fan-out"
                       source "https://source.test" {
                         header accept = "application/xml"
@@ -127,6 +128,7 @@ class ItemsFanOutTest {
     // with it the run. The blank: the page, one get or a feed
     static final String FAILING_ENTRIES = """
             specification FAN-OUT "failing entries" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "fan-out"
               source "https://source.test" {
                 header accept = "application/xml"
@@ -210,6 +212,7 @@ class ItemsFanOutTest {
     // a run of the feed with an entry limit of 12, read ahead five pages
     static final String LIMITED = """
             specification FAN-OUT "pages" {
+              uses api 1, xpath 1, regex 1
               topic "fan-out"
               source "https://source.test" {
                 header accept = "application/xml"

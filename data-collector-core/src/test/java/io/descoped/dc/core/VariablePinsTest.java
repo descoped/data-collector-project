@@ -52,6 +52,7 @@ class VariablePinsTest {
             });
             Ending ending = engineCase.run("""
                     specification VARIABLES "after a call" {
+                      uses api 1, jq 1
                       topic "variables"
 
                       get start "https://source.test/start" {
@@ -83,6 +84,7 @@ class VariablePinsTest {
                     {"items": [{"id": "8"}, {"id": "9"}]}"""));
             Ending ending = engineCase.run("""
                     specification VARIABLES "items after a call" {
+                      uses api 1, jq 1
                       topic "variables"
 
                       get list "https://source.test/list" {
@@ -117,6 +119,7 @@ class VariablePinsTest {
                     {"items": [{"id": "3"}]}"""));
             Ending ending = engineCase.run("""
                     specification VARIABLES "a page with a call first" {
+                      uses api 1, jq 1
                       topic "variables"
                       parameter nextPage = "0"
 
@@ -153,6 +156,7 @@ class VariablePinsTest {
                     {"v": "from-a"}"""));
             Ending ending = engineCase.run("""
                     specification VARIABLES "given back" {
+                      uses api 1, jq 1
                       topic "variables"
                       parameter v = "unset"
                       parameter name = "unset"
@@ -191,6 +195,7 @@ class VariablePinsTest {
                     {"v": "from-a"}"""));
             Ending ending = engineCase.run("""
                     specification VARIABLES "each" {
+                      uses api 1, jq 1
                       topic "variables"
                       parameter v = "unset"
 

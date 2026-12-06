@@ -1,14 +1,17 @@
 package io.descoped.dc.core.executor;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.SpecificationSource;
-import io.descoped.dc.core.compile.FunctionCodes;
+import io.descoped.dc.core.compile.VariableCodes;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
+import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -27,12 +30,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SpecificationCheckTest {
 
-    // an unreachable function, the checks' warning, and a call of a function no provider gives, the compile's error
+    // an unreachable function, the checks' warning, and a name no one sets, an error of the compile
     static final String WARNING_AND_ERROR = """
             specification checked "a warning and an error" {
+              uses api 1
               topic "checked"
 
-              get list "http://localhost/list?from=${sign.hmac()}" {
+              get list "http://localhost/list?from=${unset}" {
               }
 
               get unused "http://localhost/unused" {
@@ -40,25 +44,27 @@ class SpecificationCheckTest {
             }
             """;
 
-    // a call of a function the specification does not have, the checks' error; the call in the URL is not compiled
+    // a call of a function the specification does not have, the checks' error; the URL is not compiled
     static final String CALL_OF_NOTHING = """
             specification refused "a call of nothing" {
+              uses api 1
               topic "refused"
 
-              get list "http://localhost/list?from=${sign.hmac()}" {
+              get list "http://localhost/list?from=${unset}" {
                 call missing()
               }
             }
             """;
 
-    // a store's key that calls a function no provider gives, in a step under the items
+    // a store's key that reads a name no one sets, in a step under the items
     static final String NESTED = """
             specification nested "a wrong key" {
+              uses api 1, jq 1
               topic "nested"
 
               get list "http://localhost/list" {
                 items jq '.items[]' key jq '.id' {
-                  store "${sign.hmac(id)}"
+                  store "${unset}"
                 }
               }
             }
@@ -89,7 +95,7 @@ class SpecificationCheckTest {
 
         assertTrue(check.hasErrors());
         assertEquals(Diagnostic.Severity.WARNING, check.diagnostics().getFirst().severity());
-        assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, FunctionCodes.UNKNOWN), codes(check.diagnostics()));
+        assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, VariableCodes.UNSET), codes(check.diagnostics()));
         Diagnostic call = check.diagnostics().getLast();
         assertEquals("list", call.address().toString());
         assertEquals("url", call.field());
@@ -100,10 +106,42 @@ class SpecificationCheckTest {
     void aTextOfAStepHasTheAddressOfItsPartOfTheModel() {
         SpecificationCheck check = SpecificationCheck.of(model(NESTED));
 
-        assertEquals(List.of(FunctionCodes.UNKNOWN), codes(check.diagnostics()));
+        assertEquals(List.of(VariableCodes.UNSET), codes(check.diagnostics()));
         Diagnostic key = check.diagnostics().getFirst();
         assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
         assertEquals("key", key.field());
+    }
+
+    // the conformance of the specification comes first: a feature dc does not have, a version it does not read, or
+    // the core named, hides every later finding, here the call of nothing
+    @Test
+    void theConformanceOfTheSpecificationComesFirst() {
+        String unknown = CALL_OF_NOTHING.replace("uses api 1", "uses api 1, sign 1");
+        assertEquals(List.of("spec.unknown-feature uses[sign]"), codesAndFields(SpecificationCheck.of(model(unknown))));
+        String later = CALL_OF_NOTHING.replace("uses api 1", "uses api 1.1");
+        List<Diagnostic> version = SpecificationCheck.of(model(later)).diagnostics();
+        assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(version));
+        assertEquals("dc has api 1, which does not read api 1.1: a version reads a text of its major, written for its"
+                + " minor or an earlier one", version.getFirst().message());
+        String nextMajor = CALL_OF_NOTHING.replace("uses api 1", "uses api 2");
+        assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(SpecificationCheck.of(model(nextMajor))));
+
+        Specification read = model(CALL_OF_NOTHING);
+        Specification withoutApi = new Specification(read.id(), read.name(), Map.of(), read.topic(), read.parameters(),
+                read.source(), read.identities(), read.logins(), read.functions(), read.start());
+        assertEquals(List.of("spec.not-in-uses uses"), codesAndFields(SpecificationCheck.of(withoutApi)));
+        Specification withCore = new Specification(read.id(), read.name(), new TreeMap<>(Map.of("api",
+                FeatureVersion.of(1), "core", FeatureVersion.of(1))), read.topic(), read.parameters(), read.source(),
+                read.identities(), read.logins(), read.functions(), read.start());
+        assertEquals(List.of("spec.core-named uses[core]"), codesAndFields(SpecificationCheck.of(withCore)));
+    }
+
+    private static List<String> codesAndFields(SpecificationCheck check) {
+        return codesAndFields(check.diagnostics());
+    }
+
+    private static List<String> codesAndFields(List<Diagnostic> diagnostics) {
+        return diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.field()).toList();
     }
 
     @Test

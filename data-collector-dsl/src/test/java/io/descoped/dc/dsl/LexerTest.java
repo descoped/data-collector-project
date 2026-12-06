@@ -64,6 +64,8 @@ class LexerTest {
     void aHyphenInAVariableNameIsNoMistakeOfTheSyntax() {
         ParseResult result = SpecificationParser.parse("test.dc", """
                 specification S "s" {
+                  uses api 1
+                  topic "t"
                   parameter my-var = "x"
                   feed f "u" {
                     start next- = 1
@@ -75,7 +77,8 @@ class LexerTest {
 
     @Test
     void aLetterIsAnAsciiLetter() {
-        ParseResult result = SpecificationParser.parse("test.dc", "specification Søk \"s\" { get f \"u\" {} }");
+        ParseResult result = SpecificationParser.parse("test.dc",
+                "specification Søk \"s\" { uses api 1 topic \"t\" get f \"u\" {} }");
         assertEquals(SyntaxCodes.UNEXPECTED_CHARACTER, result.diagnostics().getFirst().code());
         assertEquals("unexpected character 'ø'", result.diagnostics().getFirst().message());
     }
@@ -116,6 +119,7 @@ class LexerTest {
     void anEscapedLineBreakIsTextAndTheStringStaysOnItsLine() {
         ParseResult result = Texts.valid("""
                 specification S "a\\nb" {
+                  uses api 1
                   topic "\\r\\n"
                   get f "u" {}
                 }
@@ -128,7 +132,7 @@ class LexerTest {
     void anyOtherBackslashIsAMistake() {
         for (String escape : List.of("\\x", "\\N", "\\0", "\\b", "\\ ", "\\'", "\\{")) {
             ParseResult result = SpecificationParser.parse("test.dc", "specification S \"a" + escape
-                    + "b\" { get f \"u\" {} }");
+                    + "b\" { uses api 1 topic \"t\" get f \"u\" {} }");
             assertEquals(List.of(SyntaxCodes.UNKNOWN_ESCAPE), codes(result), escape);
             assertEquals(18, result.diagnostics().getFirst().span().start());
             assertEquals(20, result.diagnostics().getFirst().span().end());
@@ -159,13 +163,13 @@ class LexerTest {
     void aPlaceholderHoldsANameOrACall() {
         for (String wrong : List.of("${}", "${ a}", "${a }", "${a + 1}", "${a.b}", "${a.b(c d)}", "${a.b(c ,d)}",
                 "${a.b(f.g())}", "${a.b(c,)}", "${a")) {
-            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" { topic \"" + wrong
-                    + "\" get f \"u\" {} }");
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" { uses api 1 topic \""
+                    + wrong + "\" get f \"u\" {} }");
             assertEquals(List.of(SyntaxCodes.PLACEHOLDER), codes(result), wrong);
-            assertEquals(29, result.diagnostics().getFirst().span().start(), wrong);
+            assertEquals(40, result.diagnostics().getFirst().span().start(), wrong);
         }
-        assertEquals(List.of(), codes(SpecificationParser.parse("test.dc",
-                "specification S \"s\" { topic \"${a}${b.c()}${b.c(d, 'e', 1, false, setting 'f')}\" get f \"u\" {} }")));
+        assertEquals(List.of(), codes(SpecificationParser.parse("test.dc", "specification S \"s\" { uses api 1, b 1"
+                + " topic \"${a}${b.c()}${b.c(d, 'e', 1, false, setting 'f')}\" get f \"u\" {} }")));
     }
 
     // ---- raw literals
@@ -197,8 +201,8 @@ class LexerTest {
         assertEquals(Long.MIN_VALUE, ((IntegerLiteral) tokens("-9223372036854775808").getFirst().value()).value());
         assertEquals(Long.MAX_VALUE, ((IntegerLiteral) tokens("9223372036854775807").getFirst().value()).value());
         for (String tooLarge : List.of("-9223372036854775809", "9223372036854775808")) {
-            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  parameter a = " + tooLarge
-                    + "\n  get f \"u\" {}\n}");
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  uses api 1\n"
+                    + "  topic \"t\"\n  parameter a = " + tooLarge + "\n  get f \"u\" {}\n}");
             assertEquals(List.of(SyntaxCodes.NUMBER_TOO_LARGE),
                     result.diagnostics().stream().map(SyntaxDiagnostic::code).toList(), tooLarge);
         }
@@ -211,8 +215,8 @@ class LexerTest {
         assertEquals(List.of(Kind.WORD), kinds(tokens("a-1")));
         assertEquals(List.of(Kind.WORD, Kind.NUMBER), kinds(tokens("a -1")));
         assertEquals(List.of(Kind.WORD, Kind.MINUS, Kind.NUMBER), kinds(tokens("a - 1")));
-        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  parameter a = - 1\n"
-                + "  get f \"u\" {}\n}");
+        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  uses api 1\n"
+                + "  topic \"t\"\n  parameter a = - 1\n  get f \"u\" {}\n}");
         assertEquals(SyntaxCodes.EXPECTED, result.diagnostics().getFirst().code());
         assertTrue(result.diagnostics().getFirst().message().endsWith(", found '-'"),
                 result.diagnostics().getFirst().message());
@@ -255,11 +259,12 @@ class LexerTest {
     void anUnclosedTokenIsReportedAtItsStartAndTheNextLineIsReadAsItIs() {
         ParseResult result = SpecificationParser.parse("test.dc", """
                 specification S "s" {
+                  uses api 1
                   topic "open
                   get f "u" {}
                 }""");
         assertEquals(List.of(SyntaxCodes.UNCLOSED_STRING), codes(result));
-        assertEquals(2, result.diagnostics().getFirst().span().line());
+        assertEquals(3, result.diagnostics().getFirst().span().line());
         assertEquals(9, result.diagnostics().getFirst().span().column());
         assertEquals(1, result.tree().specification().functions().size());
     }
@@ -278,6 +283,8 @@ class LexerTest {
     void everyWordCanAlsoBeAName() {
         Request request = (Request) Texts.valid("""
                 specification store "s" {
+                  uses api 1
+                  topic "t"
                   get items "u" {
                     header accept = "x"
                     store file
@@ -295,6 +302,8 @@ class LexerTest {
     void bodyJsonItemsAndXmlItemsAsATermAreNeverALanguage() {
         Items items = (Items) ((Request) Texts.valid("""
                 specification S "s" {
+                  uses api 1, jq 1
+                  topic "t"
                   get f "u" {
                     items json-items key jq '.id' {}
                   }
@@ -336,6 +345,8 @@ class LexerTest {
     private static ParseResult parseRequestLine(String line) {
         return SpecificationParser.parse("test.dc", """
                 specification S "s" {
+                  uses api 1, jq 1, xpath 1, regex 1
+                  topic "t"
                   get f "u" {
                     %s
                   }

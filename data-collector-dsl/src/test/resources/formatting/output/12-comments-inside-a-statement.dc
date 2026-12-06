@@ -1,4 +1,6 @@
 specification INNER "Comments inside a statement" { // after the opening brace: it stays
+  uses api 1, jq 1
+  topic "t"
   // before the source
   source "u" { // after the opening brace of the source
     // after the equals sign: it goes before the header

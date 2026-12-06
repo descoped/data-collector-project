@@ -484,18 +484,19 @@ It prints one line on standard output for each diagnostic, the file's path first
 and the range, where the diagnostic is in the file (`at <path>:<line>:<column>`) when that is known, as the answer of
 `POST /specifications/validate` gives it (see [the diagnostic object](rest-api.md#the-diagnostic-object)); or one line
 that says the file is valid when it has none. A line break in a diagnostic's message is written as `\n`, so each
-diagnostic is one line. Several files are checked in the order given.
+diagnostic is one line. Several files are checked in the order given. In an image with a provider of functions
+`sign` that gives the function `hmac` only:
 
 ```text
 /spec.dc: valid
-/wrong.dc: WARNING check.unreachable-function unused at /wrong.dc:10:3: No call path from the start function enheter-page reaches the function unused, so it never runs
-/wrong.dc: ERROR function.unknown enheter-page (url) [69-87] at /wrong.dc:4:20: The call sign.hmac names a provider of functions dc does not have: it has no provider
+/wrong.dc: WARNING check.unreachable-function unused at /wrong.dc:11:3: No call path from the start function enheter-page reaches the function unused, so it never runs
+/wrong.dc: ERROR function.unknown enheter-page (url) [96-113] at /wrong.dc:5:20: The call sign.md5 names a function the provider sign does not give: it has hmac
 ```
 
 | Exit status | When |
 |---|---|
 | `0` | No file has an error (a file with warnings only prints them). |
-| `1` | A file has an error diagnostic, also a mistake of its text (`syntax.*`, `model.*`) or an empty file (`specification.empty`). |
+| `1` | A file has an error diagnostic, also a mistake of its text (`syntax.*`, `spec.*`, `model.*`) or an empty file (`specification.empty`). |
 | `2` | A wrong call: no file named, or a file that does not exist, is not a file or cannot be read. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
 | `3` | The check itself failed on a file, which is a defect of dc and not of the file. One line on standard error names the file and the kind of failure; the files after it are not checked. |
 

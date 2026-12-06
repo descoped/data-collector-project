@@ -1,6 +1,11 @@
 Specification
   id "MOVEIT-TEST"
   name "MoveIt Test"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
   topic
     Template "moveit-test"
   parameters

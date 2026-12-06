@@ -81,11 +81,7 @@ final class RequestLineReader {
                 case Accept accept -> accept(accept);
             }
         }
-        if (bodySpan != null && firstPart != null) {
-            Span later = bodySpan.start() > firstPart.start() ? bodySpan : firstPart;
-            reading.report(ModelCodes.BODY_WITH_PARTS, later, block + " has both a 'body' and 'part' lines; the parts"
-                    + " are the body");
-        }
+        // the parser refuses a body with parts
         if (bodySpan == null && firstPart != null) {
             reading.put(at.part(BODY), firstPart, lastPart);
         }

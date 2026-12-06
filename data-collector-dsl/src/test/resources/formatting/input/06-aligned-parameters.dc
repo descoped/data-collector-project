@@ -1,4 +1,5 @@
 specification PARAMETERS "Aligned parameters" {
+  uses api 1
   topic "t"
   parameter a = "1"
   parameter longer = "2"

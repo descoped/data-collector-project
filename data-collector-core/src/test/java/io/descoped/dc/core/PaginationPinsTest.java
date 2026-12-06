@@ -60,6 +60,7 @@ class PaginationPinsTest {
     // the feed, read ahead as the test's setting says
     static final String FEED = """
             specification PAGINATION "read-ahead" {
+              uses api 1, jq 1
               topic "pagination"
               parameter nextPage = "0"
 
@@ -203,6 +204,7 @@ class PaginationPinsTest {
             ScriptedSource.Hold link = engineCase.source().hold(GET, "/link/a");
             EngineCase.Run run = engineCase.start("""
                     specification PAGINATION "steps after the items" {
+                      uses api 1, jq 1
                       topic "pagination"
                       parameter nextPage = "0"
 
@@ -273,6 +275,7 @@ class PaginationPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification PAGINATION "after a feed" {
+                      uses api 1, jq 1
                       topic "pagination"
                       parameter nextPage = "0"
 
@@ -303,6 +306,7 @@ class PaginationPinsTest {
 
     static final String WITHOUT_ITEMS = """
             specification PAGINATION "a page without items" {
+              uses api 1, jq 1
               topic "pagination"
               parameter nextPage = "0"
 
@@ -354,6 +358,7 @@ class PaginationPinsTest {
             ScriptedSource.Hold third = engineCase.source().hold(GET, DOC_3);
             String text = """
                     specification PAGINATION "a call after the items" {
+                      uses api 1, jq 1
                       topic "pagination"
                       parameter nextPage = "0"
 
@@ -395,6 +400,7 @@ class PaginationPinsTest {
     // item 2 has no parts, so its each stores nothing: it is no message, and holds nothing back
     static final String STORES_NOTHING = """
             specification PAGINATION "an item that stores nothing" {
+              uses api 1, jq 1
               topic "pagination"
               parameter nextPage = "0"
 
@@ -456,6 +462,7 @@ class PaginationPinsTest {
     // the feed of one item a page, whose stop is the blank
     static final String STOP = """
             specification PAGINATION "stop" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "pagination"
 
               feed loop "https://source.test/items?page=${fromPage}" {
@@ -569,6 +576,7 @@ class PaginationPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification PAGINATION "moveit" {
+                      uses api 1, jq 1
                       topic "pagination"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
@@ -607,6 +615,7 @@ class PaginationPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification PAGINATION "xpath" {
+                      uses api 1, xpath 1
                       topic "pagination"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
@@ -687,6 +696,7 @@ class PaginationPinsTest {
                     {"items": []}"""));
             Ending ending = engineCase.run("""
                     specification PAGINATION "the paging value's type" {
+                      uses api 1, jq 1
                       topic "pagination"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
@@ -713,6 +723,7 @@ class PaginationPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "an unset start" {
+                      uses api 1, jq 1
                       topic "pagination"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
@@ -748,6 +759,7 @@ class PaginationPinsTest {
             });
             Ending ending = engineCase.run("""
                     specification PAGINATION "feed arguments" {
+                      uses api 1, jq 1
                       topic "pagination"
                       parameter nextPage = "0"
 
@@ -778,6 +790,7 @@ class PaginationPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "no response for the argument" {
+                      uses api 1, jq 1
                       topic "pagination"
                       parameter nextPage = "0"
 

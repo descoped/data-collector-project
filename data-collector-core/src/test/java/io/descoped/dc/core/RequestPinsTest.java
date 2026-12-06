@@ -91,6 +91,7 @@ class RequestPinsTest {
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(ITEMS) : Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a GET" {
+                      uses api 1, jq 1
                       topic "requests"
                       source "https://source.test" {
                         header x-spec = "spec ${a}"
@@ -131,6 +132,7 @@ class RequestPinsTest {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a POST" {
+                      uses api 1
                       topic "requests"
                       parameter a = "a b&c=d"
 
@@ -157,6 +159,7 @@ class RequestPinsTest {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a POST" {
+                      uses api 1
                       topic "requests"
 
                       post send "https://source.test/send" {
@@ -183,6 +186,7 @@ class RequestPinsTest {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a multipart POST" {
+                      uses api 1
                       topic "requests"
                       parameter a = "A"
 

@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
@@ -83,6 +84,8 @@ final class RandomModels {
     private static final int STEP_DEPTH = 3;
 
     private final Random random;
+    // the features the model being made uses: its query languages and the providers of its calls
+    private final Set<String> used = new LinkedHashSet<>();
     private Set<String> nextNames = new HashSet<>();
 
     private RandomModels(long seed) {
@@ -95,6 +98,7 @@ final class RandomModels {
     }
 
     private Specification specification() {
+        used.clear();
         List<String> ids = distinctNames(1 + random.nextInt(4));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (String id : ids) {
@@ -118,7 +122,11 @@ final class RandomModels {
         if (topic.text().isBlank()) {
             topic = new Template("t" + topic.text());
         }
-        return new Specification(name(), plain(true), topic, parameters, source, identities, logins, functions,
+        Map<String, FeatureVersion> uses = new LinkedHashMap<>();
+        uses.put("api", FeatureVersion.of(1));
+        used.forEach(feature -> uses.put(feature, random.nextBoolean() ? FeatureVersion.of(1)
+                : new FeatureVersion(1, random.nextInt(3))));
+        return new Specification(name(), plain(true), uses, topic, parameters, source, identities, logins, functions,
                 ids.get(random.nextInt(ids.size())));
     }
 
@@ -346,8 +354,9 @@ final class RandomModels {
         for (String name : distinctNames(random.nextInt(3))) {
             bindings.put(name, random.nextBoolean() ? name : name());
         }
-        return new LanguageQuery(LANGUAGES.get(random.nextInt(LANGUAGES.size())), text(CHARACTERS, 12), input,
-                bindings);
+        String language = LANGUAGES.get(random.nextInt(LANGUAGES.size()));
+        used.add(language);
+        return new LanguageQuery(language, text(CHARACTERS, 12), input, bindings);
     }
 
     // ---- values and texts
@@ -421,7 +430,9 @@ final class RandomModels {
                 default -> literal();
             });
         }
-        return new FunctionCall(name(), name(), arguments);
+        String provider = name();
+        used.add(provider);
+        return new FunctionCall(provider, name(), arguments);
     }
 
     // the text of a raw literal: no '${' in it, which a text argument of a call cannot hold

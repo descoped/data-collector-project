@@ -1,5 +1,0 @@
-4:12 [46-51] model.missing-line: the identity 'grant' has no 'audience' line
-4:12 [46-51] model.missing-line: the identity 'grant' has no 'scope' line
-10:8 [121-124] model.missing-line: the login 'api' has no 'header' line: a login gives its headers to the requests that name it
-16:8 [222-226] model.missing-line: the feed 'loop' has no 'start' line
-16:8 [222-226] model.missing-line: the feed 'loop' has no 'next' line

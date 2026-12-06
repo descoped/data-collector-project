@@ -33,6 +33,7 @@ class TemplateNullTest {
     // a GET of /items that stores each item at its id; the blank is the store
     static final String ITEMS = """
             specification NULLS "a null in a template" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "nulls"
               parameter token  = setting 'token'
               parameter absent = setting 'absent'
@@ -81,6 +82,7 @@ class TemplateNullTest {
         try (EngineCase engineCase = nullsCase(testServer)) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
+                      uses api 1
                       topic "nulls"
                       parameter token  = setting 'token'
                       parameter absent = setting 'absent'
@@ -102,6 +104,7 @@ class TemplateNullTest {
         try (EngineCase engineCase = nullsCase(testServer)) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
+                      uses api 1
                       topic "nulls"
                       parameter token  = setting 'token'
                       parameter absent = setting 'absent'
@@ -123,6 +126,7 @@ class TemplateNullTest {
         try (EngineCase engineCase = nullsCase(testServer)) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
+                      uses api 1
                       topic "nulls"
                       parameter token  = setting 'token'
                       parameter absent = setting 'absent'
