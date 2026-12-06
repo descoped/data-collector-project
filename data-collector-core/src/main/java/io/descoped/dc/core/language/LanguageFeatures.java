@@ -215,21 +215,23 @@ public final class LanguageFeatures {
     private static Feature functions(String name, FunctionProviders functions) {
         List<FeatureFunction> schema = new ArrayList<>();
         functions.schema(name).forEach((function, provided) -> schema.add(function(function, provided)));
-        return Feature.functions(name, installed(functions.version(name), "function", name), functions.meaning(name),
-                schema, List.of(
+        List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
                 new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
-                        + " function takes.")));
+                        + " function takes."));
+        return Feature.functions(name, installed(functions.version(name), "function", name), functions.meaning(name),
+                schema, codes);
     }
 
     private static Feature signers(String name, SignerProviders signers) {
         List<FeatureSigner> schema = new ArrayList<>();
         signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
-        return Feature.signers(name, installed(signers.version(name), "signer", name), signers.meaning(name), schema,
-                List.of(
+        List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
                 new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
-                        + " one it does not take.")));
+                        + " one it does not take."));
+        return Feature.signers(name, installed(signers.version(name), "signer", name), signers.meaning(name), schema,
+                codes);
     }
 
     private static FeatureSigner signer(String name, ProvidedSigner provided) {
