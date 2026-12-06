@@ -322,7 +322,7 @@ class ControllerTest {
 
     @Test
     void thatAWindowAsQuickAsTheBaselineEndsItsMeasure() {
-        startingAt(10);
+        c = Controller.startingAt(10, new Caps(10, null, null, null), D, new Random(1), now);
         window(100, 10);
         idle(D.baselines().remeasureAfter().toNanos());
         assertTrue(c.remeasuring());
@@ -339,7 +339,7 @@ class ControllerTest {
         assertEquals(8, c.limit());
         Decision blocked = answer(Outcome.BLOCKED, c.generation());
         long until = now + D.blocks().coolDown().toNanos();
-        assertEquals(new Block(1, until, Outcome.BLOCKED, false), blocked.block());
+        assertEquals(new Block(1, until, Outcome.BLOCKED), blocked.block());
         assertEquals(1, blocked.limit());
         assertEquals(4, c.ceiling(), "half the 8 at the block");
         assertFalse(blocked.mayStart(now));
@@ -358,7 +358,7 @@ class ControllerTest {
         assertEquals(1, window(100, 1).limit(), "the climb after a measure does not grow");
         assertEquals(2, window(100, 1).limit());
         assertEquals(4, window(100, 1).limit());
-        assertEquals(4, window(100, 4).limit(), "never over the ceiling again in the run");
+        assertEquals(4, window(100, 4).limit(), "never over the ceiling again");
     }
 
     @Test
@@ -375,7 +375,7 @@ class ControllerTest {
     }
 
     @Test
-    void thatTheSecondBlockIsTheLast() {
+    void thatEveryBlockLiftsAfterItsCoolDown() {
         startingAt(8);
         ok(100, 1);
         answer(Outcome.BLOCKED, 0);
@@ -383,14 +383,16 @@ class ControllerTest {
         measure(100);
         window(100, 1);
         assertEquals(2, window(100, 1).limit());
-        Decision last = answer(Outcome.BLOCKED, c.generation());
-        assertTrue(last.block().last());
-        assertEquals(2, last.block().count());
+        Decision second = answer(Outcome.BLOCKED, c.generation());
+        assertEquals(2, second.block().count());
         assertEquals(1, c.ceiling());
-        Decision later = idle(Duration.ofDays(1).toNanos());
-        assertNotNull(later.block(), "the last block never lifts in the run");
-        assertFalse(later.mayStart(now));
+        Decision before = idle(D.blocks().coolDown().toNanos() - 1);
+        assertNotNull(before.block());
         assertFalse(c.mayRetry(now));
+        Decision after = idle(1);
+        assertNull(after.block(), "the second block lifts too: how many end a run's work is the gate's to count");
+        assertTrue(after.mayStart(now));
+        assertEquals(1, after.limit(), "under the ceiling of the blocks");
     }
 
     @Test
@@ -495,9 +497,12 @@ class ControllerTest {
 
         startingAt(8);
         assertEquals(8, c.limit());
-        assertEquals(8, c.ceiling());
-        assertEquals(8, window(100, 8).limit(), "its start is its ceiling");
-        assertEquals(5, answer(Outcome.BUSY, c.generation()).limit(), "cut on the first bad signal");
+        assertEquals(Integer.MAX_VALUE, c.ceiling(), "its start is no ceiling");
+        assertEquals(9, window(100, 8).limit(), "it grows when it is used: the caps bound it, not its start");
+        assertEquals(6, answer(Outcome.BUSY, c.generation()).limit(), "cut on the first bad signal");
+
+        c = Controller.startingAt(8, new Caps(8, null, null, null), D, new Random(1), now);
+        assertEquals(8, window(100, 8).limit(), "the caps the runs give bound it");
     }
 
     @Test
@@ -569,6 +574,6 @@ class ControllerTest {
         assertEquals("limit 1, ssthresh none, SLOW_START, ceiling none, generation 0, window 0 of 5, baseline -1 ns,"
                 + " median 0 ns, pause until 0, blocks 0, block none", c.toString());
         startingAt(8);
-        assertTrue(c.toString().startsWith("limit 8, ssthresh 8, AVOIDANCE, ceiling 8"));
+        assertTrue(c.toString().startsWith("limit 8, ssthresh 8, AVOIDANCE, ceiling none"));
     }
 }

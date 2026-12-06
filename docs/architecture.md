@@ -358,10 +358,12 @@ when its answer is in or it is given up; a dry run takes none. The host is the b
 first time it reaches it, with the caps its text declares for it (`at most n at once` and `at most n per second` of
 the source, for the host of the source's URL), and leaves every gate when it ends, so its caps go with it. The gates
 are held by `HostLimiters`, the registry: the server's tasks share the JVM's (`HostLimiters.shared()`, with
-`WorkerBuilder.shareHostLimits()`), so the caps of every task on a host combine to the strictest and one task's block
-holds for all; a worker built alone has a registry of its own. A host no run uses and no attempt is at is dropped
-after `data.collector.limits.idle` (10 minutes); a gate is made with the settings and the starting point of the run
-that reaches its host first.
+`WorkerBuilder.shareHostLimits()`), so the caps of the tasks on a host combine and a block of the host holds for
+every task until its cool-down ends; a worker built alone has a registry of its own. The caps are those of the runs
+registered now, recomputed when one joins or leaves: the lowest `at most n at once` a run declares, never more than
+the places of the runs together, and the longest spacing; what a run declared never binds a later run. A host no run
+uses and no attempt is at is dropped after `data.collector.limits.idle` (10 minutes); where its controller starts is
+the run's that reaches the host first, and holds only when the gate is made.
 
 The gate is the one concurrent part. An attempt asks for a place and a start time and gets both, or waits: only the
 first in line may start (fair, in the order the attempts came), when fewer than the limit are in flight, its start
@@ -380,14 +382,21 @@ request's login is the login's expiry, `OTHER`); a `cf-mitigated` header, or a 2
 its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML, `BLOCKED`; anything else `OTHER`.
 A status the request's `accept` takes is still its kind. A source that declares `at most n at once` starts at n and
 recovers to n (`Controller.declared`); one that declares nothing starts at the run's places
-(`data.collector.worker.threads`), its ceiling (`Controller.startingAt`), and cuts on the first bad signal. A
-`BUSY_TOLD` pauses the host until its `Retry-After`; the request's next try waits for that at the gate, and a `BUSY`
-without one backs off (full jitter) before it. A failed attempt is tried again only when the host's retry budget
-allows. A `BLOCKED` answer fails its request, and while a block holds every attempt to that host fails at once with a
-`HostBlockedException` that names the host and why (`data.collector.limits.wait-for-block` makes it wait out a block
-that is not the last instead); the run ends `FAILED`, and other hosts are not held. What a gate decides is told as
-engine events (`limitChanged`, `hostPaused`, `hostBlocked`, `retryRefused`) through the run whose answer made it, and
-logged by the host's name: a block and a pause at INFO, a change of the limit at DEBUG. A run counts the places it
+(`data.collector.worker.threads`, `Controller.startingAt`), and cuts on the first bad signal; either grows back
+within the caps. A `BUSY_TOLD` pauses the host until its `Retry-After`; the request's next try waits for that at the
+gate, and a `BUSY` without one backs off (full jitter) before it. A `Retry-After` longer than
+`data.collector.http.retry-after.max` fails its request and still pauses the host for that maximum, since the host
+asked for a wait. A failed attempt is tried again only when the host's retry budget allows. A `BLOCKED` answer fails
+its request, and while a block holds every attempt to that host fails at once with a `HostBlockedException` that
+names the host and why (`data.collector.limits.wait-for-block` makes it wait out the cool-down instead); the run ends
+`FAILED`, and other hosts are not held. Every block lifts after its cool-down. The gate counts, for each run
+registered, the blocks of the host that started while it was: the run that meets
+`data.collector.limits.blocks-per-run` (2) of them has ended its work on the host, and each of its later attempts
+there fails at once, saying the block holds for the rest of the run, while other runs, and runs that start later,
+probe the host after the cool-down. What a gate decides is told as engine events (`limitChanged`, `hostPaused`,
+`hostBlocked`, `retryRefused`) through the run whose answer made it, and logged by the host's name: a block and a
+pause at INFO, a change of the limit at DEBUG; a change of the limit that the caps of the runs make is only logged,
+never told, so `dc_host_limit_cut` counts the cuts an answer made. A run counts the places it
 holds; every one is given back by the time it ends (the tests assert it after every case).
 
 **The host limiter's controller.** `Controller` holds the decisions of the limiter for one host. It is a pure state
@@ -396,12 +405,15 @@ answer (`Sample`: when it was sent and its first byte came, its `Outcome`, a `Re
 the generation when it was sent) and that time passed, with the time as a value, and answers with a `Decision`: the
 attempts at once (L), the spacing between two starts, a pause and a block, always within the `Caps` (what the text
 declares, a `crawl-delay`, a ceiling remembered for the host). It starts from 1 in slow start (`probing`), at the
-declared `at most n at once` (`declared`), or at a number it keeps as its ceiling (`startingAt`). L doubles per clean
+declared `at most n at once` (`declared`), or at a number (`startingAt`); its ceiling comes only from blocks, and
+the caps bound it. L doubles per clean
 window of answers, then grows by 1, only while at least L/2 were in flight; a window cuts L at most once, by its
 strongest answer (`BUSY` x 0.7, `BUSY_TOLD` x 0.5 and a pause until its `Retry-After`, a window slower than twice the
-baseline latency x 0.9; a window at most 10 ms over the baseline is the noise of dc's machine, never slow), and an answer to an attempt sent before the last cut never cuts again. A challenge, or three
-refusals in a window from a host that answered before, is a block: no start for the cool-down, then 1 at once under a
-ceiling of half the L at the block; the second block is the last. Starts are spaced by the median latency over L (or
+baseline latency x 0.9; a window at most 10 ms over the baseline is the noise of dc's machine, never slow), and an
+answer to an attempt sent before the last cut never cuts again. A challenge, or three refusals in a window from a host
+that answered before, is a block: no start for the cool-down, then 1 at once under a ceiling of half the L at the
+block, which never rises again; every block lifts after its cool-down (how many end a run's work is the gate's count,
+per run). Starts are spaced by the median latency over L (or
 the caps' spacing, the longer), with 10 % jitter either way from a seeded random. The baseline is the lowest median of
 the last 5 minutes, measured again with at most 2 in flight when it was not refreshed for a minute; the retry budget
 is a tenth of the host's answers in 2 minutes plus 3 (the gate adds the places of the run that made it when they
@@ -882,7 +894,7 @@ modules they recorded nothing (#25), and dc has no agent.
 | `dc_worker_finished` | counter | `specification`, `status` | Workers finished: `COMPLETED`, `CANCELED` or `FAILED` |
 | `dc_pagination_page` | counter | `node` | Pages completed by feeds, by the feed's id |
 | `dc_parallel_entry` | counter | | Items whose steps started |
-| `dc_host_limit_cut` | counter | `host` | Cuts of the most requests at once to a host |
+| `dc_host_limit_cut` | counter | `host` | Cuts of the most requests at once to a host, each made by an answer of the host (a change the caps of the tasks make is not one) |
 | `dc_host_pause` | counter | `host` | Pauses of a host, as its `Retry-After` asked |
 | `dc_host_block` | counter | `host` | Blocks of dc by a host |
 | `dc_host_retry_refused` | counter | `host` | Failed requests not tried again: the host's retry budget was spent, or it blocked dc |

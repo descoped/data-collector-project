@@ -89,7 +89,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * budget allows; a refused retry fails the request, saying so. An answer that is a block page ({@code cf-mitigated},
  * or HTML to a request that accepts only JSON or XML) fails the request at once, and the host's later attempts fail
  * while the block holds ({@link HostBlockedException}); a {@code 401} that renews the request's login is the login's
- * expiry, no refusal of the host.
+ * expiry, no refusal of the host, while one after the login was renewed is a refusal.
  * <p>
  * Every request sends a {@code User-Agent}: the configuration's ({@code data.collector.http.user-agent}, by default
  * {@code data-collector/<version>}), unless the source's headers, the login's or the request's own set one.
@@ -783,7 +783,8 @@ final class RequestSender {
             List<String> accepts = request.headers().asMap().entrySet().stream()
                     .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream()).toList();
-            boolean renews = !statusless && isUnauthorized(response);
+            // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
+            boolean renews = !statusless && isUnauthorized(response) && !renewed;
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), accepts, renews,
                     Instant.now());
         }

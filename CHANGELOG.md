@@ -278,8 +278,8 @@ may change. Every such change is listed here.
   pauses its host until then: no request of any run starts to it before that time (the host limiter, below), and a
   request that neither `accept` nor `retry while` takes is tried again when the pause ends, in place of the nap; a
   wait longer than `data.collector.http.retry-after.max` (`PT5M`) fails the request at once, with a message that names
-  the key. A `429` or `503` the text takes is the request's answer, and its `Retry-After` still pauses the host.
-  Without a `Retry-After`, the request backs off: at most `data.collector.http.backoff.first` (`PT1S`) after the first
+  the key, and pauses the host for that maximum, since the host asked for a wait. A `429` or `503` the text takes is
+  the request's answer, and its `Retry-After` still pauses the host. Without a `Retry-After`, the request backs off: at most `data.collector.http.backoff.first` (`PT1S`) after the first
   attempt, doubled after each one after it, at most `data.collector.http.backoff.max` (`PT1M`), each wait between none
   and all of that (full jitter). Either wait counts against `data.collector.http.request.retryCount`, as every attempt
   does. A dry run waits for nothing. See [Requests](docs/language/api.md#requests).
@@ -288,24 +288,29 @@ may change. Every such change is listed here.
   lower case) before it is sent and gives it back when its answer is in or it is given up; a dry run takes none. The
   limiter learns how much a host takes: a source that declares `at most n at once` starts at n, cuts when the host is
   busy or slow (a window more than twice its baseline latency, and more than 10 ms over it: less is the noise of dc's
-  machine) and recovers to n; one that declares nothing starts at `data.collector.worker.threads` and keeps it as
-  its ceiling. Each answer is told to it as its kind: `OK` (2xx, 3xx, 404, 410, a fetch without a status), `BUSY_TOLD`
+  machine) and recovers to n; one that declares nothing starts at `data.collector.worker.threads`, its most at once.
+  What a task declares, and its threads, are caps only while it runs: they combine with those of the tasks running on
+  the host, and never bind a later task. Each answer is told to it as its kind: `OK` (2xx, 3xx, 404, 410, a fetch without a status), `BUSY_TOLD`
   (429 or 503 with `Retry-After`: the host is paused, the limit halved), `BUSY` (429 or 503 without it, 500, 502, 504,
   a timeout, a failed connection: the limit cut by 0.7), `REFUSED` (401 and 403; the third in a window from a host that
-  answered before is a block; a `401` that renews the request's login is no refusal), `BLOCKED` (a `cf-mitigated`
+  answered before is a block; a `401` that renews the request's login is no refusal, one after the renewal is),
+  `BLOCKED` (a `cf-mitigated`
   header, or an HTML page, by its `Content-Type` or its first bytes, to a request that accepts only JSON or XML),
   `OTHER`. Requests are spaced evenly (the median latency over the limit, with 10 % jitter), never sent in a burst,
   and served in the order they come. A failed attempt is tried again only while the host's retry budget allows (a
   tenth of its answers of the last 2 minutes, plus as many as the run's places, at least 3); a refused retry fails
   the request with `No response received` and a message that says so. A block fails the request that met it, and
-  every request of the run to that host fails at once while it holds (`HostBlockedException`, naming the host and
-  why, never a URL); the run ends `FAILED`, and other hosts go on. The server's tasks share one limiter per host, so
-  their caps combine to the strictest and a block one meets holds for all; a worker built alone has its own, or
-  shares the server's with `WorkerBuilder.shareHostLimits()`. New keys: `data.collector.limits.block-cool-down`
-  (`PT15M`), `data.collector.limits.wait-for-block` (`false`: a request to a blocked host fails at once; `true` waits
-  out a block that is not the last), `data.collector.limits.idle` (`PT10M`: a host no task uses is dropped after it).
+  every request to that host fails at once until its cool-down ends (`HostBlockedException`, naming the host and
+  why, never a URL); the run ends `FAILED`, and other hosts go on. Every block lifts after its cool-down; a task that
+  met `data.collector.limits.blocks-per-run` blocks of a host has ended its work there, and each of its later requests
+  to it fails at once, while other tasks, and tasks started later, probe the host again. The server's tasks share one
+  limiter per host; a worker built alone has its own, or shares the server's with `WorkerBuilder.shareHostLimits()`.
+  New keys: `data.collector.limits.block-cool-down` (`PT15M`), `data.collector.limits.wait-for-block` (`false`: a
+  request to a blocked host fails at once; `true` waits out the cool-down), `data.collector.limits.blocks-per-run`
+  (`2`), `data.collector.limits.idle` (`PT10M`: a host no task uses is dropped after it).
   The engine observers gain `limitChanged`, `hostPaused`, `hostBlocked` and `retryRefused` (`HostEvent`:
-  data-collector-api); Prometheus has `dc_host_limit_cut`, `dc_host_pause`, `dc_host_block`, `dc_host_retry_refused`
+  data-collector-api; `limitChanged` only for a change an answer made, not one the caps of the tasks made);
+  Prometheus has `dc_host_limit_cut` (the cuts an answer made), `dc_host_pause`, `dc_host_block`, `dc_host_retry_refused`
   and the callback gauges `dc_host_limit`, `dc_host_in_flight` and `dc_host_spacing_seconds`; `/health` has the
   section `host-limits`. A pause and a block are logged at INFO, a change of the limit at DEBUG, by the host's name
   alone. It replaces the per-run `HostLimits` and the per-request wait for a `Retry-After`. See

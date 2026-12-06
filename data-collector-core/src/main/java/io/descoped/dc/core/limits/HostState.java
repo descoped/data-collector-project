@@ -13,19 +13,19 @@ import java.time.Duration;
  * @param pause    how long the host is still paused; zero when it is not
  * @param block    the block in force, or {@code null}
  * @param runs     the runs that use the host
+ * @param ended    those of them whose work on the host its blocks ended: each of their attempts there fails at once
  */
 public record HostState(String host, int limit, int inFlight, int waiting, Duration spacing, Duration pause,
-                        BlockState block, int runs) {
+                        BlockState block, int runs, int ended) {
 
     /**
      * A block in force.
      *
      * @param why    what the block was told by: {@code BLOCKED} (a challenge or a stub page) or {@code REFUSED}
      *               (refusals in a window)
-     * @param endsIn how long until its cool-down ends; zero for a last block
-     * @param last   whether it ends the run's work on the host: it never lifts in the run
+     * @param endsIn how long until its cool-down ends
      * @param count  the how many-th block of the host
      */
-    public record BlockState(String why, Duration endsIn, boolean last, int count) {
+    public record BlockState(String why, Duration endsIn, int count) {
     }
 }

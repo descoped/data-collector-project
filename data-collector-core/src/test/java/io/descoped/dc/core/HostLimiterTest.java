@@ -428,4 +428,139 @@ class HostLimiterTest {
             assertEquals(positions(24), engineCase.positions("ahead"));
         }
     }
+
+    // the documents of a run, its list and its documents under its own path
+    static String documentsAt(String topic, String source, String path) {
+        return documents(topic, source, "/" + path + "/docs/${id}")
+                .replace("get list \"/items\"", "get list \"/" + path + "/items\"");
+    }
+
+    // A long run meets two blocks of its host, which two other runs' challenges make: its work on the host ends at the
+    // second, and it fails saying so. A run started after the first block meets only the second: it waits out its
+    // cool-down and completes, and so does a run started after the first ended. The blocks are the host's, the count
+    // is each run's own
+    @Test
+    @Timeout(120)
+    void thatARunsLastBlockEndsItsOwnWorkOnTheHostAlone() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure("data.collector.worker.threads", "2")
+                    .configure("data.collector.limits.block-cool-down", "PT0.5S")
+                    .configure("data.collector.limits.wait-for-block", "true");
+            Limits limits = new Limits();
+            engineCase.listen(limits);
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/a/items" -> Answer.json(items(400));
+                case "/b/items", "/c/items" -> Answer.json(items(10));
+                case "/t1/items", "/t2/items" -> Answer.json(items(1));
+                case "/t1/docs/1", "/t2/docs/1" ->
+                        new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+                default -> Answer.json("{}").after(Duration.ofMillis(20));
+            });
+            engineCase.source().answerHeaders(request -> request.path().endsWith("/docs/1")
+                    && request.path().startsWith("/t") ? Map.of("cf-mitigated", "challenge") : Map.of());
+
+            Run a = engineCase.start(documentsAt("block-a", "", "a"));
+            EngineCase.await(() -> documentRequests(engineCase, "/a/docs/").size() >= 5, "the long run works");
+            assertEquals(Status.FAILED, engineCase.run(documentsAt("block-t1", "", "t1")).status());
+            assertEquals(1, limits.blocked.size(), "the first block");
+            Run b = engineCase.start(documentsAt("block-b", "", "b"));
+            EngineCase.await(() -> !documentRequests(engineCase, "/b/docs/").isEmpty(), "the block cooled down");
+            assertEquals(Status.FAILED, engineCase.run(documentsAt("block-t2", "", "t2")).status());
+            Ending ofA = a.awaitEnd();
+            Ending ofB = b.awaitEnd();
+
+            assertEquals(Status.FAILED, ofA.status());
+            assertTrue(ofA.causes().stream().anyMatch(cause -> cause.equals("HostBlockedException: The host"
+                    + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
+                    + " holds, and it holds for the rest of the run")), ofA.causes()::toString);
+            assertTrue(documentRequests(engineCase, "/a/docs/").size() < 400, "the long run ended early");
+            assertEquals(Status.COMPLETED, ofB.status(), ofB.causes()::toString);
+            assertEquals(positions(10), engineCase.positions("block-b"));
+
+            Ending ofC = engineCase.run(documentsAt("block-c", "", "c"));
+            assertEquals(Status.COMPLETED, ofC.status(), ofC.causes()::toString);
+            assertEquals(positions(10), engineCase.positions("block-c"));
+            assertEquals(2, limits.blocked.size(), "two blocks: " + limits.blocked);
+        }
+    }
+
+    // What a run declares, and its places, bind only while it runs: the first run on the host has one thread and
+    // declares nothing, the second declares one at once; later runs with eight threads, declaring eight or nothing,
+    // grow past one at once on the same gate
+    @Test
+    @Timeout(120)
+    void thatWhatARunDeclaresNeverBindsALaterRun() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> request.path().endsWith("/items") ? Answer.json(items(60))
+                    : Answer.json("{}").after(Duration.ofMillis(20)));
+
+            engineCase.configure("data.collector.worker.threads", "1");
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("first", "", "first")).status());
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("one", "at most 1 at once", "one")).status());
+            engineCase.configure("data.collector.worker.threads", "8");
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("eight", "at most 8 at once", "eight"))
+                    .status());
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("none", "", "none")).status());
+
+            for (String path : List.of("/eight/docs/", "/none/docs/")) {
+                int most = documentRequests(engineCase, path).stream().mapToInt(Received::inFlight).max().orElse(0);
+                assertTrue(most >= 3, path + " grows past what the runs before declared: " + most);
+            }
+            assertEquals(1, documentRequests(engineCase, "/one/docs/").stream().mapToInt(Received::inFlight).max()
+                    .orElse(0), "one at once while it ran");
+        }
+    }
+
+    // A 401 to a request whose login was renewed for it is a refusal of the host: three runs, one after another, each
+    // with one document that is answered 401 with every token, each fail; their three refusals are in one window of a
+    // host that answered, a block. A 401 that renews the login is none: it is the login's expiry
+    @Test
+    @Timeout(120)
+    void thatA401AfterTheLoginWasRenewedIsARefusal() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure("data.collector.worker.threads", "20");
+            Limits limits = new Limits();
+            engineCase.listen(limits);
+            AtomicInteger logins = new AtomicInteger();
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/token" -> Answer.json("{\"access_token\": \"tok-" + logins.incrementAndGet() + "\"}");
+                case "/items" -> Answer.json(items(1));
+                default -> Answer.json(401, "{\"error\": \"refused\"}");
+            });
+            String text = """
+                    specification LIMITED "refused" {
+                      uses api 1, jq 1
+                      topic "%s"
+                      source "https://source.test"
+
+                      auth api {
+                        post "https://source.test/token" {
+                          body form "grant_type=client_credentials"
+                          next token = jq '.access_token'
+                        }
+                        header X-Session = "Bearer ${token}"
+                      }
+
+                      get list "/items" {
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                          call doc(id = jq '.id')
+                        }
+                      }
+
+                      get doc(id) "/docs/${id}" {
+                        auth api
+                        store doc
+                      }
+                    }
+                    """;
+
+            for (int run = 1; run <= 3; run++) {
+                assertEquals(Status.FAILED, engineCase.run(text.formatted("refused-" + run)).status());
+            }
+
+            assertEquals(6, logins.get(), "each run logs in, and renews its login once");
+            assertEquals(List.of("source.test: status 401"), limits.blocked, "the third refusal is a block");
+        }
+    }
 }

@@ -125,7 +125,7 @@ public final class Outcomes {
             }
         }
         String start = new String(firstBytes, 0, Math.min(firstBytes.length, FIRST_BYTES), StandardCharsets.UTF_8)
-                .replace("﻿", "").stripLeading().toLowerCase(Locale.ROOT);
+                .replace("\uFEFF", "").stripLeading().toLowerCase(Locale.ROOT);
         return start.startsWith("<!doctype html") || start.startsWith("<html");
     }
 

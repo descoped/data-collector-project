@@ -71,7 +71,7 @@ public final class HostLimiters {
             gates.values().removeIf(gate -> gate.idle(settings.idle()));
         }
         Gate gate = gates.computeIfAbsent(host, _ -> new Gate(host, caps, places, settings, seeds.split(), clock));
-        gate.register(run, caps, tell);
+        gate.register(run, caps, places, settings, tell);
         return gate;
     }
 

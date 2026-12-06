@@ -16,7 +16,8 @@ public interface HostEvents {
     };
 
     /**
-     * The most attempts at once to a host changed.
+     * The most attempts at once to a host changed, from an answer of the host; a change the caps of the runs make is
+     * not told.
      *
      * @param host the host
      * @param from the limit before

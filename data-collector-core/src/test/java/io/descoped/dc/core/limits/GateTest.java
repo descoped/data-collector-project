@@ -108,12 +108,13 @@ class GateTest {
     @Timeout(30)
     void thatALowerLimitGivesNoPlaceUntilTheCountIsBelowIt() throws Exception {
         HostLimiters registry = new HostLimiters();
-        try (RunLimits wide = run(registry, 3)) {
+        Recorded events = new Recorded();
+        try (RunLimits wide = run(registry, 3, LimitSettings.STANDARD, events)) {
             List<RunLimits.Pass> held = new ArrayList<>();
             for (int i = 0; i < 3; i++) {
                 held.add(wide.enter(URL));
             }
-            try (RunLimits narrow = run(registry, 1)) {
+            try (RunLimits narrow = run(registry, 1, LimitSettings.STANDARD, events)) {
                 List<String> started = new CopyOnWriteArrayList<>();
                 Attempt waiting = new Attempt(narrow, "waiting", started);
                 await(() -> state(registry).waiting() == 1, "it waits");
@@ -127,6 +128,7 @@ class GateTest {
                 waiting.release(null);
             }
             assertEquals(0, registry.openPasses());
+            assertEquals(List.of(), events.limits, "the caps of the runs change the limit, and are no cut of the host");
         }
     }
 
@@ -187,7 +189,7 @@ class GateTest {
     void thatAnAttemptWaitsOutABlockWhenTheSettingsSaySo() throws Exception {
         HostLimiters registry = new HostLimiters();
         LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMillis(400), Duration.ofMinutes(10),
-                true);
+                true, 2);
         try (RunLimits limits = run(registry, 4, settings, new Recorded())) {
             RunLimits.Pass challenged = limits.enter(URL);
             challenged.answered(Answer.of(Outcome.BLOCKED, "a cf-mitigated header"));
@@ -274,7 +276,7 @@ class GateTest {
         AtomicLong clock = new AtomicLong();
         HostLimiters registry = new HostLimiters(clock::get);
         LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofMinutes(10),
-                false);
+                false, 2);
         RunLimits first = run(registry, 2, settings, new Recorded());
         first.enter(URL).close();
         first.close();

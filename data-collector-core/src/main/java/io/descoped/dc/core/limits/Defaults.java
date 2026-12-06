@@ -56,9 +56,9 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
                     // few milliseconds is judged by its busy answers and its timeouts
                     Duration.ofMillis(10)),
             // the host limiter plan (2026-12-06), section 3: three refusals in a window, a cool-down of 15 minutes
-            // (data.collector.limits.block-cool-down), the second block ends the run's work on the host, since a
-            // block lasts hours and pressing on makes it longer
-            new Blocks(3, Duration.ofMinutes(15), 2),
+            // (data.collector.limits.block-cool-down); how many blocks end a run's work on the host is the gate's to
+            // count, per run (data.collector.limits.blocks-per-run)
+            new Blocks(3, Duration.ofMinutes(15)),
             // BBR's min-RTT filter and its ProbeRTT (the lowest RTT of a span; when it was not refreshed for a while,
             // measured again with few packets in flight, so the queue the sender makes is not in it), scaled to the
             // answers of a web host: the lowest median over 5 minutes, measured again at 2 at once when it was not
@@ -143,20 +143,17 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      *
      * @param refusals the {@link Outcome#REFUSED} answers in one window that are a block
      * @param coolDown how long a block lasts before the host is probed again
-     * @param toEnd    the block that ends the run's work on a host: the how many-th
      */
-    public record Blocks(int refusals, Duration coolDown, int toEnd) {
+    public record Blocks(int refusals, Duration coolDown) {
 
         /**
          * Checks the values.
          *
-         * @throws IllegalArgumentException when {@code refusals} or {@code toEnd} is under 1, or {@code coolDown}
-         *                                  not positive
+         * @throws IllegalArgumentException when {@code refusals} is under 1, or {@code coolDown} not positive
          */
         public Blocks {
-            if (refusals < 1 || toEnd < 1) {
-                throw new IllegalArgumentException("A block needs at least 1 refusal and ends at the first block or "
-                        + "later: " + refusals + ", " + toEnd);
+            if (refusals < 1) {
+                throw new IllegalArgumentException("A block needs at least 1 refusal: " + refusals);
             }
         if (coolDown == null || coolDown.isNegative() || coolDown.isZero()) {
             throw new IllegalArgumentException("coolDown must be a positive time: " + coolDown);

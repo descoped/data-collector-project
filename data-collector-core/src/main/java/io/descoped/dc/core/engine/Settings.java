@@ -32,7 +32,8 @@ import java.time.format.DateTimeParseException;
  * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
  * @param limits         the host limiter's settings: {@code data.collector.limits.block-cool-down} (15 minutes),
  *                       {@code data.collector.limits.idle} (10 minutes), {@code data.collector.limits.wait-for-block}
- *                       ({@code false}), and the longest pause, {@code retryAfterMax}
+ *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2), and the longest pause,
+ *                       {@code retryAfterMax}
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
                 Duration backoffMax, String userAgent, int places, int batch, Masking masking, LimitSettings limits) {
@@ -49,6 +50,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
     private static final String BLOCK_COOL_DOWN = "data.collector.limits.block-cool-down";
     private static final String IDLE = "data.collector.limits.idle";
     private static final String WAIT_FOR_BLOCK = "data.collector.limits.wait-for-block";
+    private static final String BLOCKS_PER_RUN = "data.collector.limits.blocks-per-run";
 
     /**
      * The settings of a configuration.
@@ -59,7 +61,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
      * @throws IllegalArgumentException when a duration is not an ISO-8601 duration of zero or more, or the first wait
      *                                  of the back-off is longer than its longest, or
      *                                  {@code data.collector.limits.wait-for-block} is not {@code true} or
-     *                                  {@code false}; the message names the key, never the value
+     *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1; the
+     *                                  message names the key, never the value
      */
     static Settings of(ConfigurationMap configuration, Masking masking) {
         Duration backoffFirst = duration(configuration, BACKOFF_FIRST, Duration.ofSeconds(1));
@@ -71,7 +74,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
         LimitSettings limits = LimitSettings.of(retryAfterMax,
                 duration(configuration, BLOCK_COOL_DOWN, Duration.ofMinutes(15)),
                 duration(configuration, IDLE, Duration.ofMinutes(10)),
-                bool(configuration, WAIT_FOR_BLOCK));
+                bool(configuration, WAIT_FOR_BLOCK),
+                blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)));
         String userAgent = configuration.contains(USER_AGENT) && !configuration.get(USER_AGENT).isBlank()
                 ? configuration.get(USER_AGENT) : defaultUserAgent();
         return new Settings(
@@ -98,6 +102,14 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
         ModuleDescriptor descriptor = Settings.class.getModule().getDescriptor();
         return descriptor == null ? "data-collector"
                 : descriptor.rawVersion().map(version -> "data-collector/" + version).orElse("data-collector");
+    }
+
+    // the blocks of a host that end a run's work on it: 1 or more
+    private static int blocksPerRun(int blocks) {
+        if (blocks < 1) {
+            throw new IllegalArgumentException(BLOCKS_PER_RUN + " is under 1");
+        }
+        return blocks;
     }
 
     // -1, or no setting: the processors plus two

@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * not (a defect) is logged.
  * <p>
  * What a gate decides is told through the run's {@link HostEvents} and logged: a block and a pause at INFO, a change
- * of the limit at DEBUG, by the host's name alone.
+ * of the limit at DEBUG, by the host's name alone. A change of the limit is told only when an answer of the host made
+ * it; one the caps of the runs made is only logged.
  */
 public final class RunLimits implements AutoCloseable {
 
@@ -68,8 +69,8 @@ public final class RunLimits implements AutoCloseable {
      *
      * @param registry the registry of the hosts
      * @param caps     what the run's text declares, by host in lower case; a host it does not name has no caps
-     * @param places   the run's places ({@code data.collector.worker.threads}): where a host the text declares no
-     *                 {@code at most n at once} for starts, as its ceiling
+     * @param places   the run's places ({@code data.collector.worker.threads}): the most attempts of the run at once,
+     *                 and where a new gate starts when the text declares no {@code at most n at once} for its host
      * @param settings the operator's settings
      * @param events   what the run tells
      * @return the limits
@@ -114,7 +115,7 @@ public final class RunLimits implements AutoCloseable {
         List<Gate.Change> tell = new ArrayList<>(1);
         Gate.Admission admission;
         try {
-            admission = gate.enter(tell);
+            admission = gate.enter(this, tell);
         } finally {
             tell(host, tell);
         }
@@ -130,7 +131,7 @@ public final class RunLimits implements AutoCloseable {
      * @return {@code true} when it may
      */
     public boolean retry(Pass failed) {
-        if (!(failed instanceof GatePass pass) || pass.gate.retry()) {
+        if (!(failed instanceof GatePass pass) || pass.gate.retry(this)) {
             return true;
         }
         String host = pass.gate.host();
@@ -188,7 +189,10 @@ public final class RunLimits implements AutoCloseable {
                 case Gate.Change.Limit limit -> {
                     LOG.debug("The limit of {} is {} at once, was {}: {}", host, limit.to(), limit.from(),
                             limit.why());
-                    events.limitChanged(host, limit.from(), limit.to(), limit.why());
+                    // only what an answer of the host made is told: the caps of the runs are no word of the host
+                    if (limit.answer()) {
+                        events.limitChanged(host, limit.from(), limit.to(), limit.why());
+                    }
                 }
                 case Gate.Change.Pause pause -> {
                     LOG.info("The host {} is paused for {} ms: {}", host, pause.lasts().toMillis(), pause.why());
@@ -196,7 +200,7 @@ public final class RunLimits implements AutoCloseable {
                 }
                 case Gate.Change.Blocked blocked -> {
                     LOG.info("The host {} blocked dc: {}{}", host, blocked.why(),
-                            blocked.last() ? "; the block holds for the run" : "");
+                            blocked.last() ? "; it ends the run's work on the host" : "");
                     events.hostBlocked(host, blocked.why(), blocked.last());
                 }
             }
@@ -250,7 +254,7 @@ public final class RunLimits implements AutoCloseable {
             open.decrementAndGet();
             List<Gate.Change> tell = new ArrayList<>(1);
             try {
-                gate.release(admission, answer, tell);
+                gate.release(RunLimits.this, admission, answer, tell);
             } finally {
                 tell(gate.host(), tell);
             }

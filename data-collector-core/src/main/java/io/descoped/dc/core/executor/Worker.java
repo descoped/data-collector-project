@@ -724,11 +724,10 @@ public class Worker {
         /**
          * Builds the worker: checks and compiles the model with the values given for its parameters
          * ({@link SpecificationCheck#of(Specification, Map)}), evaluates the defaults of the others once, fills the
-         * topic with them, resolves the
-         * processors the start function reaches, and registers the services (configuration, the compiled texts and
-         * queries of the specification, processors, HTTP client, certificate factory, content store and committed
-         * positions, and the limiters of the hosts). The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
-         * {@code discarding} connector.
+         * topic with them, resolves the processors the start function reaches, and registers the services
+         * (configuration, the compiled texts and queries of the specification, processors, HTTP client, certificate
+         * factory, content store and committed positions, and the limiters of the hosts). The defaults are an HTTP
+         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
          *
          * @return the worker
          * @throws PlanException            when the check finds an error in the model: the checks on the model, the

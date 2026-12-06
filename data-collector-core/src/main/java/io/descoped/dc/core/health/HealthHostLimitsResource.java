@@ -12,7 +12,8 @@ import java.util.Optional;
 /**
  * The health resource {@code host-limits}: each host the server's tasks reach, by its name alone, with what the host
  * limiter holds for it: the most requests at once, those in flight and waiting, the spacing between two starts, how
- * long it is still paused, and the block in force with why. No URL, no header and no body.
+ * long it is still paused, the block in force with why, and the tasks whose work on the host its blocks ended. No
+ * URL, no header and no body.
  */
 @HealthRenderPriority(priority = 25)
 public class HealthHostLimitsResource implements HealthResource {
@@ -53,8 +54,7 @@ public class HealthHostLimitsResource implements HealthResource {
         HostState.BlockState block = state.block();
         return new Host(state.host(), state.limit(), state.inFlight(), state.waiting(), state.spacing().toMillis(),
                 state.pause().toMillis(), block == null ? null
-                : new Block(block.why(), block.last() ? null : block.endsIn().toMillis(), block.last(),
-                block.count()), state.runs());
+                : new Block(block.why(), block.endsIn().toMillis(), block.count()), state.runs(), state.ended());
     }
 
     /**
@@ -68,19 +68,20 @@ public class HealthHostLimitsResource implements HealthResource {
      * @param pauseMillis   how long the host is still paused, in milliseconds; 0 when it is not
      * @param block         the block in force, or {@code null}
      * @param tasks         the runs that use the host
+     * @param tasksEnded    those of them whose work on the host its blocks ended
+     *                      ({@code data.collector.limits.blocks-per-run}): every request of theirs to it fails at once
      */
     public record Host(String host, int limit, int inFlight, int waiting, long spacingMillis, long pauseMillis,
-                       Block block, int tasks) {
+                       Block block, int tasks, int tasksEnded) {
     }
 
     /**
      * A block in force.
      *
      * @param why          what it was told by: {@code BLOCKED} (a challenge or a stub page) or {@code REFUSED}
-     * @param endsInMillis how long until its cool-down ends, in milliseconds; {@code null} for a last block
-     * @param last         whether it holds for the rest of the runs that met it
+     * @param endsInMillis how long until its cool-down ends, in milliseconds
      * @param count        the how many-th block of the host
      */
-    public record Block(String why, Long endsInMillis, boolean last, int count) {
+    public record Block(String why, long endsInMillis, int count) {
     }
 }

@@ -761,11 +761,12 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | 150 | Pause between attempts, in milliseconds. |
-| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for; a longer one fails the request, and the host is paused at most this long. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for; a longer one fails the request and pauses the host this long. |
 | `data.collector.http.backoff.first` | `PT1S` | The most a request waits after a `429` or `503` without a `Retry-After`, doubled after each attempt; each wait is between none and all of it. |
 | `data.collector.http.backoff.max` | `PT1M` | The longest wait of the back-off. |
 | `data.collector.limits.block-cool-down` | `PT15M` | How long a block of a host lasts before one request probes it. |
 | `data.collector.limits.wait-for-block` | `false` | Whether a request to a blocked host waits out the block instead of failing. |
+| `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it. |
 | `data.collector.limits.idle` | `PT10M` | How long the host limiter keeps a host no run uses. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | `items` split by a query waits for the items it started after this many items. |

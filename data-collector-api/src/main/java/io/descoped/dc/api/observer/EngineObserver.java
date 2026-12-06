@@ -216,7 +216,8 @@ public interface EngineObserver {
 
     /**
      * The most requests in flight at once to a host changed: the host limiter learned that the host takes more, or
-     * cut on a sign that it is busy or slow.
+     * cut on a sign that it is busy or slow. Only what an answer of the host made is told: a change that the caps of
+     * the tasks on the host make (what they declare, their threads) is not.
      *
      * @param host the host
      * @param from the limit before

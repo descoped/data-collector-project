@@ -17,9 +17,8 @@ import java.util.random.RandomGenerator;
  * {@link Controller}, whose {@link Decision} the gate applies at once:
  * <ul>
  * <li>a lower limit gives no new place until the count in flight is below it; places held are never taken back;</li>
- * <li>a pause stops every start until its time; a block stops every start while it is in force, and an attempt that
- * comes then fails at once ({@link HostBlockedException}), unless the settings say it waits and the block is not the
- * last;</li>
+ * <li>a pause stops every start until its time; a block stops every start until its cool-down ends, and an attempt
+ * that comes then fails at once ({@link HostBlockedException}), unless its run's settings say it waits;</li>
  * <li>a new spacing moves the next start at once: the next start is the last start plus the spacing in force.</li>
  * </ul>
  * The attempts waiting are served in the order they came (fair): only the first of them may start, and each of the
@@ -27,20 +26,27 @@ import java.util.random.RandomGenerator;
  * nothing. One lock, held only to update the counts and the decision; the waits release it. The clock is
  * {@code System.nanoTime()}, given to the controller as a value.
  * <p>
- * The caps of the host are those of every run registered on it, combined to the strictest: the lowest
- * {@code at most n at once} and the longest spacing. A run that ends takes its caps with it.
+ * <b>Caps.</b> The caps of the host are those of the runs registered on it now, combined: the lowest
+ * {@code at most n at once} a run declares, never more than the places of the runs together (a run never has more
+ * attempts in flight than its places), and the longest spacing. A run that ends takes its caps with it, so what one
+ * run declared never binds a later run. Where the controller starts (what the first run declares, or its places) holds
+ * only when the gate is made.
+ * <p>
+ * <b>Blocks.</b> Every block of the host lifts after its cool-down; the gate counts, for each run registered, the
+ * blocks that started while it was. A run that met {@link LimitSettings#blocksPerRun()} of them has ended its work on
+ * the host: each of its attempts there fails at once, while other runs, and runs that start later, probe the host
+ * after the cool-down.
  */
 final class Gate {
 
     private final String host;
-    private final LimitSettings settings;
     private final LongSupplier clock;
     private final Controller controller;
     private final ReentrantLock lock = new ReentrantLock();
     // the attempts waiting, in the order they came
     private final ArrayDeque<Waiter> waiting = new ArrayDeque<>();
-    // the runs that use the host, with their caps
-    private final Map<Object, Caps> runs = new IdentityHashMap<>();
+    // the runs that use the host, with their caps, places, settings and the blocks they met
+    private final Map<Object, RunOnHost> runs = new IdentityHashMap<>();
     private Decision decision;
     private int inFlight;
     private long lastStartNanos;
@@ -51,20 +57,19 @@ final class Gate {
 
     /**
      * A gate, with the controller of the run that reaches the host first: a source that declares
-     * {@code at most n at once} starts at n and recovers to it; one that declares nothing starts at the run's places,
-     * which it keeps as its ceiling, and cuts on the first bad signal. The retry budget allows at least as many
-     * retries on top of its share as the run has places.
+     * {@code at most n at once} starts at n; one that declares nothing starts at the run's places. Either is only a
+     * start: the caps of the runs registered bound it from then. The retry budget allows at least as many retries on
+     * top of its share as the first run has places.
      *
      * @param host     the host
      * @param caps     the caps of the first run
      * @param places   the places of the first run ({@code data.collector.worker.threads})
-     * @param settings the settings
+     * @param settings the settings of the first run
      * @param random   the random the jitter is drawn from
      * @param clock    the clock, in nanoseconds
      */
     Gate(String host, Caps caps, int places, LimitSettings settings, RandomGenerator random, LongSupplier clock) {
         this.host = host;
-        this.settings = settings;
         this.clock = clock;
         long now = clock.getAsLong();
         Defaults defaults = withRetries(settings.defaults(), places);
@@ -89,16 +94,18 @@ final class Gate {
     }
 
     /**
-     * Registers a run on the host with its caps: the caps of the host become the strictest of every run's.
+     * Registers a run on the host: the caps of the host become those of the runs registered now.
      *
-     * @param run  the run
-     * @param caps its caps
-     * @param tell what the gate decided, to be told outside its lock
+     * @param run      the run
+     * @param caps     its caps
+     * @param places   its places
+     * @param settings its settings
+     * @param tell     what the gate decided, to be told outside its lock
      */
-    void register(Object run, Caps caps, List<Change> tell) {
+    void register(Object run, Caps caps, int places, LimitSettings settings, List<Change> tell) {
         lock.lock();
         try {
-            runs.put(run, caps);
+            runs.put(run, new RunOnHost(caps, Math.max(1, places), settings));
             applyCaps(tell);
         } finally {
             lock.unlock();
@@ -106,7 +113,7 @@ final class Gate {
     }
 
     /**
-     * Removes a run from the host: its caps no longer hold.
+     * Removes a run from the host: its caps no longer hold, and the blocks it met go with it.
      *
      * @param run  the run
      * @param tell what the gate decided
@@ -128,23 +135,30 @@ final class Gate {
     /**
      * Waits for a place and a start time, in the order the attempts came.
      *
+     * @param run  the run of the attempt, registered
      * @param tell what the gate decided while it waited
      * @return the admission of the attempt, which holds a place until {@link #release}
      * @throws InterruptedException when the thread is interrupted while it waits; it holds no place then
-     * @throws HostBlockedException when a block of the host is in force, and the attempt does not wait it out
+     * @throws HostBlockedException when the run met its last block of the host, or a block is in force and the
+     *                              attempt does not wait it out
      */
-    Admission enter(List<Change> tell) throws InterruptedException {
+    Admission enter(Object run, List<Change> tell) throws InterruptedException {
         lock.lockInterruptibly();
         Waiter me = new Waiter(lock.newCondition());
         waiting.addLast(me);
         try {
+            RunOnHost mine = runs.get(run);
             while (true) {
                 long now = clock.getAsLong();
-                apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now, tell);
+                apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now,
+                        null, false, tell);
+                if (mine != null && mine.ended()) {
+                    throw new HostBlockedException(host, blockWhy, true);
+                }
                 Block block = decision.block();
                 boolean blocked = block != null && block.inForce(now);
-                if (blocked && (block.last() || !settings.waitForBlock())) {
-                    throw new HostBlockedException(host, blockWhy, block.last());
+                if (blocked && (mine == null || !mine.settings.waitForBlock())) {
+                    throw new HostBlockedException(host, blockWhy, false);
                 }
                 if (waiting.peekFirst() != me || inFlight >= decision.limit()) {
                     me.condition.await();
@@ -190,12 +204,13 @@ final class Gate {
     /**
      * Gives a place back, and tells the controller the answer when there is one.
      *
+     * @param run       the run of the attempt
      * @param admission the admission of the attempt
      * @param answer    its answer, or {@code null} when it was given up without one (an interrupt, a failure before
      *                  it was sent)
      * @param tell      what the gate decided
      */
-    void release(Admission admission, Answer answer, List<Change> tell) {
+    void release(Object run, Admission admission, Answer answer, List<Change> tell) {
         lock.lock();
         try {
             inFlight--;
@@ -208,7 +223,7 @@ final class Gate {
                 if (next.block() != null && (before == null || before.count() != next.block().count())) {
                     blockWhy = answer.why();
                 }
-                apply(next, answer.why(), now, tell);
+                apply(next, answer.why(), now, run, true, tell);
             }
             if (runs.isEmpty() && inFlight == 0) {
                 idleSinceNanos = now;
@@ -220,16 +235,18 @@ final class Gate {
     }
 
     /**
-     * Whether a failed attempt may be tried again: no block is in force, and the host's retry budget is not spent.
-     * A retry that may is counted against the budget.
+     * Whether a failed attempt of a run may be tried again: the run has not met its last block of the host, no block
+     * is in force, and the host's retry budget is not spent. A retry that may is counted against the budget.
      *
+     * @param run the run
      * @return {@code true} when it may
      */
-    boolean retry() {
+    boolean retry(Object run) {
         lock.lock();
         try {
+            RunOnHost mine = runs.get(run);
             long now = clock.getAsLong();
-            if (!controller.mayRetry(now)) {
+            if ((mine != null && mine.ended()) || !controller.mayRetry(now)) {
                 return false;
             }
             controller.onRetry(now);
@@ -280,48 +297,59 @@ final class Gate {
             long now = clock.getAsLong();
             Block block = decision.block();
             HostState.BlockState blocked = block == null || !block.inForce(now) ? null
-                    : new HostState.BlockState(block.why().name(),
-                    block.last() ? Duration.ZERO : Duration.ofNanos(Math.max(0, block.untilNanos() - now)),
-                    block.last(), block.count());
+                    : new HostState.BlockState(block.why().name(), Duration.ofNanos(block.untilNanos() - now),
+                    block.count());
             Duration pause = Duration.ofNanos(Math.max(0, decision.pauseUntilNanos() - now));
+            int ended = (int) runs.values().stream().filter(RunOnHost::ended).count();
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
-                    blocked, runs.size());
+                    blocked, runs.size(), ended);
         } finally {
             lock.unlock();
         }
     }
 
-    // the caps of every run, combined to the strictest, given to the controller
+    // the caps of the runs registered now, combined, given to the controller: the lowest at once a run declares, at
+    // most the places of the runs together, and the longest spacing
     private void applyCaps(List<Change> tell) {
         Integer atOnce = null;
         Duration spacing = null;
-        for (Caps caps : runs.values()) {
-            if (caps.atOnce() != null) {
-                atOnce = atOnce == null ? caps.atOnce() : Math.min(atOnce, caps.atOnce());
+        long places = 0;
+        for (RunOnHost run : runs.values()) {
+            places += run.places;
+            if (run.caps.atOnce() != null) {
+                atOnce = atOnce == null ? run.caps.atOnce() : Math.min(atOnce, run.caps.atOnce());
             }
-            if (caps.minSpacing() != null) {
-                spacing = spacing == null || caps.minSpacing().compareTo(spacing) > 0 ? caps.minSpacing() : spacing;
+            if (run.caps.minSpacing() != null) {
+                spacing = spacing == null || run.caps.minSpacing().compareTo(spacing) > 0 ? run.caps.minSpacing()
+                        : spacing;
             }
+        }
+        if (places > 0) {
+            int most = (int) Math.min(Integer.MAX_VALUE, places);
+            atOnce = atOnce == null ? most : Math.min(atOnce, most);
         }
         long now = clock.getAsLong();
         apply(controller.onCaps(now, new Caps(atOnce, spacing, null, null)), "the caps of the runs on the host",
-                now, tell);
+                now, null, false, tell);
         signalFirst();
     }
 
-    // takes a decision, and notes what changed for the events: a limit, a pause that starts or grows, a new block
-    private void apply(Decision next, String why, long now, List<Change> tell) {
+    // takes a decision, and notes what changed for the events: a limit, a pause that starts or grows, a new block,
+    // which every run registered counts; the block is the last of the run whose answer made it when it met its last
+    private void apply(Decision next, String why, long now, Object teller, boolean answer, List<Change> tell) {
         Decision before = decision;
         decision = next;
         if (next.limit() != before.limit()) {
-            tell.add(new Change.Limit(before.limit(), next.limit(), why));
+            tell.add(new Change.Limit(before.limit(), next.limit(), why, answer));
         }
         if (next.pauseUntilNanos() - now > 0 && next.pauseUntilNanos() - before.pauseUntilNanos() > 0) {
             tell.add(new Change.Pause(Duration.ofNanos(next.pauseUntilNanos() - now), why));
         }
         Block block = next.block();
         if (block != null && (before.block() == null || before.block().count() != block.count())) {
-            tell.add(new Change.Blocked(blockWhy.isEmpty() ? why : blockWhy, block.last()));
+            runs.values().forEach(run -> run.blocks++);
+            RunOnHost told = teller == null ? null : runs.get(teller);
+            tell.add(new Change.Blocked(blockWhy.isEmpty() ? why : blockWhy, told != null && told.ended()));
             // every attempt waiting looks again: each fails at once, or waits out the block
             waiting.forEach(waiter -> waiter.condition.signal());
         }
@@ -353,18 +381,20 @@ final class Gate {
         /**
          * The limit changed.
          *
-         * @param from the limit before
-         * @param to   the limit now
-         * @param why  why
+         * @param from   the limit before
+         * @param to     the limit now
+         * @param why    why
+         * @param answer whether the controller changed it from an answer of the host: a cut, or a rise after clean
+         *               answers; not when the caps of the runs or the time passing changed it
          */
-        record Limit(int from, int to, String why) implements Change {
+        record Limit(int from, int to, String why, boolean answer) implements Change {
         }
 
         /**
          * The host is paused.
          *
          * @param lasts how long from now
-         * @param why  why
+         * @param why   why
          */
         record Pause(Duration lasts, String why) implements Change {
         }
@@ -373,9 +403,28 @@ final class Gate {
          * The host blocked dc.
          *
          * @param why  why
-         * @param last whether the block ends the run's work on the host
+         * @param last whether the block ends the work on the host of the run it is told to
          */
         record Blocked(String why, boolean last) implements Change {
+        }
+    }
+
+    // a run registered on the host: its caps, places and settings, and the blocks of the host that started while it was
+    private static final class RunOnHost {
+        private final Caps caps;
+        private final int places;
+        private final LimitSettings settings;
+        private int blocks;
+
+        RunOnHost(Caps caps, int places, LimitSettings settings) {
+            this.caps = caps;
+            this.places = places;
+            this.settings = settings;
+        }
+
+        // whether the run met its last block of the host: its work there has ended
+        boolean ended() {
+            return blocks >= settings.blocksPerRun();
         }
     }
 
