@@ -213,4 +213,45 @@ public interface EngineObserver {
      */
     default void positionsReleased(PositionEvent first, PositionEvent last) {
     }
+
+    /**
+     * The most requests in flight at once to a host changed: the host limiter learned that the host takes more, or
+     * cut on a sign that it is busy or slow. Only what an answer of the host made is told: a change that the caps of
+     * the tasks on the host make (what they declare, their threads) is not.
+     *
+     * @param host the host
+     * @param from the limit before
+     * @param to   the limit now
+     * @param why  why, in words that hold no URL, header or body
+     */
+    default void limitChanged(HostEvent host, int from, int to, String why) {
+    }
+
+    /**
+     * A host is paused: no request to it starts until then (its {@code Retry-After}).
+     *
+     * @param host  the host
+     * @param until when the pause ends
+     * @param why   why
+     */
+    default void hostPaused(HostEvent host, Instant until, String why) {
+    }
+
+    /**
+     * A host blocked dc: its requests are not sent while the block holds.
+     *
+     * @param host the host
+     * @param why  why
+     * @param last whether the block holds for the rest of the run
+     */
+    default void hostBlocked(HostEvent host, String why, boolean last) {
+    }
+
+    /**
+     * A failed request was not tried again: the host's retry budget is spent, or it blocked dc.
+     *
+     * @param host the host
+     */
+    default void retryRefused(HostEvent host) {
+    }
 }

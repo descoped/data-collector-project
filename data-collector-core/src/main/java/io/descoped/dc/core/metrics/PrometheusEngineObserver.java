@@ -2,25 +2,32 @@ package io.descoped.dc.core.metrics;
 
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
+import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.prometheus.metrics.core.datapoints.Timer;
 import io.prometheus.metrics.core.metrics.Counter;
+import io.prometheus.metrics.core.metrics.GaugeWithCallback;
 import io.prometheus.metrics.core.metrics.Histogram;
 
+import java.time.Instant;
 import java.util.Objects;
 
 /**
  * The engine's Prometheus metrics, in the default registry: the client and content store metrics of 2.x, under the
- * same names, labels and buckets, and the metrics of workers, retries, pages and items.
+ * same names, labels and buckets, the metrics of workers, retries, pages and items, and those of the host limiter: by
+ * host, the cuts, the pauses, the blocks and the retries refused, and, of the hosts the server's tasks share, the
+ * limit, the requests in flight and the spacing between two starts.
  */
 public class PrometheusEngineObserver implements EngineObserver {
 
     private static final String LOCATION = "location";
     private static final String TOPIC = "topic";
+    private static final String HOST = "host";
 
     static final Counter requestStartedCount = Counter.builder()
             .name("dc_client_request_started")
@@ -115,6 +122,54 @@ public class PrometheusEngineObserver implements EngineObserver {
     static final Counter parallelEntryCount = Counter.builder()
             .name("dc_parallel_entry")
             .help("Items whose steps started")
+            .register();
+
+    static final Counter hostCutCount = Counter.builder()
+            .name("dc_host_limit_cut")
+            .help("Cuts of the most requests at once to a host")
+            .labelNames(HOST)
+            .register();
+
+    static final Counter hostPauseCount = Counter.builder()
+            .name("dc_host_pause")
+            .help("Pauses of a host, as its Retry-After asked")
+            .labelNames(HOST)
+            .register();
+
+    static final Counter hostBlockCount = Counter.builder()
+            .name("dc_host_block")
+            .help("Blocks of dc by a host")
+            .labelNames(HOST)
+            .register();
+
+    static final Counter hostRetryRefusedCount = Counter.builder()
+            .name("dc_host_retry_refused")
+            .help("Failed requests not tried again: the host's retry budget was spent, or it blocked dc")
+            .labelNames(HOST)
+            .register();
+
+    static final GaugeWithCallback hostLimit = GaugeWithCallback.builder()
+            .name("dc_host_limit")
+            .help("The most requests at once to a host, of the hosts the server's tasks share")
+            .labelNames(HOST)
+            .callback(callback -> HostLimiters.shared().hosts()
+                    .forEach(host -> callback.call(host.limit(), host.host())))
+            .register();
+
+    static final GaugeWithCallback hostInFlight = GaugeWithCallback.builder()
+            .name("dc_host_in_flight")
+            .help("The requests in flight to a host, of the hosts the server's tasks share")
+            .labelNames(HOST)
+            .callback(callback -> HostLimiters.shared().hosts()
+                    .forEach(host -> callback.call(host.inFlight(), host.host())))
+            .register();
+
+    static final GaugeWithCallback hostSpacing = GaugeWithCallback.builder()
+            .name("dc_host_spacing_seconds")
+            .help("The time between two starts of requests to a host, of the hosts the server's tasks share")
+            .labelNames(HOST)
+            .callback(callback -> HostLimiters.shared().hosts()
+                    .forEach(host -> callback.call(host.spacing().toNanos() / 1e9, host.host())))
             .register();
 
     /**
@@ -213,6 +268,28 @@ public class PrometheusEngineObserver implements EngineObserver {
                 publishPositionContent.labelValues(topic).inc(positions);
             }
         };
+    }
+
+    @Override
+    public void limitChanged(HostEvent host, int from, int to, String why) {
+        if (to < from) {
+            hostCutCount.labelValues(label(host.host())).inc();
+        }
+    }
+
+    @Override
+    public void hostPaused(HostEvent host, Instant until, String why) {
+        hostPauseCount.labelValues(label(host.host())).inc();
+    }
+
+    @Override
+    public void hostBlocked(HostEvent host, String why, boolean last) {
+        hostBlockCount.labelValues(label(host.host())).inc();
+    }
+
+    @Override
+    public void retryRefused(HostEvent host) {
+        hostRetryRefusedCount.labelValues(label(host.host())).inc();
     }
 
     // prometheus: a label is never null

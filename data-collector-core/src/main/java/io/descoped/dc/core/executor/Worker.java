@@ -23,6 +23,7 @@ import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.http.ObservedClient;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
@@ -497,6 +498,7 @@ public class Worker {
         private boolean keepContentStoreOpenOnWorkerCompletion;
         private Supplier<? extends BusinessSSLResource> businessSSLResourceSupplier;
         private final Set<Class<? extends Processor>> processors = new LinkedHashSet<>();
+        private boolean shareHostLimits;
 
         /**
          * Creates an empty builder.
@@ -696,6 +698,18 @@ public class Worker {
         }
 
         /**
+         * Makes the worker share the limiters of the hosts it reaches with every other worker of the JVM that shares
+         * them, as the server's tasks do: a host is then pressed by all of them together as by one, and a block one
+         * meets holds for all. Without it, the worker has limiters of its own.
+         *
+         * @return this builder
+         */
+        public WorkerBuilder shareHostLimits() {
+            this.shareHostLimits = true;
+            return this;
+        }
+
+        /**
          * Makes {@link #build()} log the specification, as the canonical text of the model, with the values of secrets
          * masked, when the check finds no error.
          *
@@ -710,11 +724,10 @@ public class Worker {
         /**
          * Builds the worker: checks and compiles the model with the values given for its parameters
          * ({@link SpecificationCheck#of(Specification, Map)}), evaluates the defaults of the others once, fills the
-         * topic with them, resolves the
-         * processors the start function reaches, and registers the services (configuration, the compiled texts and
-         * queries of the specification, processors, HTTP client, certificate factory, content store and committed
-         * positions). The defaults are an HTTP client timeout of 20 seconds, a request timeout of 15 seconds and the
-         * {@code discarding} connector.
+         * topic with them, resolves the processors the start function reaches, and registers the services
+         * (configuration, the compiled texts and queries of the specification, processors, HTTP client, certificate
+         * factory, content store and committed positions, and the limiters of the hosts). The defaults are an HTTP
+         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
          *
          * @return the worker
          * @throws PlanException            when the check finds an error in the model: the checks on the model, the
@@ -791,7 +804,7 @@ public class Worker {
                     services.get(Client.class), configurationMap, read, compiled.queries(),
                     services.get(CertificateFactory.class), values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
-                    committed, processors(services), EngineEvents.NONE);
+                    committed, processors(services), EngineEvents.NONE, limiters());
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
@@ -955,6 +968,13 @@ public class Worker {
             }
             LOG.info("Configured HttpClient version: {}", client.version());
             services.register(Client.class, ObservedClient.of(client));
+        }
+
+        // the limiters of the hosts: the JVM's, shared with every worker that shares them, or the worker's own
+        private HostLimiters limiters() {
+            HostLimiters limiters = shareHostLimits ? HostLimiters.shared() : new HostLimiters();
+            services.register(HostLimiters.class, limiters);
+            return limiters;
         }
 
         private CertificateFactory createSslFactory() {

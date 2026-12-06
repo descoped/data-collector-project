@@ -22,6 +22,7 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.value.Values;
@@ -280,7 +281,9 @@ public final class DryRun {
         }
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
                 read, compiled.queries(), null, values, Map.of(), null,
-                new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
+                new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
+                // a dry run takes no place at any host
+                new HostLimiters());
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         return result(model, function, outcome, client, store, secrets);
     }

@@ -350,31 +350,74 @@ calls, to any depth, runs under its place, so a holder of a place never waits fo
 itself up, also with one place. A page takes no place: a page read ahead can be asked for beside the items of the page
 before it. Places are taken in the order they are asked for.
 
-**What a source allows.** A source's limits (`at most 4 at once`, `at most 10 per second`) are held by `HostLimits`,
-one for the run, for the host of the source's URL: every attempt of every request to that host, from any page, item
-or login, takes a place among those at once (a fair semaphore) before it is sent and gives it back when its answer is
-in or it is given up, and takes the next free time to send (one each `1 s / n`, in the order the attempts come). The
-places of items and the places of a source are apart: an item holds its place while its request waits for one of the
-source's, and a request that waits for its place holds nothing of the source's; once it has its place, it waits for its time to
-send within it (so with `at most 2 at once` and a slow rate, a waiting attempt keeps its place until its time). Every wait is on the thread of the request and ends
-on its interrupt, so a stop ends them at once. A dry run has no limits.
+**The host limiter.** One place decides how hard dc presses a host: `io.descoped.dc.core.limits` (not exported).
+Every attempt of every request, to any host, from any page, item, login (a signer's grant request is a login's
+request) or retry, through any fetcher, takes a place at the `Gate` of its host before it is sent and gives it back
+when its answer is in or it is given up; a dry run takes none. The host is the budget key: its name in lower case
+(scheme and port do not make another host). A run sees the limiter as its `RunLimits`: it joins the gate of a host the
+first time it reaches it, with the caps its text declares for it (`at most n at once` and `at most n per second` of
+the source, for the host of the source's URL), and leaves every gate when it ends, so its caps go with it. The gates
+are held by `HostLimiters`, the registry: the server's tasks share the JVM's (`HostLimiters.shared()`, with
+`WorkerBuilder.shareHostLimits()`), so the caps of the tasks on a host combine and a block of the host holds for
+every task until its cool-down ends; a worker built alone has a registry of its own. The caps are those of the runs
+registered now, recomputed when one joins or leaves: the lowest `at most n at once` a run declares, never more than
+the places of the runs together, and the longest spacing; what a run declared never binds a later run. A host no run
+uses and no attempt is at is dropped after `data.collector.limits.idle` (10 minutes); where its controller starts is
+the run's that reaches the host first, and holds only when the gate is made.
 
-**The host limiter's controller.** `io.descoped.dc.core.limits` (not exported) holds the decisions of the host limiter
-that is to replace `HostLimits`: how hard dc presses one host. Nothing calls it yet; the gate that hands out places and
-waits comes next. `Controller` is a pure state machine with no threads, no clock and no I/O of its own: it is told each
+The gate is the one concurrent part. An attempt asks for a place and a start time and gets both, or waits: only the
+first in line may start (fair, in the order the attempts came), when fewer than the limit are in flight, its start
+time has come (the last start plus the spacing in force) and no pause or block holds. It applies each `Decision` of
+the controller at once: a lower limit gives no new place until the count in flight is below it (a place held is never
+taken back); a pause stops every start until its time; a new spacing moves the next start. One lock per gate, held
+only to update the counts and the decision; every wait releases it, is on the request's own virtual thread, and ends
+on its interrupt, so a stop ends it at once and the attempt holds nothing. A place is held for one attempt's send and
+answer only, never across a login (a login's requests take places of their own), a back-off, a pause or a wait for
+another place, so a run with one place at once and a login renewed on a `401` cannot lock itself up. An item holds its
+item place while its request waits at a gate; a page takes none, so pages read ahead and items wait at a gate alike.
+The answer of each attempt is told to the controller as its `Outcome`, decided in one place (`Outcomes`): 2xx, 3xx,
+404, 410 and a fetch without a status that succeeded are `OK`; 429 and 503 with a `Retry-After` `BUSY_TOLD`, without
+it `BUSY`, and 500, 502, 504, a timeout or a failed connection `BUSY`; 401 and 403 `REFUSED` (a `401` that renews the
+request's login is the login's expiry, `OTHER`); a `cf-mitigated` header, or a 2xx HTML page (by its `Content-Type` or
+its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML, `BLOCKED`; anything else `OTHER`.
+A status the request's `accept` takes is still its kind. A source that declares `at most n at once` starts at n and
+recovers to n (`Controller.declared`); one that declares nothing starts at the run's places
+(`data.collector.worker.threads`, `Controller.startingAt`), and cuts on the first bad signal; either grows back
+within the caps. A `BUSY_TOLD` pauses the host until its `Retry-After`; the request's next try waits for that at the
+gate, and a `BUSY` without one backs off (full jitter) before it. A `Retry-After` longer than
+`data.collector.http.retry-after.max` fails its request and still pauses the host for that maximum, since the host
+asked for a wait. A failed attempt is tried again only when the host's retry budget allows. A `BLOCKED` answer fails
+its request, and while a block holds every attempt to that host fails at once with a `HostBlockedException` that
+names the host and why (`data.collector.limits.wait-for-block` makes it wait out the cool-down instead); the run ends
+`FAILED`, and other hosts are not held. Every block lifts after its cool-down. The gate counts, for each run
+registered, the blocks of the host that started while it was: the run that meets
+`data.collector.limits.blocks-per-run` (2) of them has ended its work on the host, and each of its later attempts
+there fails at once, saying the block holds for the rest of the run, while other runs, and runs that start later,
+probe the host after the cool-down. What a gate decides is told as engine events (`limitChanged`, `hostPaused`,
+`hostBlocked`, `retryRefused`) through the run whose answer made it, and logged by the host's name: a block and a
+pause at INFO, a change of the limit at DEBUG; a change of the limit that the caps of the runs make is only logged,
+never told, so `dc_host_limit_cut` counts the cuts an answer made. A run counts the places it
+holds; every one is given back by the time it ends (the tests assert it after every case).
+
+**The host limiter's controller.** `Controller` holds the decisions of the limiter for one host. It is a pure state
+machine with no threads, no clock and no I/O of its own: the gate calls it under its lock, and it is told each
 answer (`Sample`: when it was sent and its first byte came, its `Outcome`, a `Retry-After`, the attempts in flight and
 the generation when it was sent) and that time passed, with the time as a value, and answers with a `Decision`: the
 attempts at once (L), the spacing between two starts, a pause and a block, always within the `Caps` (what the text
 declares, a `crawl-delay`, a ceiling remembered for the host). It starts from 1 in slow start (`probing`), at the
-declared `at most n at once` (`declared`), or at a number it keeps as its ceiling (`startingAt`). L doubles per clean
+declared `at most n at once` (`declared`), or at a number (`startingAt`); its ceiling comes only from blocks, and
+the caps bound it. L doubles per clean
 window of answers, then grows by 1, only while at least L/2 were in flight; a window cuts L at most once, by its
 strongest answer (`BUSY` x 0.7, `BUSY_TOLD` x 0.5 and a pause until its `Retry-After`, a window slower than twice the
-baseline latency x 0.9), and an answer to an attempt sent before the last cut never cuts again. A challenge, or three
-refusals in a window from a host that answered before, is a block: no start for the cool-down, then 1 at once under a
-ceiling of half the L at the block; the second block is the last. Starts are spaced by the median latency over L (or
+baseline latency x 0.9; a window at most 10 ms over the baseline is the noise of dc's machine, never slow), and an
+answer to an attempt sent before the last cut never cuts again. A challenge, or three refusals in a window from a host
+that answered before, is a block: no start for the cool-down, then 1 at once under a ceiling of half the L at the
+block, which never rises again; every block lifts after its cool-down (how many end a run's work is the gate's count,
+per run). Starts are spaced by the median latency over L (or
 the caps' spacing, the longer), with 10 % jitter either way from a seeded random. The baseline is the lowest median of
 the last 5 minutes, measured again with at most 2 in flight when it was not refreshed for a minute; the retry budget
-is a tenth of the host's answers in 2 minutes plus 3. Every constant is in `Defaults`, with its source.
+is a tenth of the host's answers in 2 minutes plus 3 (the gate adds the places of the run that made it when they
+are more, so a run's first attempts at once may each be retried). Every constant is in `Defaults`, with its source.
 
 The parts of the engine, each in a class of its own:
 
@@ -382,7 +425,7 @@ The parts of the engine, each in a class of its own:
 |---|---|
 | `ModelEngine` | the run: the start function, in the run's group, with the parameters' values; the parameters' values and the topic, which `build()` and a dry run call; the names a specification makes secret, in the run and in each function (`Secrets`) |
 | `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](language/api.md#steps)); with the task's `debug`, each response it fetches is logged |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner`, `RetryAfter`, `HostLimits` | one request: its headers (the source's, filled from the parameters, then the login's, then its own, then dc's `User-Agent` when none of them sets one), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; the fetch of each attempt, through `http`, the client, or through the fetcher of a provider that the request names (`fetch with`), on a virtual thread of its own, given the request's own headers only, cancelled at the timeout (the file of a later answer deleted), opened once a run by `RunFetchers` (a failed open fails every later request through it at once) and closed when the run ends, a fetch without a status passing `accept` and `retry while`, and what it gave recorded as a `FetchInfo`; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once; a `429` or `503` it does not take waits as its `Retry-After` says, or backs off, before the next attempt; each attempt to the source's host within the source's limits |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner` | one request: its headers (the source's, filled from the parameters, then the login's, then its own, then dc's `User-Agent` when none of them sets one), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; the fetch of each attempt, through `http`, the client, or through the fetcher of a provider that the request names (`fetch with`), on a virtual thread of its own, given the request's own headers only, cancelled at the timeout (the file of a later answer deleted), opened once a run by `RunFetchers` (a failed open fails every later request through it at once) and closed when the run ends, a fetch without a status passing `accept` and `retry while`, and what it gave recorded as a `FetchInfo`; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once; a `429` or `503` it does not take waits for the host's pause (its `Retry-After`), or backs off, before the next attempt; each attempt through the limiter of its host (`RunLimits`), its answer told to it, a retry only within the host's retry budget, and a block page failing the request |
 | `Logins` | the logins of a run ([Logins](language/api.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
 | `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](language/api.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
@@ -816,6 +859,7 @@ Nobody installs anything: a specification, a library user and the server get the
 | a page expects positions, positions complete | the engine (`FeedLoop`) |
 | an item starts (`entryFannedOut`, with the kind `Items` and the id of its function) | the engine (`ItemFanOut`) |
 | positions are released in order and published | the engine (`StreamWriter`) |
+| the most requests at once to a host changes (`limitChanged`), a host is paused (`hostPaused`) or blocks dc (`hostBlocked`), a retry is refused (`retryRefused`), each with a `HostEvent` (the worker's id and the host's name) | the host limiter (`RunLimits`), through the run whose answer made it decide |
 | the content store adds a page, buffers, publishes | `ObservedContentStore`, which `Worker` wraps around the store it registers |
 
 The engine calls the observers synchronously, on the thread that does the work, in the order of their class names, and then those
@@ -850,6 +894,13 @@ modules they recorded nothing (#25), and dc has no agent.
 | `dc_worker_finished` | counter | `specification`, `status` | Workers finished: `COMPLETED`, `CANCELED` or `FAILED` |
 | `dc_pagination_page` | counter | `node` | Pages completed by feeds, by the feed's id |
 | `dc_parallel_entry` | counter | | Items whose steps started |
+| `dc_host_limit_cut` | counter | `host` | Cuts of the most requests at once to a host, each made by an answer of the host (a change the caps of the tasks make is not one) |
+| `dc_host_pause` | counter | `host` | Pauses of a host, as its `Retry-After` asked |
+| `dc_host_block` | counter | `host` | Blocks of dc by a host |
+| `dc_host_retry_refused` | counter | `host` | Failed requests not tried again: the host's retry budget was spent, or it blocked dc |
+| `dc_host_limit` | gauge | `host` | The most requests at once to a host the server's tasks share; a callback gauge |
+| `dc_host_in_flight` | gauge | `host` | The requests in flight to such a host; a callback gauge |
+| `dc_host_spacing_seconds` | gauge | `host` | The time between two starts to such a host; a callback gauge |
 | `dc_application_since` | gauge | | Start time of the application, in epoch milliseconds |
 | `dc_application_uptime` | gauge | | Time since the start of the application, in milliseconds; a callback gauge, read at each scrape |
 
@@ -872,6 +923,7 @@ Health resources implement `io.descoped.dc.api.health.HealthResource` and are re
 | `HealthWorkerResource` | `worker-<id>` | core | one per running worker, added by `WorkerService` |
 | `HealthWorkerHistoryResource` | `worker-history` | core | always |
 | `HealthThreadsResource` | `thread-info` | core | with `threads` or `all` |
+| `HealthHostLimitsResource` | `host-limits` | core | always: each host the server's tasks reach, by its name, with its limit, the requests in flight and waiting, the spacing, how long it is still paused, its block and why, and the tasks that use it |
 
 A worker's `HealthWorkerMonitor` is an engine observer, made for that worker and fed by its events only: it hears
 every event and keeps those that carry its worker's id. From them it records the specification, status, timestamps,

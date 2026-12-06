@@ -1,0 +1,73 @@
+package io.descoped.dc.core.limits;
+
+import java.time.Duration;
+import java.util.Objects;
+
+/**
+ * What the operator's configuration sets for the limiter. A text never sets any of it.
+ *
+ * @param defaults     the constants of the controller: {@link Defaults#STANDARD} with the longest pause a
+ *                     {@code Retry-After} gives ({@code data.collector.http.retry-after.max}) and the cool-down of a
+ *                     block ({@code data.collector.limits.block-cool-down})
+ * @param idle         how long a host no run uses and no attempt is at keeps its gate before it is dropped
+ *                     ({@code data.collector.limits.idle})
+ * @param waitForBlock whether an attempt to a blocked host waits until the block's cool-down ends, instead of failing
+ *                     at once ({@code data.collector.limits.wait-for-block}); a run's last block fails it whatever
+ *                     this says
+ * @param blocksPerRun the blocks of a host a run meets that end its work on the host: from then every attempt of the
+ *                     run to the host fails at once, while other runs probe it after the cool-down
+ *                     ({@code data.collector.limits.blocks-per-run})
+ */
+public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlock, int blocksPerRun) {
+
+    /**
+     * dc's settings: the standard constants, 10 minutes idle, no wait for a block, and a run's second block of a host
+     * ends its work there (the host limiter plan, section 3: a block lasts hours, and pressing on makes it longer).
+     */
+    public static final LimitSettings STANDARD = new LimitSettings(Defaults.STANDARD, Duration.ofMinutes(10), false, 2);
+
+    /**
+     * Checks the settings.
+     *
+     * @throws NullPointerException     when a part is {@code null}
+     * @throws IllegalArgumentException when the idle time is negative, or the blocks per run under 1
+     */
+    public LimitSettings {
+        Objects.requireNonNull(defaults, "defaults");
+        Objects.requireNonNull(idle, "idle");
+        if (idle.isNegative()) {
+            throw new IllegalArgumentException("The idle time of a host is not negative: " + idle);
+        }
+        if (blocksPerRun < 1) {
+            throw new IllegalArgumentException("A run's work on a host ends at its first block or later: "
+                    + blocksPerRun);
+        }
+    }
+
+    /**
+     * The settings of a configuration.
+     *
+     * @param retryAfterMax the longest pause a {@code Retry-After} gives; zero is taken as the least pause there is
+     * @param coolDown      the cool-down of a block; zero is taken as the least there is
+     * @param idle          how long an idle host keeps its gate
+     * @param waitForBlock  whether an attempt to a blocked host waits
+     * @param blocksPerRun  the blocks of a host that end a run's work on it
+     * @return the settings
+     */
+    public static LimitSettings of(Duration retryAfterMax, Duration coolDown, Duration idle, boolean waitForBlock,
+                                   int blocksPerRun) {
+        Defaults standard = Defaults.STANDARD;
+        Defaults.Cuts cuts = standard.cuts();
+        Defaults.Blocks blocks = standard.blocks();
+        Defaults defaults = new Defaults(standard.windows(),
+                new Defaults.Cuts(cuts.holdOver(), cuts.cutOver(), cuts.slow(), cuts.busy(), cuts.busyTold(),
+                        positive(retryAfterMax), cuts.noise()),
+                new Defaults.Blocks(blocks.refusals(), positive(coolDown)),
+                standard.baselines(), standard.retries(), standard.jitter());
+        return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun);
+    }
+
+    private static Duration positive(Duration duration) {
+        return duration.isZero() ? Duration.ofNanos(1) : duration;
+    }
+}

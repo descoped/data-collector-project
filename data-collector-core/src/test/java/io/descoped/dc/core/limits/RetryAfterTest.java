@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.limits;
 
 import org.junit.jupiter.api.Test;
 

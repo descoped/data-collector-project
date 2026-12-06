@@ -52,19 +52,22 @@ class LimitPartsTest {
     @Test
     void thatALatencyIsClassedAgainstTheBaseline() {
         Defaults.Cuts cuts = Defaults.STANDARD.cuts();
-        assertEquals(Latency.NORMAL, Latency.of(150, 100, cuts));
-        assertEquals(Latency.HOLD, Latency.of(151, 100, cuts));
-        assertEquals(Latency.HOLD, Latency.of(200, 100, cuts));
-        assertEquals(Latency.CUT, Latency.of(201, 100, cuts));
+        long ms = 1_000_000L;
+        assertEquals(Latency.NORMAL, Latency.of(150 * ms, 100 * ms, cuts));
+        assertEquals(Latency.HOLD, Latency.of(151 * ms, 100 * ms, cuts));
+        assertEquals(Latency.HOLD, Latency.of(200 * ms, 100 * ms, cuts));
+        assertEquals(Latency.CUT, Latency.of(201 * ms, 100 * ms, cuts));
+        assertEquals(Latency.NORMAL, Latency.of(10 * ms, ms / 2, cuts), "10 ms over the baseline is noise");
+        assertEquals(Latency.CUT, Latency.of(12 * ms, ms, cuts), "more is not");
     }
 
     @Test
-    void thatABlockIsInForceUntilItsTimeUnlessItIsTheLast() {
-        Block block = new Block(1, 100, Outcome.BLOCKED, false);
+    void thatABlockIsInForceUntilItsTime() {
+        Block block = new Block(1, 100, Outcome.BLOCKED);
         assertTrue(block.inForce(99));
         assertFalse(block.inForce(100));
-        assertTrue(new Block(2, 100, Outcome.BLOCKED, true).inForce(Long.MAX_VALUE));
-        assertFalse(new Block(1, Long.MAX_VALUE - 5, Outcome.BLOCKED, false).inForce(Long.MIN_VALUE + 5),
+        assertFalse(new Block(2, 100, Outcome.BLOCKED).inForce(200), "a second block lifts too");
+        assertFalse(new Block(1, Long.MAX_VALUE - 5, Outcome.BLOCKED).inForce(Long.MIN_VALUE + 5),
                 "times compare by their difference, as System.nanoTime() needs: 11 ns after, past the wrap");
     }
 
@@ -73,8 +76,8 @@ class LimitPartsTest {
         Duration spacing = Duration.ZERO;
         assertTrue(new Decision(1, spacing, 10, null, 0).mayStart(10));
         assertFalse(new Decision(1, spacing, 10, null, 0).mayStart(9));
-        assertFalse(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED, false), 0).mayStart(10));
-        assertTrue(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED, false), 0).mayStart(20));
+        assertFalse(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED), 0).mayStart(10));
+        assertTrue(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED), 0).mayStart(20));
     }
 
     @Test
@@ -130,15 +133,16 @@ class LimitPartsTest {
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 4, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, null));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1, 2, 0.9, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 1.4, 0.9, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 1, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second, 2));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, second, 0));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1, 2, 0.9, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 1.4, 0.9, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 1, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero, zero));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, second, Duration.ofMillis(-1)));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(zero, second, 2));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, zero, 2));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Baselines(second, second, 0));

@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.limits;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -11,9 +11,10 @@ import java.util.Map;
 /**
  * The wait a {@code Retry-After} header of an answer asks for (RFC 9110, 10.2.3): a whole number of seconds, or an
  * HTTP date, from which the wait is counted from now; a date that has passed asks for no wait. A value that is
- * neither asks for nothing, as an answer without the header does.
+ * neither asks for nothing, as an answer without the header does. The limiter reads it to pause a host
+ * ({@link Outcome#BUSY_TOLD}).
  */
-final class RetryAfter {
+public final class RetryAfter {
 
     private static final String NAME = "Retry-After";
 
@@ -27,7 +28,7 @@ final class RetryAfter {
      * @param now     the time the wait is counted from
      * @return the wait, or {@code null} when the headers have no {@code Retry-After} that is seconds or a date
      */
-    static Duration of(Map<String, List<String>> headers, Instant now) {
+    public static Duration of(Map<String, List<String>> headers, Instant now) {
         for (Map.Entry<String, List<String>> header : headers.entrySet()) {
             if (NAME.equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
                 return parse(header.getValue().getFirst(), now);
@@ -43,7 +44,7 @@ final class RetryAfter {
      * @param now   the time the wait is counted from
      * @return the wait, or {@code null} when the value is not seconds or a date
      */
-    static Duration parse(String value, Instant now) {
+    public static Duration parse(String value, Instant now) {
         String text = value.strip();
         if (!text.isEmpty() && text.chars().allMatch(c -> c >= '0' && c <= '9')) {
             try {

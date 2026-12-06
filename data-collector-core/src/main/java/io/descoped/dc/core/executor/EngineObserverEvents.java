@@ -1,12 +1,14 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.observer.EngineObserver;
+import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.observer.EngineObservers;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -97,5 +99,25 @@ final class EngineObserverEvents implements EngineEvents {
     @Override
     public void positionsReleased(String topic, String first, String last) {
         observers.positionsReleased(position(topic, first), position(topic, last));
+    }
+
+    @Override
+    public void limitChanged(String host, int from, int to, String why) {
+        observers.limitChanged(new HostEvent(workerId, host), from, to, why);
+    }
+
+    @Override
+    public void hostPaused(String host, Duration wait, String why) {
+        observers.hostPaused(new HostEvent(workerId, host), Instant.now().plus(wait), why);
+    }
+
+    @Override
+    public void hostBlocked(String host, String why, boolean last) {
+        observers.hostBlocked(new HostEvent(workerId, host), why, last);
+    }
+
+    @Override
+    public void retryRefused(String host) {
+        observers.retryRefused(new HostEvent(workerId, host));
     }
 }

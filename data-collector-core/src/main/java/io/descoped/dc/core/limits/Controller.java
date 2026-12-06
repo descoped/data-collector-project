@@ -28,9 +28,9 @@ import java.util.random.RandomGenerator;
  * <p>
  * <b>Blocks.</b> {@link Outcome#BLOCKED}, or the {@link Defaults.Blocks#refusals()}-th {@link Outcome#REFUSED} in one
  * window on a host that answered OK before, is a block: no start until its cool-down ends, then L = 1 in slow start;
- * the ceiling of the host becomes half the L at the block and never rises again in the run; the
- * {@link Defaults.Blocks#toEnd()}-th block is the last, it never lifts. An answer to an attempt sent before the last
- * block is not a block again.
+ * the ceiling of the host becomes half the L at the block and never rises again. Every block lifts after its
+ * cool-down: how many blocks end the work of a run on the host is a fact about the run, which the gate counts. An
+ * answer to an attempt sent before the last block is not a block again.
  * <p>
  * <b>The drip.</b> Starts are spaced by {@code max(crawl-delay, the declared spacing, median latency / L)} (Little's
  * law, as Scrapy's AutoThrottle does), spread by the jitter either way, and never under the caps' spacing.
@@ -165,10 +165,11 @@ public final class Controller {
     }
 
     /**
-     * A controller that starts at a number it keeps as its ceiling (an API source that declares nothing runs at the
-     * run's threads, as before the limiter): it cuts on the first bad signal, and recovers to it.
+     * A controller that starts at a number (an API source that declares nothing runs at the run's threads, as before
+     * the limiter): it cuts on the first bad signal, and grows back within the caps. The start is no ceiling: what
+     * bounds L is the caps, which the runs on the host give, and the ceiling of a block.
      *
-     * @param start    the L to start at, and the ceiling
+     * @param start    the L to start at
      * @param caps     the caps of the host
      * @param defaults the constants
      * @param random   the random the jitter is drawn from
@@ -180,7 +181,7 @@ public final class Controller {
         if (start < 1) {
             throw new IllegalArgumentException("A limit starts at 1 or more, not " + start);
         }
-        return new Controller(start, start, Phase.AVOIDANCE, start, caps, defaults, random, now);
+        return new Controller(start, start, Phase.AVOIDANCE, NONE, caps, defaults, random, now);
     }
 
     /**
@@ -353,7 +354,7 @@ public final class Controller {
         generation++;
         blockGeneration = generation;
         Defaults.Blocks rules = defaults.blocks();
-        block = new Block(blocks, now + rules.coolDown().toNanos(), why, blocks >= rules.toEnd());
+        block = new Block(blocks, now + rules.coolDown().toNanos(), why);
         window = newWindow(now);
     }
 

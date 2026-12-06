@@ -12,6 +12,7 @@ import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
@@ -35,6 +36,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -51,6 +53,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p>
  * Nothing waits without a bound: a run is awaited for at most 30 seconds, and {@link #await} for at most 20. Closing
  * the case stops the runs that have not ended and answers every held request.
+ * <p>
+ * Every run of a case shares the host limiters of the JVM, as the server's tasks do: two runs of a case on one host
+ * press it together. A case starts them from nothing, and asserts when it closes that every place a run took at a
+ * host was given back.
  */
 final class EngineCase implements AutoCloseable {
 
@@ -82,6 +88,7 @@ final class EngineCase implements AutoCloseable {
 
     private EngineCase(TestUriResolver testServer) {
         Simulator.scripted().reset();
+        HostLimiters.shared().clear();
         configuration.put("content.stream.connector", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
@@ -231,6 +238,7 @@ final class EngineCase implements AutoCloseable {
                 .configuration(configuration)
                 .contentStore(store)
                 .keepContentStoreOpenOnWorkerCompletion(true)
+                .shareHostLimits()
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, outcome) -> status.set(Status.valueOf(outcome.name()))));
         if (health != null) {
@@ -373,6 +381,11 @@ final class EngineCase implements AutoCloseable {
         }
         // every run found each text and query it evaluated in the tables its worker compiled
         runs.forEach(run -> CompiledRun.assertCompiledNothing(run.worker()));
+        // and gave back every place it took at a host
+        assertEquals(0, HostLimiters.shared().openPasses(), "every place at a host is given back");
+        // and left every host it joined, so no case's caps hold the next case's runs
+        assertEquals(List.of(), HostLimiters.shared().hosts().stream().filter(host -> host.runs() > 0).toList(),
+                "every run left its hosts");
     }
 
     /**

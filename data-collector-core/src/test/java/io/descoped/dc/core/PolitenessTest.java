@@ -29,9 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Politeness and retry as data (plan row 5.5): what a source allows (at most n at once, at most n per second), a busy
- * source answering 429 or 503 (Retry-After in seconds or as a date, the back-off without it, the bound on a wait), and
- * dc's User-Agent. Each case is the text of a specification against the scripted source; the times asserted are those
+ * Politeness and retry as data (plan row 5.5), held since by the host limiter: what a source allows (at most n at once,
+ * at most n per second, the caps of the host), a busy source answering 429 or 503 (Retry-After in seconds or as a date
+ * pauses the host, the back-off without it, the bound on a wait), and dc's User-Agent. Each case is the text of a specification against the scripted source; the times asserted are those
  * the source saw, each with a margin a slow machine cannot break: a wait is asserted at least as long as asked, never
  * at most, except where a much longer wait (the back-off, set long) would be the wrong rule.
  */
@@ -154,8 +154,9 @@ class PolitenessTest {
         }
     }
 
-    // a 429 without Retry-After backs off: the first wait between half and all of backoff.first (200 ms), the second
-    // of twice that; after the third attempt the request fails as any refused answer does, with the 429 as its cause
+    // a 429 without Retry-After backs off with full jitter: the first wait between none and all of backoff.first
+    // (200 ms), the second of twice that, so neither is the long wait of a pause; after the third attempt the request
+    // fails as any refused answer does, with the 429 as its cause
     @Test
     @Timeout(60)
     void thatA429WithoutRetryAfterBacksOffWithinTheAttempts() throws Exception {
@@ -177,8 +178,8 @@ class PolitenessTest {
             assertEquals(List.of(LIST, LIST, LIST), engineCase.source().lines(), "three attempts");
             long first = millisBetween(requests.get(0), requests.get(1));
             long second = millisBetween(requests.get(1), requests.get(2));
-            assertTrue(first >= 90, "at least half of 200 ms: " + first);
-            assertTrue(second >= 190, "at least half of 400 ms: " + second);
+            assertTrue(first < 200 + 1_000, "at most 200 ms, with a margin: " + first);
+            assertTrue(second < 400 + 1_000, "at most 400 ms, with a margin: " + second);
         }
     }
 
@@ -206,8 +207,9 @@ class PolitenessTest {
         }
     }
 
-    // a 429 that accept takes is an answer like any other: no wait, whatever its Retry-After. And retry while 429 is the
-    // rule's: it waits its own 200 ms, not the Retry-After nor the back-off
+    // a 429 that accept takes is the request's answer: it is not sent again. The limiter reads it all the same, so its
+    // Retry-After (1 s) pauses the host: no request starts within it. And retry while 429 is the rule's: it waits its
+    // own 200 ms, not the back-off
     @Test
     @Timeout(60)
     void thatA429AcceptOrRetryWhileTakesIsTheirs() throws Exception {
@@ -219,8 +221,8 @@ class PolitenessTest {
                 case "/docs/1" -> Answer.json(429, "{\"busy\": true}");
                 default -> request.repeat() < 2 ? Answer.text(429, "busy") : Answer.json("{}");
             });
-            engineCase.source().answerHeaders(request -> request.path().startsWith("/docs/")
-                    ? Map.of("Retry-After", "30") : Map.of());
+            engineCase.source().answerHeaders(request -> request.path().equals("/docs/1")
+                    ? Map.of("Retry-After", "1") : Map.of());
 
             Ending ending = engineCase.run("""
                     specification POLITE "accept and retry while" {
@@ -254,6 +256,12 @@ class PolitenessTest {
                     .filter(line -> line.equals("GET /docs/1") || line.equals("GET /docs/2")).sorted().toList(),
                     "accept takes the 429 at once: one request each");
             assertEquals(6, retried.size(), "two refusals, then the document, for each item");
+            Received told = engineCase.source().requests().stream().filter(request -> request.path().equals("/docs/1"))
+                    .findFirst().orElseThrow();
+            for (Received request : engineCase.source().requests()) {
+                long after = millisBetween(told, request);
+                assertFalse(after > 300 && after < 900, "no start within the host's pause: " + request + " " + after);
+            }
             for (String path : List.of("/docs/1/retry", "/docs/2/retry")) {
                 List<Received> of = retried.stream().filter(request -> request.path().equals(path)).toList();
                 for (int i = 1; i < of.size(); i++) {

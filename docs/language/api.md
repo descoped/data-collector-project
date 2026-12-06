@@ -205,12 +205,18 @@ makes relative fails its request. The source's URL is a template the parameters 
   `at most n at once` is the most requests to the host of the source's URL (the host name alone: its scheme and port
   do not make another host) in flight at one time: from when a request
   is sent until its answer is in, or it is given up. `at most n per second` (or `per minute`) is the most sent in that
-  time, spaced evenly: one each second divided by `n`. `n` is a whole number from 1 (`model.out-of-range`). Both hold
-  for every request of the run to that host, whatever function, page or item sends it, the requests of a login and of
-  a feed's `start` too, and each attempt of a request counts as a request; a request to another host is not held by
-  them. A request waits for its turn, in the order the requests come, and the wait ends at once when the run is
-  stopped. A source without limits sends as many requests at once as the run works on items
-  (`data.collector.worker.threads`), as fast as they come. A dry run sends nothing, and waits for no limit.
+  time, spaced evenly: one each second divided by `n`. `n` is a whole number from 1 (`model.out-of-range`). Both are
+  caps of dc's host limiter, which every request of every host passes, and which never passes them: they hold for
+  every request of the run to that host, whatever function, page or item sends it, the requests of a login and of a
+  feed's `start` too, and each attempt of a request counts as a request; a request to another host is not held by
+  them. Below the caps the limiter learns how much the host takes: a source that declares `at most n at once` starts
+  at `n`, cuts when the host is busy or slow, and recovers to `n`; one that declares nothing starts at the run's
+  `data.collector.worker.threads`, and never has more in flight than that. Requests are spaced evenly, never sent in
+  a burst. A request waits for its turn, in the order the requests come, and the wait ends at once when the run is
+  stopped. The limiter of a host is shared by every run that reaches it in a server, so the caps of the tasks running
+  on a host combine to the strictest, and the host is pressed by all of them together as by one; what a task declared
+  holds only while it runs, never for a later task. A dry run sends nothing, and
+  waits for no limit.
 
 ### Requests
 
@@ -238,14 +244,29 @@ that fails ends the function there, and the steps after it do not run.
   aborted: its connection is closed.
 - **A busy source.** An answer `429` or `503` that neither `accept` nor `retry while` takes says the source is busy,
   and dc waits before the next attempt, in place of the nap, without a word in the text. With a `Retry-After` header,
-  whole seconds or an HTTP date, it waits as told; a wait longer than `data.collector.http.retry-after.max` (5
-  minutes) fails the request at once, with a message that names that key. Without one, it backs off: the wait after
-  the first attempt is `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
-  `data.collector.http.backoff.max` (1 minute), and each wait is between half and all of that, at random, so requests
-  that were refused together do not come back together. Either wait counts against the request's attempts: a source
-  that is still busy at the last attempt fails the request as any refused answer does. A `429` or `503` the text names
-  itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source: the text's rule decides, and
-  a `Retry-After` is not read. Every other status is an attempt that fails, as above.
+  whole seconds or an HTTP date, the host is paused until then: no request of any run starts to it before that time,
+  and the next attempt waits for it; a wait longer than `data.collector.http.retry-after.max` (5 minutes) fails the
+  request at once, with a message that names that key, and still pauses the host for that maximum, since the host
+  asked for a wait. Without one, the request backs off: the wait after the first
+  attempt is at most `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
+  `data.collector.http.backoff.max` (1 minute), and each wait is between none and all of that, at random (full
+  jitter), so requests that were refused together do not come back together. Either wait counts against the request's
+  attempts: a source that is still busy at the last attempt fails the request as any refused answer does. A `429` or
+  `503` the text names itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source for the
+  request: the text's rule decides whether it is sent again. The host limiter reads every answer all the same, so its
+  `Retry-After` still pauses the host, and a busy answer still lowers how many requests go to the host at once.
+- **Retries and blocks.** A failed attempt is tried again only while the host's retry budget allows: at most a tenth
+  of its answers of the last 2 minutes, plus 3 or the run's places (`data.collector.worker.threads`) when they are
+  more, are retries. A retry the budget refuses fails the request at once,
+  with `No response received` and a message that says so. An answer that is not the source's content but a block page
+  (a `cf-mitigated` header, or an HTML page, by its `Content-Type` or its first bytes, to a request whose `Accept`
+  takes only JSON or XML), or the third `401` or `403` in a short while from a host that answered before, is a block:
+  the request fails, and every request to that host fails at once until the block's cool-down ends
+  (`data.collector.limits.block-cool-down`, 15 minutes), with a `HostBlockedException` that names the host and why;
+  the run ends `FAILED`. Requests to other hosts are not held. A block holds for every run on the host, and lifts after
+  its cool-down; a run that met two blocks of a host (`data.collector.limits.blocks-per-run`) has ended its work
+  there, and each of its later requests to it fails at once, while other runs probe the host again. A `401` that
+  renews the request's login is the login's expiry, no refusal; a `401` after the login was renewed is one.
 - **`User-Agent`.** Every request names dc: `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, the headers of its login or its own set one. A dry
   run shows the headers the text gives, without it.
@@ -255,7 +276,7 @@ that fails ends the function there, and the steps after it do not run.
   ([Fetchers](#fetchers)). Without the line a request fetches through `http`.
 - **`retry while status every duration`** (a `get` only) sends the request again after the wait while its answer has
   that status, any from 100 to 599, with no limit; a `retry while 429` or `503` takes that status from the rules of a
-  busy source. Every request under a `get` with `retry while`, to any depth, follows the rule too,
+  busy source, and each time it is sent again it waits for a pause of the host too. Every request under a `get` with `retry while`, to any depth, follows the rule too,
   whatever its method. Like `accept`, it acts only on an answer with a status: a fetch without one is never sent again
   by it, nor is it a busy source.
 - When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
@@ -927,9 +948,13 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.http.client.timeout.seconds` | `20` | HTTP connect timeout. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | `150` | Pause after a failed attempt, in milliseconds. |
-| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for, an ISO-8601 duration; a longer one fails the request. |
-| `data.collector.http.backoff.first` | `PT1S` | The wait after the first `429` or `503` without a `Retry-After`, doubled after each attempt after it. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for, an ISO-8601 duration; a longer one fails the request and pauses the host this long. |
+| `data.collector.http.backoff.first` | `PT1S` | The most a request waits after its first `429` or `503` without a `Retry-After`, doubled after each attempt after it. |
 | `data.collector.http.backoff.max` | `PT1M` | The longest wait of the back-off. |
+| `data.collector.limits.block-cool-down` | `PT15M` | How long a block of a host lasts before one request probes it again. |
+| `data.collector.limits.wait-for-block` | `false` | Whether a request to a blocked host waits until the block's cool-down ends, instead of failing at once. |
+| `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it: each of its later requests to the host fails at once. |
+| `data.collector.limits.idle` | `PT10M` | How long the limiter keeps a host that no run uses. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
