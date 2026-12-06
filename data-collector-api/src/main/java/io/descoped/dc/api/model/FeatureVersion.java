@@ -35,17 +35,6 @@ public record FeatureVersion(int major, int minor) {
     }
 
     /**
-     * Whether a specification that asks for a version runs where dc has this one: the majors are the same, and this
-     * minor is the one asked for or a later one.
-     *
-     * @param asked the version a specification asks for
-     * @return {@code true} when this version reads it
-     */
-    public boolean reads(FeatureVersion asked) {
-        return major == asked.major && minor >= asked.minor;
-    }
-
-    /**
      * The version as a text writes it: the major alone when the minor is 0 ({@code 1}), else both ({@code 1.2}).
      *
      * @return the text

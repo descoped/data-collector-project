@@ -48,7 +48,9 @@ public final class FeatureTables {
      * @param section the name of the table, one of {@link #SECTIONS}
      * @param feature the feature
      * @return the table in Markdown, each line ending with a line feed
-     * @throws IllegalArgumentException if the name is not one of {@link #SECTIONS}, or the feature has nothing for it
+     * @throws IllegalArgumentException if the name is not one of {@link #SECTIONS}, the feature has nothing for it, or
+     *                                  a text the table writes as code (a name, a word and what follows it, a
+     *                                  default) holds a backtick, which would end the code
      */
     public static String section(String section, Feature feature) {
         return switch (section) {
@@ -229,8 +231,12 @@ public final class FeatureTables {
         return out.toString();
     }
 
-    // a text in a code span of a cell, where nothing is an escape but the \| a table reads as a | of the text
+    // a text in a code span of a cell, where nothing is an escape but the \| a table reads as a | of the text; a
+    // backtick would end the span, so a text with one is refused, as a table with nothing in it is
     private static String code(String text) {
+        if (text.indexOf('`') >= 0) {
+            throw new IllegalArgumentException("a table writes this as code, which cannot hold a backtick: " + text);
+        }
         return "`" + text.replace("|", "\\|") + "`";
     }
 }

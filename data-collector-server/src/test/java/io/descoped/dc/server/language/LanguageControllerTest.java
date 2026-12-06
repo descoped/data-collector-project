@@ -84,14 +84,16 @@ class LanguageControllerTest {
                 client.get("/language/api/1.0").expect200Ok().body());
     }
 
+    // a later minor or another major of a feature the server has is one it does not read; which earlier minor a
+    // server at 1.2 answers is held by LanguageFeaturesTest, with a provider at 1.2, as the server finds it
     @Test
-    void thatAFeatureOrAVersionTheServerDoesNotHaveIsNotFoundWithTheList() {
+    void thatAFeatureOrAVersionTheServerDoesNotReadIsNotFoundWithTheList() {
         for (String path : List.of("/language/api/2", "/language/api/1.1", "/language/crawl/1", "/language/api",
                 "/language/api/one", "/language/api/1/words", "/language/sign/1")) {
             JsonNode answer = json(client.get(path).expect404NotFound().body());
             assertEquals(FEATURES, listed(answer), path);
-            assertTrue(answer.get("message").asText().startsWith("This server has no feature of that name and"
-                    + " version"), path);
+            assertTrue(answer.get("message").asText().startsWith("This server has no feature of that name in a"
+                    + " version that reads the one asked for"), path);
         }
     }
 

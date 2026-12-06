@@ -47,7 +47,7 @@ final class ModelFeatures {
             } else if (feature.isEmpty()) {
                 diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_FEATURE, null, field, "The feature " + name
                         + " is not one dc has: it has " + has(features)));
-            } else if (!LanguageFeatures.version(feature.get()).reads(use.getValue())) {
+            } else if (!LanguageFeatures.reads(feature.get(), use.getValue())) {
                 diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_VERSION, null, field, "dc has "
                         + feature.get().use() + ", which does not read " + name + " " + use.getValue().written()
                         + ": a version reads a text of its major, written for its minor or an earlier one"));

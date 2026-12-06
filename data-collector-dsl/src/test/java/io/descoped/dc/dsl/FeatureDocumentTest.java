@@ -139,4 +139,18 @@ class FeatureDocumentTest {
         assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("blocks", LANGUAGE));
         assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("pictures", LANGUAGE));
     }
+
+    // a backtick in a text a table writes as code would end the code and break the table: it is refused
+    @Test
+    void aBacktickWhereATableWritesCodeIsRefused() {
+        Feature backtick = Feature.queryLanguage("li`nes", Version.of(1), "lines query", "A query.",
+                new Feature.Queries("Text.", false, false, true), List.of());
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> FeatureTables.section("words", backtick));
+        assertTrue(refused.getMessage().contains("cannot hold a backtick"), refused.getMessage());
+        // in a cell of text a backtick is escaped
+        assertTrue(FeatureTables.section("words", Feature.queryLanguage("lines", Version.of(1), "lines query",
+                "A `query`.", new Feature.Queries("Text.", false, false, true), List.of()))
+                .contains("A \\`query\\`."));
+    }
 }

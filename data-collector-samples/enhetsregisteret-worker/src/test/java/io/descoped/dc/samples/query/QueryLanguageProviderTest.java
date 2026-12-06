@@ -59,7 +59,7 @@ class QueryLanguageProviderTest {
                 .diagnostics();
         assertEquals(1, unknown.size(), unknown::toString);
         assertEquals("spec.unknown-feature", unknown.getFirst().code());
-        assertEquals("The feature words is not one dc has: it has api 1, css 1, jq 1, lines 1, regex 1, xpath 1,"
+        assertEquals("The feature words is not one dc has: it has api 1, css 1, jq 1, lines 1.2, regex 1, xpath 1,"
                 + " sign 1", unknown.getFirst().message());
     }
 

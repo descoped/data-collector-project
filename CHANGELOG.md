@@ -245,8 +245,10 @@ may change. Every such change is listed here.
   code with its meaning. It is written from the tables the parser reads (`FeatureDocument`, data-collector-dsl, with
   nothing but the JDK), never by hand, and its form is a JSON Schema 2020-12, `docs/language/feature.schema.json`,
   which the tests check every document against. `GET /language` lists the features and versions a server has, the
-  query languages and providers it loaded included, and `GET /language/<feature>/<version>` gives one document; a
-  feature or a version the server does not have is 404 with the list. See
+  query languages and providers it loaded included, and `GET /language/<feature>/<version>` gives the document of the
+  version the server has when it reads the version asked for, by the rule of conformance (`/language/jq/1` on a
+  server with `jq 1.2` gives the 1.2 document); a feature it does not have, or a version it does not read (`jq 1.3`,
+  `jq 2`), is 404 with the list. See
   [The specification language](docs/language/README.md) and [REST API](docs/rest-api.md#language).
 - **The language's documents are one per spec.** `docs/specification-language.md` is split into
   `docs/language/core.md`, `api.md`, `jq.md`, `xpath.md`, `regex.md` and `css.md`, each with its version, grammar,

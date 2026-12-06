@@ -723,7 +723,10 @@ arguments of the function; the text is checked the same way, with the parameters
 set; `DryRunAnswer` writes the result as JSON. `LanguageController` (package `io.descoped.dc.server.language`) serves
 `GET /language` and `GET /language/<feature>/<version>`: the features `LanguageFeatures.installed()` gives, the core
 and `api` and one for each query language and provider of functions the engine loaded, each written by
-`FeatureDocument` ([REST API](rest-api.md#language)).
+`FeatureDocument` ([REST API](rest-api.md#language)). The version a path asks for is read as a `uses` line is:
+`LanguageFeatures.reading(name, version)` gives the feature when the version the server has reads it, by the same
+rule `ModelFeatures` checks a text's `uses` line with (`LanguageFeatures.reads`), so `/language/jq/1` on a server with
+`jq 1.2` gives the `1.2` document.
 `WorkerService` builds a `Worker` with the server configuration, the shared `ContentStore`, a `WorkerObserver`, and
 either the certificate directory `data.collector.certs.directory` (when it is set) or the Google Secret
 Manager supplier. `WorkManager` runs it with `Worker.runAsync()`. On start, the observer adds a

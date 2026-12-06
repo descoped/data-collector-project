@@ -93,7 +93,8 @@ A part of what follows a word is an object of one member that names its kind: `{
 ```
 
 A server gives the documents of the features it has, the query languages and providers of functions it loaded
-included: `GET /language` lists them and `GET /language/<feature>/<version>` gives one
+included: `GET /language` lists them and `GET /language/<feature>/<version>` gives the one of the version a `uses`
+line asks for, in the version the server has when it reads that one
 ([REST API](../rest-api.md#language)). With `POST /specifications/validate`, which gives each diagnostic with its
 place in the text, and the dry run of one page, that is what an editor, a language server or a web form needs, without
 reading dc's code. A provider of functions has a document of the same form: the sample provider of the tests gives

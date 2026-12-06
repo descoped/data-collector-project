@@ -19,8 +19,10 @@ import java.util.Set;
 /**
  * Serves {@code /language}: the features of the specification language this server has, for tools. {@code GET
  * /language} lists them, the core, {@code api}, every query language and every provider of functions it loaded, each
- * with its version and the path of its document; {@code GET /language/<feature>/<version>} gives the document of one,
- * as {@link FeatureDocument} writes it. A feature or a version the server does not have is {@code 404}, with the
+ * with its version and the path of its document; {@code GET /language/<feature>/<version>} gives the document of the
+ * version the server has, as {@link FeatureDocument} writes it, when that version reads a text written for the one
+ * asked for ({@link LanguageFeatures#reading}): {@code /language/jq/1} on a server with {@code jq 1.2} gives the
+ * {@code 1.2} document. A feature the server does not have, or a version it does not read, is {@code 404}, with the
  * list. Nothing a request sends is shown in an answer.
  */
 public class LanguageController implements Controller {
@@ -52,10 +54,10 @@ public class LanguageController implements Controller {
             exchange.setStatusCode(400);
             return;
         }
-        List<Feature> features = LanguageFeatures.installed().features();
+        LanguageFeatures features = LanguageFeatures.installed();
         String path = exchange.getRequestPath();
         if (path.equals(LANGUAGE) || path.equals(LANGUAGE + "/")) {
-            send(exchange, 200, JSON.toPrettyJSON(list(features)));
+            send(exchange, 200, JSON.toPrettyJSON(list(features.features())));
             return;
         }
         Optional<Feature> found = find(features, path.substring(LANGUAGE.length() + 1));
@@ -63,27 +65,26 @@ public class LanguageController implements Controller {
             send(exchange, 200, FeatureDocument.json(found.get()));
             return;
         }
-        ObjectNode missing = list(features);
-        missing.put("message", "This server has no feature of that name and version: the features it has are"
-                + " listed, each with the path of its document");
+        ObjectNode missing = list(features.features());
+        missing.put("message", "This server has no feature of that name in a version that reads the one asked for:"
+                + " the features it has are listed, each with the path of its document");
         send(exchange, 404, JSON.toPrettyJSON(missing));
     }
 
-    // the feature a path names as <feature>/<version>; a version is the same written as 1 or 1.0
-    private static Optional<Feature> find(List<Feature> features, String path) {
+    // the feature a path names as <feature>/<version>, in the version the server has when that version reads the one
+    // asked for, as conformance has it: the same major and the same or an earlier minor
+    private static Optional<Feature> find(LanguageFeatures features, String path) {
         String[] segments = path.split("/", -1);
         if (segments.length != 2) {
             return Optional.empty();
         }
-        Version version;
+        Version asked;
         try {
-            version = Version.parse(segments[1]);
+            asked = Version.parse(segments[1]);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return features.stream()
-                .filter(feature -> feature.name().equals(segments[0]) && feature.version().equals(version))
-                .findFirst();
+        return features.reading(segments[0], asked);
     }
 
     private static ObjectNode list(List<Feature> features) {

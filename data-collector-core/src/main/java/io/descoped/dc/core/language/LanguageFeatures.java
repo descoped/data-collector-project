@@ -93,6 +93,31 @@ public final class LanguageFeatures {
     }
 
     /**
+     * The feature of a name in the version dc has, when that version reads a text written for the version asked for:
+     * the same major, and the same or an earlier minor ({@link #reads(Feature, FeatureVersion)}). dc's {@code jq 1.2}
+     * is the feature for {@code jq 1}, {@code jq 1.0} and {@code jq 1.2}, not for {@code jq 1.3} or {@code jq 2}.
+     *
+     * @param name  the name of the feature
+     * @param asked the version asked for, as a {@code uses} line writes it
+     * @return the feature, or empty when dc does not have it in a version that reads the one asked for
+     */
+    public Optional<Feature> reading(String name, Version asked) {
+        return find(name).filter(feature -> feature.version().reads(asked));
+    }
+
+    /**
+     * Whether dc's version of a feature reads a text written for the version asked for: the rule of conformance, the
+     * same major and the same or an earlier minor ({@link Version#reads(Version)}).
+     *
+     * @param feature the feature as dc has it
+     * @param asked   the version a specification asks for
+     * @return {@code true} when dc's version reads it
+     */
+    public static boolean reads(Feature feature, FeatureVersion asked) {
+        return feature.version().reads(version(asked));
+    }
+
+    /**
      * Why a name a text uses as a feature of a kind is not one it may use, for a message: it is a feature of another
      * kind ({@code sign is a provider of functions, not a query language}); or it is of that kind and the uses line does
      * not name it, with the hint to name it in the version dc has; or dc has no feature of that kind by the name, with
@@ -124,16 +149,6 @@ public final class LanguageFeatures {
             case QUERY_LANGUAGE -> "a query language";
             case FUNCTIONS -> "a provider of functions";
         };
-    }
-
-    /**
-     * A feature's version as the model holds it.
-     *
-     * @param feature the feature
-     * @return the version
-     */
-    public static FeatureVersion version(Feature feature) {
-        return new FeatureVersion(feature.version().major(), feature.version().minor());
     }
 
     private static Version version(FeatureVersion version) {

@@ -684,14 +684,14 @@ published beside it ([The JSON documents](language/README.md#the-json-documents)
 
 | | |
 |---|---|
-| Path parameters | `feature`, a name the list gives; `version`, the version the server has, written `1` or `1.0` alike |
+| Path parameters | `feature`, a name the list gives; `version`, the version a text's `uses` line writes, `1` or `1.0` alike |
 | Query parameters | none |
 | Response | `200 OK`, `Content-Type: application/json`: the document |
 
 | Status | When |
 |---|---|
-| `200 OK` | The server has the feature in that version. |
-| `404 Not Found` | The server has no feature of that name, or has it in another version, or the path is not `/language/{feature}/{version}`: `{"features":[...],"message":"..."}`, the list of `GET /language` and a message that says so. A server has one version of each feature, and a text written for an earlier minor of the same major reads on it ([conformance](language/core.md#the-uses-line-and-conformance)); its document is the one of the version it has. |
+| `200 OK` | The server has the feature in a version that reads the one asked for: the same major, and the same or a later minor ([conformance](language/core.md#the-uses-line-and-conformance)). The document is the one of the version the server has: on a server with `jq 1.2`, `/language/jq/1`, `/language/jq/1.0` and `/language/jq/1.2` give the `1.2` document, whose `version` says `1.2`. |
+| `404 Not Found` | The server has no feature of that name, or has it in a version that does not read the one asked for (a later minor, `/language/jq/1.3` on a server with `jq 1.2`, or another major, `/language/jq/2`), or the path is not `/language/{feature}/{version}`: `{"features":[...],"message":"..."}`, the list of `GET /language` and a message that says so. The rule is the one of conformance: a version the server refuses on a `uses` line is 404 here. |
 | `400 Bad Request` | Another method than `GET`. Empty body. |
 
 ```sh
