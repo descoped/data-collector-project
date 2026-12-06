@@ -138,6 +138,11 @@ class HostStateFromTextTest {
         }
 
         @Override
+        public int count() {
+            throw new IllegalStateException("gone");
+        }
+
+        @Override
         public int deleteStale(Instant writtenBefore, Instant now) {
             throw new IllegalStateException("gone");
         }

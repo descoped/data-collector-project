@@ -243,15 +243,8 @@ public class IntegrityCheckService implements Service {
     }
 
     List<JobStatus> getPreviouslyCompletedJobs() {
-        try {
-            Path dbLocation = getSequenceDatabaseLocation(configuration);
-            try (Stream<Path> paths = Files.list(dbLocation)) {
-                return paths.filter(path -> path.toFile().isDirectory())
-                        .map(path -> new JobStatus(path.getFileName().toString(), CLOSED)).toList();
-            }
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return SequenceDbHelper.topicDirectories(getSequenceDatabaseLocation(configuration)).stream()
+                .map(path -> new JobStatus(path.getFileName().toString(), CLOSED)).toList();
     }
 
     /**

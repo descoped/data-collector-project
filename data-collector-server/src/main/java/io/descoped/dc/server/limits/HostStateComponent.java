@@ -5,7 +5,6 @@ import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.core.health.HostLimits;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.Objects;
 
 /**
@@ -17,11 +16,6 @@ import java.util.Objects;
  */
 @SuppressWarnings("try") // Component.close() is declared to throw Exception
 public class HostStateComponent implements Component {
-
-    /**
-     * How long after its last block a ceiling rises again.
-     */
-    static final String FORGET = "data.collector.limits.forget";
 
     private final DynamicConfiguration configuration;
     private LmdbHostStateStore store;
@@ -40,26 +34,10 @@ public class HostStateComponent implements Component {
         if (isOpen()) {
             return;
         }
-        Duration forget = forget(configuration);
+        // the forget time is read as a run reads it, and refused before the store is opened
+        Duration forget = HostLimits.forget(configuration.find(HostLimits.FORGET).orElse(null));
         store = LmdbHostStateStore.open(configuration);
         HostLimits.useStore(store, forget);
-    }
-
-    // data.collector.limits.forget: an ISO-8601 duration above zero, 7 days when it is not set
-    static Duration forget(DynamicConfiguration configuration) {
-        String value = configuration.find(FORGET).map(String::strip).orElse("");
-        if (value.isEmpty()) {
-            return Duration.ofDays(7);
-        }
-        try {
-            Duration forget = Duration.parse(value);
-            if (!forget.isNegative() && !forget.isZero()) {
-                return forget;
-            }
-        } catch (DateTimeParseException _) {
-            // said below
-        }
-        throw new IllegalArgumentException(FORGET + " is not an ISO-8601 duration above zero, such as P7D");
     }
 
     @Override

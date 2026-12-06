@@ -62,13 +62,13 @@ public abstract class HostStateStoreContract {
     protected abstract boolean keepsAfterClose();
 
     private static StoredHost state(int limit, Instant written) {
-        return new StoredHost(limit, null, null, null, null, null, written);
+        return new StoredHost(limit, null, null, null, null, 0, null, written);
     }
 
     private static StoredHost full(Instant written) {
         return new StoredHost(4, 4, 2, Duration.ofMillis(12),
                 new StoredHost.Block(written.plus(Duration.ofMinutes(15)), "BLOCKED", "a cf-mitigated header", 2),
-                written, written);
+                2, written, written);
     }
 
     @Test
@@ -77,16 +77,20 @@ public abstract class HostStateStoreContract {
             assertFalse(store.name().isBlank());
             assertEquals(Optional.empty(), store.load("a.test"));
             assertEquals(List.of(), store.hosts());
+            assertEquals(0, store.count());
             store.save("b.test", full(T0));
             store.save("a.test", state(3, T0));
             assertEquals(Optional.of(full(T0)), store.load("b.test"), "every part, a block too");
             assertEquals(List.of("a.test", "b.test"), store.hosts(), "sorted");
+            assertEquals(2, store.count());
             store.save("a.test", state(5, T0.plusSeconds(1)));
             assertEquals(5, store.load("a.test").orElseThrow().limit(), "a save replaces");
+            assertEquals(2, store.count(), "a host saved again is counted once");
             assertTrue(store.delete("a.test"));
             assertFalse(store.delete("a.test"));
             assertEquals(Optional.empty(), store.load("a.test"));
             assertEquals(List.of("b.test"), store.hosts());
+            assertEquals(1, store.count());
         }
     }
 
@@ -102,6 +106,7 @@ public abstract class HostStateStoreContract {
             assertNull(read.baseline());
             assertNull(read.block());
             assertNull(read.lastBlock());
+            assertEquals(0, read.blocks());
         }
     }
 
@@ -117,10 +122,23 @@ public abstract class HostStateStoreContract {
             assertEquals(Optional.empty(), store.load("broken.test"));
             assertEquals(Optional.empty(), store.load("wrong.test"));
             assertEquals(List.of("broken.test", "later.test", "wrong.test"), store.hosts(), "kept, not read");
+            assertEquals(3, store.count(), "counted, not read");
             assertEquals(0, store.deleteStale(T0.plus(Duration.ofDays(365)), T0), "a later dc may read them");
             store.save("later.test", state(2, T0));
             assertEquals(2, store.load("later.test").orElseThrow().limit(), "this dc's save replaces it");
             assertTrue(store.delete("broken.test"));
+        }
+    }
+
+    // a form of version 1 without the count of blocks reads none
+    @Test
+    void thatAFormWithoutTheCountOfBlocksReadsNone() {
+        try (HostStateStore store = store(10)) {
+            writeForm(store, "early.test", ("{\"version\":1,\"limit\":3,\"lastBlockMillis\":" + T0.toEpochMilli()
+                    + ",\"writtenMillis\":" + T0.toEpochMilli() + "}").getBytes(StandardCharsets.UTF_8));
+            StoredHost read = store.load("early.test").orElseThrow();
+            assertEquals(0, read.blocks());
+            assertEquals(T0, read.lastBlock());
         }
     }
 
@@ -146,6 +164,7 @@ public abstract class HostStateStoreContract {
             assertEquals(List.of("c.test", "d.test", "later.test"), store.hosts());
             store.save("e.test", state(1, T0.plusSeconds(5)));
             assertEquals(List.of("c.test", "d.test", "e.test"), store.hosts(), "the form not read goes first");
+            assertEquals(3, store.count(), "the bound");
         }
     }
 
@@ -186,6 +205,7 @@ public abstract class HostStateStoreContract {
             }
             assertNull(failure.get());
             assertEquals(200, store.hosts().size());
+            assertEquals(200, store.count());
         }
     }
 

@@ -13,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -41,10 +42,19 @@ import java.util.function.LongSupplier;
  * makes its gate, and the gate starts where that left off; it writes it at once on a block (before the request that
  * met it fails) and on its clear, at most once a {@link #WRITE_EVERY} otherwise when it changed, and when it drops the
  * gate. A write is outside the gate's lock and never on the way of an attempt's start. What is read is fresh: a block
- * past its time is dropped, a ceiling rises again after {@code data.collector.limits.forget} without a block, and a
- * host not written for twice that long, with no block in force, is forgotten (when read, and by a sweep of the store
- * at most once an hour). A store that fails is logged at WARN by the host's name and counted; the limiter goes on in
- * memory, and no run fails for it.
+ * past its time is dropped (its count is kept), a ceiling rises again after {@code data.collector.limits.forget}
+ * without a block, and a host not written for twice that long, with no block in force, is forgotten (when read, and by
+ * a sweep of the store at most once an hour). The forget time is the server's, given with its store; a run's settings
+ * set it for the run's controllers only. A store that fails is logged at WARN by the host's name and counted; the
+ * limiter goes on in memory, and no run fails for it.
+ * <p>
+ * <b>Locks.</b> The registry's monitor guards the gates by host, the states handed to be written that are not written
+ * yet (a dropped gate's, a cleared block's: a gate made meanwhile starts from them, not from the store), the count of
+ * those writes done, the stores given and the times of the sweeps. It is never held across a call of the store: a
+ * host's state is read before it is taken (and dropped when another run made the gate meanwhile, or read again when a
+ * write of the host was done meanwhile), and a dropped gate is written, and the store swept, after it is released. A
+ * gate's lock guards its counts and its decision; the gate's {@code writing} lock orders its writes. The order is the
+ * registry's monitor, then a gate's lock; a gate's {@code writing} lock, then its lock; never the other way.
  */
 public final class HostLimiters {
 
@@ -62,16 +72,29 @@ public final class HostLimiters {
     private static final int NONE = Integer.MAX_VALUE;
 
     private final Clocks clocks;
-    private final Map<String, Gate> gates = new LinkedHashMap<>();
     private final SplittableRandom seeds = new SplittableRandom();
-    // the store in memory, and the stores given since, the last of which is in use
+    // the store in memory
     private final HostStateStore memory;
-    private final Deque<HostStateStore> given = new ArrayDeque<>();
+    private final AtomicLong failures = new AtomicLong();
     private volatile HostStateStore store;
     private volatile Duration forget = LimitSettings.STANDARD.forget();
-    private final AtomicLong failures = new AtomicLong();
+
+    // guarded by the registry's monitor
+    private final Map<String, Gate> gates = new LinkedHashMap<>();
+    private final Map<String, Pending> pending = new HashMap<>();
+    private final Deque<HostStateStore> given = new ArrayDeque<>();
+    private long written;
     private long sweptNanos;
     private long storeSweptNanos;
+
+    /**
+     * A state handed to be written to a store, and not written yet.
+     *
+     * @param state the state
+     * @param into  the store
+     */
+    private record Pending(StoredHost state, HostStateStore into) {
+    }
 
     /**
      * A registry of its own, on {@code System.nanoTime()}, with a store in memory.
@@ -108,8 +131,9 @@ public final class HostLimiters {
     }
 
     /**
-     * Joins a run to the gate of a host, made when no gate holds it, from what the store keeps of the host; idle
-     * gates are dropped first, their state written.
+     * Joins a run to the gate of a host, made when no gate holds it, from what the store keeps of the host (read before
+     * the registry's lock is taken); then the gates idle for the run's idle time are dropped, and written after the
+     * lock is released.
      *
      * @param host     the host, in lower case
      * @param run      the run
@@ -120,30 +144,57 @@ public final class HostLimiters {
      * @param tell     what the gate decided
      * @return the gate
      */
-    synchronized Gate join(String host, Object run, HostRules rules, int places, LimitSettings settings,
-                           List<Gate.Change> tell) {
-        long now = clocks.now();
-        forget = settings.forget();
-        if (now - sweptNanos >= SWEEP_NANOS) {
-            sweptNanos = now;
-            dropIdle(settings.idle());
+    Gate join(String host, Object run, HostRules rules, int places, LimitSettings settings, List<Gate.Change> tell) {
+        while (true) {
+            Gate existing;
+            Pending handed;
+            long seen;
+            synchronized (this) {
+                existing = gates.get(host);
+                handed = pending.get(host);
+                seen = written;
+            }
+            Optional<StoredHost> kept = existing != null ? Optional.empty()
+                    : handed != null ? fresh(handed.state()) : read(host, true);
+            Gate gate;
+            List<Map.Entry<String, Pending>> dropped;
+            boolean sweep = false;
+            synchronized (this) {
+                gate = gates.get(host);
+                if (gate == null) {
+                    Pending now = pending.get(host);
+                    if (now != null && now != handed) {
+                        kept = fresh(now.state());
+                    } else if (now == null && handed == null && (existing != null || written != seen)) {
+                        // the gate was dropped, or a write of a host was done, since the store was looked at: read
+                        // it again, outside the lock
+                        continue;
+                    }
+                    gate = made(host, rules, places, settings, kept);
+                    gates.put(host, gate);
+                }
+                gate.register(run, rules.caps(), places, settings, tell);
+                long now = clocks.now();
+                dropped = List.of();
+                if (now - sweptNanos >= SWEEP_NANOS) {
+                    sweptNanos = now;
+                    dropped = dropIdle(settings.idle());
+                }
+                if (now - storeSweptNanos >= STORE_SWEEP_NANOS) {
+                    storeSweptNanos = now;
+                    sweep = true;
+                }
+            }
+            dropped.forEach(this::writeHanded);
+            if (sweep) {
+                sweepStore();
+            }
+            return gate;
         }
-        if (now - storeSweptNanos >= STORE_SWEEP_NANOS) {
-            storeSweptNanos = now;
-            sweepStore();
-        }
-        Gate gate = gates.get(host);
-        if (gate == null) {
-            gate = made(host, rules, places, settings);
-            gates.put(host, gate);
-        }
-        gate.register(run, rules.caps(), places, settings, tell);
-        return gate;
     }
 
     // the gate of a host, from what the store keeps of it, or as the run starts it
-    private Gate made(String host, HostRules rules, int places, LimitSettings settings) {
-        Optional<StoredHost> kept = read(host, true);
+    private Gate made(String host, HostRules rules, int places, LimitSettings settings, Optional<StoredHost> kept) {
         if (kept.isEmpty()) {
             return new Gate(host, rules, places, settings, seeds.split(), clocks);
         }
@@ -152,16 +203,42 @@ public final class HostLimiters {
                 state.block() == null ? "" : state.block().reason());
     }
 
-    // drops the gates idle for the time, each written first if it learned something since it was last written
-    private void dropIdle(Duration idle) {
+    // drops the gates idle for the time, each handed to be written if it learned something since it was last written;
+    // holds the registry's monitor, and writes nothing
+    private List<Map.Entry<String, Pending>> dropIdle(Duration idle) {
+        List<Map.Entry<String, Pending>> handed = new ArrayList<>();
         Iterator<Gate> each = gates.values().iterator();
         while (each.hasNext()) {
             Gate gate = each.next();
             if (gate.idle(idle)) {
-                write(gate, false, 0);
+                Gate.Keep keep = gate.toKeep(false, 0);
+                if (keep != null) {
+                    Pending write = new Pending(stored(keep), store);
+                    pending.put(gate.host(), write);
+                    handed.add(Map.entry(gate.host(), write));
+                }
                 each.remove();
             }
         }
+        return handed;
+    }
+
+    // writes a state handed to be written, outside the registry's monitor, and then forgets it was handed
+    private void writeHanded(Map.Entry<String, Pending> handed) {
+        Pending write = handed.getValue();
+        try {
+            write.into().save(handed.getKey(), write.state());
+        } catch (RuntimeException e) {
+            failed("The state of the host {} is not written to the store: the limiter goes on in memory ({})",
+                    handed.getKey(), e);
+        } finally {
+            done(handed.getKey(), write);
+        }
+    }
+
+    private synchronized void done(String host, Pending write) {
+        pending.remove(host, write);
+        written++;
     }
 
     /**
@@ -175,7 +252,9 @@ public final class HostLimiters {
         if (gate.isPresent()) {
             return gate.map(Gate::state);
         }
-        return read(lower(host), false).map(state -> view(lower(host), state));
+        Pending handed = handed(lower(host));
+        return (handed != null ? fresh(handed.state()) : read(lower(host), false))
+                .map(state -> view(lower(host), state));
     }
 
     /**
@@ -190,38 +269,59 @@ public final class HostLimiters {
      */
     public boolean clearBlock(String host) {
         String key = lower(host);
-        boolean cleared;
-        synchronized (this) {
-            Gate gate = gates.get(key);
-            if (gate != null) {
-                cleared = gate.clearBlock();
-                if (cleared) {
-                    write(gate, true, 0);
-                }
-            } else {
-                cleared = clearKept(key);
-            }
-        }
+        boolean cleared = clear(key);
         if (cleared) {
             LOG.info("The block of the host {} is cleared: its next attempt probes it", key);
         }
         return cleared;
     }
 
-    // ends the block the store keeps of a host; holds the registry's lock, so no gate is made from it meanwhile
-    private boolean clearKept(String host) {
-        Instant now = clocks.wall().instant();
-        Optional<StoredHost> kept = read(host, false);
-        if (kept.isEmpty() || !kept.get().blockedAt(now)) {
-            return false;
-        }
-        try {
-            store.save(host, kept.get().withoutBlock().writtenAt(now));
-            return true;
-        } catch (RuntimeException e) {
-            failures.incrementAndGet();
-            throw new IllegalStateException("The block of the host " + host + " cannot be ended in the store "
-                    + store.name(), e);
+    // ends the block of a host: in its gate, or else in what the store keeps, handed to be written so that a gate made
+    // meanwhile starts from it
+    private boolean clear(String host) {
+        while (true) {
+            Gate gate;
+            Pending handed;
+            long seen;
+            synchronized (this) {
+                gate = gates.get(host);
+                handed = pending.get(host);
+                seen = written;
+                if (gate != null) {
+                    // under the registry's monitor, so a drop of the gate hands its state before or after the clear
+                    if (!gate.clearBlock()) {
+                        return false;
+                    }
+                }
+            }
+            if (gate != null) {
+                write(gate, true, 0);
+                return true;
+            }
+            Instant now = clocks.wall().instant();
+            Optional<StoredHost> kept = handed != null ? fresh(handed.state()) : read(host, false);
+            if (kept.isEmpty() || !kept.get().blockedAt(now)) {
+                return false;
+            }
+            Pending write;
+            synchronized (this) {
+                if (gates.containsKey(host) || pending.get(host) != handed || (handed == null && written != seen)) {
+                    // a gate was made, or a write of the host was handed or done, since it was read: look again
+                    continue;
+                }
+                write = new Pending(kept.get().withoutBlock().writtenAt(now), store);
+                pending.put(host, write);
+            }
+            try {
+                write.into().save(host, write.state());
+                return true;
+            } catch (RuntimeException e) {
+                failures.incrementAndGet();
+                throw new IllegalStateException("The block of the host " + host + " cannot be ended in the store "
+                        + write.into().name(), e);
+            } finally {
+                done(host, write);
+            }
         }
     }
 
@@ -242,13 +342,17 @@ public final class HostLimiters {
                     gate.get().state());
         }
         Caps caps = Gate.combined(List.of(rules.caps()), List.of(Math.max(1, places)));
-        Optional<HostState> kept = read(host, false).map(state -> view(host, state));
+        Optional<HostState> kept = host(host);
         return kept.map(state -> new HostPreview(host, caps, null, rules.signals(), state))
                 .orElseGet(() -> new HostPreview(host, caps, rules.start(places), rules.signals(), null));
     }
 
     private synchronized Optional<Gate> gate(String host) {
         return Optional.ofNullable(gates.get(lower(host)));
+    }
+
+    private synchronized Pending handed(String host) {
+        return pending.get(host);
     }
 
     /**
@@ -276,7 +380,8 @@ public final class HostLimiters {
     }
 
     /**
-     * What the store keeps of each host the registry has no gate for now, by host name: each marked as kept.
+     * What the store keeps of each host the registry has no gate for now, by host name: each marked as kept. A state
+     * the store keeps in a form this dc does not read is left out (and logged once per host in the process).
      *
      * @return the states
      */
@@ -303,8 +408,8 @@ public final class HostLimiters {
     }
 
     /**
-     * The store in use, as the health shows it: its name, the hosts it keeps, and the reads and writes of it that
-     * failed since the registry was made.
+     * The store in use, as the health shows it: its name, the hosts it keeps (counted, not read), and the reads and
+     * writes of it that failed since the registry was made.
      *
      * @return the store's state
      */
@@ -312,7 +417,7 @@ public final class HostLimiters {
         HostStateStore from = store;
         int count;
         try {
-            count = from.hosts().size();
+            count = from.count();
         } catch (RuntimeException e) {
             failed("The hosts of the store {} cannot be counted: {}", from.name(), e);
             count = -1;
@@ -337,13 +442,16 @@ public final class HostLimiters {
      * store in one JVM) is in use until it is released twice.
      *
      * @param given  the store
-     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget})
+     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget}, read
+     *               with {@link LimitSettings#forget(String)}): it holds for what the store keeps from now on
      */
-    public synchronized void useStore(HostStateStore given, Duration forget) {
-        this.given.addLast(given);
-        this.store = given;
-        this.forget = forget;
-        storeSweptNanos = clocks.now();
+    public void useStore(HostStateStore given, Duration forget) {
+        synchronized (this) {
+            this.given.addLast(given);
+            this.store = given;
+            this.forget = forget;
+            storeSweptNanos = clocks.now();
+        }
         sweepStore();
     }
 
@@ -354,20 +462,33 @@ public final class HostLimiters {
      *
      * @param released the store
      */
-    public synchronized void releaseStore(HostStateStore released) {
-        if (!given.removeLastOccurrence(released) || given.contains(released)) {
-            return;
-        }
-        if (store == released) {
-            gates.values().forEach(gate -> write(gate, false, 0));
+    public void releaseStore(HostStateStore released) {
+        List<Map.Entry<String, StoredHost>> toWrite = new ArrayList<>();
+        synchronized (this) {
+            if (!given.removeLastOccurrence(released) || given.contains(released) || store != released) {
+                return;
+            }
+            for (Gate gate : gates.values()) {
+                Gate.Keep keep = gate.toKeep(false, 0);
+                if (keep != null) {
+                    toWrite.add(Map.entry(gate.host(), stored(keep)));
+                }
+            }
             gates.values().removeIf(gate -> gate.idle(Duration.ZERO));
             store = given.isEmpty() ? memory : given.peekLast();
+        }
+        for (Map.Entry<String, StoredHost> each : toWrite) {
+            try {
+                released.save(each.getKey(), each.getValue());
+            } catch (RuntimeException e) {
+                failed("The state of the host {} is not written to the store released: {}", each.getKey(), e);
+            }
         }
     }
 
     /**
      * Writes what a gate learned, after an answer: at once on a block, else when it changed and was last written at
-     * least {@link #WRITE_EVERY} ago. Outside the gate's lock; never throws.
+     * least {@link #WRITE_EVERY} ago. Outside the gate's lock and the registry's; never throws.
      *
      * @param gate    the gate
      * @param blocked whether the answer made a block
@@ -403,8 +524,8 @@ public final class HostLimiters {
         }
     }
 
-    // what the store keeps of a host, fresh: a block past its time dropped, a ceiling past the forget time dropped;
-    // a host not written for twice the forget time, with no block in force, is nothing (and forgotten when asked)
+    // what the store keeps of a host, fresh; a host not written for twice the forget time, with no block in force, is
+    // nothing, and is forgotten when asked; never under the registry's monitor
     private Optional<StoredHost> read(String host, boolean forgetStale) {
         HostStateStore from = store;
         Optional<StoredHost> loaded;
@@ -417,17 +538,23 @@ public final class HostLimiters {
         if (loaded.isEmpty()) {
             return loaded;
         }
+        Optional<StoredHost> fresh = fresh(loaded.get());
+        if (fresh.isEmpty() && forgetStale) {
+            try {
+                from.delete(host);
+            } catch (RuntimeException e) {
+                failed("The stale state of the host {} cannot be forgotten: {}", host, e);
+            }
+        }
+        return fresh;
+    }
+
+    // a state kept, fresh: a block past its time dropped (its count kept), a ceiling past the forget time dropped; a
+    // host not written for twice the forget time, with no block in force, is nothing
+    private Optional<StoredHost> fresh(StoredHost state) {
         Instant now = clocks.wall().instant();
-        StoredHost state = loaded.get();
         boolean blocked = state.blockedAt(now);
         if (!blocked && state.written().isBefore(before(now, forget.multipliedBy(2)))) {
-            if (forgetStale) {
-                try {
-                    from.delete(host);
-                } catch (RuntimeException e) {
-                    failed("The stale state of the host {} cannot be forgotten: {}", host, e);
-                }
-            }
             return Optional.empty();
         }
         StoredHost fresh = blocked ? state : state.withoutBlock();
@@ -438,6 +565,7 @@ public final class HostLimiters {
         return Optional.of(fresh);
     }
 
+    // never under the registry's monitor
     private void sweepStore() {
         Instant now = clocks.wall().instant();
         HostStateStore from = store;
@@ -474,7 +602,8 @@ public final class HostLimiters {
                 : new Block(kept.count(), clocks.nanosOf(kept.until()), outcome(kept.why()));
         return new Learned(state.limit(), state.ssthresh() == null ? NONE : state.ssthresh(),
                 state.ceiling() == null ? NONE : state.ceiling(),
-                state.baseline() == null ? -1 : state.baseline().toNanos(), block, kept == null ? 0 : kept.count(),
+                state.baseline() == null ? -1 : state.baseline().toNanos(), block,
+                Math.max(state.blocks(), kept == null ? 0 : kept.count()),
                 state.lastBlock() == null ? 0 : clocks.nanosOf(state.lastBlock()), state.lastBlock() != null);
     }
 
@@ -493,7 +622,8 @@ public final class HostLimiters {
         return new StoredHost(Math.max(1, learned.limit()), learned.ssthresh() == NONE ? null : learned.ssthresh(),
                 learned.ceiling() == NONE ? null : Math.max(1, learned.ceiling()),
                 learned.baselineNanos() < 0 ? null : Duration.ofNanos(learned.baselineNanos()), kept,
-                learned.blocked() ? clocks.wallOf(learned.lastBlockNanos()) : null, clocks.wall().instant());
+                Math.max(0, learned.blocks()), learned.blocked() ? clocks.wallOf(learned.lastBlockNanos()) : null,
+                clocks.wall().instant());
     }
 
     // what the store keeps of a host, as the health shows it: nothing in flight, no run
@@ -528,9 +658,12 @@ public final class HostLimiters {
      * Forgets every host that no run uses and no attempt is at, whatever it learned, and every host the store keeps:
      * a test starts from nothing.
      */
-    public synchronized void clear() {
-        gates.values().removeIf(gate -> gate.idle(Duration.ZERO));
-        HostStateStore from = store;
+    public void clear() {
+        HostStateStore from;
+        synchronized (this) {
+            gates.values().removeIf(gate -> gate.idle(Duration.ZERO));
+            from = store;
+        }
         from.hosts().forEach(from::delete);
     }
 }

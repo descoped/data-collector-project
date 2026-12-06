@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 
 /**
@@ -53,9 +54,10 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
      * @param idle          how long an idle host keeps its gate
      * @param waitForBlock  whether an attempt to a blocked host waits
      * @param blocksPerRun  the blocks of a host that end a run's work on it
-     * @param forget        how long after its last block the ceiling a block left rises again; zero is taken as the
-     *                      least there is
+     * @param forget        how long after its last block the ceiling a block left rises again, above zero (read with
+     *                      {@link #forget(String)})
      * @return the settings
+     * @throws IllegalArgumentException when the forget time is not above zero
      */
     public static LimitSettings of(Duration retryAfterMax, Duration coolDown, Duration idle, boolean waitForBlock,
                                    int blocksPerRun, Duration forget) {
@@ -65,9 +67,38 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
         Defaults defaults = new Defaults(standard.windows(),
                 new Defaults.Cuts(cuts.holdOver(), cuts.cutOver(), cuts.slow(), cuts.busy(), cuts.busyTold(),
                         positive(retryAfterMax), cuts.noise()),
-                new Defaults.Blocks(blocks.refusals(), positive(coolDown), positive(forget)),
+                new Defaults.Blocks(blocks.refusals(), positive(coolDown), forget),
                 standard.baselines(), standard.retries(), standard.jitter());
         return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun);
+    }
+
+    /**
+     * The key of the forget time in the configuration.
+     */
+    public static final String FORGET = "data.collector.limits.forget";
+
+    /**
+     * Reads the forget time of the configuration ({@code data.collector.limits.forget}): the one reading of it, for a
+     * run and for the server's store of host state alike.
+     *
+     * @param value the value, or {@code null} or blank when it is not set
+     * @return the time: an ISO-8601 duration above zero, 7 days when it is not set
+     * @throws IllegalArgumentException when it is not an ISO-8601 duration, or not above zero; the message names the
+     *                                  key, never the value
+     */
+    public static Duration forget(String value) {
+        if (value == null || value.isBlank()) {
+            return Defaults.STANDARD.blocks().forget();
+        }
+        try {
+            Duration forget = Duration.parse(value.strip());
+            if (!forget.isNegative() && !forget.isZero()) {
+                return forget;
+            }
+        } catch (DateTimeParseException _) {
+            // said below
+        }
+        throw new IllegalArgumentException(FORGET + " is not an ISO-8601 duration above zero, such as P7D");
     }
 
     /**

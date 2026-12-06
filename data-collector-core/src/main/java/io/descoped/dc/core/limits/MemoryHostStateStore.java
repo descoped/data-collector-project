@@ -100,6 +100,11 @@ public final class MemoryHostStateStore implements HostStateStore {
     }
 
     @Override
+    public synchronized int count() {
+        return forms.size();
+    }
+
+    @Override
     public synchronized int deleteStale(Instant writtenBefore, Instant now) {
         List<String> stale = new ArrayList<>();
         forms.forEach((host, form) -> {

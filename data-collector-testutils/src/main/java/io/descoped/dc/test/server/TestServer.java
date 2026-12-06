@@ -8,16 +8,32 @@ import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * A data collector server for tests, on a port of its own on localhost.
+ * <p>
+ * The test servers of a JVM start from nothing: when the first of them is made, the store of host state under
+ * {@code target/test-server} ({@code target/test-server/lmdb/_host-limits}, where the configuration of the tests puts
+ * it) is removed, so no block or learned limit of an earlier build holds. The servers after it in the JVM share what
+ * it keeps; a test of what outlives a restart gives its servers a directory of its own.
  */
 public class TestServer implements TestUriResolver {
 
     static final Logger LOG = LoggerFactory.getLogger(TestServer.class);
+
+    // the store of host state of the test servers, removed once per JVM
+    private static final Path HOST_STATE = Path.of("target", "test-server", "lmdb", "_host-limits");
+    private static final AtomicBoolean FIRST = new AtomicBoolean(true);
 
     private final DynamicConfiguration configuration;
 
@@ -32,6 +48,9 @@ public class TestServer implements TestUriResolver {
      * @param testServerServicePort the port, or {@code 0} for a free port that the system chooses when the server starts
      */
     public TestServer(DynamicConfiguration configuration, int testServerServicePort) {
+        if (FIRST.getAndSet(false)) {
+            removeHostState();
+        }
         // the test authenticator with a token of this server's own, unless the configuration names others
         String token = UUID.randomUUID().toString();
         DynamicConfiguration effective = DynamicConfiguration.builder()
@@ -54,6 +73,22 @@ public class TestServer implements TestUriResolver {
 
         application = UndertowApplication.initializeUndertowApplication(effective, testServerServicePort,
                 businessSslResourceProvider != null ? new BusinessSSLResourceSupplier(sslResourceSupplier) : null);
+    }
+
+    // removes the store of host state the test servers of an earlier JVM left
+    private static void removeHostState() {
+        Path directory = HOST_STATE.toAbsolutePath().normalize();
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The store of host state of the test servers cannot be removed: "
+                    + directory, e);
+        }
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.descoped.dc.server.db;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.server.recovery.PositionAndIdVersion;
@@ -11,11 +12,15 @@ import org.lmdbjava.Txn;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -24,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Reads the first and the last position of a topic's index.
@@ -89,6 +95,25 @@ public class SequenceDbHelper {
     public static Path topicDirectory(Path location, String topic) {
         // a valid name is one segment of letters, digits, '_', '.' and '-' that starts with a letter or digit
         return location.resolve(RawdataTopics.requireValid(topic));
+    }
+
+    /**
+     * The directories of the topics' indexes under the directory of the indexes: those whose name is a topic name
+     * ({@link ContentTopics}). A directory of another kind there, such as the store of host state
+     * ({@code _host-limits}), whose name no topic can have, is not one.
+     *
+     * @param location the directory of the indexes
+     * @return the directories, in the order the file system lists them
+     * @throws UncheckedIOException if the directory cannot be listed
+     */
+    public static List<Path> topicDirectories(Path location) {
+        try (Stream<Path> paths = Files.list(location)) {
+            return paths.filter(path -> path.toFile().isDirectory())
+                    .filter(path -> ContentTopics.isValid(path.getFileName().toString()))
+                    .toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**

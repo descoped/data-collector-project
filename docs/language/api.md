@@ -1028,7 +1028,7 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.limits.wait-for-block` | `false` | Whether a request to a blocked host waits until the block's cool-down ends, instead of failing at once. |
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it: each of its later requests to the host fails at once. |
 | `data.collector.limits.idle` | `PT10M` | How long the limiter keeps a host that no run uses in memory; what it learned is kept in the store of host state. |
-| `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left holds. |
+| `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left holds; above zero. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |

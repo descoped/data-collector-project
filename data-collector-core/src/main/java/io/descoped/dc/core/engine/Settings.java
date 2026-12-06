@@ -52,7 +52,6 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
     private static final String IDLE = "data.collector.limits.idle";
     private static final String WAIT_FOR_BLOCK = "data.collector.limits.wait-for-block";
     private static final String BLOCKS_PER_RUN = "data.collector.limits.blocks-per-run";
-    private static final String FORGET = "data.collector.limits.forget";
 
     /**
      * The settings of a configuration.
@@ -63,7 +62,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
      * @throws IllegalArgumentException when a duration is not an ISO-8601 duration of zero or more, or the first wait
      *                                  of the back-off is longer than its longest, or
      *                                  {@code data.collector.limits.wait-for-block} is not {@code true} or
-     *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1; the
+     *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1, or
+     *                                  {@code data.collector.limits.forget} is not above zero; the
      *                                  message names the key, never the value
      */
     static Settings of(ConfigurationMap configuration, Masking masking) {
@@ -78,7 +78,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 duration(configuration, IDLE, Duration.ofMinutes(10)),
                 bool(configuration, WAIT_FOR_BLOCK),
                 blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)),
-                duration(configuration, FORGET, Duration.ofDays(7)));
+                LimitSettings.forget(configuration.contains(LimitSettings.FORGET)
+                        ? configuration.get(LimitSettings.FORGET) : null));
         String userAgent = configuration.contains(USER_AGENT) && !configuration.get(USER_AGENT).isBlank()
                 ? configuration.get(USER_AGENT) : defaultUserAgent();
         return new Settings(

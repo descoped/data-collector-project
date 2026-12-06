@@ -7,11 +7,10 @@ import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.content.TopicClaims;
+import io.descoped.dc.server.db.SequenceDbHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -19,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 
 import static io.descoped.dc.server.db.SequenceDbHelper.getSequenceDatabaseLocation;
 
@@ -85,14 +83,7 @@ public class RecoveryService implements Service {
     }
 
     List<Path> getSequenceDatabaseList() {
-        Path dbLocation = getSequenceDatabaseLocation(configuration);
-        try {
-            try (Stream<Path> paths = Files.list(dbLocation)) {
-                return paths.filter(path -> path.toFile().isDirectory()).toList();
-            }
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return SequenceDbHelper.topicDirectories(getSequenceDatabaseLocation(configuration));
     }
 
     // whether a recovery of the topic is starting or running

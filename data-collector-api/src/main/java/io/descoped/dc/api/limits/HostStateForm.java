@@ -12,6 +12,8 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The form a {@link HostStateStore} keeps a {@link StoredHost} in: a small JSON object in UTF-8 whose field
@@ -19,7 +21,7 @@ import java.util.Optional;
  * <pre>
  * {"version":1,"limit":4,"ssthresh":4,"ceiling":2,"baselineNanos":12000000,
  *  "block":{"untilMillis":1765000000000,"why":"BLOCKED","reason":"a cf-mitigated header","count":1},
- *  "lastBlockMillis":1764999100000,"writtenMillis":1764999100000}
+ *  "blocks":1,"lastBlockMillis":1764999100000,"writtenMillis":1764999100000}
  * </pre>
  * A field that is not known is ignored, so a later dc may add one (the egress of a budget key, its leases) without a
  * new version; a change an older dc would read wrongly takes a new version, and a form of a version this dc does not
@@ -35,6 +37,8 @@ public final class HostStateForm {
 
     private static final Logger LOG = LoggerFactory.getLogger(HostStateForm.class);
     private static final ObjectMapper JSON = new ObjectMapper();
+    // the hosts whose kept state was logged as not read, so each is logged once per process; bounded as a store is
+    private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
 
     private static final String VERSION_FIELD = "version";
     private static final String LIMIT = "limit";
@@ -46,6 +50,7 @@ public final class HostStateForm {
     private static final String WHY = "why";
     private static final String REASON = "reason";
     private static final String COUNT = "count";
+    private static final String BLOCKS = "blocks";
     private static final String LAST_BLOCK = "lastBlockMillis";
     private static final String WRITTEN = "writtenMillis";
 
@@ -79,6 +84,9 @@ public final class HostStateForm {
             blockNode.put(REASON, block.reason());
             blockNode.put(COUNT, block.count());
         }
+        if (state.blocks() > 0) {
+            node.put(BLOCKS, state.blocks());
+        }
         if (state.lastBlock() != null) {
             node.put(LAST_BLOCK, state.lastBlock().toEpochMilli());
         }
@@ -92,7 +100,7 @@ public final class HostStateForm {
 
     /**
      * Reads a form. One of a version this dc does not read, or one it cannot parse, is logged at WARN by the host's
-     * name, and read as nothing.
+     * name, once per host in the process (a host listed again and again is not logged again), and read as nothing.
      *
      * @param host the host it is kept under, for the log
      * @param form the form
@@ -101,13 +109,17 @@ public final class HostStateForm {
     public static Optional<StoredHost> read(String host, byte[] form) {
         JsonNode node = parse(form);
         if (node == null) {
-            LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+            if (once(host)) {
+                LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+            }
             return Optional.empty();
         }
         int version = node.path(VERSION_FIELD).asInt(-1);
         if (version != VERSION) {
-            LOG.warn("The kept state of the host {} is of version {}, which this dc does not read: it is ignored",
-                    host, version);
+            if (once(host)) {
+                LOG.warn("The kept state of the host {} is of version {}, which this dc does not read: it is ignored",
+                        host, version);
+            }
             return Optional.empty();
         }
         try {
@@ -118,12 +130,19 @@ public final class HostStateForm {
                     required(blockNode, COUNT).asInt());
             return Optional.of(new StoredHost(required(node, LIMIT).asInt(), integer(node, SSTHRESH),
                     integer(node, CEILING), node.hasNonNull(BASELINE) ? Duration.ofNanos(node.get(BASELINE).asLong())
-                    : null, block, node.hasNonNull(LAST_BLOCK) ? Instant.ofEpochMilli(node.get(LAST_BLOCK).asLong())
+                    : null, block, node.path(BLOCKS).asInt(0), node.hasNonNull(LAST_BLOCK) ? Instant.ofEpochMilli(node.get(LAST_BLOCK).asLong())
                     : null, Instant.ofEpochMilli(required(node, WRITTEN).asLong())));
         } catch (IllegalArgumentException | DateTimeException _) {
-            LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+            if (once(host)) {
+                LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+            }
             return Optional.empty();
         }
+    }
+
+    // whether a host's state not read is to be logged: the first time in the process
+    private static boolean once(String host) {
+        return LOGGED.size() < HostStateStore.HOSTS_KEPT && LOGGED.add(host);
     }
 
     /**

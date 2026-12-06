@@ -15,17 +15,19 @@ import java.util.Objects;
  *                  rises again after {@code data.collector.limits.forget} without a block
  * @param baseline  the host's own latency (the lowest median of a window), or {@code null} when none was measured
  * @param block     the block in force when it was written, or {@code null}
+ * @param blocks    the blocks of the host so far (that dc remembers), 0 or more: the next block is the one after them,
+ *                  also after a restart and after the block in force ended
  * @param lastBlock when the host last blocked dc, or {@code null} when it never did (that dc remembers)
  * @param written   when it was written
  */
-public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration baseline, Block block,
+public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration baseline, Block block, int blocks,
                          Instant lastBlock, Instant written) {
 
     /**
      * Checks the state.
      *
      * @throws NullPointerException     when the time written is {@code null}
-     * @throws IllegalArgumentException when a number is under 1 or the baseline is negative
+     * @throws IllegalArgumentException when a number is under 1 (the blocks under 0) or the baseline is negative
      */
     public StoredHost {
         Objects.requireNonNull(written, "written");
@@ -37,6 +39,9 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
         }
         if (ceiling != null && ceiling < 1) {
             throw new IllegalArgumentException("A kept ceiling is at least 1, not " + ceiling);
+        }
+        if (blocks < 0) {
+            throw new IllegalArgumentException("The kept blocks of a host are 0 or more, not " + blocks);
         }
         if (baseline != null && baseline.isNegative()) {
             throw new IllegalArgumentException("A kept baseline is not negative: " + baseline);
@@ -54,12 +59,12 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
     }
 
     /**
-     * The same state without its block.
+     * The same state without its block; the count of the host's blocks stays.
      *
      * @return the state
      */
     public StoredHost withoutBlock() {
-        return new StoredHost(limit, ssthresh, ceiling, baseline, null, lastBlock, written);
+        return new StoredHost(limit, ssthresh, ceiling, baseline, null, blocks, lastBlock, written);
     }
 
     /**
@@ -68,7 +73,7 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
      * @return the state
      */
     public StoredHost withoutCeiling() {
-        return new StoredHost(limit, ssthresh, null, baseline, block, lastBlock, written);
+        return new StoredHost(limit, ssthresh, null, baseline, block, blocks, lastBlock, written);
     }
 
     /**
@@ -78,7 +83,7 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
      * @return the state
      */
     public StoredHost writtenAt(Instant time) {
-        return new StoredHost(limit, ssthresh, ceiling, baseline, block, lastBlock, time);
+        return new StoredHost(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, time);
     }
 
     /**

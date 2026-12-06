@@ -373,31 +373,39 @@ dry run shows.
 **What the host limiter keeps.** What it learned of a host and a block outlive the gate, the run and a restart of the
 server in a `HostStateStore` (`io.descoped.dc.api.limits`, with `StoredHost`, the state kept, and `HostStateForm`, the
 versioned form every store keeps it in). The state is the limit, `ssthresh`, the ceiling a block left, the latency
-baseline, a block in force (until, why in dc's words, its count), when the host last blocked dc and when it was
-written; the key is the host name, and nothing of a request or a run is kept (no URL, header or body, no count in
+baseline, a block in force (until, why in dc's words, its count), the host's blocks so far, when the host last
+blocked dc and when it was written; the key is the host name, and nothing of a request or a run is kept (no URL, header or body, no count in
 flight, window, waiter or pause). The form is JSON with a `version` (1); a field that is not known is ignored, so a
 later dc may add one (the egress and leases of several instances) without a new version, and a version this dc does not
-read is ignored and logged by the host's name, never a failure. A store is bounded (`data.collector.limits.hosts-kept`,
+read is ignored and logged by the host's name (once per host in the process, so a listing does not log it again),
+never a failure. A store is bounded (`data.collector.limits.hosts-kept`,
 the host written longest ago dropped first) and safe for threads; its contract is `HostStateStoreContract`
 (data-collector-testutils), which both stores pass. `HostLimiters` keeps its store: `MemoryHostStateStore` by default
 (a worker built alone, tests, samples), the server's `LmdbHostStateStore` (`local`) once `HostStateComponent` gives it
 when the application is made (`HostLimits.useStore`; released when the server stops, after every gate's state is
-written and the gates no task uses are dropped). The registry reads a host's state when it makes its gate, under its
-own lock, so no gate is made from a state being cleared; the gate starts where it was (`Controller.restored`: the
+written and the gates no task uses are dropped). No call of the store is made under the registry's lock, so a slow
+store holds no run on another host: the registry reads a host's state before it takes the lock, and drops what it read
+when another run made the gate meanwhile; a state handed to be written (a dropped gate's, a cleared block's) is held
+by the registry until it is written, so a gate made meanwhile starts from it and not from the store; the gates found
+idle are written, and the store swept, after the lock is released. The gate starts where it was (`Controller.restored`: the
 limit within the caps and the ceiling, slow start while it is under `ssthresh`, the baseline, a block in force until
-its time), and a text's `start with` counts only when nothing is kept. Each answer's pass, when it closes, writes
+its time, and the count of its blocks, so the next block after a restart counts on), and a text's `start with` counts
+only when nothing is kept. Each answer's pass, when it closes, writes
 through `HostLimiters.answered`: at once on a block (so before the request that met it fails, which happens after its
 pass is closed), else at most once a minute when the state changed; also on a clear and when a gate is dropped. The
 gate hands a snapshot under its lock (`Gate.toKeep`) and the registry writes it outside it, one write of a gate at a
 time in the order taken (`Gate.writing`), never on the way of an attempt's start. What is read is fresh: a block past
-its time is dropped; the ceiling rises again `data.collector.limits.forget` (7 days) after the last block, when read
-and in memory (`Controller` forgets it as time passes); a host not written for twice that long with no block in force
+its time is dropped (the count of blocks stays); the ceiling rises again `data.collector.limits.forget` (7 days) after
+the last block, when read and in memory (`Controller` forgets it as time passes). The registry's forget time is the
+server's, given with its store and read by the one parser of the key (`LimitSettings.forget`); a run's settings never
+replace it; a host not written for twice that long with no block in force
 is forgotten, when read and by a sweep of the store at most once an hour. A store that fails is logged at WARN by the
 host's name and the kind of failure, and counted (`host-state-store` in the health); the limiter goes on in memory.
-The LMDB store is one environment in `_host-limits` under the directory of the indexes (no topic can have that name),
-one database `host-limits`; every read and write runs on one platform thread of its own (an LMDB transaction is tied to
+The health counts the store's hosts without reading them (`HostStateStore.count`). The LMDB store is one environment in
+`_host-limits` under the directory of the indexes (no topic can have that name, and the recovery and the integrity
+check list only the directories named as topics, `SequenceDbHelper.topicDirectories`), one database `host-limits`; every read and write runs on one platform thread of its own (an LMDB transaction is tied to
 its thread, and a virtual thread may change carriers), each save, delete and sweep one committed transaction; a
-directory is opened once in a process. It is opened when the server starts, and one that cannot be opened fails the
+directory is opened once in a process, and a second server on it gets it with the first's settings. It is opened when the server starts, and one that cannot be opened fails the
 start. Several instances of dc on one host (one budget per host and egress, leased shares) are a later step: nothing in
 the store assumes one instance.
 

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,8 +39,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a task meets a block; the server is stopped and started again on the same LMDB directory; the operator sees the
  * block kept; a new task on the host fails at once, saying so and when the block ends, and sends nothing; after
  * DELETE /limits/<host> the next task probes the host and completes. A ceiling a block left survives the restart and
- * rises again after the forget time (a short one in the test's configuration). The source is durable.test, a host no
- * other test sends to, mapped to the scripted source of the server under test.
+ * rises again after the forget time (a short one in the test's configuration). The store's directory, beside the
+ * topics' indexes, is no topic: neither GET /recovery nor GET /check-integrity lists it. The source is durable.test, a
+ * host no other test sends to, mapped to the scripted source of the server under test.
  */
 class HostStateRestartTest {
 
@@ -123,6 +125,27 @@ class HostStateRestartTest {
                   }
                 }
                 """.formatted(id, id, HOST);
+    }
+
+    // the store's directory has a name no topic can have: the recovery and the integrity check list the topics alone
+    @Test
+    @Timeout(60)
+    void thatTheStoreIsNoTopicOfTheRecoveryOrTheIntegrityCheck() throws IOException {
+        Files.createDirectories(location.resolve("a-topic"));
+        start(Map.of());
+        assertTrue(Files.isDirectory(location.resolve("_host-limits")), "the store is open beside the indexes");
+
+        ResponseHelper<String> recovery = client.get("/recovery");
+        assertEquals(200, recovery.response().statusCode());
+        List<String> listed = new ArrayList<>();
+        json(recovery.body()).forEach(topic -> listed.add(topic.asText()));
+        assertEquals(List.of("a-topic"), listed, recovery.body());
+
+        ResponseHelper<String> integrity = client.get("/check-integrity");
+        assertEquals(200, integrity.response().statusCode());
+        List<String> jobs = new ArrayList<>();
+        json(integrity.body()).forEach(job -> jobs.add(job.path("topic").asText()));
+        assertEquals(List.of("a-topic"), jobs, integrity.body());
     }
 
     private Optional<JsonNode> host() {

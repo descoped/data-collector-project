@@ -65,6 +65,14 @@ public interface HostStateStore extends AutoCloseable {
     List<String> hosts();
 
     /**
+     * The hosts the store keeps a state of, also those in a form this dc does not read, counted without reading
+     * them.
+     *
+     * @return the count
+     */
+    int count();
+
+    /**
      * Forgets every host whose state was written before a time and holds no block in force now. A state in a form
      * this dc does not read is kept: a later dc may read it.
      *

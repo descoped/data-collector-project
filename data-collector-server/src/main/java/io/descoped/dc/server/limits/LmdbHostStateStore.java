@@ -80,7 +80,9 @@ public final class LmdbHostStateStore implements HostStateStore {
 
     /**
      * Opens the store of a configuration, or joins the one open on its directory in this process. A store that cannot
-     * be opened fails: the server does not start without it.
+     * be opened fails: the server does not start without it. A server that joins a store open on its directory gets
+     * it with the settings of the server that opened it ({@code data.collector.limits.hosts-kept} and
+     * {@code data.collector.integrityCheck.dbSizeInMb}); its own are checked, not used.
      *
      * @param configuration the configuration
      * @return the store, which the caller closes
@@ -212,6 +214,15 @@ public final class LmdbHostStateStore implements HostStateStore {
             }
             hosts.sort(null);
             return hosts;
+        });
+    }
+
+    @Override
+    public int count() {
+        return onThread(() -> {
+            try (Txn<ByteBuffer> txn = environment.env().txnRead()) {
+                return (int) Math.min(Integer.MAX_VALUE, db.stat(txn).entries);
+            }
         });
     }
 

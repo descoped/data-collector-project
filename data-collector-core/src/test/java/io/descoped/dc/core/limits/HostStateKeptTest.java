@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -27,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the same store stands for a restart of the server. A block is written before the request that met it fails, and
  * holds after a restart until its time or its clear; what was learned starts the host where it was, and a ceiling
  * rises again after the forget time; learning is written at most once a minute, and when a gate is dropped; a store
- * that fails neither fails a run nor stops the limiter.
+ * that fails neither fails a run nor stops the limiter; a slow store holds no run on another host.
  */
 class HostStateKeptTest {
 
@@ -42,6 +44,72 @@ class HostStateKeptTest {
         void advance(Duration duration) {
             nanos.addAndGet(duration.toNanos());
             wall.set(wall.get().plus(duration));
+        }
+    }
+
+    // a store in memory whose every call for one host waits until it is let go
+    static final class Slow implements HostStateStore {
+        final MemoryHostStateStore kept = new MemoryHostStateStore();
+        final String host;
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch go = new CountDownLatch(1);
+
+        Slow(String host) {
+            this.host = host;
+        }
+
+        @Override
+        public String name() {
+            return "slow";
+        }
+
+        @Override
+        public Optional<StoredHost> load(String host) {
+            hold(host);
+            return kept.load(host);
+        }
+
+        @Override
+        public void save(String host, StoredHost state) {
+            hold(host);
+            kept.save(host, state);
+        }
+
+        @Override
+        public boolean delete(String host) {
+            hold(host);
+            return kept.delete(host);
+        }
+
+        @Override
+        public List<String> hosts() {
+            return kept.hosts();
+        }
+
+        @Override
+        public int count() {
+            return kept.count();
+        }
+
+        @Override
+        public int deleteStale(Instant writtenBefore, Instant now) {
+            return kept.deleteStale(writtenBefore, now);
+        }
+
+        @Override
+        public void close() {
+            kept.close();
+        }
+
+        private void hold(String called) {
+            if (called.equals(host)) {
+                entered.countDown();
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
     }
 
@@ -85,6 +153,12 @@ class HostStateKeptTest {
         public List<String> hosts() {
             fail();
             return kept.hosts();
+        }
+
+        @Override
+        public int count() {
+            fail();
+            return kept.count();
         }
 
         @Override
@@ -215,6 +289,91 @@ class HostStateKeptTest {
             assertEquals(2, state.ceiling(), "the ceiling the block left holds");
             assertTrue(state.limit() <= 2, "within it: " + state.limit());
         }
+    }
+
+    // the count of a host's blocks outlives a restart and the end of the block: the next block is the second
+    @Test
+    @Timeout(30)
+    void thatTheCountOfBlocksOutlivesARestart() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        Time time = new Time();
+        HostLimiters before = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = GateTest.run(before, 4, settings(Duration.ofDays(7)), new GateTest.Recorded())) {
+            answer(limits, time, Outcome.BLOCKED, "a cf-mitigated header");
+            assertEquals(1, before.host(HOST).orElseThrow().block().count());
+        }
+        assertEquals(1, store.load(HOST).orElseThrow().blocks());
+
+        time.advance(Duration.ofMinutes(16));
+        HostLimiters after = new HostLimiters(time.clocks, store);
+        assertNull(after.host(HOST).orElseThrow().block(), "the block ended");
+        try (RunLimits limits = GateTest.run(after, 4, settings(Duration.ofDays(7)), new GateTest.Recorded())) {
+            answer(limits, time, Outcome.BLOCKED, "a cf-mitigated header");
+            assertEquals(2, after.host(HOST).orElseThrow().block().count(), "the second block of the host");
+        }
+        StoredHost kept = store.load(HOST).orElseThrow();
+        assertEquals(2, kept.blocks());
+        assertEquals(2, kept.block().count());
+    }
+
+    // the forget time is the registry's, given with its store: a run's settings never replace it
+    @Test
+    @Timeout(30)
+    void thatARunsForgetTimeDoesNotReplaceTheRegistrys() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        Time time = new Time();
+        HostLimiters before = new HostLimiters(time.clocks, store);
+        before.useStore(store, Duration.ofDays(7));
+        try (RunLimits limits = GateTest.run(before, 4, settings(Duration.ofDays(7)), new GateTest.Recorded())) {
+            answer(limits, time, Outcome.BLOCKED, "a cf-mitigated header");
+        }
+        time.advance(Duration.ofDays(2));
+        HostLimiters after = new HostLimiters(time.clocks, store);
+        after.useStore(store, Duration.ofDays(7));
+        try (RunLimits other = RunLimits.of(after, java.util.Map.of(), 4, settings(Duration.ofHours(1)),
+                new GateTest.Recorded())) {
+            other.enter("https://other.test/").close();
+        }
+        assertEquals(2, after.host(HOST).orElseThrow().ceiling(), "kept: two days is within the registry's week");
+    }
+
+    // no call of the store is made under the registry's lock: a run that waits for the store on one host holds no run
+    // on another
+    @Test
+    @Timeout(30)
+    void thatASlowStoreHoldsNoRunOnAnotherHost() throws Exception {
+        Slow store = new Slow("slow.test");
+        Time time = new Time();
+        HostLimiters registry = new HostLimiters(time.clocks, store);
+        LimitSettings settings = settings(Duration.ofDays(7));
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread slow = Thread.ofVirtual().start(() -> {
+            try (RunLimits limits = RunLimits.of(registry, java.util.Map.of(), 4, settings, new GateTest.Recorded())) {
+                limits.enter("https://slow.test/").close();
+            } catch (Throwable e) {
+                failure.set(e);
+            }
+        });
+        assertTrue(store.entered.await(10, TimeUnit.SECONDS), "the run on slow.test waits for the store");
+        CountDownLatch other = new CountDownLatch(1);
+        Thread fast = Thread.ofVirtual().start(() -> {
+            try (RunLimits limits = RunLimits.of(registry, java.util.Map.of(), 4, settings, new GateTest.Recorded())) {
+                limits.enter("https://fast.test/").close();
+                other.countDown();
+            } catch (Throwable e) {
+                failure.set(e);
+            }
+        });
+        boolean joined = other.await(10, TimeUnit.SECONDS);
+        assertTrue(slow.isAlive(), "the run on slow.test still waits for the store");
+        assertEquals(List.of("fast.test"), registry.hosts().stream().map(HostState::host).toList(),
+                "the registry answers while the store is held");
+        store.go.countDown();
+        slow.join();
+        fast.join();
+        assertTrue(joined, "the run on fast.test joined its host while the store held slow.test");
+        assertNull(failure.get());
+        assertEquals(List.of("fast.test", "slow.test"), registry.hosts().stream().map(HostState::host).toList());
     }
 
     @Test

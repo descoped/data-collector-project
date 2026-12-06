@@ -3,6 +3,7 @@ package io.descoped.dc.core.health;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
+import io.descoped.dc.core.limits.LimitSettings;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,10 +58,29 @@ public final class HostLimits {
     }
 
     /**
-     * Gives the limiter the store it keeps what it learns in, until it is released.
+     * The key of the forget time in the configuration: how long after its last block a ceiling rises again.
+     */
+    public static final String FORGET = LimitSettings.FORGET;
+
+    /**
+     * Reads the forget time ({@code data.collector.limits.forget}) as a run reads it: the one reading of it.
+     *
+     * @param value the value, or {@code null} or blank when it is not set
+     * @return the time: an ISO-8601 duration above zero, 7 days when it is not set
+     * @throws IllegalArgumentException when it is not an ISO-8601 duration above zero; the message names the key,
+     *                                  never the value
+     */
+    public static Duration forget(String value) {
+        return LimitSettings.forget(value);
+    }
+
+    /**
+     * Gives the limiter the store it keeps what it learns in, until it is released, and the forget time that holds
+     * for what it keeps: the server's, which a run's settings never replace.
      *
      * @param store  the store
-     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget})
+     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget}, read
+     *               with {@link #forget(String)})
      */
     public static void useStore(HostStateStore store, Duration forget) {
         HostLimiters.shared().useStore(store, forget);
