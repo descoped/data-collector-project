@@ -74,21 +74,21 @@ public final class LanguageFeatures {
         for (String name : languages.names()) {
             byName.put(name, queryLanguage(languages.find(name)));
         }
-        for (Map.Entry<String, FeatureVersion> provider : functions.versions().entrySet()) {
-            String name = provider.getKey();
+        for (FunctionProviders.Described provider : functions.described()) {
+            String name = provider.name();
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("A query language and a function provider give the name '" + name
                         + "': a feature has one name");
             }
-            byName.put(name, functions(name, provider.getValue(), functions));
+            byName.put(name, functions(provider, functions));
         }
-        for (Map.Entry<String, FeatureVersion> provider : signers.versions().entrySet()) {
-            String name = provider.getKey();
+        for (SignerProviders.Described provider : signers.described()) {
+            String name = provider.name();
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("A signer provider and a query language or a function provider give"
                         + " the name '" + name + "': a feature has one name");
             }
-            byName.put(name, signers(name, provider.getValue(), signers));
+            byName.put(name, signers(provider, signers));
         }
         return new LanguageFeatures(byName);
     }
@@ -206,25 +206,27 @@ public final class LanguageFeatures {
                         language.takesBindings(), language.splits()), codes);
     }
 
-    private static Feature functions(String name, FeatureVersion version, FunctionProviders functions) {
+    private static Feature functions(FunctionProviders.Described provider, FunctionProviders functions) {
+        String name = provider.name();
         List<FeatureFunction> schema = new ArrayList<>();
         functions.schema(name).forEach((function, provided) -> schema.add(function(function, provided)));
         List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
                 new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
                         + " function takes."));
-        return Feature.functions(name, version(version), functions.meaning(name),
+        return Feature.functions(name, version(provider.version()), provider.meaning(),
                 schema, codes);
     }
 
-    private static Feature signers(String name, FeatureVersion version, SignerProviders signers) {
+    private static Feature signers(SignerProviders.Described provider, SignerProviders signers) {
+        String name = provider.name();
         List<FeatureSigner> schema = new ArrayList<>();
         signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
         List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
                 new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
                         + " one it does not take."));
-        return Feature.signers(name, version(version), signers.meaning(name), schema,
+        return Feature.signers(name, version(provider.version()), provider.meaning(), schema,
                 codes);
     }
 

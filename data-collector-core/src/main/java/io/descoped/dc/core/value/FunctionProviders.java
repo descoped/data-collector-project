@@ -156,27 +156,6 @@ public final class FunctionProviders {
         return byName.containsKey(provider);
     }
 
-    /**
-     * The version of a provider, as a feature of the language.
-     *
-     * @param provider the name of the provider
-     * @return the version, or {@code null} when there is no such provider
-     */
-    public FeatureVersion version(String provider) {
-        Provider found = byName.get(provider);
-        return found == null ? null : found.version();
-    }
-
-    /**
-     * What a provider's functions are for.
-     *
-     * @param provider the name of the provider
-     * @return the text, or {@code null} when there is no such provider
-     */
-    public String meaning(String provider) {
-        Provider found = byName.get(provider);
-        return found == null ? null : found.meaning();
-    }
 
     /**
      * The names of the providers, sorted.
@@ -188,14 +167,24 @@ public final class FunctionProviders {
     }
 
     /**
-     * The version of each provider, by its name, sorted by name: every provider has one.
+     * Each provider as a feature of the language: its name, its version and what its functions are for, sorted by name.
      *
-     * @return the versions
+     * @return the providers
      */
-    public Map<String, FeatureVersion> versions() {
-        Map<String, FeatureVersion> versions = new LinkedHashMap<>();
-        byName.forEach((name, provider) -> versions.put(name, provider.version()));
-        return Collections.unmodifiableMap(versions);
+    public List<Described> described() {
+        List<Described> described = new ArrayList<>();
+        byName.forEach((name, provider) -> described.add(new Described(name, provider.version(), provider.meaning())));
+        return List.copyOf(described);
+    }
+
+    /**
+     * A provider as a feature of the language.
+     *
+     * @param name    the name of the provider
+     * @param version its version
+     * @param meaning what its functions are for
+     */
+    public record Described(String name, FeatureVersion version, String meaning) {
     }
 
     /**
