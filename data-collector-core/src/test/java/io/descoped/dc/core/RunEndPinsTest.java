@@ -136,6 +136,17 @@ class RunEndPinsTest {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
     }
 
+    // the store, but that the publish to the topic that holds the position stops the run first, then publishes
+    static ContentStore stoppingAt(ContentStore store, String topic, String position, Runnable stop) {
+        return proxy(ContentStore.class, (proxy, method, args) -> {
+            if ("publish".equals(method.getName()) && topic.equals(args[0])
+                    && List.of((String[]) args[1]).contains(position)) {
+                stop.run();
+            }
+            return invoke(method, store, args);
+        });
+    }
+
     static Object invoke(Method method, Object target, Object[] args) throws Throwable {
         try {
             return method.invoke(target, args);

@@ -8,6 +8,7 @@ import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -223,6 +224,9 @@ final class CaseSource {
         Kind kind = fault.kind();
         if (kind == Kind.PAGE_OF_FAILURES && shape.pageOf(position) == fault.at()) {
             return Answer.text(REFUSED, "Refused");
+        }
+        if (kind == Kind.STOP_AT_PUBLISH && position == fault.at() - 1) {
+            return documentOf(position, 200, null).after(Duration.ofMillis(fault.count()));
         }
         if (fault.at() != position) {
             return null;

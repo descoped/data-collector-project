@@ -38,6 +38,7 @@ final class Page implements Slot.Owner {
     private final Object value;
     private final boolean committed;
     private final Listener listener;
+    private final Slot gate;
     private volatile Fetched fetched;
     private volatile int expected;
     private volatile boolean endOfStream;
@@ -47,6 +48,7 @@ final class Page implements Slot.Owner {
     private volatile boolean stepsDone;
     // read and written by the thread of the feed alone
     private boolean stepsTold;
+    private Slot following;
     private volatile boolean complete;
     private volatile Throwable failure;
 
@@ -59,10 +61,25 @@ final class Page implements Slot.Owner {
      * @param listener  told what happens to the page
      */
     Page(Map<String, Object> variables, Object value, boolean committed, Listener listener) {
+        this(variables, value, committed, listener, null);
+    }
+
+    /**
+     * A page of a feed whose entries wait for the page before it.
+     *
+     * @param variables the variables the page started with, without its paging value
+     * @param value     its paging value
+     * @param committed whether an earlier run completed and kept the page last, so that the feed resumed at it
+     * @param listener  told what happens to the page
+     * @param gate      the slot that holds the page's entries back until the page before it is complete
+     *                  ({@link StreamWriter#gate()}), or {@code null} when nothing holds them back
+     */
+    Page(Map<String, Object> variables, Object value, boolean committed, Listener listener, Slot gate) {
         this.variables = variables;
         this.value = value;
         this.committed = committed;
         this.listener = listener;
+        this.gate = gate;
     }
 
     /**
@@ -91,6 +108,29 @@ final class Page implements Slot.Owner {
      */
     boolean isCommitted() {
         return committed;
+    }
+
+    /**
+     * The slot that holds the page's entries back until the page before it is complete.
+     *
+     * @return the slot, or {@code null} when nothing holds them back
+     */
+    Slot gate() {
+        return gate;
+    }
+
+    /**
+     * The gate of the page after this one, which the feed opens when this page is complete.
+     *
+     * @return the gate, or {@code null} when no page after it waits for it
+     */
+    Slot following() {
+        return following;
+    }
+
+    // the feed asked for the page after this one before this one was complete: its entries wait for this page
+    void following(Slot nextGate) {
+        this.following = nextGate;
     }
 
     Fetched fetched() {

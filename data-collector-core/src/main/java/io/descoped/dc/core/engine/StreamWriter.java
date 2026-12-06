@@ -22,6 +22,13 @@ import java.util.Map;
  * still buffered is the worker's to discard. A page document goes to the page topic at once, when its feed keeps it.
  * Each release that holds a stored position is told, in the order of the stream, with its first and last stored
  * position.
+ * <p>
+ * The entries of a page that a feed read ahead come after a gate ({@link #gate()}), a slot that stores nothing and is
+ * done when the feed opens it ({@link #open(Slot)}): once the page before is complete, and its mark is kept when the
+ * feed keeps it. So no entry of a page is published before the mark of the page before it, the stream is never more
+ * than one page past the last page mark, and the resume of a stopped run finds the topic's last position in the first
+ * page it reads ({@link CommittedPositions}). Only the page boundary waits: the entries of a page are published as
+ * they are done, and the pages after it are still read ahead.
  */
 final class StreamWriter {
 
@@ -48,11 +55,15 @@ final class StreamWriter {
      *
      * @param positions the items' positions, in the page's order
      * @param owner     told when slots of the page are released, or {@code null}
+     * @param gate      the gate that holds them back, put before them, or {@code null}
      * @return the slots, in the same order
      */
-    List<Slot> expect(List<String> positions, Slot.Owner owner) {
+    List<Slot> expect(List<String> positions, Slot.Owner owner, Slot gate) {
         List<Slot> made = new ArrayList<>(positions.size());
         synchronized (lock) {
+            if (gate != null) {
+                slots.add(gate);
+            }
             for (String position : positions) {
                 Slot slot = new Slot(position, owner);
                 slots.add(slot);
@@ -60,6 +71,28 @@ final class StreamWriter {
             }
         }
         return made;
+    }
+
+    /**
+     * A gate: a slot that stores nothing and holds back the slots after it until it is opened.
+     *
+     * @return the gate
+     */
+    static Slot gate() {
+        return new Slot(null, null);
+    }
+
+    /**
+     * Opens a gate, and writes every done slot at the head of the stream; a gate opened before the slots it holds
+     * back are made holds nothing back.
+     *
+     * @param gate the gate
+     * @throws IllegalStateException if a publish was refused before
+     * @throws TerminationException  when the run was stopped: nothing is written after a stop
+     * @throws RuntimeException      the store's failure when it refuses this publish
+     */
+    void open(Slot gate) {
+        done(gate);
     }
 
     /**

@@ -8,7 +8,6 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
@@ -150,8 +149,12 @@ final class CaseRunner {
         AtomicReference<Worker> worker = new AtomicReference<>();
         CaseSource answers = new CaseSource(generated.shape(), fault, () -> worker.get().terminate());
         source.script(answers::answer);
-        ContentStore target = fault.kind() == Kind.STORE_REFUSES
-                ? RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at())) : store;
+        ContentStore target = switch (fault.kind()) {
+            case STORE_REFUSES -> RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at()));
+            case STOP_AT_PUBLISH -> RunEndPinsTest.stoppingAt(store, CaseText.TOPIC, String.valueOf(fault.at()),
+                    () -> worker.get().terminate());
+            default -> store;
+        };
         boolean streams = generated.shape().split() == Split.STREAM;
         Set<Path> before = streams ? LeftBehindFiles.snapshot() : Set.of();
         AtomicReference<String> status = new AtomicReference<>();

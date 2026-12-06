@@ -51,6 +51,11 @@ final class CaseGenerator {
     static final int MOST_ENTRIES = 12;
 
     /**
+     * The share, in percent, of the cases with a fault whose fault is a stop at a publish.
+     */
+    static final int PUBLISH_STOPS = 15;
+
+    /**
      * The seed of the default run of cases.
      */
     static final long SEED = 1;
@@ -67,6 +72,7 @@ final class CaseGenerator {
 
     private final SplittableRandom random;
     private final SplittableRandom limits;
+    private final SplittableRandom publishStops;
 
     /**
      * The seed of this run of cases: {@code -Dcomparison.seed}, or {@link #SEED}.
@@ -103,6 +109,7 @@ final class CaseGenerator {
     private CaseGenerator(long seed, int number) {
         this.random = new SplittableRandom(seed * 0x9E3779B97F4A7C15L + number);
         this.limits = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0xC2B2AE3D27D4EB4FL);
+        this.publishStops = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0x165667B19E3779F9L);
     }
 
     /**
@@ -117,7 +124,12 @@ final class CaseGenerator {
         CaseShape shape = generator.shape();
         CaseFault fault = CaseFault.NONE;
         if (generator.random.nextBoolean()) {
-            Kind kind = Kind.values()[1 + generator.random.nextInt(Kind.values().length - 1)];
+            Kind kind = Kind.values()[1 + generator.random.nextInt(Kind.STOP_AT_PUBLISH.ordinal() - 1)];
+            // a stop at a publish comes from a random of its own, so the cases it does not take are as they were
+            // before it
+            if (generator.publishStops.nextInt(100) < PUBLISH_STOPS) {
+                kind = Kind.STOP_AT_PUBLISH;
+            }
             shape = CaseFaults.prepare(shape, kind, generator.random);
             fault = CaseFaults.place(shape, kind, generator.random);
         }
