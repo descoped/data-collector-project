@@ -359,6 +359,23 @@ source's, and a request that waits for its place holds nothing of the source's; 
 send within it (so with `at most 2 at once` and a slow rate, a waiting attempt keeps its place until its time). Every wait is on the thread of the request and ends
 on its interrupt, so a stop ends them at once. A dry run has no limits.
 
+**The host limiter's controller.** `io.descoped.dc.core.limits` (not exported) holds the decisions of the host limiter
+that is to replace `HostLimits`: how hard dc presses one host. Nothing calls it yet; the gate that hands out places and
+waits comes next. `Controller` is a pure state machine with no threads, no clock and no I/O of its own: it is told each
+answer (`Sample`: when it was sent and its first byte came, its `Outcome`, a `Retry-After`, the attempts in flight and
+the generation when it was sent) and that time passed, with the time as a value, and answers with a `Decision`: the
+attempts at once (L), the spacing between two starts, a pause and a block, always within the `Caps` (what the text
+declares, a `crawl-delay`, a ceiling remembered for the host). It starts from 1 in slow start (`probing`), at the
+declared `at most n at once` (`declared`), or at a number it keeps as its ceiling (`startingAt`). L doubles per clean
+window of answers, then grows by 1, only while at least L/2 were in flight; a window cuts L at most once, by its
+strongest answer (`BUSY` x 0.7, `BUSY_TOLD` x 0.5 and a pause until its `Retry-After`, a window slower than twice the
+baseline latency x 0.9), and an answer to an attempt sent before the last cut never cuts again. A challenge, or three
+refusals in a window from a host that answered before, is a block: no start for the cool-down, then 1 at once under a
+ceiling of half the L at the block; the second block is the last. Starts are spaced by the median latency over L (or
+the caps' spacing, the longer), with 10 % jitter either way from a seeded random. The baseline is the lowest median of
+the last 5 minutes, measured again with at most 2 in flight when it was not refreshed for a minute; the retry budget
+is a tenth of the host's answers in 2 minutes plus 3. Every constant is in `Defaults`, with its source.
+
 The parts of the engine, each in a class of its own:
 
 | Class | Does |
