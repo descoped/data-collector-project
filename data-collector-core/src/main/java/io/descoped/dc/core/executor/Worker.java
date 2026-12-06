@@ -917,11 +917,10 @@ public class Worker {
             if (model.source() != null && model.source().signer() != null) {
                 return true;
             }
-            boolean functions = model.functions().values().stream().anyMatch(function -> switch (function) {
+            return model.functions().values().stream().anyMatch(function -> switch (function) {
                 case io.descoped.dc.api.model.Request request -> request.signer() != null;
                 case io.descoped.dc.api.model.Feed feed -> feed.signer() != null;
             });
-            return functions;
         }
 
         private void configureClient() {
@@ -930,8 +929,8 @@ public class Worker {
                 Client.Version httpVersion = Client.Version.valueOf(configurationMap.get("data.collector.http.version").toUpperCase());
                 clientBuilder.version(httpVersion);
             }
-            if (configurationMap.contains("data.collector.http.followRedirects")) {
-                Client.Redirect redirectPolicy = Client.Redirect.valueOf(configurationMap.get("data.collector.http.followRedirects").toUpperCase());
+            if (configurationMap.contains(HTTP_FOLLOW_REDIRECTS)) {
+                Client.Redirect redirectPolicy = Client.Redirect.valueOf(configurationMap.get(HTTP_FOLLOW_REDIRECTS).toUpperCase());
                 clientBuilder.followRedirects(redirectPolicy);
             }
 

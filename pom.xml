@@ -191,7 +191,7 @@
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
-                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41</sonar.issue.ignore.multicriteria>
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42</sonar.issue.ignore.multicriteria>
                 <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
                 <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
                 <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
@@ -297,6 +297,9 @@
                 <!-- The cast is what refuses a document whose top is not an object: jq reads an object (ErrorPinsTest) -->
                 <sonar.issue.ignore.multicriteria.e41.ruleKey>java:S1905</sonar.issue.ignore.multicriteria.e41.ruleKey>
                 <sonar.issue.ignore.multicriteria.e41.resourceKey>**/io/descoped/dc/core/query/JqLanguage.java</sonar.issue.ignore.multicriteria.e41.resourceKey>
+                <!-- A request handed to a signer holds the bytes of its body: a record would compare them by reference, as its equals and hashCode do for an array, and its accessor would hand out the array, so it stays a class that copies them -->
+                <sonar.issue.ignore.multicriteria.e42.ruleKey>java:S6206</sonar.issue.ignore.multicriteria.e42.ruleKey>
+                <sonar.issue.ignore.multicriteria.e42.resourceKey>**/io/descoped/dc/api/signing/SignedRequest.java</sonar.issue.ignore.multicriteria.e42.resourceKey>
             </properties>
             <build>
                 <plugins>

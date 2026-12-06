@@ -58,10 +58,10 @@ public record Signer(String provider, String name, Map<String, FunctionArgument>
 
     private static String argument(FunctionArgument argument) {
         return switch (argument) {
-            case Reference reference -> reference.name();
+            case Reference(var referenced) -> referenced;
             case Literal literal -> literal.text();
             case Setting setting -> setting.text();
-            case Template template -> TemplateText.quote(template.text());
+            case Template(var text) -> TemplateText.quote(text);
         };
     }
 

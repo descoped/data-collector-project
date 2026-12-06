@@ -58,10 +58,13 @@ public record Origin(String scheme, String host, int port) {
             return null;
         }
         String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-        int port = uri.getPort() >= 0 ? uri.getPort() : HTTPS.equals(scheme) ? HTTPS_PORT : HTTP_PORT;
+        int port = uri.getPort();
+        if (port < 0) {
+            port = HTTPS.equals(scheme) ? HTTPS_PORT : HTTP_PORT;
+        }
         try {
             return new Origin(scheme, uri.getHost(), port);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }
@@ -88,7 +91,7 @@ public record Origin(String scheme, String host, int port) {
         URI uri;
         try {
             uri = new URI(url);
-        } catch (URISyntaxException e) {
+        } catch (URISyntaxException _) {
             return null;
         }
         String scheme = uri.getScheme();
