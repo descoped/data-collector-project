@@ -391,39 +391,62 @@ final class Gate {
     }
 
     /**
-     * What this instance reports of the host at a renewal of its lease: the most it had in flight at once since the
-     * last report, what it wants (as much as it gets when its share held an attempt back), the caps its runs declare,
-     * and what its controller learned. The counts start again.
+     * Begins a renewal of the lease: what this instance reports of the host ({@link #snapshot()}), after which the
+     * counts start again and no attempt starts past those in flight until the renewal is applied ({@link #renewed},
+     * {@link #fallback} or {@link #share(Share, List)} ends the freeze), so what the lease records holds.
      *
      * @return the report
      */
-    Report report() {
+    Report beginRenewal() {
         lock.lock();
         try {
-            int used = Math.max(peak, inFlight);
-            Integer wants = wanted || (share.hold() && !waiting.isEmpty()) ? null : used;
+            Report report = reported();
             peak = inFlight;
             wanted = false;
             renewing = true;
             frozen = inFlight;
-            Integer atOnce = null;
-            Duration spacing = null;
-            for (RunOnHost run : runs.values()) {
-                Caps caps = run.caps();
-                if (caps.atOnce() != null) {
-                    atOnce = atOnce == null ? caps.atOnce() : Math.min(atOnce, caps.atOnce());
-                }
-                long least = caps.leastSpacingNanos();
-                if (least > 0 && (spacing == null || least > spacing.toNanos())) {
-                    spacing = Duration.ofNanos(least);
-                }
-            }
-            Learned learned = controller.learned();
-            boolean newBlock = controller.blocked(clocks.now()) && learned.blocks() > writtenBlocks;
-            return new Report(used, inFlight, wants, atOnce, spacing, new Keep(learned, blockWhy), learned.blocks(), newBlock);
+            return report;
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * What this instance would report of the host now, without beginning a renewal: the most it had in flight at once
+     * since the last report, what it wants (as much as it gets when its share held an attempt back), the caps its runs
+     * declare, and what its controller learned. Nothing of the gate changes: a lease given back reads it.
+     *
+     * @return the report
+     */
+    Report snapshot() {
+        lock.lock();
+        try {
+            return reported();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // what the gate reports; holds its lock
+    private Report reported() {
+        int used = Math.max(peak, inFlight);
+        Integer wants = wanted || (share.hold() && !waiting.isEmpty()) ? null : used;
+        Integer atOnce = null;
+        Duration spacing = null;
+        for (RunOnHost run : runs.values()) {
+            Caps caps = run.caps();
+            if (caps.atOnce() != null) {
+                atOnce = atOnce == null ? caps.atOnce() : Math.min(atOnce, caps.atOnce());
+            }
+            long least = caps.leastSpacingNanos();
+            if (least > 0 && (spacing == null || least > spacing.toNanos())) {
+                spacing = Duration.ofNanos(least);
+            }
+        }
+        Learned learned = controller.learned();
+        boolean newBlock = controller.blocked(clocks.now()) && learned.blocks() > writtenBlocks;
+        return new Report(used, inFlight, wants, atOnce, spacing, new Keep(learned, blockWhy), learned.blocks(),
+                newBlock);
     }
 
     /**

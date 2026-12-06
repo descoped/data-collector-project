@@ -402,6 +402,101 @@ class SharedHostsTest {
         assertNull(host.failure.get());
     }
 
+    // starts an attempt on a thread of its own and closes it: whether it started within the bound
+    static boolean startsWithin(Instance instance, Duration bound) throws InterruptedException {
+        AtomicBoolean started = new AtomicBoolean();
+        Thread attempt = Thread.ofVirtual().start(() -> {
+            try {
+                instance.run.enter(URL).close();
+                started.set(true);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        attempt.join(bound);
+        attempt.interrupt();
+        attempt.join();
+        return started.get();
+    }
+
+    // a gate in use while its shared store is released into one that is not shared goes on starting attempts: giving
+    // its lease back reads the gate and begins no renewal, so nothing freezes it
+    @Test
+    @Timeout(30)
+    void thatAGateInUseKeepsStartingWhenItsSharedStoreIsReleased() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        Instance one = renewedByTest(store);
+        try {
+            RunLimits.Pass held = one.run.enter(URL);
+            one.registry.releaseStore(store);
+            assertFalse(store.update(HOST, UnaryOperator.identity()).lease(one.registry.instance()).isPresent(),
+                    "its lease is given back");
+            for (int i = 0; i < 5; i++) {
+                assertTrue(startsWithin(one, Duration.ofSeconds(5)), "an attempt starts while one is in flight");
+            }
+            held.close();
+            assertNull(one.host().share(), "the whole budget");
+        } finally {
+            one.stop();
+        }
+    }
+
+    // a gate held at no part by a shared store's share starts again when the registry is given a store that is not
+    // shared: every gate takes the whole budget, and the lease is given back
+    @Test
+    @Timeout(30)
+    void thatAGateHeldAtNoPartStartsAgainOnAStoreThatIsNotShared() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        Instance first = renewedByTest(store);
+        Instance held = renewedByTest(store);
+        try {
+            first.run.enter(URL).close();
+            assertEquals(BUDGET, first.host().share(), "the first takes the whole budget");
+            assertFalse(startsWithin(held, Duration.ofMillis(300)), "nothing is free for the second");
+            assertEquals(0, held.host().share());
+
+            held.registry.useStore(new MemoryHostStateStore(), FORGET);
+            assertTrue(startsWithin(held, Duration.ofSeconds(5)), "it starts again");
+            assertNull(held.host().share());
+            assertFalse(held.host().fallback());
+            assertFalse(store.update(HOST, UnaryOperator.identity()).lease(held.registry.instance()).isPresent(),
+                    "its lease on the shared store is given back");
+        } finally {
+            first.stop();
+            held.stop();
+        }
+    }
+
+    // in an outage a new host's join and a block's write fail fast: each is on the safe share at once, and neither waits
+    @Test
+    @Timeout(30)
+    void thatAnOutageIsMetAtOnceByAJoinAndABlock() throws Exception {
+        Reachable store = new Reachable();
+        Instance blocked = renewedByTest(store);
+        try {
+            blocked.run.enter(URL).close();
+            store.down.set(true);
+            long start = System.nanoTime();
+            RunLimits.Pass pass = blocked.run.enter(URL);
+            pass.answered(Answer.of(Outcome.BLOCKED, "a cf-mitigated header"));
+            pass.close();
+            assertTrue(System.nanoTime() - start < Duration.ofSeconds(1).toNanos(), "the block's write fails fast");
+            assertTrue(blocked.host().fallback(), "the safe share");
+            assertNotNull(blocked.host().block(), "the block holds here all the same");
+
+            Instance joins = renewedByTest(store);
+            start = System.nanoTime();
+            joins.run.enter(URL).close();
+            assertTrue(System.nanoTime() - start < Duration.ofSeconds(1).toNanos(), "the join fails fast");
+            assertTrue(joins.host().fallback());
+            assertEquals(1, joins.host().limit(), "one at once");
+            assertFalse(joins.registry.store().reachable());
+            joins.stop();
+        } finally {
+            blocked.stop();
+        }
+    }
+
     // the budget key is the host and the egress: instances on different egresses each have a budget of their own
     @Test
     void thatInstancesOnDifferentEgressesHaveABudgetEach() {
