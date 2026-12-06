@@ -130,13 +130,8 @@ class StorePinsTest {
                     return Answer.json("""
                             {"items": [{"id": "1"}]}""");
                 }
-                try {
-                    Thread.sleep(300);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
                 return Answer.json("""
-                        {"document": 1}""");
+                        {"document": 1}""").after(Duration.ofMillis(300));
             });
             Ending ending = engineCase.run("""
                     specification STORE "duration" {

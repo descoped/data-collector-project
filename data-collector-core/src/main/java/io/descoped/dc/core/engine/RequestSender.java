@@ -297,7 +297,6 @@ final class RequestSender {
             Fetched.delete(attempts == null ? file : attempts.file);
             throw e;
         }
-        // nanoseconds, as the manifest's request-duration-nano-time says
         long duration = System.nanoTime() - started;
         events.requestDone(kind(function), function.id(), Duration.ofNanos(duration));
         if (response == null) {
