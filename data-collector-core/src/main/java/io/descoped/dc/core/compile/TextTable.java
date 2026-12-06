@@ -273,7 +273,10 @@ final class TextTable {
     // the fetcher's own check of the written options; a check that fails is a problem, by the class of what it threw
     private List<String> checked(String name, Map<String, Object> written) {
         try {
-            List<String> problems = fetchers.find(name).check(Collections.unmodifiableMap(written));
+            // a fetcher no provider gives is reported before its options are checked
+            List<String> problems = fetchers.find(name)
+                    .map(provider -> provider.check(Collections.unmodifiableMap(written)))
+                    .orElse(List.of());
             return problems == null ? List.of() : problems.stream().filter(Objects::nonNull).toList();
         } catch (RuntimeException e) {
             return List.of("its check of the options failed with " + e.getClass().getName());

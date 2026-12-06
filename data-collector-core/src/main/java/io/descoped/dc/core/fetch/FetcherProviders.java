@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -143,11 +144,10 @@ public final class FetcherProviders {
      * A provider by its name.
      *
      * @param name the name
-     * @return the provider, or {@code null} when none has the name
+     * @return the provider, or empty when none has the name
      */
-    public FetcherProvider find(String name) {
-        Provider found = byName.get(name);
-        return found == null ? null : found.provider();
+    public Optional<FetcherProvider> find(String name) {
+        return Optional.ofNullable(byName.get(name)).map(Provider::provider);
     }
 
     /**
