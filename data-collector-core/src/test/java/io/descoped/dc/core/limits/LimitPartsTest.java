@@ -1,0 +1,117 @@
+package io.descoped.dc.core.limits;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * The plain values of the controller and the parts it keeps its state in: the caps, a sample, the latency classes, a
+ * block, a decision, the baseline and the sliding count of the retry budget.
+ */
+class LimitPartsTest {
+
+    static final long MS = 1_000_000L;
+
+    @Test
+    void thatCapsCombineToTheStrictest() {
+        assertEquals(Integer.MAX_VALUE, Caps.NONE.mostAtOnce());
+        assertEquals(0, Caps.NONE.leastSpacingNanos());
+        assertEquals(3, new Caps(5, null, null, 3).mostAtOnce());
+        assertEquals(5, new Caps(5, null, null, null).mostAtOnce());
+        assertEquals(4, new Caps(null, null, null, 4).mostAtOnce());
+        assertEquals(500 * MS, new Caps(null, Duration.ofMillis(100), Duration.ofMillis(500), null).leastSpacingNanos());
+        assertEquals(100 * MS, new Caps(null, Duration.ofMillis(100), null, null).leastSpacingNanos());
+        assertEquals(500 * MS, new Caps(null, null, Duration.ofMillis(500), null).leastSpacingNanos());
+    }
+
+    @Test
+    void thatCapsAreAtLeastOneAndNotNegative() {
+        Duration negative = Duration.ofMillis(-1);
+        assertThrows(IllegalArgumentException.class, () -> new Caps(0, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new Caps(null, null, null, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Caps(null, negative, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new Caps(null, null, negative, null));
+        assertEquals(1, new Caps(1, Duration.ZERO, Duration.ZERO, 1).mostAtOnce());
+    }
+
+    @Test
+    void thatASampleIsWhole() {
+        Optional<Duration> none = Optional.empty();
+        assertThrows(IllegalArgumentException.class, () -> new Sample(10, 9, Outcome.OK, none, 1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Sample(10, 10, Outcome.OK, none, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Sample(10, 10, Outcome.OK, none, 1, -1));
+        assertEquals(5, new Sample(-5, 0, Outcome.OK, none, 1, 0).latencyNanos(), "times of System.nanoTime()");
+    }
+
+    @Test
+    void thatALatencyIsClassedAgainstTheBaseline() {
+        Defaults.Cuts cuts = Defaults.STANDARD.cuts();
+        assertEquals(Latency.NORMAL, Latency.of(150, 100, cuts));
+        assertEquals(Latency.HOLD, Latency.of(151, 100, cuts));
+        assertEquals(Latency.HOLD, Latency.of(200, 100, cuts));
+        assertEquals(Latency.CUT, Latency.of(201, 100, cuts));
+    }
+
+    @Test
+    void thatABlockIsInForceUntilItsTimeUnlessItIsTheLast() {
+        Block block = new Block(1, 100, Outcome.BLOCKED, false);
+        assertTrue(block.inForce(99));
+        assertFalse(block.inForce(100));
+        assertTrue(new Block(2, 100, Outcome.BLOCKED, true).inForce(Long.MAX_VALUE));
+        assertFalse(new Block(1, Long.MAX_VALUE - 5, Outcome.BLOCKED, false).inForce(Long.MIN_VALUE + 5),
+                "times compare by their difference, as System.nanoTime() needs: 11 ns after, past the wrap");
+    }
+
+    @Test
+    void thatADecisionLetsAStartThroughWithoutAPauseOrABlock() {
+        Duration spacing = Duration.ZERO;
+        assertTrue(new Decision(1, spacing, 10, null, 0).mayStart(10));
+        assertFalse(new Decision(1, spacing, 10, null, 0).mayStart(9));
+        assertFalse(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED, false), 0).mayStart(10));
+        assertTrue(new Decision(1, spacing, 0, new Block(1, 20, Outcome.REFUSED, false), 0).mayStart(20));
+    }
+
+    @Test
+    void thatTheBaselineIsTheLowestMedianOfItsSpan() {
+        long minute = 60_000 * MS;
+        Baseline baseline = new Baseline(5 * minute);
+        assertEquals(-1, baseline.at(0));
+        baseline.add(0, 100);
+        baseline.add(minute, 140);
+        baseline.add(2 * minute, 120);
+        assertEquals(100, baseline.at(4 * minute));
+        assertEquals(120, baseline.at(5 * minute), "the 100 is five minutes old");
+        assertEquals(120, baseline.last());
+        baseline.add(3 * minute, 90);
+        assertEquals(90, baseline.at(3 * minute), "a lower median takes over at once");
+        assertEquals(-1, baseline.at(8 * minute));
+        baseline.add(8 * minute, 70);
+        baseline.clear();
+        assertEquals(-1, baseline.last());
+    }
+
+    @Test
+    void thatASlidingCountForgetsWhatLeftItsSpan() {
+        long second = 1_000 * MS;
+        SlidingCount count = new SlidingCount(120 * second, 120, 0);
+        assertEquals(0, count.count(0));
+        count.add(0);
+        count.add(MS);
+        count.add(second);
+        assertEquals(3, count.count(second));
+        assertEquals(3, count.count(119 * second));
+        assertEquals(1, count.count(120 * second), "the first second left the span");
+        assertEquals(0, count.count(121 * second));
+        count.add(240 * second);
+        assertEquals(1, count.count(240 * second), "a slot used again starts from 0");
+        SlidingCount early = new SlidingCount(120 * second, 120, 0);
+        early.add(-second);
+        assertEquals(1, early.count(0), "a time before the origin counts");
+    }
+}

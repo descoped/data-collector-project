@@ -1,0 +1,503 @@
+package io.descoped.dc.core.limits;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.random.RandomGenerator;
+
+/**
+ * The decisions of the limiter for one host (one budget key): how many attempts at once, the spacing between two
+ * starts, a pause and a block. A pure state machine: it is told each answer ({@link #onSample}) and that time passed
+ * ({@link #onIdle}), with the time as a value, and answers with a {@link Decision}, clamped to the {@link Caps}. Not
+ * safe for threads: the gate that owns it calls it under its lock.
+ * <p>
+ * <b>How many at once (L).</b> Slow start (RFC 5681): L doubles after each clean window, until the first window that
+ * is not clean or the ceiling; {@code ssthresh} is set there, and from then L grows by 1 per clean window (additive
+ * increase). A window is the answers to attempts sent since the last cut, from its start until it has L answers
+ * (bounded by {@link Defaults.Windows}) or has lasted its longest. It is clean when none of its answers was bad and
+ * its latency is {@link Latency#NORMAL}, and L grows only when at least L/2 attempts were in flight at once in it: a
+ * limit that is not used does not grow.
+ * <p>
+ * <b>Cuts.</b> {@link Outcome#BUSY} cuts L by {@link Defaults.Cuts#busy()}, {@link Outcome#BUSY_TOLD} by
+ * {@link Defaults.Cuts#busyTold()} and pauses the host until its {@code Retry-After} (bounded), and a window whose
+ * latency is {@link Latency#CUT} by {@link Defaults.Cuts#slow()}; every cut rounds down, to at least 1. A cut starts a
+ * new window and a new generation: an answer to an attempt sent before it (an older {@link Sample#generationWhenSent()})
+ * reports the load before the cut and never cuts again. So a window cuts at most once, and by the strongest of its
+ * answers: a stronger answer of the generation that cut, coming later, makes that one cut stronger (from the L it
+ * cut), it does not cut again.
+ * <p>
+ * <b>Blocks.</b> {@link Outcome#BLOCKED}, or the {@link Defaults.Blocks#refusals()}-th {@link Outcome#REFUSED} in one
+ * window on a host that answered OK before, is a block: no start until its cool-down ends, then L = 1 in slow start;
+ * the ceiling of the host becomes half the L at the block and never rises again in the run; the
+ * {@link Defaults.Blocks#toEnd()}-th block is the last, it never lifts. An answer to an attempt sent before the last
+ * block is not a block again.
+ * <p>
+ * <b>The drip.</b> Starts are spaced by {@code max(crawl-delay, the declared spacing, median latency / L)} (Little's
+ * law, as Scrapy's AutoThrottle does), spread by the jitter either way, and never under the caps' spacing.
+ * <p>
+ * <b>The baseline</b> is the lowest median latency of the windows of the last {@link Defaults.Baselines#span()}. A
+ * window whose median is at most the baseline refreshes it; when it has not been refreshed for
+ * {@link Defaults.Baselines#remeasureAfter()}, it is measured again (BBR's ProbeRTT): the decision's limit is at most
+ * {@link Defaults.Baselines#remeasureAt()} until {@link Defaults.Windows#least()} OK answers to attempts sent with at
+ * most that many in flight are in, and their median replaces the baseline. So the baseline is the host's own latency,
+ * not the queue dc makes there; it follows a host that got slower for good, and is not stuck on one quick answer. A
+ * window that ends while it is measured, and the first window after (the climb back to L), do not grow L: their
+ * answers were sent with fewer than L in flight, and show nothing of the load at L.
+ * <p>
+ * <b>The retry budget</b>: in the last {@link Defaults.Retries#span()}, at most {@link Defaults.Retries#ratio()} of
+ * the host's answers plus {@link Defaults.Retries#extra()} retries (Google SRE).
+ */
+public final class Controller {
+
+    /**
+     * How L grows.
+     */
+    enum Phase {
+        /**
+         * Doubled per clean window.
+         */
+        SLOW_START,
+        /**
+         * One more per clean window.
+         */
+        AVOIDANCE
+    }
+
+    // no bound: a ceiling or ssthresh not known
+    private static final int NONE = Integer.MAX_VALUE;
+    // the factor of a block's cut, stronger than any other: no later answer makes it stronger
+    private static final double BLOCK = 0;
+    private static final double MEDIAN = 0.5;
+    private static final double P90 = 0.9;
+    // the buckets of the retry budget's span: seconds of 2 minutes
+    private static final int RETRY_BUCKETS = 120;
+
+    private final Defaults defaults;
+    private final RandomGenerator random;
+    private Caps caps;
+
+    private int limit;
+    private int ssthresh;
+    private Phase phase;
+    // the most at once in the run: from the starting point, then half the L at a block
+    private int ceiling;
+    private long generation;
+
+    // the last cut: the L it cut from, its factor and the generation of the answers that made it; -1 for none
+    private int cutFrom;
+    private double cutFactor;
+    private long cutGeneration = -1;
+
+    private Window window;
+    private final Baseline baseline;
+    // the median latency of the last window that had one, in nanoseconds; 0 before the first
+    private long medianNanos;
+    // when the baseline was last refreshed, and whether it is measured again: the latencies of the measure so far
+    private long refreshedNanos;
+    private boolean remeasuring;
+    // whether the window is the first after a measure: the climb back to L
+    private boolean settling;
+    private final long[] measure;
+    private int measured;
+
+    private long pauseUntilNanos;
+
+    private int blocks;
+    // the block in force, or null
+    private Block block;
+    // the generation the last block started; an answer to an attempt sent before it is not a block again
+    private long blockGeneration;
+    // whether the host answered OK, which a refusal needs to count
+    private boolean answered;
+
+    private final SlidingCount answers;
+    private final SlidingCount retries;
+
+    private Controller(int start, int ssthresh, Phase phase, int ceiling, Caps caps, Defaults defaults,
+                       RandomGenerator random, long now) {
+        this.caps = Objects.requireNonNull(caps, "caps");
+        this.defaults = Objects.requireNonNull(defaults, "defaults");
+        this.random = Objects.requireNonNull(random, "random");
+        this.ceiling = ceiling;
+        this.limit = clamp(start);
+        this.ssthresh = ssthresh;
+        this.phase = phase;
+        this.window = newWindow(now);
+        this.baseline = new Baseline(defaults.baselines().span().toNanos());
+        this.refreshedNanos = now;
+        this.measure = new long[defaults.windows().least()];
+        this.pauseUntilNanos = now;
+        long retrySpan = defaults.retries().span().toNanos();
+        this.answers = new SlidingCount(retrySpan, RETRY_BUCKETS, now);
+        this.retries = new SlidingCount(retrySpan, RETRY_BUCKETS, now);
+    }
+
+    /**
+     * A controller that learns the host from 1 at once, in slow start: a crawl, or an API source that declares no
+     * {@code at most n at once} and is to learn its host.
+     *
+     * @param caps     the caps of the host
+     * @param defaults the constants
+     * @param random   the random the jitter is drawn from
+     * @param now      the time
+     * @return the controller
+     */
+    public static Controller probing(Caps caps, Defaults defaults, RandomGenerator random, long now) {
+        return new Controller(1, NONE, Phase.SLOW_START, NONE, caps, defaults, random, now);
+    }
+
+    /**
+     * A controller that starts at what the source declares ({@code at most n at once}, the API owner's word): it
+     * only cuts, and recovers to it.
+     *
+     * @param caps     the caps of the host, with {@link Caps#atOnce()}
+     * @param defaults the constants
+     * @param random   the random the jitter is drawn from
+     * @param now      the time
+     * @return the controller
+     * @throws IllegalArgumentException when the caps declare nothing at once
+     */
+    public static Controller declared(Caps caps, Defaults defaults, RandomGenerator random, long now) {
+        if (caps.atOnce() == null) {
+            throw new IllegalArgumentException("A source that declares no 'at most n at once' starts elsewhere");
+        }
+        return new Controller(caps.atOnce(), caps.atOnce(), Phase.AVOIDANCE, NONE, caps, defaults, random, now);
+    }
+
+    /**
+     * A controller that starts at a number it keeps as its ceiling (an API source that declares nothing runs at the
+     * run's threads, as before the limiter): it cuts on the first bad signal, and recovers to it.
+     *
+     * @param start    the L to start at, and the ceiling
+     * @param caps     the caps of the host
+     * @param defaults the constants
+     * @param random   the random the jitter is drawn from
+     * @param now      the time
+     * @return the controller
+     * @throws IllegalArgumentException when the start is under 1
+     */
+    public static Controller startingAt(int start, Caps caps, Defaults defaults, RandomGenerator random, long now) {
+        if (start < 1) {
+            throw new IllegalArgumentException("A limit starts at 1 or more, not " + start);
+        }
+        return new Controller(start, start, Phase.AVOIDANCE, start, caps, defaults, random, now);
+    }
+
+    /**
+     * Takes in one answer of the host.
+     *
+     * @param now    the time
+     * @param sample the answer
+     * @return the decision from now on
+     * @throws IllegalArgumentException when the sample carries a generation that was not given yet
+     */
+    public Decision onSample(long now, Sample sample) {
+        if (sample.generationWhenSent() > generation) {
+            throw new IllegalArgumentException("A sample of generation " + sample.generationWhenSent()
+                    + ", which was not given yet: the last is " + generation);
+        }
+        advance(now);
+        answers.add(now);
+        boolean fresh = sample.generationWhenSent() == generation;
+        boolean mayBlock = sample.generationWhenSent() >= blockGeneration;
+        switch (sample.outcome()) {
+            case OK -> ok(now, sample, fresh);
+            case BUSY_TOLD -> {
+                pause(now, sample.retryAfter().orElse(Duration.ZERO));
+                busy(now, sample, fresh, defaults.cuts().busyTold());
+            }
+            case BUSY -> busy(now, sample, fresh, defaults.cuts().busy());
+            case REFUSED -> refused(now, sample, fresh, mayBlock);
+            case BLOCKED -> {
+                if (mayBlock) {
+                    block(now, Outcome.BLOCKED);
+                }
+            }
+            case OTHER -> {
+                // the request's fault, not the host's word on dc
+            }
+        }
+        if (window.full()) {
+            endWindow(now);
+        }
+        return decide(now);
+    }
+
+    /**
+     * Takes in that time passed without an answer: a window may end by its time, a block or a pause may end.
+     *
+     * @param now the time
+     * @return the decision from now on
+     */
+    public Decision onIdle(long now) {
+        advance(now);
+        return decide(now);
+    }
+
+    /**
+     * Takes in new caps for the host (a task that names it started or ended): L is clamped to them at once.
+     *
+     * @param now  the time
+     * @param caps the caps
+     * @return the decision from now on
+     */
+    public Decision onCaps(long now, Caps caps) {
+        this.caps = Objects.requireNonNull(caps, "caps");
+        advance(now);
+        limit = clamp(limit);
+        return decide(now);
+    }
+
+    /**
+     * Whether a failed attempt may be tried again: no block is in force, and the host's retry budget is not spent.
+     *
+     * @param now the time
+     * @return {@code true} when it may
+     */
+    public boolean mayRetry(long now) {
+        if (block != null && block.inForce(now)) {
+            return false;
+        }
+        Defaults.Retries budget = defaults.retries();
+        return retries.count(now) < (int) (budget.ratio() * answers.count(now)) + budget.extra();
+    }
+
+    /**
+     * Counts a retry against the budget.
+     *
+     * @param now the time
+     */
+    public void onRetry(long now) {
+        retries.add(now);
+    }
+
+    private void ok(long now, Sample sample, boolean fresh) {
+        answered = true;
+        if (fresh) {
+            window.ok(sample.latencyNanos(), sample.inFlightWhenSent());
+        }
+        // an answer sent with few in flight measures the host, whatever its generation
+        if (remeasuring && sample.inFlightWhenSent() <= defaults.baselines().remeasureAt()) {
+            measure[measured++] = sample.latencyNanos();
+            if (measured == measure.length) {
+                baseline.clear();
+                baseline.add(now, Window.percentile(measure, measured, MEDIAN));
+                refreshed(now);
+                settling = true;
+                window = newWindow(now);
+            }
+        }
+    }
+
+    private void refreshed(long now) {
+        refreshedNanos = now;
+        remeasuring = false;
+    }
+
+    private void busy(long now, Sample sample, boolean fresh, double factor) {
+        if (fresh) {
+            cut(now, factor);
+        } else if (sample.generationWhenSent() == cutGeneration && factor < cutFactor) {
+            // the window that cut cuts once, by the strongest of its answers
+            limit = Math.min(limit, cutOf(cutFrom, factor));
+            ssthresh = limit;
+            cutFactor = factor;
+        }
+    }
+
+    private void refused(long now, Sample sample, boolean fresh, boolean mayBlock) {
+        if (!answered) {
+            // a host that never answered dc refuses the request (its credentials), not dc
+            return;
+        }
+        if (fresh) {
+            window.bad(sample.inFlightWhenSent());
+        }
+        if (mayBlock && window.refusal() >= defaults.blocks().refusals()) {
+            block(now, Outcome.REFUSED);
+        }
+    }
+
+    // a BUSY_TOLD without a Retry-After pauses nothing
+    private void pause(long now, Duration told) {
+        Duration most = defaults.cuts().retryAfterMax();
+        long until = now + (told.compareTo(most) > 0 ? most : told).toNanos();
+        if (until - pauseUntilNanos > 0) {
+            pauseUntilNanos = until;
+        }
+    }
+
+    private void cut(long now, double factor) {
+        cutFrom = limit;
+        cutFactor = factor;
+        cutGeneration = generation;
+        limit = clamp(cutOf(limit, factor));
+        ssthresh = limit;
+        phase = Phase.AVOIDANCE;
+        generation++;
+        window = newWindow(now);
+    }
+
+    private void block(long now, Outcome why) {
+        blocks++;
+        ceiling = Math.max(1, limit / 2);
+        cutFrom = limit;
+        cutFactor = BLOCK;
+        cutGeneration = generation;
+        limit = 1;
+        ssthresh = ceiling;
+        phase = Phase.SLOW_START;
+        generation++;
+        blockGeneration = generation;
+        Defaults.Blocks rules = defaults.blocks();
+        block = new Block(blocks, now + rules.coolDown().toNanos(), why, blocks >= rules.toEnd());
+        window = newWindow(now);
+    }
+
+    // what time passing does: a block or a pause ends, the baseline is measured again, a window ends by its time
+    private void advance(long now) {
+        if (block != null && !block.inForce(now)) {
+            block = null;
+        }
+        if (!remeasuring && now - refreshedNanos >= defaults.baselines().remeasureAfter().toNanos()) {
+            remeasuring = true;
+            measured = 0;
+        }
+        if (now - window.startNanos() >= defaults.windows().longest().toNanos()) {
+            endWindow(now);
+        }
+    }
+
+    private void endWindow(long now) {
+        Window ended = window;
+        boolean quiet = remeasuring || settling;
+        settling = false;
+        Latency latency = Latency.NORMAL;
+        if (ended.hasLatencies()) {
+            long median = ended.percentile(MEDIAN);
+            long base = baseline.at(now);
+            if (base >= 0) {
+                latency = Latency.of(ended.percentile(P90), base, defaults.cuts());
+            }
+            if (base < 0 || median <= base) {
+                refreshed(now);
+            }
+            baseline.add(now, median);
+            medianNanos = median;
+        }
+        if (latency == Latency.CUT) {
+            cut(now, defaults.cuts().slow());
+            return;
+        }
+        if (ended.bad() || latency == Latency.HOLD) {
+            // the first signal that is not clean ends slow start
+            phase = Phase.AVOIDANCE;
+            ssthresh = limit;
+        } else if (!quiet && 2L * ended.inUse() >= limit) {
+            grow();
+        }
+        // the next window is as long as the limit it starts with
+        window = newWindow(now);
+    }
+
+    private void grow() {
+        if (phase == Phase.SLOW_START) {
+            int top = Math.min(ssthresh, bound());
+            limit = (int) Math.min(2L * limit, top);
+            if (limit >= top) {
+                phase = Phase.AVOIDANCE;
+                ssthresh = limit;
+            }
+        } else {
+            limit = (int) Math.min(limit + 1L, bound());
+        }
+    }
+
+    private Decision decide(long now) {
+        int most = remeasuring ? Math.min(limit, defaults.baselines().remeasureAt()) : limit;
+        long least = caps.leastSpacingNanos();
+        long drip = Math.max(least, medianNanos / limit);
+        double spread = 1 + defaults.jitter() * (2 * random.nextDouble() - 1);
+        long spacing = Math.max(least, Math.round(drip * spread));
+        long pause = pauseUntilNanos - now > 0 ? pauseUntilNanos : now;
+        return new Decision(most, Duration.ofNanos(spacing), pause, block, generation);
+    }
+
+    private Window newWindow(long now) {
+        Defaults.Windows rules = defaults.windows();
+        return new Window(now, Math.clamp(limit, rules.least(), rules.most()));
+    }
+
+    private int bound() {
+        return Math.min(ceiling, caps.mostAtOnce());
+    }
+
+    private int clamp(int value) {
+        return Math.max(1, Math.min(value, bound()));
+    }
+
+    private static int cutOf(int from, double factor) {
+        return (int) Math.max(1, Math.floor(from * factor));
+    }
+
+    int limit() {
+        return limit;
+    }
+
+    int ssthresh() {
+        return ssthresh;
+    }
+
+    Phase phase() {
+        return phase;
+    }
+
+    int ceiling() {
+        return ceiling;
+    }
+
+    long generation() {
+        return generation;
+    }
+
+    int blocks() {
+        return blocks;
+    }
+
+    /**
+     * The baseline as last measured.
+     *
+     * @return in nanoseconds, or -1 when there is none
+     */
+    long baselineNanos() {
+        return baseline.last();
+    }
+
+    boolean remeasuring() {
+        return remeasuring;
+    }
+
+    /**
+     * The state as plain text: numbers, the phase and the block, never a URL.
+     *
+     * @return the text
+     */
+    @Override
+    public String toString() {
+        return "limit " + limit
+                + ", ssthresh " + orNone(ssthresh)
+                + ", " + phase
+                + ", ceiling " + orNone(ceiling)
+                + ", generation " + generation
+                + ", window " + window.answers() + " of " + window.size()
+                + ", baseline " + baseline.last() + " ns"
+                + ", median " + medianNanos + " ns"
+                + (remeasuring ? ", measuring the baseline again" : "")
+                + ", pause until " + pauseUntilNanos
+                + ", blocks " + blocks
+                + ", block " + (block == null ? "none" : block.toString());
+    }
+
+    private static String orNone(int value) {
+        return value == NONE ? "none" : Integer.toString(value);
+    }
+}
