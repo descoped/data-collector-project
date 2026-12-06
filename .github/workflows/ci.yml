@@ -46,14 +46,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The store of host state `postgres` (data-collector-limits-postgres) is tested against PostgreSQL 18; its tests
-    # skip without DC_LIMITS_POSTGRES_HOST. The password is this job's throwaway database's, not a secret.
+    # skip without DC_LIMITS_POSTGRES_HOST. The password is made for each run
+    # and is this job's throwaway database's, not a secret.
     services:
       postgres:
         image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328  # 18
         env:
           POSTGRES_USER: dc
           POSTGRES_DB: dc
-          POSTGRES_PASSWORD: dc-ci-only
+          POSTGRES_PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
         ports:
           - 5432:5432
         options: >-
@@ -68,7 +69,7 @@ jobs:
       DC_LIMITS_POSTGRES_PORT: '5432'
       DC_LIMITS_POSTGRES_USER: dc
       DC_LIMITS_POSTGRES_DATABASE: dc
-      DC_LIMITS_POSTGRES_PASSWORD: dc-ci-only
+      DC_LIMITS_POSTGRES_PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
