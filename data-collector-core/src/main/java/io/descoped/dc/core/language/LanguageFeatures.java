@@ -4,6 +4,7 @@ import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.dsl.language.FeatureSigner;
@@ -11,6 +12,7 @@ import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
+import io.descoped.dc.dsl.language.FeatureOption;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.Version;
 
@@ -23,7 +25,8 @@ import java.util.Optional;
 
 /**
  * The features of the language dc has, each with its version: the core and {@code api}, which dc builds in, every
- * query language a provider gives, every provider of functions and every provider of signers. A specification's
+ * query language a provider gives, every provider of functions, every provider of signers and every fetcher a provider
+ * gives. A specification's
  * {@code uses} line is checked against them. A name that two providers of different kinds both give is refused, as
  * two providers of one kind are.
  */
@@ -42,7 +45,8 @@ public final class LanguageFeatures {
      * @throws IllegalStateException if the providers are refused, or two providers of different kinds give one name
      */
     public static LanguageFeatures installed() {
-        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed());
+        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed(),
+                FetcherProviders.installed());
     }
 
     /**
@@ -54,7 +58,7 @@ public final class LanguageFeatures {
      * @throws IllegalStateException if a query language and a provider of functions give one name
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
-        return of(languages, functions, SignerProviders.of(List.of()));
+        return of(languages, functions, SignerProviders.of(List.of()), FetcherProviders.of(List.of()));
     }
 
     /**
@@ -63,10 +67,12 @@ public final class LanguageFeatures {
      * @param languages the query languages
      * @param functions the providers of functions
      * @param signers   the providers of signers
+     * @param fetchers  the providers of fetchers
      * @return the features
      * @throws IllegalStateException if two providers of different kinds give one name
      */
-    static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers) {
+    static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
+                               FetcherProviders fetchers) {
         Map<String, Feature> byName = new LinkedHashMap<>();
         for (Feature feature : Language.BUILT_IN.features()) {
             byName.put(feature.name(), feature);
@@ -90,6 +96,14 @@ public final class LanguageFeatures {
             }
             byName.put(name, signers(provider, signers));
         }
+        for (FetcherProviders.Described provider : fetchers.described()) {
+            String name = provider.name();
+            if (byName.containsKey(name)) {
+                throw new IllegalStateException("A fetcher provider and a query language or a provider of functions"
+                        + " or of signers give the name '" + name + "': a feature has one name");
+            }
+            byName.put(name, fetcher(provider));
+        }
         return new LanguageFeatures(byName);
     }
 
@@ -97,7 +111,8 @@ public final class LanguageFeatures {
      * The features, in a fixed order: the core and {@code api} first, in the order of {@code Language.BUILT_IN}, then
      * the query languages sorted by name, as {@link QueryLanguages#names()} gives them, then the providers of functions
      * sorted by name, as {@link FunctionProviders#providers()} gives them, then the providers of signers sorted by
-     * name. The order does not hang on the order the {@code ServiceLoader} finds the providers in.
+     * name, then the fetchers sorted by name. The order does not hang on the order the {@code ServiceLoader} finds
+     * the providers in.
      *
      * @return the features
      */
@@ -147,7 +162,7 @@ public final class LanguageFeatures {
      * those it has.
      *
      * @param name the name, as the text uses it
-     * @param kind the kind the text uses it as: a query language or a provider of functions
+     * @param kind the kind the text uses it as: a query language, a provider of functions or of signers, or a fetcher
      * @return the reason, a sentence that starts with the name
      */
     public String whyNot(String name, Feature.Kind kind) {
@@ -171,6 +186,7 @@ public final class LanguageFeatures {
             case QUERY_LANGUAGE -> "a query language";
             case FUNCTIONS -> "a provider of functions";
             case SIGNERS -> "a provider of signers";
+            case FETCHER -> "a fetcher";
         };
     }
 
@@ -228,6 +244,16 @@ public final class LanguageFeatures {
                         + " one it does not take."));
         return Feature.signers(name, version(provider.version()), provider.meaning(), schema,
                 codes);
+    }
+
+    private static Feature fetcher(FetcherProviders.Described provider) {
+        List<DiagnosticCode> codes = List.of(
+                new DiagnosticCode("fetch.options", "A fetch with that misses an option the fetcher requires, gives"
+                        + " one it does not take or a value of another type, or gives options the fetcher's own"
+                        + " check refuses."));
+        return Feature.fetcher(provider.name(), version(provider.version()), provider.meaning(),
+                provider.options().stream().map(option -> new FeatureOption(option.name(), option.type().written(),
+                        option.meaning(), option.required())).toList(), codes);
     }
 
     private static FeatureSigner signer(String name, ProvidedSigner provided) {

@@ -7,7 +7,7 @@ import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
@@ -37,8 +37,8 @@ class ContentStreamTest {
         configuration.put("rawdata.client.provider", "memory");
         ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
         assertNotNull(contentStore);
-        HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
-        contentStore.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(), httpRequestInfo);
+        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        contentStore.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(), fetchInfo);
         assertEquals(1, contentStore.contentKeys("topic", "1").size());
         contentStore.publish("topic", "1");
     }
@@ -48,10 +48,10 @@ class ContentStreamTest {
     void thatDiscardedContentIsNeverPublished() throws Exception {
         ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of(
                 "rawdata.client.provider", "memory"));
-        HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
-        contentStore.bufferDocument("topic", "1", "stale", "STALE".getBytes(StandardCharsets.UTF_8), httpRequestInfo);
-        contentStore.bufferDocument("topic", "2", "stale", "STALE".getBytes(StandardCharsets.UTF_8), httpRequestInfo);
-        contentStore.bufferDocument("other", "1", "kept", "KEPT".getBytes(StandardCharsets.UTF_8), httpRequestInfo);
+        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        contentStore.bufferDocument("topic", "1", "stale", "STALE".getBytes(StandardCharsets.UTF_8), fetchInfo);
+        contentStore.bufferDocument("topic", "2", "stale", "STALE".getBytes(StandardCharsets.UTF_8), fetchInfo);
+        contentStore.bufferDocument("other", "1", "kept", "KEPT".getBytes(StandardCharsets.UTF_8), fetchInfo);
 
         contentStore.discard("topic", "2");
         assertEquals(Set.of(), contentStore.contentKeys("topic", "2"));
@@ -61,7 +61,7 @@ class ContentStreamTest {
         assertEquals(Set.of(), contentStore.contentKeys("topic", "1"));
         assertEquals(1, contentStore.contentKeys("other", "1").size());
 
-        contentStore.bufferDocument("topic", "1", "entry", "FRESH".getBytes(StandardCharsets.UTF_8), httpRequestInfo);
+        contentStore.bufferDocument("topic", "1", "entry", "FRESH".getBytes(StandardCharsets.UTF_8), fetchInfo);
         contentStore.publish("topic", "1");
         ContentStreamBuffer message = contentStore.contentStream().consumer("topic").receive(1, TimeUnit.SECONDS);
         assertNotNull(message);
@@ -146,11 +146,11 @@ class ContentStreamTest {
                 "rawdata.limits.max-position-bytes", "100",
                 "rawdata.limits.max-publish-bytes", "1000"));
         try {
-            HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+            FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
             List<String> positions = new ArrayList<>();
             for (int position = 1; position <= 10; position++) {
                 positions.add(String.valueOf(position));
-                contentStore.bufferDocument("topic", String.valueOf(position), "entry", new byte[200], httpRequestInfo);
+                contentStore.bufferDocument("topic", String.valueOf(position), "entry", new byte[200], fetchInfo);
             }
             contentStore.publish("topic", positions.toArray(new String[0]));
 
@@ -162,7 +162,7 @@ class ContentStreamTest {
             }
             assertEquals(positions, published);
 
-            contentStore.bufferDocument("topic", "11", "entry", new byte[1000], httpRequestInfo);
+            contentStore.bufferDocument("topic", "11", "entry", new byte[1000], fetchInfo);
             assertThrows(IllegalArgumentException.class, () -> contentStore.publish("topic", "11"));
         } finally {
             contentStore.close();

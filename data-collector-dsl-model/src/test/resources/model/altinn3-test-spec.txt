@@ -106,6 +106,7 @@ Specification
         Template "/storage/api/v1/instances?org=ssb&appId=${appId}"
       login "altinn"
       signer null
+      fetch null
       headers {}
       body null
       retry null
@@ -180,6 +181,7 @@ Specification
         Template "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
       login "altinn"
       signer null
+      fetch null
       headers
         "Accept"
           Template "application/xml"

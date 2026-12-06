@@ -71,6 +71,7 @@ Specification
         Template "/api/v1/folders"
       login "moveit"
       signer null
+      fetch null
       headers {}
       body null
       retry null
@@ -93,6 +94,7 @@ Specification
         Template "/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp"
       login "moveit"
       signer null
+      fetch null
       headers {}
       retry null
       accept []
@@ -163,6 +165,7 @@ Specification
         Template "/api/v1/folders/${folderId}/files/${file}/download"
       login "moveit"
       signer null
+      fetch null
       headers {}
       body null
       retry null

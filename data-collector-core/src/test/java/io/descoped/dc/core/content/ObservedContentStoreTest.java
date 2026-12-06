@@ -3,7 +3,7 @@ package io.descoped.dc.core.content;
 import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.service.provider.api.ProviderConfigurator;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ObservedContentStoreTest {
 
-    static final HttpRequestInfo HTTP_REQUEST_INFO = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+    static final FetchInfo FETCH_INFO = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
 
     @AfterAll
     static void afterAll() {
@@ -43,11 +43,11 @@ class ObservedContentStoreTest {
         double positions = sample("dc_content_stream_pagination_entry_publish_position_count_total", topic);
 
         try (ContentStore contentStore = ObservedContentStore.of(rawdataStore())) {
-            contentStore.addPaginationDocument(topic, "1", "page", "PAGINATION_PAGE".getBytes(), HTTP_REQUEST_INFO);
-            contentStore.bufferPaginationEntryDocument(topic, "1", "page", "PAGINATION_PAGE_ENTRY".getBytes(), HTTP_REQUEST_INFO, new LinkedHashMap<>());
-            contentStore.bufferDocument(topic, "1", "entry", "PAYLOAD".getBytes(), HTTP_REQUEST_INFO);
+            contentStore.addPaginationDocument(topic, "1", "page", "PAGINATION_PAGE".getBytes(), FETCH_INFO);
+            contentStore.bufferPaginationEntryDocument(topic, "1", "page", "PAGINATION_PAGE_ENTRY".getBytes(), FETCH_INFO, new LinkedHashMap<>());
+            contentStore.bufferDocument(topic, "1", "entry", "PAYLOAD".getBytes(), FETCH_INFO);
             assertEquals(2, contentStore.contentKeys(topic, "1").size());
-            contentStore.bufferDocument(topic, "2", "entry", "PAYLOAD".getBytes(), HTTP_REQUEST_INFO);
+            contentStore.bufferDocument(topic, "2", "entry", "PAYLOAD".getBytes(), FETCH_INFO);
             contentStore.publish(topic, "1", "2");
         }
 
@@ -69,8 +69,8 @@ class ObservedContentStoreTest {
         byte[] page = "PAGE".getBytes();
         byte[] entry = "ENTRY".getBytes();
         Map<String, Object> state = new LinkedHashMap<>();
-        assertThrows(RuntimeException.class, () -> contentStore.addPaginationDocument(topic, "1", "page", page, HTTP_REQUEST_INFO));
-        assertThrows(RuntimeException.class, () -> contentStore.bufferPaginationEntryDocument(topic, "1", "page", entry, HTTP_REQUEST_INFO, state));
+        assertThrows(RuntimeException.class, () -> contentStore.addPaginationDocument(topic, "1", "page", page, FETCH_INFO));
+        assertThrows(RuntimeException.class, () -> contentStore.bufferPaginationEntryDocument(topic, "1", "page", entry, FETCH_INFO, state));
 
         assertEquals(pages + 1, sample("dc_content_stream_pagination_page_publish_count_total", topic));
         assertEquals(entries, sample("dc_content_stream_buffer_pagination_entry_count_total", topic));

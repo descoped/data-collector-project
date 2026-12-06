@@ -76,7 +76,7 @@ class ModelLimitsTest {
 
     static Request request(String id, Method method, RequestBody body, Retry retry, List<Accept> accept,
                            Step... steps) {
-        return new Request(id, List.of(), method, new Template("https://example.test/" + SECRET), null, null, Map.of(),
+        return new Request(id, List.of(), method, new Template("https://example.test/" + SECRET), null, null, null, Map.of(),
                 body, retry, accept,
                 List.of(steps));
     }
@@ -237,7 +237,7 @@ class ModelLimitsTest {
                 null, new Text(new Template(SECRET), null), null, List.of(), List.of(new Next("token", withInput)),
                         null)),
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
-        Request page = new Request(PAGE, List.of(), Method.GET, url, "api", null, Map.of(), null, null, List.of(),
+        Request page = new Request(PAGE, List.of(), Method.GET, url, "api", null, null, Map.of(), null, null, List.of(),
                 List.of());
         Specification model = specification(page);
         Specification withLogin = new Specification(model.id(), model.name(), model.uses(), model.topic(), Map.of(),

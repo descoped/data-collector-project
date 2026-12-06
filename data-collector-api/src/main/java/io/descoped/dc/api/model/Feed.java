@@ -17,6 +17,7 @@ import java.util.Objects;
  * @param url     the URL of a page, which reads the paging value
  * @param login   the id of the {@link Login} whose headers each page sends, or {@code null} for none
  * @param signer  the signer of each page, in place of the source's, or {@code null} for none of its own
+ * @param fetch   the fetcher each page and the request of its start fetch through, or {@code null} for {@code http}
  * @param headers the feed's own headers, the values by header name, in the order written: a name written twice has
  *                two values
  * @param retry   when a page is asked for again, or {@code null} for never
@@ -26,7 +27,7 @@ import java.util.Objects;
  * @param next    the paging value of the page after a page, read from its answer
  * @param stop    the comparison that ends the feed at a page, or {@code null} for none
  */
-public record Feed(String id, List<String> parameters, Value url, String login, Signer signer,
+public record Feed(String id, List<String> parameters, Value url, String login, Signer signer, Fetch fetch,
                    Map<String, List<Value>> headers,
                    Retry retry, List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop)
         implements Function {
@@ -39,6 +40,7 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
      * @param url     the URL
      * @param login   the id of the login, or {@code null}
      * @param signer  the signer of each page, or {@code null}
+     * @param fetch   the fetcher of each page, or {@code null} for {@code http}
      * @param headers the feed's own headers
      * @param retry   when a page is asked for again, or {@code null}
      * @param accept  the answers a page accepts
@@ -73,36 +75,39 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
     }
 
     /**
-     * The request of a page: a {@code get} of the feed's URL, with its login, signer, headers, retry and accepts, and
-     * its steps, under the feed's id.
+     * The request of a page: a {@code get} of the feed's URL, with its login, signer, fetcher, headers, retry and
+     * accepts, and its steps, under the feed's id.
      *
      * @return the request
      */
     public Request page() {
-        return new Request(id, parameters, Method.GET, url, login, signer, headers, null, retry, accept, steps);
+        return new Request(id, parameters, Method.GET, url, login, signer, fetch, headers, null, retry, accept,
+                steps);
     }
 
     /**
      * The request whose answer gives the paging value of the first page, when a request finds it: a {@code get} of
-     * the start's URL, with the feed's login, signer, headers, retry and accepts, and no steps, under the feed's id.
+     * the start's URL, with the feed's login, signer, fetcher, headers, retry and accepts, and no steps, under the
+     * feed's id.
      *
      * @return the request, or {@code null} when the start is a value
      */
     public Request startRequest() {
-        return start.isRequest() ? new Request(id, parameters, Method.GET, start.url(), login, signer, headers, null,
-                retry, accept, List.of()) : null;
+        return start.isRequest() ? new Request(id, parameters, Method.GET, start.url(), login, signer, fetch,
+                headers, null, retry, accept, List.of()) : null;
     }
 
     /**
-     * The id, the parameters, the login, the signer, the names of the headers and the name of the paging value,
-     * without the URL, a header's value or an argument of the signer: each may hold a secret.
+     * The id, the parameters, the login, the signer, the fetcher, the names of the headers and the name of the paging
+     * value, without the URL, a header's value, an argument of the signer or an option of the fetcher: each may hold a
+     * secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
         return kind() + "[id=" + id + ", parameters=" + parameters + (login == null ? "" : ", login=" + login)
-                + (signer == null ? "" : ", signer=" + signer) + ", headers=" + headers.keySet() + ", paging="
-                + start.name() + "]";
+                + (signer == null ? "" : ", signer=" + signer) + (fetch == null ? "" : ", fetch=" + fetch)
+                + ", headers=" + headers.keySet() + ", paging=" + start.name() + "]";
     }
 }

@@ -3,6 +3,7 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -249,6 +250,7 @@ final class ModelVariables {
         sending(request.url(), request.headers(), request.body(), request.accept(), at, scope,
                 "the request " + request.id());
         signer(request.signer(), at, SIGNER, scope, "the signer of the request " + request.id());
+        fetch(request.fetch(), at, scope, "the fetcher of the request " + request.id());
         steps(request.steps(), at, scope);
     }
 
@@ -326,6 +328,14 @@ final class ModelVariables {
         }
     }
 
+    // the names the options of a fetcher read, with the names of the request it fetches
+    private void fetch(Fetch fetch, StepAddress at, Scope scope, String where) {
+        if (fetch != null) {
+            reads(fetch.options().values().stream().filter(Reference.class::isInstance)
+                    .map(option -> ((Reference) option).name()).toList(), at, "fetch", scope, where);
+        }
+    }
+
     // a signed body: the identity's values over the request's names, then the value with the grant under its name
     private void body(Value value, Sign sign, StepAddress at, Scope scope) {
         Scope filled = scope;
@@ -359,6 +369,7 @@ final class ModelVariables {
         if (start.isRequest()) {
             sending(start.url(), feed.headers(), null, feed.accept(), startAt, scope, "the start" + of);
             signer(feed.signer(), at, SIGNER, scope, "the signer of the start" + of);
+            fetch(feed.fetch(), at, scope, "the fetcher of the start" + of);
             query(start.query(), startAt.part("query"), scope, "the start" + of);
         } else {
             template(start.value(), startAt, "value", scope, "the start" + of);
@@ -366,6 +377,7 @@ final class ModelVariables {
         Scope page = scope.with(List.of(start.name()));
         sending(feed.url(), feed.headers(), null, feed.accept(), at, page, "the feed " + feed.id());
         signer(feed.signer(), at, SIGNER, page, "the signer of the feed " + feed.id());
+        fetch(feed.fetch(), at, page, "the fetcher of the feed " + feed.id());
         Scope after = steps(feed.steps(), at, page);
         query(feed.next().query(), at.part("next").part("query"), after, "the next" + of);
         if (feed.stop() != null) {

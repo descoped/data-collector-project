@@ -1,0 +1,93 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.http.BodyHandler;
+import io.descoped.dc.api.http.Headers;
+import io.descoped.dc.api.http.Response;
+import io.descoped.dc.core.document.FileBodyHandler;
+
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * What a fetcher of a provider fetched, as the engine reads a response: its final URL, its headers, its status, or
+ * {@code -1} for a fetch without one, and its body, in memory or, for an item stream, in the file of the request.
+ */
+final class FetchedResponse implements Response {
+
+    /**
+     * The status of a fetch without one.
+     */
+    static final int NO_STATUS = -1;
+
+    private final String url;
+    private final Headers headers;
+    private final OptionalInt status;
+    private final byte[] body;
+    private final FileBodyHandler file;
+
+    /**
+     * The response.
+     *
+     * @param url     the URL the fetch ended at
+     * @param headers the headers it gave
+     * @param status  its status, or empty
+     * @param body    the body in memory; empty when it is in the file
+     * @param file    the file of the body, for an item stream, or {@code null}
+     */
+    FetchedResponse(String url, Headers headers, OptionalInt status, byte[] body, FileBodyHandler file) {
+        this.url = url;
+        this.headers = headers;
+        this.status = status;
+        this.body = body;
+        this.file = file;
+    }
+
+    /**
+     * Whether the fetch has a status.
+     *
+     * @return {@code true} when it has one
+     */
+    boolean hasStatus() {
+        return status.isPresent();
+    }
+
+    /**
+     * The status, or empty.
+     *
+     * @return the status
+     */
+    OptionalInt status() {
+        return status;
+    }
+
+    @Override
+    public String url() {
+        return url;
+    }
+
+    @Override
+    public Headers headers() {
+        return headers;
+    }
+
+    @Override
+    public int statusCode() {
+        return status.orElse(NO_STATUS);
+    }
+
+    @Override
+    public byte[] body() {
+        return body;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public <R> Optional<BodyHandler<R>> bodyHandler() {
+        return file == null ? Optional.empty() : Optional.of((BodyHandler<R>) (BodyHandler<?>) file);
+    }
+
+    @Override
+    public Optional<Response> previousResponse() {
+        return Optional.empty();
+    }
+}

@@ -1,0 +1,11 @@
+/**
+ * The service interface through which a deployment gives specifications fetchers of its own: a
+ * {@link io.descoped.dc.api.fetch.FetcherProvider} says what its fetcher takes
+ * ({@link io.descoped.dc.api.fetch.FetcherOption}) and checks it, and opens one
+ * {@link io.descoped.dc.api.fetch.Fetcher} for each run, which is given each attempt of a request as a
+ * {@link io.descoped.dc.api.fetch.FetchRequest} and gives back what it fetched,
+ * {@link io.descoped.dc.api.fetch.Fetched}. {@link io.descoped.dc.api.fetch.FetchInfo} is what dc records of a fetch
+ * in the manifest of what it stores. The built-in fetcher {@code http}, and the engine that calls the others, are in
+ * data-collector-core.
+ */
+package io.descoped.dc.api.fetch;

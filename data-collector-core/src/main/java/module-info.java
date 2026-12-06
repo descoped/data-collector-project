@@ -4,7 +4,8 @@ import io.descoped.dc.api.http.Response;
 
 /**
  * The engine of the Data Collector: the worker, the compile of the model of a specification, the engine that runs it,
- * the rules of its values and the functions deployments give, the query languages jq, XPath and regex, the HTTP client, client certificates and metrics.
+ * the rules of its values and the functions deployments give, the fetchers they give beside http, the query languages
+ * jq, XPath and regex, the HTTP client, client certificates and metrics.
  */
 module io.descoped.dc.core {
     requires io.descoped.dynamic.config; // the tests, compiled into this module, use it
@@ -37,6 +38,7 @@ module io.descoped.dc.core {
 
     uses io.descoped.dc.api.function.FunctionProvider;
     uses io.descoped.dc.api.signing.SignerProvider;
+    uses io.descoped.dc.api.fetch.FetcherProvider;
     uses io.descoped.dc.api.observer.EngineObserver;
     uses io.descoped.dc.api.query.QueryLanguage;
 

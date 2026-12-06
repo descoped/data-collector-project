@@ -1,5 +1,7 @@
 package io.descoped.dc.api.content;
 
+import io.descoped.dc.api.fetch.FetchInfo;
+
 import java.util.Map;
 import java.util.Set;
 
@@ -74,9 +76,9 @@ public interface ContentStore extends AutoCloseable {
      * @param position        the page's position
      * @param contentKey      the content key
      * @param content         the content
-     * @param httpRequestInfo the request that fetched the page
+     * @param fetchInfo       what dc records of the fetch of the page
      */
-    void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo);
+    void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
 
     /**
      * Buffers a page entry's document under its position until the position is published.
@@ -85,10 +87,10 @@ public interface ContentStore extends AutoCloseable {
      * @param position        the position
      * @param contentKey      the content key
      * @param content         the content
-     * @param httpRequestInfo the request that fetched the content
+     * @param fetchInfo       what dc records of the fetch of the content
      * @param state           the state stored with the content
      */
-    void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo, Map<String, Object> state);
+    void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo, Map<String, Object> state);
 
     /**
      * Buffers a document under its position until the position is published.
@@ -97,9 +99,9 @@ public interface ContentStore extends AutoCloseable {
      * @param position        the position
      * @param contentKey      the content key
      * @param content         the content
-     * @param httpRequestInfo the request that fetched the content
+     * @param fetchInfo       what dc records of the fetch of the content
      */
-    void bufferDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo);
+    void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
 
     /**
      * Publishes the buffered content of positions to a topic, in the order given.

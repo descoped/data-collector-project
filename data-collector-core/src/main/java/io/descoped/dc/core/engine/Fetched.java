@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.core.document.FileBodyHandler;
 import org.slf4j.Logger;
@@ -17,7 +17,7 @@ import java.nio.file.Files;
  * @param info     the request's URL, status, masked headers and duration
  * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
  */
-record Fetched(Response response, HttpRequestInfo info, FileBodyHandler file) {
+record Fetched(Response response, FetchInfo info, FileBodyHandler file) {
 
     private static final Logger LOG = LoggerFactory.getLogger(Fetched.class);
 

@@ -88,6 +88,7 @@
     {"kind": "argument", "meaning": "An argument of a call: name = query, or a name alone, which passes the value of that name."},
     {"kind": "signer", "meaning": "The name of a signer of a provider of signers."},
     {"kind": "signer-argument", "meaning": "An argument of a signer: name = a name, '...', a whole number, true, false or setting '...'; or a name alone, which passes the value of that name. Its value is secret."},
+    {"kind": "fetch-option", "meaning": "An option of a fetcher: name = a name, '...', a whole number, true, false or setting '...'; or a name alone, which passes the value of that name."},
     {"kind": "code", "meaning": "A status code from 100 to 599, or a range of them: 200, 429, 200..299; every code of a range counts."},
     {"kind": "comparison", "meaning": "=, !=, <, <=, > or >=; a text that reads as a number compares as one."}
   ],
@@ -701,7 +702,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Sends a get again after the wait while its answer has the status, with no limit.",
+      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
       "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
     },
     {
@@ -734,7 +735,7 @@
       "repeats": true,
       "excludes": [],
       "default": "200",
-      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values.",
+      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
       "codes": ["model.out-of-range", "model.reversed-range"]
     },
     {
@@ -834,6 +835,34 @@
       "codes": ["check.no-source", "check.not-for-host", "model.duplicate-argument"]
     },
     {
+      "word": "fetch",
+      "in": "request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "with"},
+        {"slot": "name", "role": "the name of a fetcher the uses line names"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "fetch-option", "role": "an option of the fetcher"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it.",
+      "codes": ["fetch.unknown", "fetch.credentials", "model.duplicate-argument"]
+    },
+    {
       "word": "body",
       "in": "request",
       "group": "request line",
@@ -910,7 +939,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Sends a get again after the wait while its answer has the status, with no limit.",
+      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
       "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
     },
     {
@@ -943,7 +972,7 @@
       "repeats": true,
       "excludes": [],
       "default": "200",
-      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values.",
+      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
       "codes": ["model.out-of-range", "model.reversed-range"]
     },
     {
@@ -1126,6 +1155,34 @@
       "codes": ["check.no-source", "check.not-for-host", "model.duplicate-argument"]
     },
     {
+      "word": "fetch",
+      "in": "feed",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "with"},
+        {"slot": "name", "role": "the name of a fetcher the uses line names"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "fetch-option", "role": "an option of the fetcher"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it.",
+      "codes": ["fetch.unknown", "fetch.credentials", "model.duplicate-argument"]
+    },
+    {
       "word": "retry",
       "in": "feed",
       "group": "request line",
@@ -1140,7 +1197,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Sends a get again after the wait while its answer has the status, with no limit.",
+      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
       "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
     },
     {
@@ -1173,7 +1230,7 @@
       "repeats": true,
       "excludes": [],
       "default": "200",
-      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values.",
+      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
       "codes": ["model.out-of-range", "model.reversed-range"]
     },
     {
@@ -1669,7 +1726,7 @@
     {"code": "model.duplicate-identity", "meaning": "Two identities with the same id."},
     {"code": "model.duplicate-auth", "meaning": "Two logins with the same name."},
     {"code": "model.duplicate-claim", "meaning": "Two claims of an identity with the same name."},
-    {"code": "model.duplicate-argument", "meaning": "Two arguments of a call, or of a signer, with the same name."},
+    {"code": "model.duplicate-argument", "meaning": "Two arguments of a call or of a signer, or two options of a fetcher, with the same name."},
     {"code": "model.duplicate-state", "meaning": "Two entries of the with block of a store with the same name."},
     {"code": "model.duplicate-item-variable", "meaning": "Two var lines of an items block with the same name."},
     {"code": "model.duplicate-next", "meaning": "Two next lines of one login with the same name."},
@@ -1699,6 +1756,8 @@
     {"code": "check.unreachable-function", "meaning": "A function no call path from the start function reaches; a warning."},
     {"code": "check.header-case", "meaning": "Two headers whose names differ only in case; a warning."},
     {"code": "check.too-large", "meaning": "A model larger than the checks follow."},
+    {"code": "fetch.unknown", "meaning": "A fetch with that names http, which is never named, or a name that is not a fetcher dc has."},
+    {"code": "fetch.credentials", "meaning": "A request through another fetcher than http that names a login or a signer, or that the source's signer would sign."},
     {"code": "lower.body-not-sent", "meaning": "A get or a delete with a body."},
     {"code": "lower.retry-not-taken", "meaning": "A retry on a request that is not a get."},
     {"code": "lower.unknown-charset", "meaning": "A part that names a charset the JDK does not have."},

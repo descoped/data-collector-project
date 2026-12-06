@@ -32,6 +32,7 @@ Specification
         Template "/hendelser/feed/?seq=${sequence}"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []
@@ -104,6 +105,7 @@ Specification
         Template "/hendelser/${id}"
       login null
       signer null
+      fetch null
       headers {}
       body null
       retry null
@@ -121,6 +123,7 @@ Specification
         Template "/personer/${id}"
       login null
       signer null
+      fetch null
       headers {}
       body null
       retry null

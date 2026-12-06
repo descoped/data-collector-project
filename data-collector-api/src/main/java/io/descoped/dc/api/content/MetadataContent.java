@@ -10,12 +10,14 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.util.JsonParser;
 
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The metadata of a piece of content, as a JSON object: metadata, HTTP info with request and response headers,
- * and the state.
+ * The metadata of a piece of content, as a JSON object: metadata; for a fetch through {@code http} its HTTP info, with
+ * its status and the request and response headers, and for a fetch through any other fetcher its fetch info, with the
+ * fetcher, the final URL, the status when there is one and what the fetcher reports; and the state.
  */
 public class MetadataContent {
 
@@ -76,6 +78,8 @@ public class MetadataContent {
         private final ObjectNode responseHeaderNode = JsonParser.createJsonParser().createObjectNode();
         private final ObjectNode httpInfoNode = JsonParser.createJsonParser().createObjectNode();
         private final ObjectNode stateNode = JsonParser.createJsonParser().createObjectNode();
+        // the fetch info of a fetch through another fetcher than http, or null for http
+        private ObjectNode fetchInfoNode;
 
         /**
          * Creates an empty builder.
@@ -217,6 +221,32 @@ public class MetadataContent {
         }
 
         /**
+         * Sets the fetch info of a fetch through another fetcher than {@code http}, which the metadata then has in
+         * place of the HTTP info: the fetcher, the URL the fetch ended at, the status when there is one, and what the fetcher
+         * reports, each as text.
+         *
+         * @param fetcher  the name of the fetcher
+         * @param finalUrl the URL the fetch ended at, or {@code null}
+         * @param status   the status, or empty
+         * @param details  what the fetcher reports, by name
+         * @return this builder
+         */
+        public Builder fetchInfo(String fetcher, String finalUrl, OptionalInt status, Map<String, String> details) {
+            ObjectNode node = JsonParser.createJsonParser().createObjectNode();
+            node.put("fetcher", fetcher);
+            node.put("final-url", finalUrl);
+            if (status.isPresent()) {
+                node.put("status", status.getAsInt());
+            }
+            if (!details.isEmpty()) {
+                ObjectNode detailsNode = node.putObject("details");
+                details.forEach(detailsNode::put);
+            }
+            fetchInfoNode = node;
+            return this;
+        }
+
+        /**
          * Adds state values.
          *
          * @param stateMap the values, strings, integers or booleans; {@code null} adds nothing
@@ -240,7 +270,7 @@ public class MetadataContent {
         }
 
         /**
-         * Builds the metadata; the state is left out when it is empty.
+         * Builds the metadata: the HTTP info, or the fetch info when it is set; the state is left out when it is empty.
          *
          * @return the metadata
          */
@@ -248,9 +278,13 @@ public class MetadataContent {
             JsonParser jsonParser = JsonParser.createJsonParser();
             ObjectNode elementNode = jsonParser.createObjectNode();
             elementNode.set("metadata", metadataNode);
-            httpInfoNode.set("request-headers", requestHeaderNode);
-            httpInfoNode.set("response-headers", responseHeaderNode);
-            elementNode.set("http-info", httpInfoNode);
+            if (fetchInfoNode != null) {
+                elementNode.set("fetch-info", fetchInfoNode);
+            } else {
+                httpInfoNode.set("request-headers", requestHeaderNode);
+                httpInfoNode.set("response-headers", responseHeaderNode);
+                elementNode.set("http-info", httpInfoNode);
+            }
             if (!stateNode.isEmpty()) {
                 elementNode.set("state", stateNode);
             }

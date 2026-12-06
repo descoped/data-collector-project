@@ -62,6 +62,9 @@ class LanguageEndpointTest {
             assertTrue(listed.contains("lines 1.2 /language/lines/1.2"), listed::toString);
             assertTrue(listed.contains("sign 1 /language/sign/1"), listed::toString);
             assertTrue(listed.contains("hmac 1 /language/hmac/1"), listed::toString);
+            assertTrue(listed.contains("files 1 /language/files/1"), listed::toString);
+            assertTrue(listed.indexOf("hmac 1 /language/hmac/1") < listed.indexOf("files 1 /language/files/1"),
+                    "the fetchers after the signers: " + listed);
         }
     }
 
@@ -71,5 +74,13 @@ class LanguageEndpointTest {
         String document = FeatureDocument.json(LanguageFeatures.installed().find("hmac").orElseThrow());
         assertEquals(document, client.get("/language/hmac/1").expect200Ok().body());
         assertEquals("signers", json(document).get("kind").asText());
+    }
+
+    // a fetcher has its document at its version, as every feature has
+    @Test
+    void thatAFetcherHasItsDocument() {
+        String document = FeatureDocument.json(LanguageFeatures.installed().find("files").orElseThrow());
+        assertEquals(document, client.get("/language/files/1").expect200Ok().body());
+        assertEquals("fetcher", json(document).get("kind").asText());
     }
 }

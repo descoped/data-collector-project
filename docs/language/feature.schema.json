@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A feature of dc's specification language",
-  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language, a provider of functions or a provider of signers. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
+  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language, a provider of functions, a provider of signers or a fetcher. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["feature", "version", "kind", "title", "meaning", "blocks", "slots", "words", "reserved", "codes"],
@@ -16,8 +16,8 @@
       "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$"
     },
     "kind": {
-      "description": "The core, which every text is; a domain of collecting; a query language; the functions of a deployment; or its signers of requests.",
-      "enum": ["core", "domain", "query-language", "functions", "signers"]
+      "description": "The core, which every text is; a domain of collecting; a query language; the functions of a deployment; its signers of requests; or a fetcher of its own.",
+      "enum": ["core", "domain", "query-language", "functions", "signers", "fetcher"]
     },
     "title": {
       "description": "The title, for people.",
@@ -63,6 +63,11 @@
       "type": "array",
       "items": {"$ref": "#/$defs/signer"}
     },
+    "options": {
+      "description": "For a fetcher only: the options it takes.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/option"}
+    },
     "codes": {
       "description": "The codes of the diagnostics the feature can give.",
       "type": "array",
@@ -84,6 +89,11 @@
       "if": {"properties": {"kind": {"const": "signers"}}},
       "then": {"required": ["signers"]},
       "else": {"not": {"required": ["signers"]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "fetcher"}}},
+      "then": {"required": ["options"]},
+      "else": {"not": {"required": ["options"]}}
     }
   ],
   "$defs": {
@@ -148,7 +158,7 @@
       "properties": {
         "word": {"$ref": "#/$defs/name"},
         "in": {
-          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions, or signer for the name of a provider of signers after signed by.",
+          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions, or signer for the name of a provider of signers after signed by, or fetcher for the name of a fetcher after fetch with.",
           "$ref": "#/$defs/name"
         },
         "group": {
@@ -343,6 +353,21 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": {"$ref": "#/$defs/text"}
+        }
+      }
+    },
+    "option": {
+      "description": "An option a fetcher takes: a text gives it as fetch with fetcher(name = value, ...).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "meaning", "required"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "type": {"enum": ["text", "whole number", "boolean", "any"]},
+        "meaning": {"$ref": "#/$defs/text"},
+        "required": {
+          "description": "Whether a text must give it.",
+          "type": "boolean"
         }
       }
     },

@@ -1,5 +1,7 @@
 package io.descoped.dc.api.content;
 
+import io.descoped.dc.api.fetch.FetchInfo;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -83,12 +85,12 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
         requireOpen();
         String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
-        requireDocument(position, contentKey, content, httpRequestInfo);
-        MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content, MetadataContent.ResourceType.PAGE, httpRequestInfo, new LinkedHashMap<>());
+        requireDocument(position, contentKey, content, fetchInfo);
+        MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content, MetadataContent.ResourceType.PAGE, fetchInfo, new LinkedHashMap<>());
         byte[] stored = stored(content);
         ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
         ContentStreamBuffer.Builder bufferBuilder = producer.builder();
@@ -103,9 +105,9 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
+    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo, Map<String, Object> state) {
         long past = System.currentTimeMillis();
-        byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.ENTRY, httpRequestInfo, state);
+        byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.ENTRY, fetchInfo, state);
 
         monitor.incrementEntryBufferCount();
         monitor.addEntryBufferSize(stored.length);
@@ -113,9 +115,9 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void bufferDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+    public void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
-        byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.DOCUMENT, httpRequestInfo, new LinkedHashMap<>());
+        byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.DOCUMENT, fetchInfo, new LinkedHashMap<>());
 
         monitor.incrementDocumentBufferCount();
         monitor.addDocumentBufferSize(stored.length);
@@ -126,11 +128,11 @@ public abstract class BufferingContentStore implements ContentStore {
     // is whole, its state fits the manifest. Only then is the topic's producer opened and the position's buffer made,
     // so a refusal leaves nothing
     private byte[] buffer(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
-                          HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
+                          FetchInfo fetchInfo, Map<String, Object> state) {
         requireOpen();
         ContentTopics.requireValid(topic);
-        requireDocument(position, contentKey, content, httpRequestInfo);
-        MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, httpRequestInfo, state);
+        requireDocument(position, contentKey, content, fetchInfo);
+        MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, fetchInfo, state);
         byte[] stored = stored(content);
         ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position),
                 contentBuilder -> contentStream().producer(topic).builder());
@@ -138,31 +140,37 @@ public abstract class BufferingContentStore implements ContentStore {
         return stored;
     }
 
-    private static void requireDocument(String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+    private static void requireDocument(String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(contentKey, "contentKey");
         Objects.requireNonNull(content, "content");
-        Objects.requireNonNull(httpRequestInfo, "httpRequestInfo");
+        Objects.requireNonNull(fetchInfo, "fetchInfo");
     }
 
-    // content-length is the length the store was given, whatever it stores
+    // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a
+    // fetch through any other fetcher its fetch-info
     private static MetadataContent metadata(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
-                                            HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        return new MetadataContent.Builder()
+                                            FetchInfo fetchInfo, Map<String, Object> state) {
+        MetadataContent.Builder builder = new MetadataContent.Builder()
                 .resourceType(resourceType)
-                .correlationId(httpRequestInfo.getCorrelationIds())
-                .url(httpRequestInfo.getUrl())
-                .statusCode(httpRequestInfo.getStatusCode())
-                .topic(topic)
+                .correlationId(fetchInfo.correlationIds())
+                .url(fetchInfo.url());
+        if (fetchInfo.isHttp()) {
+            builder.statusCode(fetchInfo.status().orElse(-1));
+        } else {
+            builder.fetchInfo(fetchInfo.fetcher(), fetchInfo.finalUrl(), fetchInfo.status(), fetchInfo.details());
+        }
+        builder.topic(topic)
                 .position(position)
                 .contentKey(contentKey)
-                .contentType(httpRequestInfo.getResponseHeaders().firstValue("content-type").orElseGet(() -> "application/octet-stream"))
+                .contentType(fetchInfo.contentType())
                 .contentLength(content.length)
-                .requestDurationNanoTime(httpRequestInfo.getRequestDurationNanoSeconds())
-                .requestHeaders(httpRequestInfo.getRequestHeaders())
-                .responseHeaders(httpRequestInfo.getResponseHeaders())
-                .state(state)
-                .build();
+                .requestDurationNanoTime(fetchInfo.durationNanoSeconds());
+        if (fetchInfo.isHttp()) {
+            builder.requestHeaders(fetchInfo.requestHeaders())
+                    .responseHeaders(fetchInfo.responseHeaders());
+        }
+        return builder.state(state).build();
     }
 
     @Override

@@ -54,7 +54,7 @@ final class FunctionReader {
         RequestLineReader lines = new RequestLineReader(reading, at);
         lines.read(request.lines());
         return new io.descoped.dc.api.model.Request(id, parameters, method(request.method()), url, lines.login(),
-                lines.signer(), lines.headers(), lines.body(), lines.retry(), lines.accept(),
+                lines.signer(), lines.fetch(), lines.headers(), lines.body(), lines.retry(), lines.accept(),
                         steps.steps(request.steps(), at));
     }
 
@@ -90,8 +90,8 @@ final class FunctionReader {
             }
         }
         // the parser refuses a feed without its start or its next
-        return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.signer(), lines.headers(),
-                lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
+        return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.signer(), lines.fetch(),
+                lines.headers(), lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
     }
 
     // the parameters of a function, each at its index, none twice

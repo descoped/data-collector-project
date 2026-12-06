@@ -192,7 +192,7 @@ final class Logins {
         Instant expires = null;
         for (LoginRequest request : login.requests()) {
             Request function = new Request(login.id(), List.of(), request.method(), request.url(), null,
-                    request.signer(), request.headers(), request.body(), request.retry(), request.accept(),
+                    request.signer(), null, request.headers(), request.body(), request.retry(), request.accept(),
                     List.of());
             Fetched fetched = sender.sendForLogin(function, variables,
                     request.method() == Method.GET ? request.retry() : null);

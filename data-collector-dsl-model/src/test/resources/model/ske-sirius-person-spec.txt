@@ -32,6 +32,7 @@ Specification
         Template "/hendelser/?fraSekvensnummer=${sequence}&antall=100"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []
@@ -102,6 +103,7 @@ Specification
         Template "/ssb/${periode}/${identifikator}?gjelderPaaTidspunkt=${tidspunkt}"
       login null
       signer null
+      fetch null
       headers {}
       body null
       retry null

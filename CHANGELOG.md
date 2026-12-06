@@ -299,12 +299,35 @@ may change. Every such change is listed here.
   `signer.arguments`. The provider's JSON document is `<name>-<version>.json` (kind `signers`, member `signers` in
   `docs/language/feature.schema.json`), and `GET /language` lists it. The samples' `TestSigners` (`hmac 1`) signs with
   HMAC-SHA256. See [Signers](docs/language/api.md#signers) and [the developer guide](docs/developer-guide.md#signers).
+- **A fetcher is a plug-in and a feature.** A request gets its answer from a fetcher: `http`, dc's own, the
+  `java.net.http` client, part of `api 1` and never named, or one a deployment gives as a provider of
+  `io.descoped.dc.api.fetch.FetcherProvider` (data-collector-api, new package `io.descoped.dc.api.fetch`): a name, a
+  version, a meaning, its options (`FetcherOption`: name, type, meaning, required), a check of the options a text
+  writes, and `open(FetcherContext)`, once a run, which gives the `Fetcher`, whose one method fetches one attempt
+  (`FetchRequest`: method, URL, headers, body bytes, options, attempt) and gives `Fetched` (final URL, a status or none,
+  headers, content type, body bytes or a file, details). A text names the fetcher on its `uses` line and on a request
+  or a feed with `fetch with name(option = value, ...)`, whose options follow the rules of a call's arguments. Around
+  the fetch nothing changes: headers, the source's limits, attempts and waits, `accept` and `retry while`, which act
+  only on a fetch with a status; a fetch without one is a success. Before the run: `fetch.unknown` (`http` named, or
+  no such fetcher), `fetch.options` (an option missing, unknown, of another type, or refused by the fetcher's check),
+  `fetch.credentials` (a request through another fetcher with a login or a signer, the source's too). A dry run calls
+  no fetcher. The provider's JSON document is `<name>-<version>.json` (kind `fetcher`, member `options` in
+  `docs/language/feature.schema.json`), and `GET /language` lists it after the signers. The test fetcher
+  `FilesFetcher` (`files 1`, data-collector-testutils) answers from a folder of files. See
+  [Fetchers](docs/language/api.md#fetchers) and [the developer guide](docs/developer-guide.md#fetchers).
 - **A login can list further origins.** `for "https://files.example.no"`, a line of an `auth` block after its
   headers, repeatable, names an origin besides the source's that the login's headers may go to
   (`check.not-an-origin` for one written whole that is not an origin).
 
 ### Changed
 
+- **`FetchInfo` replaces `HttpRequestInfo`.** What a content store is given with each content
+  (`ContentStore.bufferDocument`, `bufferPaginationEntryDocument`, `addPaginationDocument`) is
+  `io.descoped.dc.api.fetch.FetchInfo`, a record of what the fetch gave: the fetcher's name, the URL and the URL it
+  ended at, the status when it has one, the masked headers, the content type, the duration and the fetcher's details.
+  `io.descoped.dc.api.content.HttpRequestInfo` is gone. A content fetched through `http` has the manifest it had,
+  byte for byte (the golden streams are unchanged); one fetched through another fetcher has `fetch-info` in place of
+  `http-info`. `fetch` is no longer a word the core keeps for later: it is a word of `api 1`.
 - **Credentials go only to the hosts they are for.** The source's headers, and the worker's in their place, go only
   to requests of functions to the origin of the source's URL (scheme, host and port), and a login's headers only to
   that origin and to those the login lists with `for`; before, both went with every request, a next link to another

@@ -32,6 +32,7 @@ Specification
         Template "/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []
@@ -95,6 +96,7 @@ Specification
         Template "${url}"
       login null
       signer null
+      fetch null
       headers {}
       body null
       retry null

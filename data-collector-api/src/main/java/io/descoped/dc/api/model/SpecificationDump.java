@@ -44,6 +44,7 @@ public final class SpecificationDump {
     private static final String PARAMETERS = "parameters";
     private static final String SIGN = "sign";
     private static final String SIGNER = "signer";
+    private static final String FETCH = "fetch";
     private static final String METHOD = "method";
     private static final String URL = "url";
     private static final String BODY = "body";
@@ -106,7 +107,14 @@ public final class SpecificationDump {
         map(field, "arguments", signer.arguments(), this::argument);
     }
 
-    // an argument of a signer is one line: its kind and its text
+    private void fetch(Fetch fetch, int depth) {
+        line(depth, "Fetch");
+        int field = depth + 1;
+        property(field, "fetcher", fetch.fetcher());
+        map(field, "options", fetch.options(), this::argument);
+    }
+
+    // an argument of a signer or an option of a fetcher is one line: its kind and its text
     private void argument(FunctionArgument argument, int depth) {
         switch (argument) {
             case Reference(String name) -> line(depth, "Reference " + quote(name));
@@ -171,6 +179,7 @@ public final class SpecificationDump {
         node(field, URL, request.url(), this::value);
         property(field, "login", request.login());
         node(field, SIGNER, request.signer(), this::signer);
+        node(field, FETCH, request.fetch(), this::fetch);
         valueLists(field, HEADERS, request.headers());
         node(field, BODY, request.body(), this::body);
         node(field, RETRY, request.retry(), this::retry);
@@ -186,6 +195,7 @@ public final class SpecificationDump {
         node(field, URL, feed.url(), this::value);
         property(field, "login", feed.login());
         node(field, SIGNER, feed.signer(), this::signer);
+        node(field, FETCH, feed.fetch(), this::fetch);
         valueLists(field, HEADERS, feed.headers());
         node(field, RETRY, feed.retry(), this::retry);
         list(field, ACCEPT, feed.accept(), this::accept);

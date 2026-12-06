@@ -26,8 +26,8 @@ public final class SpecCodes {
     public static final String CORE_NAMED = "spec.core-named";
 
     /**
-     * A word, a query language, a provider of functions or a provider of signers of a feature the {@code uses} line
-     * does not name.
+     * A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the
+     * {@code uses} line does not name.
      */
     public static final String NOT_IN_USES = "spec.not-in-uses";
 

@@ -219,25 +219,25 @@ class PrintDiagnosticsTest {
                 new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
                 new io.descoped.dc.api.model.Call("f\ng", Map.of()));
         return Models.specification(new Request("a b", List.of(), Method.POST, Models.URL, null,
-                null, Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
+                null, null, Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
                 null))), null, List.of(), steps));
     }
 
     // a line break in the name of a setting, in a text argument of a call in a template and in the text of a query;
     // one in the text of a template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, List.of(), Method.GET, new Setting("a\nb"), null, null, Map.of("h",
+        return Models.specification(new Request(F, List.of(), Method.GET, new Setting("a\nb"), null, null, null, Map.of("h",
                 List.of(new Template("a\n${f.g('x\ny')}"))), null, null, List.of(),
                 List.of(new Items(Models.jq(".\n"), DOT, Map.of(), List.of()))));
     }
 
     private static Request retry(Duration every) {
-        return new Request(F, List.of(), Method.GET, Models.URL, null, null, Map.of(), null, new Retry(503, every),
+        return new Request(F, List.of(), Method.GET, Models.URL, null, null, null, Map.of(), null, new Retry(503, every),
                 List.of(), List.of());
     }
 
     private static Request body(RequestBody body) {
-        return new Request(F, List.of(), Method.POST, Models.URL, null, null, Map.of(), body, null, List.of(),
+        return new Request(F, List.of(), Method.POST, Models.URL, null, null, null, Map.of(), body, null, List.of(),
                 List.of());
     }
 

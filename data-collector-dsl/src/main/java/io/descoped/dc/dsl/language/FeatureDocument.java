@@ -12,8 +12,8 @@ import java.util.Map;
  *
  * <ul>
  *     <li>{@code feature}, {@code version} (as a {@code uses} line writes it: {@code 1}, {@code 1.2}), {@code kind}
- *     ({@code core}, {@code domain}, {@code query-language}, {@code functions} or {@code signers}), {@code title} and
- *     {@code meaning};</li>
+ *     ({@code core}, {@code domain}, {@code query-language}, {@code functions}, {@code signers} or {@code fetcher}),
+ *     {@code title} and {@code meaning};</li>
  *     <li>{@code blocks}: each block it defines, with {@code name}, {@code noun}, {@code meaning}, {@code sections}
  *     (its lines' sections, in order), {@code atLeastOne} (the group of words it has one of at least, or
  *     {@code null}) and {@code entry} (what a line is when its lines are entries, else empty);</li>
@@ -29,6 +29,8 @@ import java.util.Map;
  *     <li>{@code signers}, for a provider of signers only: each with {@code name}, {@code meaning},
  *     {@code arguments} ({@code name}, {@code type}, {@code meaning}) and {@code headers}, the names of the headers it
  *     adds;</li>
+ *     <li>{@code options}, for a fetcher only: each with {@code name}, {@code type}, {@code meaning} and
+ *     {@code required};</li>
  *     <li>{@code codes}: each code of a diagnostic it can give, with {@code code} and {@code meaning}.</li>
  * </ul>
  *
@@ -77,6 +79,9 @@ public final class FeatureDocument {
         }
         if (feature.kind() == Feature.Kind.SIGNERS) {
             document.put("signers", feature.signers().stream().map(FeatureDocument::signer).toList());
+        }
+        if (feature.kind() == Feature.Kind.FETCHER) {
+            document.put("options", feature.options().stream().map(FeatureDocument::option).toList());
         }
         document.put("codes", feature.codes().stream().map(FeatureDocument::code).toList());
         return Json.write(document);
@@ -181,6 +186,15 @@ public final class FeatureDocument {
             return written;
         }).toList());
         object.put("headers", signer.headers());
+        return object;
+    }
+
+    private static Map<String, Object> option(FeatureOption option) {
+        Map<String, Object> object = new LinkedHashMap<>();
+        object.put("name", option.name());
+        object.put("type", option.type());
+        object.put("meaning", option.meaning());
+        object.put("required", option.required());
         return object;
     }
 

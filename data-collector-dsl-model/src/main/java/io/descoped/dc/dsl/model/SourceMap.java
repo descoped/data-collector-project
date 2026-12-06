@@ -43,7 +43,9 @@ import java.util.Set;
  *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login; its
  *       <code>for</code> lines are {@code .part("origins").index(i)}.</li>
  *   <li>the <code>signed by</code> line of a request, a feed or a request of a login is its {@code .part("signer")},
- *       and each argument {@code .part("signer").part("arguments").key(name)}.</li>
+ *       and each argument {@code .part("signer").part("arguments").key(name)};</li>
+ *   <li>the <code>fetch with</code> line of a request or a feed is its {@code .part("fetch")}, and each option
+ *       {@code .part("fetch").part("options").key(name)}.</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.

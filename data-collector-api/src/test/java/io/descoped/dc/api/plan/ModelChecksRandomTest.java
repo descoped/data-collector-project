@@ -122,7 +122,7 @@ class ModelChecksRandomTest {
             Start start = random.nextBoolean() ? Start.of(NEXT, new Template("1"))
                     : Start.get(NEXT, new Template("s"), query(0));
             Stop stop = random.nextBoolean() ? null : new Stop(query(0), Comparison.LESS, query(0));
-            return new Feed(id, List.of(), new Template("u"), null, null, headers(), null, List.of(), start, steps(0),
+            return new Feed(id, List.of(), new Template("u"), null, null, null, headers(), null, List.of(), start, steps(0),
                     new Next(random.nextInt(4) == 0 ? "other" : NEXT, query(0)), stop);
         }
 
@@ -132,7 +132,7 @@ class ModelChecksRandomTest {
                 case 1 -> new Form(new Setting("f"), sign());
                 default -> null;
             };
-            return new Request(id, List.of(), Method.POST, new Template("u"), null, null, headers(), body, null,
+            return new Request(id, List.of(), Method.POST, new Template("u"), null, null, null, headers(), body, null,
                     List.of(), steps(0));
         }
 

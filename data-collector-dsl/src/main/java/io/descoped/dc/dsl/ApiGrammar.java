@@ -50,6 +50,8 @@ import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.FetchOption;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
@@ -418,6 +420,7 @@ final class ApiGrammar {
                 return new RequestAuth(p.span(first), sink.trivia(), name);
             });
             case ApiFeature.SIGNED -> signedBy();
+            case ApiFeature.FETCH -> fetchWith();
             case "body" -> body();
             case "part" -> part();
             case "retry" -> retry();
@@ -446,6 +449,43 @@ final class ApiGrammar {
             p.expect(Kind.CLOSE_PAREN, "',' or ')' after an argument of the signer");
             return new SignedBy(p.span(first), sink.trivia(), provider, signer, arguments);
         });
+    }
+
+    // fetch with fetcher(name = value, ...): the fetcher is a feature of its own, named on the uses line; http, dc's
+    // own, is part of api and never named, which the check says
+    private FetchWith fetchWith() {
+        return p.statement((sink, first) -> {
+            p.expectWord("with", "after 'fetch'");
+            Name fetcher = p.name("the name of a fetcher after 'with'");
+            if (!ApiFeature.HTTP.equals(fetcher.text())) {
+                p.conform(fetcher.text(), fetcher.span(), "the fetcher " + Reporter.shown(fetcher.text())
+                        + " is a fetcher");
+            }
+            p.expect(Kind.OPEN_PAREN, "'(' after the name of the fetcher");
+            List<FetchOption> options = new ArrayList<>();
+            if (!p.is(Kind.CLOSE_PAREN)) {
+                options.add(fetchOption());
+                while (p.is(Kind.COMMA)) {
+                    p.advance();
+                    options.add(fetchOption());
+                }
+            }
+            p.expect(Kind.CLOSE_PAREN, "',' or ')' after an option of the fetcher");
+            return new FetchWith(p.span(first), sink.trivia(), fetcher, options);
+        });
+    }
+
+    // name = value, or a name alone
+    private FetchOption fetchOption() {
+        Token first = p.peek();
+        Name name = p.name("the name of an option of the fetcher");
+        CallArgument value = null;
+        if (p.is(Kind.EQUALS)) {
+            p.advance();
+            value = p.callArgument("an option of the fetcher (a name, '...', a whole number, true, false or"
+                    + " setting '...')");
+        }
+        return new FetchOption(p.span(first), name, value);
     }
 
     // name = argument, or a name alone

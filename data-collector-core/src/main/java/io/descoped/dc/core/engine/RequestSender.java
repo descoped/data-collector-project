@@ -1,12 +1,16 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.CorrelationIds;
-import io.descoped.dc.api.content.HttpRequestInfo;
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.fetch.FetchRequest;
+import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.http.Client;
+import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Signer;
@@ -20,7 +24,13 @@ import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
@@ -30,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -78,9 +89,21 @@ import java.util.concurrent.atomic.AtomicReference;
  * ({@link EngineEvents#attemptFailed}), each attempt that is tried again, and the end of the request; a {@code get}
  * that fails tells that too.
  * <p>
+ * A request fetches through {@code http}, dc's own fetcher, the {@link Client}, unless it names another
+ * ({@code fetch with}): then each attempt is given to that fetcher of the run ({@link RunFetchers}) as a
+ * {@link FetchRequest}, with the request's method, URL, headers, body and the values of the options, and everything
+ * around the attempt is as for {@code http}: the headers and where they go, the source's limits, the waits and the
+ * attempts. A fetcher's attempt that takes longer than the request timeout is cancelled, its thread interrupted. A
+ * fetch without a status is a success: {@code accept}, {@code retry while}, a busy source's wait and a login's
+ * {@code 401} act only on a fetch with one. A request through another fetcher that a signer would sign, the source's,
+ * fails before it is sent. What a fetch gives is recorded as {@link FetchInfo}: for {@code http} as before, the status
+ * and the masked headers; for another fetcher its name, the URL it ended at, its status when it has one and what it
+ * reports.
+ * <p>
  * In a dry run each request made is told to the {@link Rehearsal} with its URL as the dry run shows it: each name that
  * is secret, each setting and each call of a function written as the mask, in the source's URL too. No signer is
- * called in a dry run: each header the signer adds is told as the mask.
+ * called in a dry run: each header the signer adds is told as the mask. No fetcher is called in a dry run either: the
+ * saved response is the answer of a request whatever it fetches through.
  */
 final class RequestSender {
 
@@ -108,6 +131,8 @@ final class RequestSender {
     private final EngineEvents events;
     private final Shown shown;
     private final HostLimits limits;
+    // the fetchers of the run, or null in a dry run, which calls none
+    private final RunFetchers fetchers;
 
     /**
      * What a dry run is told of each request: the rehearsal, the source's URL as it is shown, and which names are
@@ -133,7 +158,7 @@ final class RequestSender {
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
                   RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
-                  EngineEvents events, Shown shown, HostLimits limits) {
+                  EngineEvents events, Shown shown, HostLimits limits, RunFetchers fetchers) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -149,6 +174,7 @@ final class RequestSender {
         this.events = events;
         this.shown = shown;
         this.limits = limits;
+        this.fetchers = fetchers;
     }
 
     /**
@@ -244,7 +270,7 @@ final class RequestSender {
         fill(own, variables, function.headers(), "headers");
         String url = url(values.fill(function.url(), variables, "url"));
         if (ofALogin) {
-            return new Prepared(function, variables, body, List.of(), own, url, function.signer());
+            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request
@@ -267,7 +293,42 @@ final class RequestSender {
         if (signer == null && toSource) {
             signer = sourceSigner;
         }
-        return new Prepared(function, variables, body, shared, own, url, signer);
+        return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer,
+                variables));
+    }
+
+    // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
+    // which answers with the saved response. A request that a signer would sign, or with a login, fails: a fetcher
+    // may make requests of its own, which dc cannot sign
+    private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer,
+                               Map<String, Object> variables) {
+        Fetch fetch = function.fetch();
+        if (fetch == null || fetchers == null) {
+            return null;
+        }
+        if (signer != null || function.login() != null) {
+            throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has a login or a"
+                    + " signer, the source's or its own: a fetcher may make requests of its own, which dc cannot"
+                    + " sign");
+        }
+        Map<String, Object> options = new LinkedHashMap<>();
+        fetch.options().forEach((name, option) -> options.put(name, values.argument(option, variables,
+                "the fetcher " + fetch.fetcher())));
+        return new Fetching(fetch.fetcher(), options);
+    }
+
+    /**
+     * A request's fetch through another fetcher than {@code http}: the name of the fetcher and the values of its
+     * options, which are not shown.
+     *
+     * @param fetcher the name of the fetcher
+     * @param options the values of the options, by name
+     */
+    private record Fetching(String fetcher, Map<String, Object> options) {
+        @Override
+        public String toString() {
+            return "Fetching[" + fetcher + ", options=" + options.keySet() + "]";
+        }
     }
 
     // a URL that starts with '/' is relative to the source: the source's URL followed by it
@@ -307,7 +368,15 @@ final class RequestSender {
         }
         Masking masking = settings.masking();
         Request sent = attempts.request;
-        return new Fetched(response, new HttpRequestInfo(CorrelationIds.create(), sent.url(), response.statusCode(),
+        if (response instanceof FetchedResponse fetched) {
+            Headers given = masking.headers(fetched.headers());
+            String contentType = attempts.contentType != null ? attempts.contentType
+                    : given.firstValue("content-type").orElse("application/octet-stream");
+            return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), CorrelationIds.create(),
+                    sent.url(), fetched.url(), fetched.status(), masking.headers(sent.headers()), given, contentType,
+                    duration, attempts.details), attempts.file);
+        }
+        return new Fetched(response, FetchInfo.http(CorrelationIds.create(), sent.url(), response.statusCode(),
                 masking.headers(sent.headers()), masking.headers(response.headers()), duration), attempts.file);
     }
 
@@ -337,12 +406,14 @@ final class RequestSender {
         private final List<Map.Entry<String, String>> own;
         private final String url;
         private final Signer signer;
-        // the bytes of the body as a signer reads them, read once for every attempt of the request
-        private byte[] signedBody;
+        // the fetch through another fetcher than http, or null for http
+        private final Fetching fetching;
+        // the bytes of the body as a signer or a fetcher reads them, read once for every attempt of the request
+        private byte[] bodyBytes;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
                  List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
-                 Signer signer) {
+                 Signer signer, Fetching fetching) {
             this.function = function;
             this.variables = variables;
             this.body = body;
@@ -350,6 +421,15 @@ final class RequestSender {
             this.own = own;
             this.url = url;
             this.signer = signer;
+            this.fetching = fetching;
+        }
+
+        // the bytes of the body, read once; empty for a request without one
+        byte[] bodyBytes() {
+            if (bodyBytes == null) {
+                bodyBytes = body == null ? new byte[0] : body.read(settings.requestTimeout());
+            }
+            return bodyBytes;
         }
 
         // the headers in the order they are sent, without a signature: the body's Content-Type, the source's, the
@@ -394,11 +474,8 @@ final class RequestSender {
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
-            if (signedBody == null) {
-                signedBody = body == null ? new byte[0] : body.read(settings.requestTimeout());
-            }
             return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
-                    URI.create(request.url()), headers, signedBody));
+                    URI.create(request.url()), headers, bodyBytes()));
         }
     }
 
@@ -422,6 +499,10 @@ final class RequestSender {
         private boolean moreAttempts;
         // the wait a busy source asks for before the next attempt, or null for the nap
         private Duration busy;
+        // of the last answer of a fetcher of a provider: whether it had no status, its content type and its details
+        private boolean statusless;
+        private String contentType;
+        private Map<String, String> details = Map.of();
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
                  FileBodyHandler file) {
@@ -468,6 +549,9 @@ final class RequestSender {
 
         // checks an answer; a 429 or a 503 the request does not take sets the wait before the next attempt first
         private void check(Response response) {
+            if (statusless) {
+                return;
+            }
             int status = response.statusCode();
             if (moreAttempts && (status == TOO_MANY_REQUESTS || status == UNAVAILABLE) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
@@ -521,7 +605,7 @@ final class RequestSender {
         // sent again after the rule's wait while the answer has the rule's status; then checked
         private Response whileTheRuleMatches() {
             Response response = attempt(false);
-            while (response.statusCode() == retry.status()) {
+            while (!statusless && response.statusCode() == retry.status()) {
                 if (LOG.isInfoEnabled()) {
                     LOG.info("Retry in {} cause {} @ {}", retry.every(), Masking.body(response.body(), response.headers()),
                             Masking.url(request.url()));
@@ -563,7 +647,7 @@ final class RequestSender {
 
         // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
         private boolean isUnauthorized(Response response) {
-            return response.statusCode() == UNAUTHORIZED && session != null && logins.renews()
+            return !statusless && response.statusCode() == UNAUTHORIZED && session != null && logins.renews()
                     && !acceptance.takes(UNAUTHORIZED) && (retry == null || retry.status() != UNAUTHORIZED);
         }
 
@@ -591,8 +675,12 @@ final class RequestSender {
             }
         }
 
-        // the answer of an attempt that has its place among those the source allows at once
+        // the answer of an attempt that has its place among those the source allows at once: from http, or from the
+        // fetcher the request names
         private Response answerInPlace() {
+            if (prepared.fetching != null) {
+                return fetched();
+            }
             AtomicReference<Throwable> failure = new AtomicReference<>();
             CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
@@ -614,8 +702,72 @@ final class RequestSender {
             }
         }
 
+        // the answer of the fetcher of a provider, on a thread of its own, cancelled when it takes longer than the
+        // request timeout; its body to the file of an item stream, or into memory, and a file it gave deleted
+        private Response fetched() {
+            Fetching fetching = prepared.fetching;
+            Fetcher fetcher = fetchers.fetcher(fetching.fetcher());
+            FetchRequest fetchRequest = new FetchRequest(request.method().name(), URI.create(request.url()),
+                    request.headers().asMap(), prepared.bodyBytes(), fetching.options(), attempt);
+            FutureTask<io.descoped.dc.api.fetch.Fetched> task = new FutureTask<>(() -> fetcher.fetch(fetchRequest));
+            Thread.ofVirtual().name("dc-fetch-" + fetching.fetcher()).start(task);
+            io.descoped.dc.api.fetch.Fetched fetched;
+            try {
+                fetched = task.get(settings.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                task.cancel(true);
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            } catch (TimeoutException e) {
+                task.cancel(true);
+                throw new ExecutionException(e);
+            } catch (java.util.concurrent.ExecutionException e) {
+                throw unchecked(e.getCause());
+            }
+            if (fetched == null) {
+                throw new ExecutionException("The fetcher " + fetching.fetcher() + " gave nothing");
+            }
+            statusless = fetched.status().isEmpty();
+            contentType = fetched.contentType().orElse(null);
+            details = fetched.details();
+            FileBodyHandler bodyFile = file == null ? null : handler();
+            byte[] body = body(fetched, bodyFile);
+            return new FetchedResponse(fetched.finalUrl().toString(), new Headers(fetched.headers()),
+                    fetched.status(), body, bodyFile);
+        }
+
+        // the body of a fetch, in memory, or written to the file of an item stream (empty in memory then); a file
+        // the fetcher gave is dc's, and is deleted once it is read
+        private static byte[] body(io.descoped.dc.api.fetch.Fetched fetched, FileBodyHandler bodyFile) {
+            Path given = fetched.file().orElse(null);
+            try {
+                if (bodyFile == null) {
+                    return given == null ? fetched.bytes().orElseThrow() : Files.readAllBytes(given);
+                }
+                try (OutputStream out = Files.newOutputStream(bodyFile.getFile(), StandardOpenOption.WRITE,
+                        StandardOpenOption.TRUNCATE_EXISTING)) {
+                    if (given == null) {
+                        out.write(fetched.bytes().orElseThrow());
+                    } else {
+                        Files.copy(given, out);
+                    }
+                }
+                return new byte[0];
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } finally {
+                if (given != null) {
+                    try {
+                        Files.deleteIfExists(given);
+                    } catch (IOException _) {
+                        LOG.warn("A file a fetcher gave could not be deleted: {}", given.getFileName());
+                    }
+                }
+            }
+        }
+
         // a file receives one attempt's body: a later attempt writes the file again from the start
-        private BodyHandler<?> handler() {
+        private FileBodyHandler handler() {
             if (!file.claim()) {
                 file = file.restart();
                 file.claim();

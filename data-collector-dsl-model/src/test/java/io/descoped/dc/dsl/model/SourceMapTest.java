@@ -200,6 +200,43 @@ class SourceMapTest {
         assertEquals("for \"https://other.example.org:8443\"", at.apply(map.find(login.part("origins").index(1))));
     }
 
+    // the fetch with line of a request and of a feed, and each of its options, at its place
+    @Test
+    void theFetcherOfARequestAndOfAFeed() {
+        String text = """
+                specification S "s" {
+                  uses api 1, jq 1, files 1
+                  topic "t"
+
+                  get page "https://example.org/items" {
+                    fetch with files(root = 'site', strict)
+                    call pages()
+                  }
+
+                  feed pages "https://example.org/pages/${p}" {
+                    fetch with files(root = 'pages')
+                    start p = 1
+                    items jq '.items[]' key jq '.id' {
+                      store page
+                    }
+                    next p = jq '.next'
+                  }
+                }
+                """;
+        ReadResult result = SpecificationReader.read(FILE, text);
+        assertEquals(List.of(), result.diagnostics());
+        SourceMap map = result.sourceMap();
+        java.util.function.Function<Optional<SourcePlace>, String> at = found -> {
+            SourcePlace place = found.orElseThrow();
+            return text.substring(place.start(), place.end());
+        };
+        assertEquals("fetch with files(root = 'site', strict)", at.apply(map.find(PAGE.part("fetch"))));
+        assertEquals("root = 'site'", at.apply(map.find(PAGE.part("fetch").part("options").key("root"))));
+        assertEquals("strict", at.apply(map.find(PAGE.part("fetch").part("options").key("strict"))));
+        assertEquals("fetch with files(root = 'pages')",
+                at.apply(map.find(StepAddress.of("pages").part("fetch"))));
+    }
+
     @Test
     void anIdentityAndItsLines() {
         assertTrue(text(MAP.identity(GRANT)).startsWith("identity grant jwt {"));

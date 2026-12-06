@@ -923,6 +923,93 @@ of the tests, `TestSigners` in the enhetsregisteret sample, gives
 `data-collector-samples/enhetsregisteret-worker/src/test/resources/language/hmac-1.json`, and `SignersTest` runs it
 against a source on localhost, which checks the signature of every attempt.
 
+### Fetchers
+
+A request gets its answer from a **fetcher**. `http`, dc's own, is the `java.net.http` client of
+[The HTTP client](#the-http-client); it is part of `api 1` and every request without a `fetch with` line uses it. A
+deployment that needs another way to fetch (a browser that renders a page, a store of files) gives a provider of
+`io.descoped.dc.api.fetch.FetcherProvider` (data-collector-api), and a specification names it with
+`fetch with name(option = value, ...)` on a request or a feed ([Fetchers](language/api.md#fetchers)). A provider is a
+feature of the language, as a provider of signers is: `name()`, `version()` and `meaning()` say what it is,
+`options()` lists its options (each a `FetcherOption`: a name, an `ArgumentType`, what it is, and whether a text must
+give it), `check(options)` says what else is wrong with the options a text writes, before the run, and `open(context)`
+opens the `Fetcher` of one run.
+
+```java
+public final class FilesFetcher implements FetcherProvider {
+    @Override
+    public String name() {
+        return "files";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "Answers a request from a folder of files by the path of its URL.";
+    }
+
+    @Override
+    public List<FetcherOption> options() {
+        return List.of(new FetcherOption("root", ArgumentType.TEXT, "the folder the files are read from", true));
+    }
+
+    @Override
+    public List<String> check(Map<String, Object> options) {
+        return options.get("root") instanceof String root && !Files.isDirectory(Path.of(root))
+                ? List.of("the option root names no folder") : List.of();
+    }
+
+    @Override
+    public Fetcher open(FetcherContext context) {
+        return request -> {
+            Path file = Path.of((String) request.options().get("root")).resolve(request.url().getPath().substring(1));
+            return Fetched.bytes(request.url(), OptionalInt.empty(), Map.of(), "application/json",
+                    Files.readAllBytes(file), Map.of("path", file.toString()));
+        };
+    }
+}
+```
+
+- **What dc checks first.** Before `check` is called, dc refuses an option the fetcher does not take, a required one
+  the text leaves out, and a value the text writes of another type than the option's. `check` gets the options the
+  text writes as a text (`String`), a whole number (`Long`) or a boolean; one the text gives as a name or a setting is
+  known only in the run. Each problem it gives is a sentence that names the option, never its value; dc reports them
+  together as `fetch.options`.
+- **The context** (`FetcherContext`) has the timeout of an attempt (`data.collector.http.request.timeout.seconds`),
+  dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
+  configuration may be a secret: never log one.
+- **An attempt** (`FetchRequest`) has the method, the URL, every header dc sends with it (the source's, the request's
+  own and dc's `User-Agent`, as far as they go to the URL's origin), the body's bytes, the values of the options by
+  their names (a setting that is not set is `null`) and which attempt it is, from 1. dc keeps everything around it:
+  the order of the requests, where headers go, the source's limits, the attempts and their waits, `accept` and
+  `retry while`, and what is stored. A fetcher never writes the stream.
+- **What it gives** (`Fetched`): the URL it ended at, the status when the source gave one (`OptionalInt.empty()` for
+  none, which is a success: `accept` and `retry while` act only on a status), the headers, the content type when it
+  knows it, the body as bytes (`Fetched.bytes`) or in a file it hands to dc (`Fetched.file`; dc reads it and deletes
+  it), and what it reports, by name, which the manifest records under `fetch-info.details`. dc measures the duration
+  itself, and records the fetcher's name and the final URL beside it.
+- **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
+  attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
+  the timeout, so a fetcher stops when interrupted. A fetcher is called from many threads at once, and dc closes it
+  (`close()`, nothing by default) when the run ends.
+- **No credentials.** A request through another fetcher than `http` has no login and no signer, and the source's
+  signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its own, which dc
+  cannot sign. A dry run never calls a fetcher.
+
+Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and
+`META-INF/services/io.descoped.dc.api.fetch.FetcherProvider`, with a public constructor without parameters. The engine
+loads the providers once with the `ServiceLoader`, opens a fetcher the first time a run's request names it, and calls
+it by its name only, never by reflection. The rules of names are those of a provider of functions, and `http` is no
+provider's name; no two features, of whatever kind, give one name, and a provider that gives an option twice stops
+every worker from being built. A new option is a new minor version; one that goes or changes, a new major. The server
+gives its document at `GET /language/<name>/<version>`, with its options: the test fetcher `FilesFetcher`
+(data-collector-testutils), registered in the enhetsregisteret sample's test resources, gives
+`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/files-1.json`, and `FetchersTest` runs it.
+
 ### Adding a query language
 
 A query language is one class and one service line: a provider of `io.descoped.dc.api.query.QueryLanguage`
@@ -1300,6 +1387,9 @@ documents in the same pull request, and is a change of its version ([the specs](
 
 ## The HTTP client
 
+The client is `http`, dc's own fetcher: every request without a `fetch with` line goes through it, and its answer is
+recorded in the manifest as `http-info` ([Fetchers](#fetchers) for the others).
+
 ### Abstractions
 
 The API (`io.descoped.dc.api.http`) defines the client the engine uses:
@@ -1424,12 +1514,12 @@ stream (`StreamWriter`). What it calls and when:
 
 | Method | Called by | Expected behaviour |
 |---|---|---|
-| `bufferPaginationEntryDocument(topic, position, contentKey, content, httpRequestInfo, state)` | `store` directly in `items` | Keep the entry content for the position until it is published. |
-| `bufferDocument(topic, position, contentKey, content, httpRequestInfo)` | `store` in a function called from an item, or in an `each` | Keep the response body for the position until it is published. |
+| `bufferPaginationEntryDocument(topic, position, contentKey, content, fetchInfo, state)` | `store` directly in `items` | Keep the entry content for the position until it is published. |
+| `bufferDocument(topic, position, contentKey, content, fetchInfo)` | `store` in a function called from an item, or in an `each` | Keep the response body for the position until it is published. |
 | `contentKeys(topic, position)` | the contract suite (`ContentStoreContract`); the engine does not call it | The content keys buffered for the position. |
 | `lock(topic)`, `unlock(topic)` | the writer, around each release | Serialize publishing per topic. |
 | `publish(topic, positions...)` | the writer, with the positions released together, in source order | Write each position's buffers as one message, then drop the buffers. |
-| `addPaginationDocument(topic, position, contentKey, content, httpRequestInfo)` | a feed, when a page is complete; the position is the page mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
+| `addPaginationDocument(topic, position, contentKey, content, fetchInfo)` | a feed, when a page is complete; the position is the page mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
 | `discard(topic, positions...)` | the writer, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | the worker, when a run starts, for the topic and `<topic>-pages` (`CommittedPositions`) | The last published position, or null. |
@@ -1439,10 +1529,12 @@ stream (`StreamWriter`). What it calls and when:
 | `closeTopic(topic)` | the worker, at the end of a run unless kept open, for the topic and `<topic>-pages` | Release the topic's resources. |
 | `isClosed()`, `close()` | the worker, the server's `ContentStoreComponent` | |
 
-`HttpRequestInfo` carries the URL, status code, request and response headers and the request duration, for the
-metadata of the content. `MetadataContent` describes one content item: correlation ids, topic, position, content key,
-resource type (`PAGE`, `ENTRY` or `DOCUMENT`), content type and length, URL, status code, request and response headers,
-request duration and state. The `rawdata` connector stores these in each message's
+`FetchInfo` (`io.descoped.dc.api.fetch`) carries what the fetch of the content gave, for its metadata: the fetcher's
+name, the URL, the URL it ended at, the status when it has one, the request and response headers, the content type,
+the duration and what the fetcher reports. `MetadataContent` describes one content item: correlation ids, topic,
+position, content key, resource type (`PAGE`, `ENTRY` or `DOCUMENT`), content type and length, URL, request duration
+and state, and either, for `http`, the status code and the request and response headers (`http-info`), or, for
+another fetcher, its name, the final URL, its status when it has one and its details (`fetch-info`). The `rawdata` connector stores these in each message's
 `manifest.json`. `ContentStateKey` is a (topic, position) key for buffers.
 
 `BufferingContentStore` (data-collector-api) is what every content store does the same way: buffering, the checks,

@@ -2,7 +2,7 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
@@ -452,9 +452,8 @@ public final class DryRun {
 
     private static Stored stored(DryRunStore.Buffered document, Masking masking) {
         byte[] content = document.content();
-        HttpRequestInfo info = document.info();
-        String contentType = info.getResponseHeaders().firstValue("content-type").orElse("application/octet-stream");
-        return new Stored(document.key(), document.entry(), contentType, content.length, sha256(content), text(content),
+        FetchInfo info = document.info();
+        return new Stored(document.key(), document.entry(), info.contentType(), content.length, sha256(content), text(content),
                 masked(document.state(), masking));
     }
 

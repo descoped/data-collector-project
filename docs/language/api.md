@@ -25,6 +25,7 @@ a feature of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md), [
 - [Values of a run](#values-of-a-run)
 - [Where credentials go](#where-credentials-go)
 - [Signers](#signers)
+- [Fetchers](#fetchers)
 - [A variable that is not set](#a-variable-that-is-not-set)
 - [A wrong query](#a-wrong-query)
 - [Checks on the model](#checks-on-the-model)
@@ -78,6 +79,9 @@ source-line
            | "at" "most" integer ( "at" "once" | "per" ( "second" | "minute" ) ) ;
 signed     = "signed" "by" name "." name "(" [ signer-arg { "," signer-arg } ] ")" ;
 signer-arg = name [ "=" call-argument ] ;
+fetch      = "fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")" ;
+fetch-option
+           = name [ "=" call-argument ] ;
 identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
 jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
            | "claim" data-name "=" value ;
@@ -95,6 +99,7 @@ request-line
            = "header" data-name "=" value
            | "auth" name
            | signed
+           | fetch
            | "body" ( "form" | "text" ) [ "sign" name "as" name ] value
            | "part" data-name [ "file" value ] "=" value [ "charset" string ]
            | "retry" "while" integer "every" duration
@@ -124,7 +129,8 @@ binding    = name [ "=" name ] ;
 A query language adds its own `term`: its name and a raw literal, and, when it takes them, its bindings
 (`jq '.id' with { name }`). `body`, `json-items` and `xml-items` as a term are always those terms, never the name of a
 query language. A provider of signers adds the names after `signed by`: its name and the names of its signers
-([Signers](#signers)); `call-argument` is the core's.
+([Signers](#signers)); a fetcher adds the name after `fetch with` ([Fetchers](#fetchers)); `call-argument` is the
+core's.
 
 ## The rules of a text
 
@@ -134,13 +140,13 @@ request's lines before its steps, the `var` lines of an items block before its s
 then `start`, its steps, `next` and last `stop`, the requests of a login before its headers and its headers before
 its `for` lines, and a login request's
 lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the same). A request of a login has no
-`auth` line: the parser takes the other request lines there.
+`auth` line and no `fetch with` line: the parser takes the other request lines there.
 
 **What a block must have, and what stands once.** An identity has each of `bundle`, `issuer`, `audience`, `scope` and
 `ttl` once. A login has at least one request and one `header`. A feed has its `start` and its `next`, and at most one
 `stop`. A source has at most one `certificate`, and at most one limit of each kind: one `at most n at once`, and one
 `at most n per second` or `per minute` (`model.duplicate-limit`), and at most one `signed by`; a request at most one
-`auth`, `signed by`, `body` and `retry`, and a `body` or
+`auth`, `signed by`, `fetch with`, `body` and `retry`, and a `body` or
 `part` lines, never both; a request of a login at most one `expires`. Steps may repeat: two `items` in one request
 parse. The [table of words](#words) says it for each word.
 
@@ -223,7 +229,8 @@ that fails ends the function there, and the steps after it do not run.
   number from 100 to 599 (`accept 200, 429`, `accept 200..299`), either whatever the body, or, with
   `when query is "a", "b"`, when the query of the body gives one of the values. A code that one `accept` takes without a `when` is accepted
   whatever another says. Any other answer fails the attempt with an `HttpErrorException`, whose message masks the
-  URL's query and the secret headers and gives the body by its size and type only.
+  URL's query and the secret headers and gives the body by its size and type only. `accept` acts only on an answer
+  with a status: a fetch without one, which a fetcher of a provider may give ([Fetchers](#fetchers)), passes.
 - **Attempts.** An attempt that fails (no answer within `data.collector.http.request.timeout.seconds`, a refused
   connection, an answer `accept` does not take) is tried again after `data.collector.http.request.napOnRetryInMillis`,
   up to `data.collector.http.request.retryCount` attempts; then the request fails with `No response received` and the
@@ -244,10 +251,13 @@ that fails ends the function there, and the steps after it do not run.
   run shows the headers the text gives, without it.
 - **`signed by`** gives the request a signer of its own in place of the source's ([Signers](#signers)); such a request
   goes to the origin of the source's URL.
+- **`fetch with`** names the fetcher the request fetches through, with its options, in place of `http`, dc's own
+  ([Fetchers](#fetchers)). Without the line a request fetches through `http`.
 - **`retry while status every duration`** (a `get` only) sends the request again after the wait while its answer has
   that status, any from 100 to 599, with no limit; a `retry while 429` or `503` takes that status from the rules of a
   busy source. Every request under a `get` with `retry while`, to any depth, follows the rule too,
-  whatever its method.
+  whatever its method. Like `accept`, it acts only on an answer with a status: a fetch without one is never sent again
+  by it, nor is it a busy source.
 - When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
   are read from. The file is deleted when the steps of its function have ended, however they end, and when the
   request fails.
@@ -508,7 +518,8 @@ A request with a `null` in its URL, a header or its body is never sent, and a co
 
 **When a value is filled in.** The parameters' defaults, the topic and the source's URL once, when the worker is
 built; the source's headers, a request's URL, headers and body (its `part` lines too), and the fields and claims of
-the identity that signs it, for each request, once before its attempts; the arguments of a signer before each attempt;
+the identity that signs it, and the options of its fetcher, for each request, once before its attempts; the arguments
+of a signer before each attempt;
 the origins a login lists when a request first needs them; a feed's `start` when the feed starts from no
 page mark; its `next` and `stop when` on each page; the key and the state of a `store` at each `store`.
 
@@ -611,6 +622,58 @@ specification SIGNED "a signed API" {
 - **Its values are secret**: its arguments, the names they read, and the headers it adds, which are masked wherever a
   run masks a secret header. A dry run calls no signer: it shows each header the signer adds as `****`.
 
+## Fetchers
+
+A **fetcher** is what gets the answer of a request. `http`, dc's own, sends the request with `java.net.http`; it is
+part of `api 1`, the fetcher of every request without a `fetch with` line, and never named. A deployment may give
+others, each a plug-in ([the developer guide](../developer-guide.md#fetchers)) and a feature of the language: the
+`uses` line names it with its version, and its document lists its options, their types, and which are required. A
+fetcher reaches what `http` cannot, such as a page that a browser renders.
+
+```
+uses api 1, jq 1, files 1
+
+get page "https://site.example/items.json" {
+  fetch with files(root = 'site')
+  items jq '.items[]' key jq '.id' {
+    store entry
+  }
+}
+```
+
+- **`fetch with fetcher(name = value, ...)`** in a request or a feed, at most once, names the fetcher and gives its
+  options by their names, with the rules of a call's arguments: a name, a text in quotes, a whole number, `true`,
+  `false` or `setting '...'`, and a name alone passes the value of the same name (`root` for `root = root`). A feed's
+  fetcher fetches each of its pages and the request of its `start`. A request of a login always fetches through
+  `http`.
+- **Before the run** the check refuses `fetch with http(...)`, since `http` is never named, and a name the `uses` line
+  names that is no fetcher dc has (`fetch.unknown`); a fetcher the `uses` line does not name (`spec.not-in-uses`) or
+  dc does not have (`spec.unknown-feature`); an option the fetcher requires and the text leaves out, one it does not
+  take, and a value the text writes of another type than the option's, and then what the fetcher's own check finds
+  wrong with the options the text writes (`fetch.options`, one diagnostic with every problem). An option given as a
+  name or a setting is checked by the fetcher in the run.
+- **No credentials go through another fetcher.** A fetcher may make requests of its own (a browser fetches a page's
+  scripts and images), which dc cannot sign. A request through another fetcher than `http` that names a login
+  (`auth`) or a signer (`signed by`) is refused before the run (`fetch.credentials`), and so is one whose URL starts
+  with `/` when the source has a signer; one that the source's signer would sign as the run fills its URL in fails
+  at the request, before it is sent. The source's headers go to the fetcher as they go with any request to the
+  origin of the source's URL ([Where credentials go](#where-credentials-go)).
+- **Around the fetch nothing changes.** The headers, where they go, the source's limits (`at most`), the attempts and
+  their waits, a busy source, `accept` and `retry while` are dc's and act on what any fetcher gives. A fetcher is
+  given each attempt with the request's method, URL, headers, body and the values of its options; an attempt that
+  takes longer than `data.collector.http.request.timeout.seconds` is cancelled and counts as failed, as one that
+  throws does. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's
+  `401` act only on a fetch with one.
+- **What is stored.** The body a fetcher gives is stored as `http`'s is, with the content type the fetcher gives, or
+  its `Content-Type` header, or `application/octet-stream`. The manifest of a document fetched through another fetcher
+  has, in place of `http-info`, `fetch-info`: the fetcher's name (`fetcher`), the URL it ended at (`final-url`), its
+  status when it has one (`status`), and what the fetcher reports (`details`). A document fetched through `http` has
+  its `http-info` as before.
+- **Secrets.** An option that reads a setting, or a name that is secret, is secret: no option's value is in a log, a
+  message or a dry run's answer.
+- A dry run calls no fetcher: the saved response is the answer of the request, whatever it fetches through, and its
+  URL and headers are masked as for `http` ([A dry run of one page](#a-dry-run-of-one-page)).
+
 ## A variable that is not set
 
 `WorkerBuilder.build()` refuses a specification that reads a name where it is not seen, with one diagnostic of the
@@ -641,7 +704,8 @@ What each part sees, as the engine does it:
 - a login: it sees the parameters of the specification only, and its requests the `next` values of the requests
   before them (see [Logins](#logins)); its `for` lines see the parameters;
 - a signer: the names of its arguments, those the request it signs sees; the source's signer the parameters
-  ([Signers](#signers)).
+  ([Signers](#signers));
+- a fetcher: the names of its options, those the request it fetches sees ([Fetchers](#fetchers)).
 
 A setting is never a finding, nor the provider or the function of a call: neither is a name. The message names the
 name and where it is read, and says what a function sees, never a value or a text. For example, a feed whose start
@@ -772,6 +836,8 @@ What a dry run cannot do:
 - **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
   its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
   any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
+- **No fetcher is called.** A request through another fetcher than `http` is answered with the saved response, as
+  every request of a dry run is ([Fetchers](#fetchers)).
 - **No signer is called.** A request a signer would sign is told with each header the signer's provider names as
   `****`, so the answer shows that it is signed and by which headers, never a signature. Where its credentials go
   holds as in a run: a request with a login to an origin the login is not for fails the page.
@@ -924,6 +990,7 @@ Besides [the core's](core.md#slots):
 | `argument` | An argument of a call: name = query, or a name alone, which passes the value of that name. |
 | `signer` | The name of a signer of a provider of signers. |
 | `signer-argument` | An argument of a signer: name = a name, '...', a whole number, true, false or setting '...'; or a name alone, which passes the value of that name. Its value is secret. |
+| `fetch-option` | An option of a fetcher: name = a name, '...', a whole number, true, false or setting '...'; or a name alone, which passes the value of that name. |
 | `code` | A status code from 100 to 599, or a range of them: 200, 429, 200..299; every code of a range counts. |
 | `comparison` | =, !=, &lt;, &lt;=, > or >=; a text that reads as a number compares as one. |
 <!-- end generated slots -->
@@ -961,17 +1028,18 @@ Besides [the core's](core.md#slots):
 | `signed` | `auth-request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header. |
 | `body` | `auth-request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
 | `part` | `auth-request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
-| `retry` | `auth-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
-| `accept` | `auth-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `retry` | `auth-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
+| `accept` | `auth-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
 | `next` | `auth-request`, the next and expires lines | `"next" name "=" query` |  | A value of the login, read from the response of its request; the requests after it and the login's headers see it. |
 | `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; then the login runs again. |
 | `header` | `request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
 | `auth` | `request`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
+| `fetch` | `request`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it. |
 | `body` | `request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
 | `part` | `request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
-| `retry` | `request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
-| `accept` | `request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `retry` | `request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
+| `accept` | `request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
 | `call` | `request`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `request`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
 | `each` | `request`, the steps | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
@@ -980,8 +1048,9 @@ Besides [the core's](core.md#slots):
 | `header` | `feed`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
 | `auth` | `feed`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `feed`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
-| `retry` | `feed`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit. |
-| `accept` | `feed`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values. |
+| `fetch` | `feed`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login and no signer, and the source's signer does not sign it. |
+| `retry` | `feed`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
+| `accept` | `feed`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
 | `start` | `feed`, the start | `"start" name "=" ( value \| "get" value query )` | required; once | The paging value of the first page, or a request that finds it; a feed that resumes starts where it stopped instead. |
 | `call` | `feed`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `feed`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
@@ -1020,7 +1089,7 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `model.duplicate-identity` | Two identities with the same id. |
 | `model.duplicate-auth` | Two logins with the same name. |
 | `model.duplicate-claim` | Two claims of an identity with the same name. |
-| `model.duplicate-argument` | Two arguments of a call, or of a signer, with the same name. |
+| `model.duplicate-argument` | Two arguments of a call or of a signer, or two options of a fetcher, with the same name. |
 | `model.duplicate-state` | Two entries of the with block of a store with the same name. |
 | `model.duplicate-item-variable` | Two var lines of an items block with the same name. |
 | `model.duplicate-next` | Two next lines of one login with the same name. |
@@ -1050,6 +1119,8 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `check.unreachable-function` | A function no call path from the start function reaches; a warning. |
 | `check.header-case` | Two headers whose names differ only in case; a warning. |
 | `check.too-large` | A model larger than the checks follow. |
+| `fetch.unknown` | A fetch with that names http, which is never named, or a name that is not a fetcher dc has. |
+| `fetch.credentials` | A request through another fetcher than http that names a login or a signer, or that the source's signer would sign. |
 | `lower.body-not-sent` | A get or a delete with a body. |
 | `lower.retry-not-taken` | A retry on a request that is not a get. |
 | `lower.unknown-charset` | A part that names a charset the JDK does not have. |

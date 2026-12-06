@@ -30,6 +30,7 @@ import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
@@ -182,7 +183,7 @@ final class RandomModels {
             accept.add(accept());
         }
         return new Request(id, distinctNames(random.nextInt(3)), Method.values()[random.nextInt(Method.values().length)], value(), optional(this::name),
-                optional(this::signer), headers(),
+                optional(this::signer), optional(this::fetch), headers(),
                 optional(this::body), optional(this::retry), accept, steps(0));
     }
 
@@ -197,7 +198,7 @@ final class RandomModels {
         Stop stop = random.nextBoolean() ? null
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), optional(this::signer),
-                headers(), optional(this::retry), accept, start, steps(0),
+                optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
                 new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
     }
 
@@ -461,6 +462,23 @@ final class RandomModels {
         String provider = name();
         used.add(provider);
         return new Signer(provider, name(), arguments);
+    }
+
+    // a fetcher, a feature of the uses line, its options named and each a name, a text, a whole number, a boolean or a
+    // setting
+    private Fetch fetch() {
+        Map<String, FunctionArgument> options = new LinkedHashMap<>();
+        for (String name : distinctNames(random.nextInt(4))) {
+            options.put(name, switch (random.nextInt(5)) {
+                case 0 -> new Reference(random.nextBoolean() ? name : name());
+                case 1 -> new Template(rawText());
+                case 2 -> setting();
+                default -> literal();
+            });
+        }
+        String fetcher = name();
+        used.add(fetcher);
+        return new Fetch(fetcher, options);
     }
 
     // the text of a raw literal: no '${' in it, which a text argument of a call cannot hold

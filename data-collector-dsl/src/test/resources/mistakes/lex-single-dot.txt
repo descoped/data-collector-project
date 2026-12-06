@@ -1,1 +1,1 @@
-29:15 [662-663] syntax.expected: expected a request line (header, auth, signed, body, part, retry, accept), a step (call, items, each, store, process) or '}', found '.'
+29:15 [662-663] syntax.expected: expected a request line (header, auth, signed, fetch, body, part, retry, accept), a step (call, items, each, store, process) or '}', found '.'

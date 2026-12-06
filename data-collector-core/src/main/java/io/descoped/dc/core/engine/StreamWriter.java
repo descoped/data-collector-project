@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.core.executor.CommittedPositions;
 
 import java.util.ArrayDeque;
@@ -138,7 +138,7 @@ final class StreamWriter {
      * @param info    the request of the response the item is from
      * @param state   the item's state
      */
-    void entry(Slot slot, String key, byte[] content, HttpRequestInfo info, Map<String, Object> state) {
+    void entry(Slot slot, String key, byte[] content, FetchInfo info, Map<String, Object> state) {
         contentStore.bufferPaginationEntryDocument(topic, slot.position(), key, content, info, state);
         slot.stored();
     }
@@ -151,7 +151,7 @@ final class StreamWriter {
      * @param content the document
      * @param info    the request that fetched it
      */
-    void document(Slot slot, String key, byte[] content, HttpRequestInfo info) {
+    void document(Slot slot, String key, byte[] content, FetchInfo info) {
         contentStore.bufferDocument(topic, slot.position(), key, content, info);
         slot.stored();
     }
@@ -173,7 +173,7 @@ final class StreamWriter {
      * @param info     the page's request
      * @throws TerminationException when the run was stopped
      */
-    void page(String position, byte[] content, HttpRequestInfo info) {
+    void page(String position, byte[] content, FetchInfo info) {
         control.check();
         contentStore.addPaginationDocument(topic, position, "page", content, info);
     }

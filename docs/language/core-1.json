@@ -147,7 +147,7 @@
       "codes": []
     }
   ],
-  "reserved": ["fetch", "delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"],
+  "reserved": ["delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"],
   "codes": [
     {"code": "syntax.unexpected-character", "meaning": "A character that starts no token, such as #, or a $ outside a string."},
     {"code": "syntax.unclosed-string", "meaning": "A string whose closing \" is missing before the end of its line."},
@@ -172,7 +172,7 @@
     {"code": "spec.missing-uses", "meaning": "The first line of the specification is not its uses line."},
     {"code": "spec.duplicate-feature", "meaning": "A feature named twice on the uses line."},
     {"code": "spec.core-named", "meaning": "The core named on the uses line; every text is the core."},
-    {"code": "spec.not-in-uses", "meaning": "A word, a query language, a provider of functions or a provider of signers of a feature the uses line does not name."},
+    {"code": "spec.not-in-uses", "meaning": "A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the uses line does not name."},
     {"code": "spec.unknown-feature", "meaning": "A feature the server does not have; the message names those it has."},
     {"code": "spec.unknown-version", "meaning": "A version of a feature the server does not read; the message names the version it has."},
     {"code": "model.duplicate-parameter", "meaning": "Two parameters of the specification, or of a function, with the same name."},

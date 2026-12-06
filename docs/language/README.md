@@ -14,6 +14,7 @@ spec has a document for people, below, and a JSON document for tools, written fr
 | [css](css.md) | 1 | CSS selectors, on HTML | [`css-1.json`](css-1.json) |
 | a provider of functions | its own | The functions a deployment gives, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | from the server, `GET /language/<name>/<version>` |
 | a provider of signers | its own | The signers a deployment gives, named as `signed by name.signer(...)` ([api](api.md#signers)) | from the server, `GET /language/<name>/<version>` |
+| a fetcher | its own | A way to fetch a request a deployment gives, named as `fetch with name(...)` ([api](api.md#fetchers)) | from the server, `GET /language/<name>/<version>` |
 
 ## How the specs are governed
 
@@ -51,7 +52,7 @@ word means and check a text as it is typed. Its form is [`feature.schema.json`](
 
 | Member | What it holds |
 |---|---|
-| `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers`), a title, and one or two sentences of what it is |
+| `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers`, `fetcher`), a title, and one or two sentences of what it is |
 | `blocks` | Each block it defines: `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of words it has one of at least, or `null`), `entry` (what a line is when its lines are entries) |
 | `slots` | Each kind of slot it defines, what an author writes in a part of a statement: `kind`, `meaning` |
 | `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes` |
@@ -59,6 +60,7 @@ word means and check a text as it is typed. Its form is [`feature.schema.json`](
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |
 | `functions` | A provider of functions only: each function's `name`, `meaning`, `arguments` (`name`, `type`: `text`, `whole number`, `boolean` or `any`, `meaning`) and `gives` |
 | `signers` | A provider of signers only: each signer's `name`, `meaning`, `arguments` (as a function's) and `headers`, the names of the headers it adds |
+| `options` | A fetcher only: each option's `name`, `type` (as an argument's), `meaning` and `required` |
 | `codes` | Each code of a diagnostic it can give: `code`, `meaning` |
 
 A part of what follows a word is an object of one member that names its kind: `{"keyword": "jwt"}`, `{"sign": "="}`,

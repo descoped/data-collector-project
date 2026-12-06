@@ -8,6 +8,7 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.executor.CommittedPositions;
@@ -193,11 +194,14 @@ public final class ModelEngine {
         return Secrets.of(configuration, model).masking();
     }
 
-    // the run's work: the parameters, which the logins see too, then its start function
+    // the run's work: the parameters, which the logins see too, then its start function; the fetchers it opened are
+    // closed when it ends
     private void work() {
         Parts parts = parts(null);
-        parts.logins().runVariables(setup.parameters());
-        parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
+        try (RunFetchers _ = parts.fetchers()) {
+            parts.logins().runVariables(setup.parameters());
+            parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
+        }
     }
 
     /**
@@ -288,8 +292,8 @@ public final class ModelEngine {
         return values.fill(model.topic(), parameters, "topic");
     }
 
-    // what runs the functions of the run, or of a dry run
-    private record Parts(Logins logins, Functions functions, Secrets secrets) {
+    // what runs the functions of the run, or of a dry run, and the fetchers of a run (none in a dry run)
+    private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
@@ -318,15 +322,18 @@ public final class ModelEngine {
                 new Origins(source, setup.model().logins(), values, setup.parameters()),
                 setup.model().source() == null ? null : setup.model().source().signer(),
                 new RequestSigning(SignerProviders.installed(), values));
+        // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
+        RunFetchers fetchers = rehearsal == null
+                ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
-                limits);
+                limits, fetchers);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(logins, functions, secrets);
+        return new Parts(logins, functions, secrets, fetchers);
     }
 }

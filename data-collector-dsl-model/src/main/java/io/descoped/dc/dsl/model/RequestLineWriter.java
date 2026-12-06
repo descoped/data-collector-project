@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Part;
@@ -32,7 +33,7 @@ import java.util.Map;
  * The lines of one request, the mirror of {@link RequestLineReader}: the values of a header are one line each, in
  * order; a multipart body is its <code>part</code> lines; one {@link Accept} is one <code>accept</code> line, and a
  * range of one code is the code alone; a retry waits for a duration in the largest unit that gives it exactly. The
- * lines are in the order auth, signed by, headers, body or parts, retry, accept.
+ * lines are in the order auth, signed by, fetch with, headers, body or parts, retry, accept.
  */
 final class RequestLineWriter {
 
@@ -62,15 +63,19 @@ final class RequestLineWriter {
      *
      * @param login  the id of the login the request uses, or {@code null}
      * @param signer the request's own signer, or {@code null}
+     * @param fetch  the request's fetcher, or {@code null} for http
      */
-    List<RequestLine> lines(String login, Signer signer, Map<String, List<Value>> headers, RequestBody body,
-                            Retry retry, List<Accept> accept) {
+    List<RequestLine> lines(String login, Signer signer, Fetch fetch, Map<String, List<Value>> headers,
+                            RequestBody body, Retry retry, List<Accept> accept) {
         if (login != null) {
             lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     printing.name(login, at, "login", "the login")));
         }
         if (signer != null) {
             lines.add(ValueWriter.signer(printing, signer, at, "signer", owner));
+        }
+        if (fetch != null) {
+            lines.add(ValueWriter.fetch(printing, fetch, at, owner));
         }
         headers(printing, headers, at, "headers", lines);
         if (body != null) {
