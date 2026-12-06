@@ -26,7 +26,10 @@ import java.util.List;
  * <b>Leases.</b> An instance renews its lease every {@code data.collector.limits.lease} ({@link #renew}); a lease
  * expires three lease periods after it was renewed, so the share of an instance that crashed returns to the others
  * then; one that stops gives its lease back ({@link #release}). A lease past its time counts for nothing, and is
- * dropped from the budget by the next renewal.
+ * dropped from the budget by the next renewal. Its time is written by the instance that renews it, on its own wall
+ * clock, and read by the others on theirs: the instances that share a store need clocks kept in step (NTP), the
+ * difference well under a lease period, or a lease ends early for one of them (its share is granted twice) or late
+ * (a crashed instance's share returns late).
  * <p>
  * <b>Shares.</b> Each renewal divides the parts max-min fairly among the instances holding a lease, by what each
  * wants: one whose share held an attempt back wants as much as it gets, one that did not wants what it used in its
@@ -40,7 +43,8 @@ import java.util.List;
  * its fraction of the parts; a share of no part holds its attempts until a later renewal grants one.
  * <p>
  * <b>Blocks and learning.</b> What an instance learned is written with its lease ({@link #merge}): its limit,
- * {@code ssthresh} and baseline in place of the budget's; a block it met itself (not yet written) is written with the
+ * {@code ssthresh} and baseline in place of the budget's, the last report's, as they are (the shares govern how much
+ * each instance sends; the limit kept is where a gate made from the budget starts, within its share); a block it met itself (not yet written) is written with the
  * budget's ceiling lowered to half of what the instances had in flight together when it came, the lowest ceiling
  * kept; a block of the budget is kept until its time or its clear ({@link #cleared}), whatever an instance that did
  * not meet it reports. Each instance takes the budget's block at its renewal, so a block met by one pauses the others
@@ -183,7 +187,8 @@ final class Leases {
 
     /**
      * What an instance learned, merged into what the budget keeps: the instance's limit, {@code ssthresh} and
-     * baseline (its baseline, when it measured one); a block the instance met itself, written as the later of it and
+     * baseline (its baseline, when it measured one), taken from the last report as they are, since the shares, not
+     * these, govern how much each instance sends; a block the instance met itself, written as the later of it and
      * the budget's, the budget's ceiling then lowered to half of what the instances had in flight together (the
      * instance's limit at the block, twice the ceiling it set itself, and what the others used), never raised; the
      * latest time the host blocked dc; written now.

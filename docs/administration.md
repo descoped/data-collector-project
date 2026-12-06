@@ -267,15 +267,19 @@ lease on a share of it, renewed every `data.collector.limits.lease`.
   never makes dc press harder. The first failure of an outage is logged at WARN, its end at INFO, with no host in the
   message; the health section `host-state-store` shows `reachable` and how many hosts are in their safe share
   (`fallback`), and `GET /limits` shows each host's `share`, `instances` and `fallback`.
+- **Clocks**: a lease's end is written by the instance that renews it, on its own clock, and read by the others on
+  theirs, so instances that share a store need their clocks kept in step (NTP), with a difference well under
+  `data.collector.limits.lease`; else a lease ends early for some (a share granted twice) or late (a crashed
+  instance's share returns late).
 - **The budget key** is the host name and the egress, `host@egress` (never a URL). Leave
   `data.collector.limits.egress` unset when every instance sends from one address; give instances that send from
   different addresses each the name of theirs, so each address has a budget of its own.
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.limits.store` | `local` | The store of host state: `local`, the server's LMDB, which one instance uses; or the name of a provider of `io.descoped.dc.api.limits.HostStateStoreInitializer` on the module path, such as `postgres`, which instances share. A name no provider has fails the start. |
+| `data.collector.limits.store` | `local` | The store of host state: `local`, the server's LMDB, which one instance uses; or the name of a provider of `io.descoped.dc.api.limits.HostStateStoreInitializer` on the module path, such as `postgres`, which instances share. A name no provider has fails the start, naming the stores the server has; a setting the provider requires that is missing fails it, naming the key. |
 | `data.collector.limits.egress` | not set: one egress | The name of the address or network this instance sends from: letters, digits and `. _ : / -`, up to 100, in any case. |
-| `data.collector.limits.lease` | `PT10S` | How often an instance renews its lease on each host's budget; a lease expires three of these after its renewal. An ISO-8601 duration from `PT0.001S` to `PT1H`. |
+| `data.collector.limits.lease` | `PT10S` | How often an instance renews its lease on each host's budget; a lease expires three of these after its renewal; also how long the store `postgres` refuses calls after it could not reach its database. An ISO-8601 duration from `PT0.001S` to `PT1H`. |
 
 #### The store `postgres`
 
@@ -305,8 +309,11 @@ tables of another version refuse the start. The user needs `CREATE` on the schem
 The password is never in dc's configuration, a log or a message: the configuration names the secret, which the
 secrets client keeps in guarded memory; it is a string only while a connection opens, as the JDBC driver takes it. A
 failure names the SQL state alone (`28P01`: the password is wrong; `08001`: the server cannot be reached), never a
-setting. The store keeps one connection, opened again after a failure; `data.collector.limits.hosts-kept` bounds it as
-it does the LMDB store.
+setting. The store keeps one connection, opened again after a failure. It fails fast: once the database cannot be
+reached (a connection cannot be opened, or is lost), every call is refused at once, without trying, for one
+`data.collector.limits.lease`, and then the next call tries again; so in an outage each host falls to the safe share
+at once, and no request waits for a connection's timeout behind another. `data.collector.limits.hosts-kept` bounds it
+as it does the LMDB store.
 
 **The image does not ship it**: the image ships the content store connector `rawdata` and the query language `css`
 only. The provider is one small jar (the JDBC driver, which it finds as a provider of `java.sql.Driver`, is in the

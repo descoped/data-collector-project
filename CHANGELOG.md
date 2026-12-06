@@ -392,9 +392,12 @@ may change. Every such change is listed here.
   never add up to more than the budget. An instance that stops gives its leases back; one that crashes loses them by
   expiry. A block one instance meets is written at once and pauses the others within one lease; `DELETE
   /limits/<host>` clears it in the store for all. When the store cannot be reached, each host falls back to one
-  request at once (logged at WARN once per outage, without a host or a setting) until it can be. New keys
-  `data.collector.limits.store` (`local`; a name no provider has fails the start), `data.collector.limits.egress`
-  and `data.collector.limits.lease`. The new module `data-collector-limits-postgres` (`io.descoped.dc.limits.postgres`)
+  request at once (logged at WARN once per outage, without a host or a setting) until it can be; the store fails
+  fast then, refusing calls at once for a lease period. Instances that share a store need their clocks in step (NTP).
+  Leaving a shared store for one that is not gives every host its whole budget again and the leases back. New keys
+  `data.collector.limits.store` (`local`; a name no provider has fails the start, naming the stores the server has;
+  a setting the provider requires that is missing fails it by its key), `data.collector.limits.egress` and
+  `data.collector.limits.lease`. The new module `data-collector-limits-postgres` (`io.descoped.dc.limits.postgres`)
   is the provider `postgres`: PostgreSQL 18, a table of budgets and one of leases, a renewal locking its budget's row,
   a versioned schema it makes when absent (another version refuses the start), TLS verified by default, the password
   read with the secrets client. The image does not ship it; [Administration: several instances of dc on one

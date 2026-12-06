@@ -439,14 +439,20 @@ instance's report and the time, tested without threads (`LeasesTest`):
 
 The registry's renewer (one platform daemon thread, `dc-host-leases`) renews every gate's lease when it is due: each
 lease period, every second while an attempt waits for a part its share holds back, and at once on a block. A gate
-gives its report under its lock (`Gate.report`), the registry runs the store's step outside every lock, and the gate
+begins a renewal under its lock (`Gate.beginRenewal`: its report, and no start past those in flight until the renewal
+is applied), the registry runs the store's step outside every lock, and the gate
 applies the share (a cap, as the runs' caps are), adopts a block it does not hold (`Controller.onBlockedElsewhere`,
 which pauses the host as a block met here would, telling no run's events), and drops a block it wrote that the budget
 no longer holds (cleared on another instance). A gate is made from the budget's state with its first lease, taken
-before the registry's lock. When the store cannot be reached, each host falls to the safe share
+before the registry's lock. A lease given back reads the gate (`Gate.snapshot`) and changes nothing of it. When the
+registry leaves a shared store for one that is not (`useStore`, `releaseStore`), every gate takes the whole budget at
+once, and the leases are given back after the lock, best effort (one that cannot be given back expires). When the store cannot be reached, each host falls to the safe share
 (`Share.fallback`: one at once, the spacing of the runs times the instances last seen) until a renewal succeeds; the
 first failure of an outage is logged at WARN with the kind of failure only, its end at INFO, and the health shows
-`reachable` and the hosts in `fallback`. The three-instance test (`SharedHostsTest`: three registries on one shared
+`reachable` and the hosts in `fallback`. A shared store fails fast in an outage (`postgres` refuses every call at
+once for a lease period after it could not reach the database), so a join or a block's write is not held by a
+timeout. A lease's end is written on the renewer's wall clock and read on the others': the instances need clocks in
+step (NTP), the difference well under a lease period. The three-instance test (`SharedHostsTest`: three registries on one shared
 memory store, against the capacity model) holds the budget across the instances, a stopped instance's share handed on,
 a killed one's lost by expiry, a block taken within one lease, and the safe share during an outage and back. A store
 that is not shared (`local`, `memory`) never leases: the instance holds the whole budget, as before.
