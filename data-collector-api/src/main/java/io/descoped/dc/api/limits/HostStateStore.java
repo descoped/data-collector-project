@@ -3,6 +3,7 @@ package io.descoped.dc.api.limits;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * Where dc keeps what it knows of each host between runs and restarts ({@link StoredHost}): the host limiter reads a
@@ -10,9 +11,16 @@ import java.util.Optional;
  * otherwise, and when it drops the host from memory. A store keeps each state in {@link HostStateForm}, so a state a
  * later dc wrote in a form this one does not read is ignored and logged, never a failure.
  * <p>
- * The key is the budget key of the limiter, the host name in lower case; nothing in this interface assumes one
- * instance of dc (no state is "mine"): a store shared by several instances keeps the same records, and a later key
- * that adds the egress the instances send from is a longer key of the same kind.
+ * The key is the budget key of the limiter: the host name in lower case, and {@code @} and the egress the instance
+ * sends from when it names one ({@code data.collector.limits.egress}); never a URL. Nothing in this interface assumes
+ * one instance of dc (no state is "mine"): a store shared by several instances ({@link #shared()}) keeps the same
+ * records, and the instances that share a host's budget keep their leases on it with {@link #update}.
+ * <p>
+ * <b>Leases.</b> Under each key a store keeps a {@link Budget}: the host's state and the {@link Lease}s of the
+ * instances. A store only stores: {@link #update} reads what it keeps under a key, applies the change the host
+ * limiter gives, and writes the result, in one transaction that no other update of the key interleaves with, also not
+ * one of another instance on the same store. How a budget is divided, when a lease expires, the lowest ceiling and
+ * blocks across instances are the limiter's (dc's core), the same for every store.
  * <p>
  * A store is bounded: it keeps at most so many hosts ({@code data.collector.limits.hosts-kept}, 10 000), and a save
  * of a new host past the bound drops the host written longest ago (a state it cannot read first). A store is safe for
@@ -34,6 +42,17 @@ public interface HostStateStore extends AutoCloseable {
     String name();
 
     /**
+     * Whether other instances of dc may use the store: then the limiter of each instance shares the budget of every
+     * host with the others through leases ({@link #update}). A store that only one instance uses (the server's LMDB,
+     * one in memory) is not shared: its instance holds the whole budget of every host, as one server alone does.
+     *
+     * @return {@code true} when it is shared; {@code false} by default
+     */
+    default boolean shared() {
+        return false;
+    }
+
+    /**
      * The state kept of a host.
      *
      * @param host the host, in lower case
@@ -42,7 +61,7 @@ public interface HostStateStore extends AutoCloseable {
     Optional<StoredHost> load(String host);
 
     /**
-     * Keeps the state of a host, in place of what was kept of it.
+     * Keeps the state of a host, in place of what was kept of it; its leases are kept as they are.
      *
      * @param host  the host, in lower case
      * @param state its state
@@ -50,7 +69,7 @@ public interface HostStateStore extends AutoCloseable {
     void save(String host, StoredHost state);
 
     /**
-     * Forgets a host.
+     * Forgets a host: its state and its leases.
      *
      * @param host the host, in lower case
      * @return whether the store kept anything of it
@@ -65,22 +84,38 @@ public interface HostStateStore extends AutoCloseable {
     List<String> hosts();
 
     /**
-     * The hosts the store keeps a state of, also those in a form this dc does not read, counted without reading
-     * them.
+     * The hosts the store keeps a state of (on a shared store, the budget keys), also those in a form this dc does
+     * not read, counted without reading them.
      *
      * @return the count
      */
     int count();
 
     /**
-     * Forgets every host whose state was written before a time and holds no block in force now. A state in a form
-     * this dc does not read is kept: a later dc may read it.
+     * Forgets every host whose state was written before a time and holds no block in force now, with its leases. A
+     * state in a form this dc does not read is kept: a later dc may read it.
      *
      * @param writtenBefore the time
      * @param now           the time now, against which a block is in force or not
      * @return the hosts forgotten
      */
     int deleteStale(Instant writtenBefore, Instant now);
+
+    /**
+     * Changes what the store keeps under a key, in one transaction: reads the budget (the state, as {@link #load}
+     * reads it, and every lease kept, also one that has expired), applies the change, and keeps what it gives: its
+     * state in place of the one kept (a state of {@code null} leaves the one kept as it is), and its leases in place
+     * of all the leases kept. No other update of the key, of this store or of another on the same storage, runs
+     * between the read and the write. A state kept under a key the store did not keep a state of counts toward its
+     * bound as a save does. The change is a pure function of the budget: a store may call it again when it retries the
+     * transaction, and only the last call's result is kept. A change that throws changes nothing, and the exception
+     * reaches the caller.
+     *
+     * @param key    the budget key
+     * @param change the change
+     * @return the budget kept after the change
+     */
+    Budget update(String key, UnaryOperator<Budget> change);
 
     /**
      * Closes the store; what it wrote is kept where the store keeps anything.

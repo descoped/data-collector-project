@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The server's store of host state, in LMDB, keeps the contract of every store, and what it keeps outlives it. It is
@@ -88,6 +90,24 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
                     forget.getMessage(), value);
             assertFalse(component.isOpen(), "no store is opened");
         }
+        IllegalArgumentException lease = assertThrows(IllegalArgumentException.class,
+                () -> HostStateComponent.lease(configuration(Map.of(HostStateComponent.LEASE, "ten seconds"))));
+        assertEquals("data.collector.limits.lease is not an ISO-8601 duration, such as PT10S", lease.getMessage());
+        assertEquals(Duration.ofSeconds(10), HostStateComponent.lease(configuration(Map.of())));
+    }
+
+    // the store is local unless the configuration names another; a name no provider has fails the start, naming the key
+    @Test
+    void thatTheStoreIsLocalUnlessAProviderIsNamed() {
+        try (HostStateStore local = HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "local")))) {
+            assertEquals("local", local.name());
+            assertFalse(local.shared(), "one instance's store: no leases are divided");
+        }
+        IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "nowhere"))));
+        assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no store of host state"),
+                unknown.getMessage());
+        assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
     }
 
     // fail closed: the directory of the indexes is a file, so the store cannot be opened, and the server does not start

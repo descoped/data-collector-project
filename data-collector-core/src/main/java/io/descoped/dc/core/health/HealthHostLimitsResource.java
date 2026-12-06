@@ -66,9 +66,16 @@ public class HealthHostLimitsResource implements HealthResource {
      *                      ({@code data.collector.limits.forget}), or {@code null} for none
      * @param stored        whether this is what the store of host state keeps of a host the limiter has no gate for in
      *                      memory: nothing in flight, no task
+     * @param share         this instance's share of the host's requests at once, when instances of dc share a store of
+     *                      host state: {@code 0} while it holds no part, {@code null} when it holds the whole (or only
+     *                      the rate is divided)
+     * @param instances     the instances of dc that hold a lease on the host's budget, this one included (1 alone; 0
+     *                      for a host only stored)
+     * @param fallback      whether this instance could not renew its lease and holds the safe share, one at once
      */
     public record Host(String host, int limit, int inFlight, int waiting, long spacingMillis, long pauseMillis,
-                       Block block, int tasks, int tasksEnded, Integer ceiling, boolean stored) {
+                       Block block, int tasks, int tasksEnded, Integer ceiling, boolean stored, Integer share,
+                       int instances, boolean fallback) {
     }
 
     /**

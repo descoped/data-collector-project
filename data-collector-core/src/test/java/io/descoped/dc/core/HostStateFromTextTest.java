@@ -1,5 +1,6 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.core.EngineCase.Ending;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static io.descoped.dc.core.HostLimiterTest.documents;
 import static io.descoped.dc.core.HostLimiterTest.items;
@@ -144,6 +146,11 @@ class HostStateFromTextTest {
 
         @Override
         public int deleteStale(Instant writtenBefore, Instant now) {
+            throw new IllegalStateException("gone");
+        }
+
+        @Override
+        public Budget update(String key, UnaryOperator<Budget> change) {
             throw new IllegalStateException("gone");
         }
 

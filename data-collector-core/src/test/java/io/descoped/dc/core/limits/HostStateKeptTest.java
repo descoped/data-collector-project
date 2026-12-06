@@ -1,5 +1,6 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import static io.descoped.dc.core.limits.GateTest.HOST;
 import static io.descoped.dc.core.limits.GateTest.URL;
@@ -97,6 +99,12 @@ class HostStateKeptTest {
         }
 
         @Override
+        public Budget update(String key, UnaryOperator<Budget> change) {
+            hold(key);
+            return kept.update(key, change);
+        }
+
+        @Override
         public void close() {
             kept.close();
         }
@@ -165,6 +173,13 @@ class HostStateKeptTest {
         public int deleteStale(Instant writtenBefore, Instant now) {
             fail();
             return kept.deleteStale(writtenBefore, now);
+        }
+
+        @Override
+        public Budget update(String key, UnaryOperator<Budget> change) {
+            calls.add("update " + key);
+            fail();
+            return kept.update(key, change);
         }
 
         @Override

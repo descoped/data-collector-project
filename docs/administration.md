@@ -241,6 +241,108 @@ Two servers in one JVM on the same directory (tests) share one store, with the s
 first.
 A worker built alone (tests, samples) keeps the same state in memory, for as long as it lives.
 
+### Several instances of dc on one host
+
+A host's limits are usually counted per address: when several instances of dc send to the same hosts from one address
+(replicas, several servers behind one NAT), they must press each host no harder together than one would. They do when
+they share one store of host state, `postgres`: then each host has one budget per egress, and each instance holds a
+lease on a share of it, renewed every `data.collector.limits.lease`.
+
+- **The budget** of a host is the strictest of the ceiling a block left (the lowest any instance met, until
+  `data.collector.limits.forget`) and the `at most n at once` of the tasks of every instance on the host; its spacing
+  is the longest `at most n per second` of any of them. While neither is bounded nothing is divided: each instance's
+  limiter learns the host from its own answers, and a cut on one does not wait for the others.
+- **Shares**: the budget is divided among the instances holding a lease, by what each used in its last lease: an idle
+  instance gives its part to the busy ones, and takes a part back within about a second when a request of its own
+  waits. The shares of the live leases never add up to more than the budget; a part one instance gives up is the
+  others' once its requests in flight are answered, at their next renewal. A share is a cap at the instance's gate, as
+  the caps of its tasks are.
+- **An instance that stops** gives its leases back; **one that crashes** loses them when they expire, three lease
+  periods after their last renewal, and its parts return to the others.
+- **A block** one instance meets is written to the store at once; the others take it at their next renewal (within one
+  lease period) and pause the host as if they had met it. `DELETE /limits/<host>` on any instance clears it in the
+  store, and the others clear it at their next renewal. What one instance learns of a host is written with its lease.
+- **When the store cannot be reached**, each host of the instance falls back to the safe share, one request at once
+  (and the spacing of its tasks' caps times the instances it last saw), until its lease is renewed again: an outage
+  never makes dc press harder. The first failure of an outage is logged at WARN, its end at INFO, with no host in the
+  message; the health section `host-state-store` shows `reachable` and how many hosts are in their safe share
+  (`fallback`), and `GET /limits` shows each host's `share`, `instances` and `fallback`.
+- **The budget key** is the host name and the egress, `host@egress` (never a URL). Leave
+  `data.collector.limits.egress` unset when every instance sends from one address; give instances that send from
+  different addresses each the name of theirs, so each address has a budget of its own.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.limits.store` | `local` | The store of host state: `local`, the server's LMDB, which one instance uses; or the name of a provider of `io.descoped.dc.api.limits.HostStateStoreInitializer` on the module path, such as `postgres`, which instances share. A name no provider has fails the start. |
+| `data.collector.limits.egress` | not set: one egress | The name of the address or network this instance sends from: letters, digits and `. _ : / -`, up to 100, in any case. |
+| `data.collector.limits.lease` | `PT10S` | How often an instance renews its lease on each host's budget; a lease expires three of these after its renewal. An ISO-8601 duration from `PT0.001S` to `PT1H`. |
+
+#### The store `postgres`
+
+The module `data-collector-limits-postgres` keeps the budgets in PostgreSQL (18): a table `dc_host_budgets` (the
+budget key, the host's state in the JSON form of the store of host state, when it was written and when its block ends)
+and a table `dc_host_leases` (a row per instance of a budget: its share, what it used and wants, the caps of its tasks,
+when it expires), deleted with its budget. Each read and write is one short transaction; a renewal locks the budget's
+row (`SELECT ... FOR UPDATE`), so the renewals of one host from every instance run one after the other, and one ended
+by PostgreSQL for a deadlock or a serialization failure is tried again, at most three times. At its first start on a
+database the store makes its tables, under an advisory lock, and notes their version (1) in `dc_host_limits_version`;
+tables of another version refuse the start. The user needs `CREATE` on the schema the first time, and `SELECT`,
+`INSERT`, `UPDATE` and `DELETE` on the tables after.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.limits.postgres.host` | required | The server's host name or address. |
+| `data.collector.limits.postgres.port` | `5432` | Its port. |
+| `data.collector.limits.postgres.database` | required | The database. |
+| `data.collector.limits.postgres.user` | required | The user. |
+| `data.collector.limits.postgres.schema` | the user's search path | The schema of the tables, a name in lower case. |
+| `data.collector.limits.postgres.ssl-mode` | `verify-full` | `verify-full` (TLS, the chain and the host name verified), `verify-ca` (the chain only) or `disable` (no TLS, for a database on a private network). |
+| `data.collector.limits.postgres.ssl-root-cert` | the JVM's trust store | A file of the certificates that sign the server's. |
+| `data.collector.limits.postgres.timeout` | `PT5S` | How long a connection may take to open, and twice that a statement. |
+| `data.collector.limits.postgres.password` | not set: no password | The name of the secret that holds the password, read with the secrets client. |
+| `data.collector.limits.postgres.secrets.*` | not set | The secrets client: `.secrets.provider` (`mounted`, `safe-configuration`, `google-secret-manager`, `aws-secrets-manager`) and the provider's own keys, as for the encryption key and salt. Required with `.password`. |
+
+The password is never in dc's configuration, a log or a message: the configuration names the secret, which the
+secrets client keeps in guarded memory; it is a string only while a connection opens, as the JDBC driver takes it. A
+failure names the SQL state alone (`28P01`: the password is wrong; `08001`: the server cannot be reached), never a
+setting. The store keeps one connection, opened again after a failure; `data.collector.limits.hosts-kept` bounds it as
+it does the LMDB store.
+
+**The image does not ship it**: the image ships the content store connector `rawdata` and the query language `css`
+only. The provider is one small jar (the JDBC driver, which it finds as a provider of `java.sql.Driver`, is in the
+image already, for the rawdata provider `postgres`). To use it, build an image of your own on dc's that adds the jar to
+the module path:
+
+```dockerfile
+FROM descoped/data-collector:MAJOR.MINOR.PATCH
+COPY data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar /opt/dc/lib/
+```
+
+and set, for each instance:
+
+```properties
+data.collector.limits.store=postgres
+data.collector.limits.postgres.host=db.internal
+data.collector.limits.postgres.database=dc
+data.collector.limits.postgres.user=dc
+data.collector.limits.postgres.password=dc-limits-password
+data.collector.limits.postgres.secrets.provider=mounted
+data.collector.limits.postgres.secrets.mounted.directory=/secrets
+```
+
+The tests of the provider run against a PostgreSQL 18 that the environment names (CI starts one as a service of the
+build job); without `DC_LIMITS_POSTGRES_HOST` they are skipped. To run them on a machine with Docker:
+
+```sh
+docker run -d --rm --name dc-limits-postgres -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD=a-password-of-your-own \
+  postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+DC_LIMITS_POSTGRES_HOST=127.0.0.1 DC_LIMITS_POSTGRES_PORT=55432 DC_LIMITS_POSTGRES_USER=dc \
+  DC_LIMITS_POSTGRES_DATABASE=dc DC_LIMITS_POSTGRES_PASSWORD=a-password-of-your-own \
+  ./mvnw verify -pl data-collector-limits-postgres -am
+docker stop dc-limits-postgres
+```
+
 ### Tasks
 
 Read by the server (`data-collector-server`) at start-up; a value that is not a whole, non-negative number of seconds

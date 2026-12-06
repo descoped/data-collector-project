@@ -16,7 +16,9 @@ import java.util.Set;
 /**
  * Serves {@code /limits}: the host limiter the server's tasks share, by host. {@code GET /limits} lists each host it
  * holds with its state (the limit at once, the requests in flight and waiting, the spacing, a pause, a block in force
- * and why, the tasks on the host and those whose work there its blocks ended, the ceiling a block left), and each host
+ * and why, the tasks on the host and those whose work there its blocks ended, the ceiling a block left, and, when
+ * instances of dc share a store of host state, this instance's share, the instances holding a lease and whether it
+ * holds the safe share), and each host
  * the store of host state keeps that it holds no gate for, marked {@code "stored": true}, as the health section
  * {@code host-limits} does; {@code GET /limits/<host>} gives one host, or {@code 404} when the limiter and its store
  * hold nothing for it. {@code DELETE /limits/<host>} ends the block in force of a host now, as its cool-down would (the
@@ -131,6 +133,13 @@ public class LimitsController implements Controller {
             node.put("ceiling", host.ceiling().intValue());
         }
         node.put("stored", host.stored());
+        if (host.share() == null) {
+            node.putNull("share");
+        } else {
+            node.put("share", host.share().intValue());
+        }
+        node.put("instances", host.instances());
+        node.put("fallback", host.fallback());
     }
 
     private static void message(HttpServerExchange exchange, int status, String message) {

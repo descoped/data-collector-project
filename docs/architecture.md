@@ -374,13 +374,14 @@ dry run shows.
 server in a `HostStateStore` (`io.descoped.dc.api.limits`, with `StoredHost`, the state kept, and `HostStateForm`, the
 versioned form every store keeps it in). The state is the limit, `ssthresh`, the ceiling a block left, the latency
 baseline, a block in force (until, why in dc's words, its count), the host's blocks so far, when the host last
-blocked dc and when it was written; the key is the host name, and nothing of a request or a run is kept (no URL, header or body, no count in
-flight, window, waiter or pause). The form is JSON with a `version` (1); a field that is not known is ignored, so a
-later dc may add one (the egress and leases of several instances) without a new version, and a version this dc does not
-read is ignored and logged by the host's name (once per host in the process, so a listing does not log it again),
-never a failure. A store is bounded (`data.collector.limits.hosts-kept`,
+blocked dc and when it was written; the key is the host name (with an egress, `host@egress`), and nothing of a request
+or a run is kept (no URL, header or body, no count in flight, window, waiter or pause). Beside it a store keeps the
+budget's leases (`Lease`, `Budget`; `HostStateForm.writeLeases` for a store that keeps them as one value). The form is
+JSON with a `version` (1); a field that is not known is ignored, so a later dc may add one without a new version, and
+a version this dc does not read is ignored and logged by the host's name (once per host in the process, so a listing
+does not log it again), never a failure. A store is bounded (`data.collector.limits.hosts-kept`,
 the host written longest ago dropped first) and safe for threads; its contract is `HostStateStoreContract`
-(data-collector-testutils), which both stores pass. `HostLimiters` keeps its store: `MemoryHostStateStore` by default
+(data-collector-testutils), which every store passes (`memory`, `local`, `postgres`), leases included. `HostLimiters` keeps its store: `MemoryHostStateStore` by default
 (a worker built alone, tests, samples), the server's `LmdbHostStateStore` (`local`) once `HostStateComponent` gives it
 when the application is made (`HostLimits.useStore`; released when the server stops, after every gate's state is
 written and the gates no task uses are dropped). No call of the store is made under the registry's lock, so a slow
@@ -405,9 +406,50 @@ The health counts the store's hosts without reading them (`HostStateStore.count`
 `_host-limits` under the directory of the indexes (no topic can have that name, and the recovery and the integrity
 check list only the directories named as topics, `SequenceDbHelper.topicDirectories`), one database `host-limits`; every read and write runs on one platform thread of its own (an LMDB transaction is tied to
 its thread, and a virtual thread may change carriers), each save, delete and sweep one committed transaction; a
-directory is opened once in a process, and a second server on it gets it with the first's settings. It is opened when the server starts, and one that cannot be opened fails the
-start. Several instances of dc on one host (one budget per host and egress, leased shares) are a later step: nothing in
-the store assumes one instance.
+directory is opened once in a process, and a second server on it gets it with the first's settings. It is opened when
+the server starts, and one that cannot be opened fails the
+start.
+
+**Several instances share a host's budget** (the leased shares of Google's Doorman). With a store that says it is
+`shared()` (the provider `postgres`, module `data-collector-limits-postgres`, chosen by `data.collector.limits.store`
+and found as a `HostStateStoreInitializer` with `ServiceLoader`), each host has one budget per egress, keyed
+`host@egress` (`Sharing`: `data.collector.limits.egress` and `data.collector.limits.lease`), and each registry of host
+limiters, an instance with an id of its own (a UUIDv7), holds a lease on a share of it. The store gives one atomic
+step, `HostStateStore.update(key, change)`: it reads the budget (the host's state and every lease), applies a pure
+change, and writes what it gives, in one transaction (the LMDB store in one write transaction, the memory store under
+its lock, `postgres` with the budget's row locked, `SELECT ... FOR UPDATE`); a change may be applied again after a
+conflict. What a lease means is core's alone, in `Leases` (not exported), a pure function of the budget, the
+instance's report and the time, tested without threads (`LeasesTest`):
+
+- the budget is the ceiling in force (the lowest a block left, until `data.collector.limits.forget`) and the strictest
+  `at most n at once` of the live leases, in parts of one request at once; with neither but a spacing (the longest of
+  the live leases), a thousand parts of the rate; with neither, nothing is divided and each lease holds the whole;
+- each renewal divides the parts max-min fairly by demand (an instance that waited for a place its share held back
+  wants all; one that did not wants what it used in its last lease, so an idle one gives its part away), the parts
+  left over first to those that had least, so a budget smaller than the instances goes round in turns;
+- a renewal grants the renewer only what is free: the shares of the live leases never add up to more than the
+  budget, and a lease holds the places its instance has in flight when that is more than its part, until it reports
+  them answered (the gate starts nothing new while a renewal is on its way). A part given up is the others' at their
+  next renewal;
+- a lease expires `3 x` the lease after its renewal; a renewal drops the expired ones, and the release of a lease
+  (a host dropped from memory, the store released when the server stops) removes it;
+- the host's state is merged: what the renewer learned (its limit, `ssthresh`, baseline) is written, the ceiling is
+  the lowest seen, a new block is the later one with the higher count, and a block in the budget holds until it is
+  cleared or ends; `DELETE /limits/<host>` clears it in the budget (`Leases.cleared`), or fails.
+
+The registry's renewer (one platform daemon thread, `dc-host-leases`) renews every gate's lease when it is due: each
+lease period, every second while an attempt waits for a part its share holds back, and at once on a block. A gate
+gives its report under its lock (`Gate.report`), the registry runs the store's step outside every lock, and the gate
+applies the share (a cap, as the runs' caps are), adopts a block it does not hold (`Controller.onBlockedElsewhere`,
+which pauses the host as a block met here would, telling no run's events), and drops a block it wrote that the budget
+no longer holds (cleared on another instance). A gate is made from the budget's state with its first lease, taken
+before the registry's lock. When the store cannot be reached, each host falls to the safe share
+(`Share.fallback`: one at once, the spacing of the runs times the instances last seen) until a renewal succeeds; the
+first failure of an outage is logged at WARN with the kind of failure only, its end at INFO, and the health shows
+`reachable` and the hosts in `fallback`. The three-instance test (`SharedHostsTest`: three registries on one shared
+memory store, against the capacity model) holds the budget across the instances, a stopped instance's share handed on,
+a killed one's lost by expiry, a block taken within one lease, and the safe share during an outage and back. A store
+that is not shared (`local`, `memory`) never leases: the instance holds the whole budget, as before.
 
 The gate is the one concurrent part. An attempt asks for a place and a start time and gets both, or waits: only the
 first in line may start (fair, in the order the attempts came), when fewer than the limit are in flight, its start
@@ -984,7 +1026,7 @@ Health resources implement `io.descoped.dc.api.health.HealthResource` and are re
 | `HealthWorkerHistoryResource` | `worker-history` | core | always |
 | `HealthThreadsResource` | `thread-info` | core | with `threads` or `all` |
 | `HealthHostLimitsResource` | `host-limits` | core | always: each host the server's tasks reach, by its name, with its limit, the requests in flight and waiting, the spacing, how long it is still paused, its block and why, the tasks that use it and the ceiling a block left; and each host the store of host state keeps that has no gate, marked `stored` |
-| `HealthHostStateStoreResource` | `host-state-store` | core | always: the store of host state (`local` or `memory`), the hosts it keeps, and the reads and writes of it that failed |
+| `HealthHostStateStoreResource` | `host-state-store` | core | always: the store of host state (`local`, `memory`, or a shared one such as `postgres`), the hosts it keeps, the reads and writes of it that failed, whether it is shared, whether it can be reached, the hosts held to the safe share, and the egress |
 
 A worker's `HealthWorkerMonitor` is an engine observer, made for that worker and fed by its events only: it hears
 every event and keeps those that carry its worker's id. From them it records the specification, status, timestamps,

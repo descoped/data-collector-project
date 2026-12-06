@@ -16,6 +16,9 @@ module io.descoped.dc.api {
     uses io.descoped.dc.api.http.Client.Builder;
     uses io.descoped.dc.api.http.Request.Builder;
     uses io.descoped.dc.api.http.Response.Builder;
+    // a provider of a store of host state (data.collector.limits.store) resolves on the module path without being
+    // required
+    uses io.descoped.dc.api.limits.HostStateStoreInitializer;
 
     exports io.descoped.dc.api;
     exports io.descoped.dc.api.health;

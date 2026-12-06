@@ -364,6 +364,58 @@ public final class Controller {
     }
 
     /**
+     * Takes in a block of the host that another instance of dc met (the budget the instances share holds it): no
+     * start until it ends, then L = 1 in slow start up to half the L now. It counts as a block of the host, and an
+     * answer to an attempt sent before it is not a block again; the ceiling is left as it is (the instances' shares
+     * bound what this one sends). A block that is not in force, or one this controller holds already (of the same or
+     * a later count), changes nothing.
+     *
+     * @param now   the time
+     * @param other the block, on this controller's clock
+     * @return the decision from now on, and whether the block was taken in
+     */
+    Adopted onBlockedElsewhere(long now, Block other) {
+        advance(now);
+        boolean known = block != null && block.count() >= other.count();
+        if (!other.inForce(now) || known) {
+            return new Adopted(decide(now), false);
+        }
+        blocks = Math.max(blocks, other.count());
+        cutFrom = limit;
+        cutFactor = BLOCK;
+        cutGeneration = generation;
+        ssthresh = Math.max(1, limit / 2);
+        limit = 1;
+        phase = Phase.SLOW_START;
+        generation++;
+        blockGeneration = generation;
+        block = new Block(blocks, other.untilNanos(), other.why());
+        lastBlockNanos = now;
+        blockedOnce = true;
+        window = newWindow(now);
+        return new Adopted(decide(now), true);
+    }
+
+    /**
+     * The decision after a block of another instance was offered, and whether it was taken in.
+     *
+     * @param decision the decision from now on
+     * @param adopted  whether the block was taken in
+     */
+    record Adopted(Decision decision, boolean adopted) {
+    }
+
+    /**
+     * Whether a block is in force.
+     *
+     * @param now the time
+     * @return {@code true} when it is
+     */
+    boolean blocked(long now) {
+        return block != null && block.inForce(now);
+    }
+
+    /**
      * The decision after a block was cleared, and whether one was in force.
      *
      * @param decision the decision from now on

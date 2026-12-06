@@ -384,6 +384,25 @@ may change. Every such change is listed here.
   data-collector-testutils put their LMDB under `target/test-server`, and the first of them in a JVM removes the store
   of host state there, so a build starts from nothing. See
   [Administration: the store of host state](docs/administration.md#the-store-of-host-state).
+- **Several instances of dc share a host's budget.** With a shared store of host state, each host has one budget per
+  egress (`host@egress`, never a URL), and each instance holds a lease on a share of it, renewed every
+  `data.collector.limits.lease` (`PT10S`) and expired three periods after its renewal. The budget is the lowest
+  ceiling a block left and the strictest `at most n at once` of the instances' tasks (or, with only a rate, the
+  longest spacing); it is divided by use, so an idle instance gives its share away, and the shares of the live leases
+  never add up to more than the budget. An instance that stops gives its leases back; one that crashes loses them by
+  expiry. A block one instance meets is written at once and pauses the others within one lease; `DELETE
+  /limits/<host>` clears it in the store for all. When the store cannot be reached, each host falls back to one
+  request at once (logged at WARN once per outage, without a host or a setting) until it can be. New keys
+  `data.collector.limits.store` (`local`; a name no provider has fails the start), `data.collector.limits.egress`
+  and `data.collector.limits.lease`. The new module `data-collector-limits-postgres` (`io.descoped.dc.limits.postgres`)
+  is the provider `postgres`: PostgreSQL 18, a table of budgets and one of leases, a renewal locking its budget's row,
+  a versioned schema it makes when absent (another version refuses the start), TLS verified by default, the password
+  read with the secrets client. The image does not ship it; [Administration: several instances of dc on one
+  host](docs/administration.md#several-instances-of-dc-on-one-host) says how to add it. `HostStateStore` gains
+  `update(key, change)`, one atomic step over a budget (`Budget`, `Lease`), and `shared()`; stores are found as
+  `HostStateStoreInitializer` providers; `HostStateStoreContract` tests leases. `GET /limits` shows each host's
+  `share`, `instances` and `fallback`, and the health section `host-state-store` shows `shared`, `reachable`,
+  `fallback` and `egress`. CI runs the provider's tests against a PostgreSQL 18 service.
 - **Every request names dc.** A request sends `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, its login's or its own set one; before, the JDK's
   client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked

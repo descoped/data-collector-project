@@ -1,6 +1,9 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.limits.StoredHost;
+
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -42,6 +45,15 @@ import java.util.random.RandomGenerator;
  * (its {@link Learned}); a block kept still holds. The gate hands what its controller learned to the registry that
  * writes it ({@link #toKeep}), under its lock, and the registry writes it outside that lock, one write of a gate at a
  * time ({@link #writing()}), in the order they were taken.
+ * <p>
+ * <b>Its share.</b> When instances of dc share a store of host state, this instance holds a lease on the host's budget
+ * ({@link Leases}), and its {@link Share} is a cap of the host at the gate, as the caps of its runs are: the lower at
+ * once and the longer spacing. A share of no part holds every attempt until a renewal grants one; the safe share of an
+ * instance whose store cannot be reached is one at once ({@link #fallback}). At each renewal the gate reports what it
+ * used and wants ({@link #report}), and takes the budget's block: one another instance met pauses it, and one an
+ * operator cleared in the store is cleared ({@link #renewed}). While a renewal is on its way no attempt starts past
+ * what the gate reported in use, so the share its lease records (the share granted, or what it still had in use when
+ * that is more) holds every attempt in flight: a share given up is free for the others only when its places are.
  */
 final class Gate {
 
@@ -51,6 +63,7 @@ final class Gate {
     private final ReentrantLock lock = new ReentrantLock();
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
+    private static final long SECOND = Duration.ofSeconds(1).toNanos();
     // the attempts waiting, in the order they came
     private final ArrayDeque<Waiter> waiting = new ArrayDeque<>();
     // the runs that use the host, with their caps, places, settings and the blocks they met
@@ -65,6 +78,17 @@ final class Gate {
     // what was last handed to be written, and when; null when nothing was
     private Learned kept;
     private long keptNanos;
+    // this instance's share of the host's budget; the most in flight since the last report, and whether the share held
+    // an attempt back since; the blocks written to the shared store; when the lease was last renewed or tried
+    private Share share = Share.WHOLE;
+    private int peak;
+    private boolean wanted;
+    private int writtenBlocks;
+    private long renewedNanos;
+    // while a renewal is on its way: no start past what was in flight when it was reported, so what the lease records
+    // holds
+    private boolean renewing;
+    private int frozen;
 
     /**
      * A gate with nothing kept of its host, as the run that reaches it first starts it.
@@ -109,6 +133,8 @@ final class Gate {
             // what was read is what is kept: it is written again only when it changes
             this.kept = controller.learned();
             this.keptNanos = now;
+            // the blocks read are written: a block kept is no new block of this instance
+            this.writtenBlocks = kept.blocks();
         } else if (rules.startWith() != null) {
             this.controller = Controller.startingWith(rules.start(places), caps, defaults, random, now);
         } else if (caps.atOnce() != null) {
@@ -191,7 +217,12 @@ final class Gate {
                 if (blocked && (mine == null || !mine.settings.waitForBlock())) {
                     throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
                 }
-                if (waiting.peekFirst() != me || inFlight >= decision.limit()) {
+                if (waiting.peekFirst() != me || share.hold() || inFlight >= decision.limit()
+                        || (renewing && inFlight >= frozen)) {
+                    if (waiting.peekFirst() == me && (share.hold() || inFlight >= decision.limit())) {
+                        // busy: it could use more than it has, whatever holds it back
+                        wanted = true;
+                    }
                     me.condition.await();
                     continue;
                 }
@@ -206,6 +237,7 @@ final class Gate {
                 }
                 waiting.removeFirst();
                 inFlight++;
+                peak = Math.max(peak, inFlight);
                 lastStartNanos = now;
                 started = true;
                 signalFirst();
@@ -338,7 +370,9 @@ final class Gate {
             int ended = (int) runs.values().stream().filter(RunOnHost::ended).count();
             int ceiling = controller.ceiling();
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
-                    blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false);
+                    blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
+                    share == Share.WHOLE ? null : share.hold() ? Integer.valueOf(0) : share.atOnce(),
+                    share.instances(), share.fallback());
         } finally {
             lock.unlock();
         }
@@ -350,10 +384,185 @@ final class Gate {
         long now = clocks.now();
         controller.onRetryAllowance((int) Math.min(Integer.MAX_VALUE, places(runs.values().stream()
                 .map(RunOnHost::places).toList())));
-        apply(controller.onCaps(now, combined(runs.values().stream().map(RunOnHost::caps).toList(),
-                runs.values().stream().map(RunOnHost::places).toList())), "the caps of the runs on the host", now,
+        apply(controller.onCaps(now, share.capped(combined(runs.values().stream().map(RunOnHost::caps).toList(),
+                runs.values().stream().map(RunOnHost::places).toList()))), "the caps of the runs on the host", now,
                 null, false, tell);
         signalFirst();
+    }
+
+    /**
+     * What this instance reports of the host at a renewal of its lease: the most it had in flight at once since the
+     * last report, what it wants (as much as it gets when its share held an attempt back), the caps its runs declare,
+     * and what its controller learned. The counts start again.
+     *
+     * @return the report
+     */
+    Report report() {
+        lock.lock();
+        try {
+            int used = Math.max(peak, inFlight);
+            Integer wants = wanted || (share.hold() && !waiting.isEmpty()) ? null : used;
+            peak = inFlight;
+            wanted = false;
+            renewing = true;
+            frozen = inFlight;
+            Integer atOnce = null;
+            Duration spacing = null;
+            for (RunOnHost run : runs.values()) {
+                Caps caps = run.caps();
+                if (caps.atOnce() != null) {
+                    atOnce = atOnce == null ? caps.atOnce() : Math.min(atOnce, caps.atOnce());
+                }
+                long least = caps.leastSpacingNanos();
+                if (least > 0 && (spacing == null || least > spacing.toNanos())) {
+                    spacing = Duration.ofNanos(least);
+                }
+            }
+            Learned learned = controller.learned();
+            boolean newBlock = controller.blocked(clocks.now()) && learned.blocks() > writtenBlocks;
+            return new Report(used, inFlight, wants, atOnce, spacing, new Keep(learned, blockWhy), learned.blocks(), newBlock);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * What a gate reports at a renewal.
+     *
+     * @param used     the most in flight at once since the last report
+     * @param inFlight the attempts in flight now: no more start until the renewal is applied
+     * @param wants    what it could use at once, or {@code null} when its share held an attempt back
+     * @param atOnce   the strictest at once its runs declare, or {@code null}
+     * @param spacing  the longest spacing its runs declare, or {@code null}
+     * @param keep     what its controller learned, and why its block came
+     * @param blocks   the blocks of the host its controller counts
+     * @param newBlock whether a block it met itself is in force and not yet written
+     */
+    record Report(int used, int inFlight, Integer wants, Integer atOnce, Duration spacing, Keep keep, int blocks,
+                  boolean newBlock) {
+    }
+
+    /**
+     * Takes in a renewal of the lease: the share granted, the blocks reported are written, and the budget's block is
+     * taken: one in force that the controller does not hold pauses the host (another instance met it), and a block
+     * the controller holds that was written and is no longer in the budget is cleared (an operator cleared it).
+     *
+     * @param granted  the share
+     * @param budget   the budget's state after the renewal, or {@code null}
+     * @param reported the blocks the report counted
+     * @param tell     what the gate decided
+     */
+    void renewed(Share granted, StoredHost budget, int reported, List<Change> tell) {
+        lock.lock();
+        try {
+            long now = clocks.now();
+            renewedNanos = now;
+            renewing = false;
+            writtenBlocks = Math.max(writtenBlocks, reported);
+            Instant wall = clocks.wall().instant();
+            if (budget != null && budget.blockedAt(wall)) {
+                StoredHost.Block kept = budget.block();
+                Outcome why = Outcome.REFUSED.name().equals(kept.why()) ? Outcome.REFUSED : Outcome.BLOCKED;
+                Controller.Adopted adopted = controller.onBlockedElsewhere(now,
+                        new Block(kept.count(), clocks.nanosOf(kept.until()), why));
+                if (adopted.adopted()) {
+                    writtenBlocks = Math.max(writtenBlocks, kept.count());
+                    blockWhy = kept.reason() + ", met by another instance";
+                    apply(adopted.decision(), blockWhy, now, null, false, tell);
+                }
+            } else if (controller.blocked(now) && controller.learned().blocks() <= writtenBlocks) {
+                Controller.Cleared cleared = controller.onClear(now);
+                decision = cleared.decision();
+                blockWhy = "";
+                waiting.forEach(waiter -> waiter.condition.signal());
+            }
+            share = granted;
+            applyCaps(tell);
+            waiting.forEach(waiter -> waiter.condition.signal());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Falls back to the safe share: the lease could not be renewed (the store cannot be reached). The spacing of the
+     * runs' caps is taken as if the instances last seen used it together.
+     *
+     * @param tell what the gate decided
+     * @return {@code true} when the gate was not in its safe share already
+     */
+    boolean fallback(List<Change> tell) {
+        lock.lock();
+        try {
+            renewedNanos = clocks.now();
+            renewing = false;
+            signalFirst();
+            if (share.fallback()) {
+                return false;
+            }
+            Duration spacing = null;
+            for (RunOnHost run : runs.values()) {
+                long least = run.caps().leastSpacingNanos();
+                if (least > 0 && (spacing == null || least > spacing.toNanos())) {
+                    spacing = Duration.ofNanos(least);
+                }
+            }
+            share = Share.fallback(spacing, share.instances());
+            applyCaps(tell);
+            waiting.forEach(waiter -> waiter.condition.signal());
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Whether the lease is to be renewed now: a lease period after it was last renewed or tried, or a second after
+     * when the share holds an attempt that waits.
+     *
+     * @param lease the lease period, in nanoseconds
+     * @return {@code true} when it is
+     */
+    boolean leaseDue(long lease) {
+        lock.lock();
+        try {
+            long since = clocks.now() - renewedNanos;
+            return since >= lease || (share.hold() && !waiting.isEmpty() && since >= Math.min(lease, SECOND));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Gives the gate a share, as a store that is no longer shared gives the whole budget.
+     *
+     * @param granted the share
+     * @param tell    what the gate decided
+     */
+    void share(Share granted, List<Change> tell) {
+        lock.lock();
+        try {
+            share = granted;
+            renewing = false;
+            applyCaps(tell);
+            waiting.forEach(waiter -> waiter.condition.signal());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * This instance's share of the host's budget.
+     *
+     * @return the share
+     */
+    Share share() {
+        lock.lock();
+        try {
+            return share;
+        } finally {
+            lock.unlock();
+        }
     }
 
     // the caps of runs, combined: the lowest at once a run declares, at most the places of the runs together, and the

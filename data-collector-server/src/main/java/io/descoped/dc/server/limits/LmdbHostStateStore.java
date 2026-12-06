@@ -1,8 +1,10 @@
 package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
@@ -24,13 +26,17 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.UnaryOperator;
+
+import static org.lmdbjava.DbiFlags.MDB_CREATE;
 
 /**
  * The server's store of host state ({@code local}): one LMDB database {@code host-limits}, keyed by the host name in
- * UTF-8, each value the host's state in {@link HostStateForm}. It lives in an environment of its own,
+ * UTF-8, each value the host's state in {@link HostStateForm}, and one database {@code host-leases} beside it, each value
+ * the leases of the budget in the form of {@link HostStateForm#writeLeases}. It lives in an environment of its own,
  * {@code _host-limits} under the directory of the integrity check's indexes
  * ({@code data.collector.integrityCheck.database.location}): a name no topic can have, so no integrity check removes
- * it. Every save, delete and sweep is one write transaction, committed to disk before it returns; at most
+ * it. Every save, update, delete and sweep is one write transaction, committed to disk before it returns; at most
  * {@code data.collector.limits.hosts-kept} hosts are kept (10 000), the one written longest ago dropped first.
  * <p>
  * LMDB ties a transaction to the thread that began it, and a virtual thread may move between carriers: so every read
@@ -49,6 +55,10 @@ public final class LmdbHostStateStore implements HostStateStore {
      */
     static final String DATABASE = "host-limits";
     /**
+     * The database of the leases.
+     */
+    static final String LEASES = "host-leases";
+    /**
      * The most hosts kept.
      */
     static final String HOSTS_KEPT_KEY = "data.collector.limits.hosts-kept";
@@ -61,6 +71,7 @@ public final class LmdbHostStateStore implements HostStateStore {
     private final ExecutorService thread;
     private final LmdbEnvironment environment;
     private final Dbi<ByteBuffer> db;
+    private final Dbi<ByteBuffer> leases;
     // the servers that use it: guarded by OPEN
     private int users;
 
@@ -72,6 +83,7 @@ public final class LmdbHostStateStore implements HostStateStore {
         try {
             this.environment = onThread(() -> LmdbEnvironment.named(configuration, location, DIRECTORY, DATABASE));
             this.db = onThread(environment::open);
+            this.leases = onThread(() -> environment.env().openDbi(LEASES, MDB_CREATE));
         } catch (RuntimeException e) {
             thread.shutdownNow();
             throw e;
@@ -186,7 +198,9 @@ public final class LmdbHostStateStore implements HostStateStore {
         written.sort(Map.Entry.<String, Instant>comparingByValue().thenComparing(Map.Entry.comparingByKey()));
         long over = db.stat(txn).entries - hostsKept;
         for (int i = 0; i < over && i < written.size(); i++) {
-            db.delete(txn, key(written.get(i).getKey()));
+            ByteBuffer dropped = key(written.get(i).getKey());
+            db.delete(txn, dropped);
+            leases.delete(txn, dropped);
         }
     }
 
@@ -195,7 +209,8 @@ public final class LmdbHostStateStore implements HostStateStore {
         ByteBuffer key = key(host);
         return onThread(() -> {
             try (Txn<ByteBuffer> txn = environment.env().txnWrite()) {
-                boolean deleted = db.delete(txn, key);
+                boolean leased = leases.delete(txn, key);
+                boolean deleted = db.delete(txn, key) || leased;
                 txn.commit();
                 return deleted;
             }
@@ -239,12 +254,47 @@ public final class LmdbHostStateStore implements HostStateStore {
                     }
                 }
                 for (String host : stale) {
-                    db.delete(txn, key(host));
+                    ByteBuffer key = key(host);
+                    db.delete(txn, key);
+                    leases.delete(txn, key);
                 }
                 txn.commit();
                 return stale.size();
             }
         });
+    }
+
+    @Override
+    public Budget update(String host, UnaryOperator<Budget> change) {
+        ByteBuffer key = key(host);
+        return onThread(() -> {
+            try (Txn<ByteBuffer> txn = environment.env().txnWrite()) {
+                Budget changed = change.apply(budget(txn, host, key));
+                if (changed.state() != null) {
+                    db.put(txn, key, direct(HostStateForm.write(changed.state())));
+                    if (db.stat(txn).entries > hostsKept) {
+                        dropOldest(txn, host);
+                    }
+                }
+                if (changed.leases().isEmpty()) {
+                    leases.delete(txn, key);
+                } else {
+                    leases.put(txn, key, direct(HostStateForm.writeLeases(changed.leases())));
+                }
+                Budget kept = budget(txn, host, key);
+                txn.commit();
+                return kept;
+            }
+        });
+    }
+
+    // what the store keeps under a key, in a transaction
+    private Budget budget(Txn<ByteBuffer> txn, String host, ByteBuffer key) {
+        ByteBuffer form = db.get(txn, key);
+        StoredHost state = form == null ? null : HostStateForm.read(host, bytes(form)).orElse(null);
+        ByteBuffer leased = leases.get(txn, key);
+        List<Lease> kept = leased == null ? List.of() : HostStateForm.readLeases(host, bytes(leased));
+        return new Budget(state, kept);
     }
 
     /**

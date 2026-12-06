@@ -11,6 +11,8 @@ import java.io.UncheckedIOException;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,10 +25,17 @@ import java.util.concurrent.ConcurrentHashMap;
  *  "block":{"untilMillis":1765000000000,"why":"BLOCKED","reason":"a cf-mitigated header","count":1},
  *  "blocks":1,"lastBlockMillis":1764999100000,"writtenMillis":1764999100000}
  * </pre>
- * A field that is not known is ignored, so a later dc may add one (the egress of a budget key, its leases) without a
- * new version; a change an older dc would read wrongly takes a new version, and a form of a version this dc does not
- * read, or one it cannot parse, is ignored and logged by the host's name alone, never a failure. Times are
- * milliseconds since the epoch, the baseline nanoseconds.
+ * A field that is not known is ignored, so a later dc may add one without a new version; a change an older dc would
+ * read wrongly takes a new version, and a form of a version this dc does not read, or one it cannot parse, is ignored
+ * and logged by the host's name alone, never a failure. Times are milliseconds since the epoch, the baseline and a
+ * spacing nanoseconds.
+ * <p>
+ * A store that keeps the {@link Lease}s of a budget as one value keeps them in the form of {@link #writeLeases}, of the
+ * same version:
+ * <pre>
+ * {"version":1,"leases":[{"instance":"0193a1b2-...","share":2,"parts":4,"used":2,"wants":null,"atOnce":4,
+ *  "spacingNanos":null,"expiresMillis":1765000030000}]}
+ * </pre>
  */
 public final class HostStateForm {
 
@@ -53,6 +62,15 @@ public final class HostStateForm {
     private static final String BLOCKS = "blocks";
     private static final String LAST_BLOCK = "lastBlockMillis";
     private static final String WRITTEN = "writtenMillis";
+    private static final String LEASES = "leases";
+    private static final String INSTANCE = "instance";
+    private static final String SHARE = "share";
+    private static final String PARTS = "parts";
+    private static final String USED = "used";
+    private static final String WANTS = "wants";
+    private static final String AT_ONCE = "atOnce";
+    private static final String SPACING = "spacingNanos";
+    private static final String EXPIRES = "expiresMillis";
 
     private HostStateForm() {
     }
@@ -190,6 +208,78 @@ public final class HostStateForm {
             return false;
         }
         return blockUntil(form).map(until -> !until.isAfter(now)).orElse(true);
+    }
+
+    /**
+     * Writes the leases of a budget in the form of this dc.
+     *
+     * @param leases the leases
+     * @return the form, UTF-8 JSON
+     */
+    public static byte[] writeLeases(List<Lease> leases) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put(VERSION_FIELD, VERSION);
+        var array = node.putArray(LEASES);
+        for (Lease lease : leases) {
+            ObjectNode one = array.addObject();
+            one.put(INSTANCE, lease.instance());
+            one.put(SHARE, lease.share());
+            one.put(PARTS, lease.parts());
+            one.put(USED, lease.used());
+            if (lease.wants() == null) {
+                one.putNull(WANTS);
+            } else {
+                one.put(WANTS, lease.wants().intValue());
+            }
+            if (lease.atOnce() == null) {
+                one.putNull(AT_ONCE);
+            } else {
+                one.put(AT_ONCE, lease.atOnce().intValue());
+            }
+            if (lease.spacing() == null) {
+                one.putNull(SPACING);
+            } else {
+                one.put(SPACING, lease.spacing().toNanos());
+            }
+            one.put(EXPIRES, lease.expires().toEpochMilli());
+        }
+        try {
+            return JSON.writeValueAsBytes(node);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Reads the leases of a budget. A form of a version this dc does not read, or one it cannot parse, is logged at
+     * WARN by the key alone, and read as no lease: the leases of the instances that hold one come back as they renew.
+     *
+     * @param key  the budget key it is kept under, for the log
+     * @param form the form, or {@code null} for none
+     * @return the leases
+     */
+    public static List<Lease> readLeases(String key, byte[] form) {
+        if (form == null) {
+            return List.of();
+        }
+        JsonNode node = parse(form);
+        if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION || !node.path(LEASES).isArray()) {
+            LOG.warn("The kept leases of the host {} cannot be read: they are ignored", key);
+            return List.of();
+        }
+        try {
+            List<Lease> leases = new ArrayList<>();
+            for (JsonNode one : node.get(LEASES)) {
+                leases.add(new Lease(required(one, INSTANCE).asText(), required(one, SHARE).asInt(),
+                        required(one, PARTS).asInt(), required(one, USED).asInt(), integer(one, WANTS),
+                        integer(one, AT_ONCE), one.hasNonNull(SPACING) ? Duration.ofNanos(one.get(SPACING).asLong())
+                        : null, Instant.ofEpochMilli(required(one, EXPIRES).asLong())));
+            }
+            return List.copyOf(new Budget(null, leases).leases());
+        } catch (IllegalArgumentException | DateTimeException _) {
+            LOG.warn("The kept leases of the host {} cannot be read: they are ignored", key);
+            return List.of();
+        }
     }
 
     // the JSON object of a form, or null when it is not one
