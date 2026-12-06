@@ -1002,7 +1002,7 @@ public final class FilesFetcher implements FetcherProvider {
   values of the options by their names (a setting that is not set is `null`) and which attempt it is, from 1. A
   fetcher sends the headers only to the origin of the request's URL, never with a redirect or a sub-resource to
   another origin. dc keeps everything around it:
-  the order of the requests, where headers go, the source's limits, the attempts and their waits, `accept` and
+  the order of the requests, where headers go, the limits of the host, the attempts and their waits, `accept` and
   `retry while`, and what is stored. A fetcher never writes the stream.
 - **What it gives** (`Fetched`): the URL it ended at, the status when the source gave one (`OptionalInt.empty()` for
   none, which is a success: `accept` and `retry while` act only on a status), the headers, the content type when it
@@ -1258,8 +1258,9 @@ Most lines map to one record each, as their names say. Where the text alone does
 part of the model it was read with, so that a later finding about the model can point into the text. A place gives
 itself as a diagnostic's `origin()` and `range()`.
 
-- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`, `atOnce()` and
-  `rate()` (the limits of the source), `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
+- The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`, `limits()` and
+  `limitsFor(index)` (the source's `limits` block and its `limits for` blocks, by their index in the model),
+  `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
   line the author wrote; the `uses` line by `uses()`, and each feature on it by `use(feature)`.
 - A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
   index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the
@@ -1374,7 +1375,9 @@ the field `sign`; `check.unknown-auth` the request and the field `login`; `check
 field `name`; `check.misplaced-stream-items` the step's field that holds the query; `check.header-name` and
 `check.header-case` the field `headers` (`source.headers` for the source); `check.missing-argument` the field
 `arguments`; `check.unknown-argument` the argument (`:arguments[name]`). A login is checked at its own address
-(`auth moveit`, then `:requests[0]` and its fields).
+(`auth moveit`, then `:requests[0]` and its fields). The checks of the source's limits (`limits.*`, also in
+`ModelCheckCodes`, made by `LimitChecks`) have no address and the field `source.limits` or `source.limitsFor[i]`,
+which the server places at the block through `SourceMap.limits()` and `limitsFor(i)`.
 
 A diagnostic of a value or a query (`function.unknown`, `query.*`, `variable.*`) has the address of the part of the
 model that holds it, which the source map finds: the server places it at the text itself. A value of a record is its

@@ -82,7 +82,9 @@ class PolitenessTest {
                   uses api 1, jq 1
                   topic "polite"
                   source "https://source.test" {
-                    %s
+                    limits {
+                      %s
+                    }
                   }
 
                   get list "/items" {
@@ -432,7 +434,7 @@ class PolitenessTest {
         long started = System.nanoTime();
         DryRun.Result result = DryRun.run(TextModels.read(documents("""
                 at most 1 at once
-                    at most 1 per minute""", "/docs/${id}")), "list",
+                      at most 1 per minute""", "/docs/${id}")), "list",
                 new DryRun.SavedResponse(429, Map.of("Retry-After", List.of("30")),
                         "busy".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
 

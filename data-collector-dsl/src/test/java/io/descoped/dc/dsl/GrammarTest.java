@@ -1,14 +1,18 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
+import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Binding;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
+import io.descoped.dc.dsl.syntax.BusyStatus;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallValue;
@@ -27,6 +31,8 @@ import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.LimitKind;
+import io.descoped.dc.dsl.syntax.Limits;
 import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
@@ -48,6 +54,7 @@ import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Start;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.Step;
 import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
@@ -109,6 +116,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>parameters</td><td>{@link #parameters()}</td><td>uses</td><td>{@link #uses()}</td></tr>
  *     <tr><td>feature-use</td><td>{@link #featureUse()}</td><td>version</td><td>{@link #version()}</td></tr>
  *     <tr><td>signed</td><td>{@link #signed()}</td><td>signer-arg</td><td>{@link #signerArg()}</td></tr>
+ *     <tr><td>limit-line</td><td>{@link #limitLine()}</td><td></td><td></td></tr>
  * </table>
  */
 class GrammarTest {
@@ -254,6 +262,50 @@ class GrammarTest {
                  certificate "b"
                 }""")).headers().getFirst();
         assertInstanceOf(SignedBy.class, signed.lines().get(1));
+
+        Source limited = (Source) specification(wrap("""
+                source "u" {
+                 certificate "b"
+                 limits {
+                 }
+                 limits for "https://files.example" {
+                  at most 1 at once
+                 }
+                }""")).headers().getFirst();
+        Limits own = assertInstanceOf(Limits.class, limited.lines().get(1));
+        assertFalse(own.forOrigin());
+        assertNull(own.origin());
+        assertEquals(List.of(), own.lines());
+        Limits other = assertInstanceOf(Limits.class, limited.lines().get(2));
+        assertTrue(other.forOrigin());
+        assertEquals("\"https://files.example\"", written(other.origin()));
+        assertEquals(1, other.lines().size());
+    }
+
+    @Test
+    void limitLine() {
+        Source source = (Source) specification(wrap("""
+                source "u" {
+                 limits {
+                  at most 4 at once
+                  at most 10 per second
+                  at most 60 per minute
+                  start with 1 at once
+                  busy when status 420
+                  blocked when status 451
+                  blocked when body under 2 KB
+                 }
+                }""")).headers().getFirst();
+        List<?> lines = assertInstanceOf(Limits.class, source.lines().getFirst()).lines();
+        AtMost atOnce = assertInstanceOf(AtMost.class, lines.get(0));
+        assertEquals(4, atOnce.count().value());
+        assertEquals(LimitKind.AT_ONCE, atOnce.kind());
+        assertEquals(LimitKind.PER_SECOND, assertInstanceOf(AtMost.class, lines.get(1)).kind());
+        assertEquals(LimitKind.PER_MINUTE, assertInstanceOf(AtMost.class, lines.get(2)).kind());
+        assertEquals(1, assertInstanceOf(StartWith.class, lines.get(3)).count().value());
+        assertEquals(420, assertInstanceOf(BusyStatus.class, lines.get(4)).status().value());
+        assertEquals(451, assertInstanceOf(BlockedStatus.class, lines.get(5)).status().value());
+        assertEquals(2, assertInstanceOf(BlockedBody.class, lines.get(6)).kilobytes().value());
     }
 
     @Test
@@ -967,7 +1019,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(43, productions.size(), productions::toString);
+        assertEquals(44, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

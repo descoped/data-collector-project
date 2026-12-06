@@ -75,6 +75,11 @@ class HostLimiterTest {
                 """.formatted(topic, block, documentUrl);
     }
 
+    // a limits block of the source's host with the lines given, as a line of the source's block
+    static String limits(String lines) {
+        return "limits {\n      " + lines + "\n    }";
+    }
+
     // the list, or a document after a delay
     static Answer listOrDocument(Received request, int count, Duration delay) {
         return request.path().endsWith("/items") ? Answer.json(items(count)) : Answer.json("{}").after(delay);
@@ -154,9 +159,9 @@ class HostLimiterTest {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> listOrDocument(request, 30, Duration.ofMillis(30)));
 
-            Ending ending = engineCase.run(documents("caps", """
+            Ending ending = engineCase.run(documents("caps", limits("""
                     at most 3 at once
-                        at most 20 per second""", "/docs/${id}"));
+                          at most 20 per second"""), "/docs/${id}"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(engineCase.source().maxInFlight() <= 3, "at most three: " + engineCase.source().maxInFlight());
@@ -294,7 +299,7 @@ class HostLimiterTest {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> request.path().endsWith("/items") ? Answer.json(items(60))
                     : Answer.json("{}").after(Duration.ofMillis(20)));
-            String limit = "at most 2 at once";
+            String limit = limits("at most 2 at once");
 
             Run first = engineCase.start(documents("fair-a", limit, "/a/docs/${id}")
                     .replace("get list \"/items\"", "get list \"/a/items\""));
@@ -348,7 +353,9 @@ class HostLimiterTest {
                       uses api 1, jq 1
                       topic "login-one"
                       source "https://source.test" {
-                        at most 1 at once
+                        limits {
+                          at most 1 at once
+                        }
                       }
 
                       auth api {
@@ -405,7 +412,9 @@ class HostLimiterTest {
                       uses api 1, jq 1
                       topic "ahead"
                       source "https://source.test" {
-                        at most 1 at once
+                        limits {
+                          at most 1 at once
+                        }
                       }
 
                       feed pages "/pages?page=${page}" {
@@ -496,9 +505,9 @@ class HostLimiterTest {
 
             engineCase.configure("data.collector.worker.threads", "1");
             assertEquals(Status.COMPLETED, engineCase.run(documentsAt("first", "", "first")).status());
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("one", "at most 1 at once", "one")).status());
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("one", limits("at most 1 at once"), "one")).status());
             engineCase.configure("data.collector.worker.threads", "8");
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("eight", "at most 8 at once", "eight"))
+            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("eight", limits("at most 8 at once"), "eight"))
                     .status());
             assertEquals(Status.COMPLETED, engineCase.run(documentsAt("none", "", "none")).status());
 

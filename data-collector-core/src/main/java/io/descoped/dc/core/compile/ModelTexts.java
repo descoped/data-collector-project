@@ -118,6 +118,10 @@ final class ModelTexts {
         if (model.source() != null) {
             texts.table.value(null, "source.url", model.source().url());
             texts.table.signer(null, "source.signer", model.source().signer());
+            for (int i = 0; i < model.source().limitsFor().size(); i++) {
+                texts.table.value(null, "source.limitsFor[" + i + "].origin", model.source().limitsFor().get(i)
+                        .origin());
+            }
         }
         model.parameters().forEach((name, value) -> texts.table.value(null, "parameters[" + name + "]", value));
         return texts.table;

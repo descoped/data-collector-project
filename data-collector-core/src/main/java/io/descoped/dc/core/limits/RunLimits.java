@@ -14,8 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * The limiter as one run sees it: every attempt of every request of the run, to any host, takes a place at the gate
  * of its host ({@link #enter}) and gives it back when its answer is in or it is given up ({@link Pass#close()}). The
- * run joins a host's gate the first time it reaches it, with the caps it declares for that host, and leaves every
- * gate when it ends ({@link #close()}), so its caps go with it.
+ * run joins a host's gate the first time it reaches it, with the caps its text declares for that host, and leaves
+ * every gate when it ends ({@link #close()}), so its caps go with it: a host the run never sends to is never limited
+ * by what its text says of it. How the run reads the answers of a host ({@link #signals}) is its own.
  * <p>
  * A place is held for one attempt's send and answer only: never across a login, a back-off, a pause or a wait for
  * another place. The run counts its places: when it ends, every place it took has been given back, and one that has
@@ -48,17 +49,17 @@ public final class RunLimits implements AutoCloseable {
     };
 
     private final HostLimiters registry;
-    private final Map<String, Caps> caps;
+    private final Map<String, HostRules> rules;
     private final int places;
     private final LimitSettings settings;
     private final HostEvents events;
     private final Map<String, Gate> joined = new ConcurrentHashMap<>();
     private final AtomicInteger open = new AtomicInteger();
 
-    private RunLimits(HostLimiters registry, Map<String, Caps> caps, int places, LimitSettings settings,
+    private RunLimits(HostLimiters registry, Map<String, HostRules> rules, int places, LimitSettings settings,
                       HostEvents events) {
         this.registry = registry;
-        this.caps = Map.copyOf(caps);
+        this.rules = Map.copyOf(rules);
         this.places = places;
         this.settings = settings;
         this.events = events;
@@ -68,16 +69,30 @@ public final class RunLimits implements AutoCloseable {
      * The limits of a run.
      *
      * @param registry the registry of the hosts
-     * @param caps     what the run's text declares, by host in lower case; a host it does not name has no caps
+     * @param rules    what the run's text says of each host it names, by host in lower case; a host it does not name
+     *                 has no caps, dc's start and no signals of the text
      * @param places   the run's places ({@code data.collector.worker.threads}): the most attempts of the run at once,
-     *                 and where a new gate starts when the text declares no {@code at most n at once} for its host
+     *                 and where a new gate starts when the text says neither {@code start with} nor
+     *                 {@code at most n at once} for its host
      * @param settings the operator's settings
      * @param events   what the run tells
      * @return the limits
      */
-    public static RunLimits of(HostLimiters registry, Map<String, Caps> caps, int places, LimitSettings settings,
-                               HostEvents events) {
-        return new RunLimits(registry, caps, places, settings, events);
+    public static RunLimits of(HostLimiters registry, Map<String, HostRules> rules, int places,
+                               LimitSettings settings, HostEvents events) {
+        return new RunLimits(registry, rules, places, settings, events);
+    }
+
+    /**
+     * How the run's text says the host of a URL speaks: what decides the kind of its answers to the run.
+     *
+     * @param url the URL
+     * @return the signals of its host, or {@link Signals#NONE}
+     */
+    public Signals signals(String url) {
+        String host = host(url);
+        HostRules said = host == null ? null : rules.get(host);
+        return said == null ? Signals.NONE : said.signals();
     }
 
     /**
@@ -176,8 +191,8 @@ public final class RunLimits implements AutoCloseable {
             return gate;
         }
         List<Gate.Change> tell = new ArrayList<>(1);
-        gate = joined.computeIfAbsent(host, _ -> registry.join(host, this, caps.getOrDefault(host, Caps.NONE),
-                places, settings, tell));
+        gate = joined.computeIfAbsent(host, _ -> registry.join(host, this, rules.getOrDefault(host,
+                HostRules.NONE), places, settings, tell));
         tell(host, tell);
         return gate;
     }

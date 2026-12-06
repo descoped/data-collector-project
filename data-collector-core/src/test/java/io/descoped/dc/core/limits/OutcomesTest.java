@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 
@@ -29,12 +30,18 @@ class OutcomesTest {
     static final byte[] JSON = "{\"a\": 1}".getBytes(StandardCharsets.UTF_8);
     static final byte[] HTML = "﻿  <!DOCTYPE html><html></html>".getBytes(StandardCharsets.UTF_8);
 
+    // an answer whose size is its first bytes, read with no signals of a text
+    static Answer answer(OptionalInt status, Map<String, List<String>> headers, String type, byte[] body,
+                         List<String> accepts, boolean renews) {
+        return Outcomes.of(status, headers, type, body, body.length, accepts, renews, Signals.NONE, NOW);
+    }
+
     static Outcome kind(int status) {
         return kind(status, Map.of());
     }
 
     static Outcome kind(int status, Map<String, List<String>> headers) {
-        return Outcomes.of(OptionalInt.of(status), headers, "application/json", JSON, List.of(), false, NOW).outcome();
+        return answer(OptionalInt.of(status), headers, "application/json", JSON, List.of(), false).outcome();
     }
 
     @Test
@@ -50,14 +57,14 @@ class OutcomesTest {
         for (int status : new int[]{400, 405, 409, 422, 501, 505, 100}) {
             assertEquals(Outcome.OTHER, kind(status), "status " + status);
         }
-        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.empty(), Map.of(), null, new byte[0], List.of(), false, NOW)
+        assertEquals(Outcome.OK, answer(OptionalInt.empty(), Map.of(), null, new byte[0], List.of(), false)
                 .outcome(), "a fetch without a status that succeeded");
     }
 
     @Test
     void thatABusyHostThatSaysWhenIsToldWithItsWait() {
-        Answer told = Outcomes.of(OptionalInt.of(429), Map.of("retry-after", List.of("7")), null, new byte[0],
-                List.of(), false, NOW);
+        Answer told = answer(OptionalInt.of(429), Map.of("retry-after", List.of("7")), null, new byte[0],
+                List.of(), false);
         assertEquals(Outcome.BUSY_TOLD, told.outcome());
         assertEquals(Optional.of(Duration.ofSeconds(7)), told.retryAfter());
         assertEquals("status 429 with Retry-After", told.why());
@@ -68,30 +75,28 @@ class OutcomesTest {
 
     @Test
     void thatALoginsExpiryIsNoRefusal() {
-        assertEquals(Outcome.OTHER, Outcomes.of(OptionalInt.of(401), Map.of(), null, new byte[0], List.of(), true,
-                NOW).outcome());
-        assertEquals(Outcome.REFUSED, Outcomes.of(OptionalInt.of(403), Map.of(), null, new byte[0], List.of(), true,
-                NOW).outcome(), "a 403 renews nothing");
+        assertEquals(Outcome.OTHER, answer(OptionalInt.of(401), Map.of(), null, new byte[0], List.of(), true).outcome());
+        assertEquals(Outcome.REFUSED, answer(OptionalInt.of(403), Map.of(), null, new byte[0], List.of(), true).outcome(), "a 403 renews nothing");
     }
 
     @Test
     void thatAChallengeIsABlock() {
-        Answer flagged = Outcomes.of(OptionalInt.of(200), Map.of("CF-Mitigated", List.of("challenge")), "text/html",
-                HTML, List.of(), false, NOW);
+        Answer flagged = answer(OptionalInt.of(200), Map.of("CF-Mitigated", List.of("challenge")), "text/html",
+                HTML, List.of(), false);
         assertEquals(Outcome.BLOCKED, flagged.outcome());
         assertEquals("a cf-mitigated header", flagged.why());
         assertEquals(Outcome.BLOCKED, kind(403, Map.of("cf-mitigated", List.of("challenge"))), "whatever the status");
 
         List<String> json = List.of("application/json");
-        assertEquals(Outcome.BLOCKED, Outcomes.of(OptionalInt.of(200), Map.of(), "text/html; charset=utf-8",
-                JSON, json, false, NOW).outcome(), "HTML by its content type");
-        assertEquals(Outcome.BLOCKED, Outcomes.of(OptionalInt.of(200), Map.of(), "application/json", HTML,
-                List.of("application/xml, text/xml;q=0.9"), false, NOW).outcome(), "HTML by its first bytes");
-        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML, List.of(), false, NOW)
+        assertEquals(Outcome.BLOCKED, answer(OptionalInt.of(200), Map.of(), "text/html; charset=utf-8",
+                JSON, json, false).outcome(), "HTML by its content type");
+        assertEquals(Outcome.BLOCKED, answer(OptionalInt.of(200), Map.of(), "application/json", HTML,
+                List.of("application/xml, text/xml;q=0.9"), false).outcome(), "HTML by its first bytes");
+        assertEquals(Outcome.OK, answer(OptionalInt.of(200), Map.of(), "text/html", HTML, List.of(), false)
                 .outcome(), "a request that accepts anything takes HTML");
-        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML,
-                List.of("application/json, text/html"), false, NOW).outcome(), "a request that accepts HTML takes it");
-        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(404), Map.of(), "text/html", HTML, json, false, NOW)
+        assertEquals(Outcome.OK, answer(OptionalInt.of(200), Map.of(), "text/html", HTML,
+                List.of("application/json, text/html"), false).outcome(), "a request that accepts HTML takes it");
+        assertEquals(Outcome.OK, answer(OptionalInt.of(404), Map.of(), "text/html", HTML, json, false)
                 .outcome(), "an error page is not a challenge: its status decides");
     }
 
@@ -104,6 +109,36 @@ class OutcomesTest {
         assertFalse(Outcomes.acceptsOnlyJsonOrXml(List.of("application/json, */*;q=0.1")));
         assertTrue(Outcomes.isHtml(null, "<html lang=\"no\">".getBytes(StandardCharsets.UTF_8)));
         assertFalse(Outcomes.isHtml("application/xml", "<?xml version=\"1.0\"?><html/>".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void thatTheSignalsOfTheTextAreReadBesidesDcsOwn() {
+        Signals signals = new Signals(Set.of(420), Set.of(451, 429), 2048);
+        Answer busy = Outcomes.of(OptionalInt.of(420), Map.of("Retry-After", List.of("3")), null, JSON, 4096,
+                List.of(), false, signals, NOW);
+        assertEquals(Outcome.BUSY_TOLD, busy.outcome());
+        assertEquals(Optional.of(Duration.ofSeconds(3)), busy.retryAfter());
+        assertEquals("status 420, which the text says is busy with Retry-After", busy.why());
+        assertEquals(Outcome.BUSY, Outcomes.of(OptionalInt.of(420), Map.of(), null, JSON, 4096, List.of(), false,
+                signals, NOW).outcome(), "busy without a Retry-After");
+        assertEquals(Outcome.OTHER, Outcomes.of(OptionalInt.of(420), Map.of(), null, JSON, 4096, List.of(), false,
+                Signals.NONE, NOW).outcome(), "another text's signals are not this one's");
+        Answer blocked = Outcomes.of(OptionalInt.of(451), Map.of(), null, JSON, 4096, List.of(), false, signals,
+                NOW);
+        assertEquals(Outcome.BLOCKED, blocked.outcome());
+        assertEquals("status 451, which the text says is a block", blocked.why());
+        assertEquals(Outcome.BLOCKED, Outcomes.of(OptionalInt.of(429), Map.of("Retry-After", List.of("3")), null,
+                JSON, 4096, List.of(), false, signals, NOW).outcome(), "a text may read 429 as a block");
+        Answer small = Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML, 2047, List.of(), false,
+                signals, NOW);
+        assertEquals(Outcome.BLOCKED, small.outcome());
+        assertEquals("an answer 200 smaller than the text says content is", small.why());
+        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML, 2048, List.of(),
+                false, signals, NOW).outcome(), "an answer of the size is content");
+        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(404), Map.of(), "text/html", HTML, 10, List.of(), false,
+                signals, NOW).outcome(), "only an answer 2xx is a block page by its size");
+        assertEquals(Outcome.OK, Outcomes.of(OptionalInt.empty(), Map.of(), null, new byte[0], 0, List.of(), false,
+                signals, NOW).outcome(), "a fetch without a status is no block page by its size");
     }
 
     @Test

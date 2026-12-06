@@ -537,6 +537,53 @@ class ControllerTest {
     }
 
     @Test
+    void thatTheRetryAllowanceIsThePlacesOfTheRunsWhenMore() {
+        probing(Caps.NONE);
+        c.onRetryAllowance(5);
+        for (int i = 0; i < 5; i++) {
+            assertTrue(c.mayRetry(now));
+            c.onRetry(now);
+        }
+        assertFalse(c.mayRetry(now), "5 places with no answers");
+        c.onRetryAllowance(2);
+        assertFalse(c.mayRetry(now), "a run left: the budget's own 3 holds, and 5 are spent");
+        now += D.retries().span().toNanos();
+        for (int i = 0; i < 3; i++) {
+            assertTrue(c.mayRetry(now));
+            c.onRetry(now);
+        }
+        assertFalse(c.mayRetry(now), "3, the budget's own, when the places are fewer");
+    }
+
+    @Test
+    void thatStartWithStartsInSlowStartAndLearnsUpToTheCaps() {
+        c = Controller.startingWith(2, new Caps(6, null, null, null), D, new Random(1), now);
+        assertEquals(2, c.limit());
+        assertEquals(Controller.Phase.SLOW_START, c.phase());
+        assertEquals(4, window(100, 2).limit());
+        assertEquals(6, window(100, 2).limit(), "8 is over the cap");
+        Random random = new Random(1);
+        assertThrows(IllegalArgumentException.class, () -> Controller.startingWith(0, Caps.NONE, D, random, 0));
+    }
+
+    @Test
+    void thatClearingABlockProbesTheHostAsItsCoolDownWould() {
+        startingAt(8);
+        ok(100, 1);
+        assertFalse(c.onClear(now).cleared(), "no block to clear");
+        Decision blocked = answer(Outcome.BLOCKED, 0);
+        assertFalse(blocked.mayStart(now));
+        Controller.Cleared cleared = c.onClear(now);
+        assertTrue(cleared.cleared());
+        assertNull(cleared.decision().block());
+        assertTrue(cleared.decision().mayStart(now));
+        assertEquals(1, cleared.decision().limit(), "probed with 1");
+        assertEquals(1, c.blocks(), "the block is counted");
+        assertTrue(c.mayRetry(now));
+        assertFalse(c.onClear(now).cleared(), "cleared once");
+    }
+
+    @Test
     void thatARetryMayFollowABlockOnceItsCoolDownEnded() {
         startingAt(4);
         ok(100, 1);

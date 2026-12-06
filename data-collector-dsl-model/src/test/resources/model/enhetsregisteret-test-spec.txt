@@ -17,8 +17,8 @@ Specification
         "accept"
           Template "application/json"
       certificate null
-      atOnce null
-      rate null
+      limits null
+      limitsFor []
       signer null
   identities []
   logins []

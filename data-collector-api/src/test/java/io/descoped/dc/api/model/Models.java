@@ -183,7 +183,9 @@ final class Models {
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),
                                 new Literal(2L), new Literal(true), new Template("x"), new Setting("trace.key")))))),
-                "client-certs", 4, new Rate(10, ChronoUnit.SECONDS), new Signer("hmac", "sha256", ordered(
+                "client-certs", new Limits(4, new Rate(10, ChronoUnit.SECONDS), 2, List.of(420), List.of(451), 2),
+                List.of(new LimitsFor(new Template("https://files.${host}"), new Limits(1, null, null, List.of(),
+                        List.of(), null))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
                 List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");

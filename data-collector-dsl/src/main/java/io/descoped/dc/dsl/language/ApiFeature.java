@@ -85,9 +85,32 @@ public final class ApiFeature {
     public static final List<String> METHODS = List.of("get", "post", "put", "delete");
 
     /**
-     * The word of a limit of the source: <code>at most 4 at once</code>, <code>at most 10 per second</code>.
+     * The word of a block of limits of a host, in the block of the source: <code>limits { ... }</code> for the host of
+     * the source's URL, <code>limits for "https://files.example.no" { ... }</code> for another.
      */
-    public static final String LIMIT = "at";
+    public static final String LIMITS = "limits";
+
+    /**
+     * The word of a cap of a host, in a block of limits: <code>at most 4 at once</code>, <code>at most 10 per
+     * second</code>.
+     */
+    public static final String AT = "at";
+
+    /**
+     * The word of where the limiter starts a host, in a block of limits: <code>start with 1 at once</code>.
+     */
+    public static final String START = "start";
+
+    /**
+     * The word of a status a host says "slow down" with, in a block of limits: <code>busy when status 420</code>.
+     */
+    public static final String BUSY = "busy";
+
+    /**
+     * The word of what tells that a host blocked dc, in a block of limits: <code>blocked when status 451</code>,
+     * <code>blocked when body under 2 KB</code>.
+     */
+    public static final String BLOCKED = "blocked";
 
     /**
      * The word of a signer: <code>signed by provider.signer(name = argument, ...)</code>, in the block of the source
@@ -124,6 +147,7 @@ public final class ApiFeature {
     public static final String FOR = "for";
 
     private static final String HEADER = "header";
+    private static final String LIMIT_GROUP = "limit";
     private static final String REQUEST_LINE = "request line";
     private static final String STEP = "step";
     private static final String STRING = "string";
@@ -185,14 +209,48 @@ public final class ApiFeature {
         words.add(word("certificate", SOURCE, "source line", 2).once()
                 .follows(slot(STRING, "the name of a certificate bundle; plain text"))
                 .means("The certificate bundle the HTTP client uses for TLS.").build());
-        words.add(word(LIMIT, SOURCE, "source line", 3)
+        words.add(word(LIMITS, SOURCE, "source line", 3)
+                .follows(option(keyword(FOR), slot(VALUE, "an origin, http:// or https://, a host and an optional"
+                        + " port, which the parameters fill in")), opens(LIMITS))
+                .means("What a host allows and how it speaks: without for, the host of the source's URL; with for,"
+                        + " the host of the origin, another host a run reaches. dc's host limiter holds it for every"
+                        + " request of the run to that host, those of the logins too; the source has one block for"
+                        + " its own host and one for each other host.")
+                .codes("model.duplicate-limits", "limits.not-an-origin", "limits.own-host", "limits.duplicate-host",
+                        "limits.unreached-origin").build());
+        // a block of limits
+        words.add(word(AT, LIMITS, LIMIT_GROUP, 0)
                 .follows(keyword("most"), slot("number", "the most requests, a whole number from 1"), choice(
                         List.of(keyword("at"), keyword("once")),
                         List.of(keyword("per"), choice(List.of(keyword("second")), List.of(keyword("minute"))))))
-                .means("What the source allows: at most so many requests to the host of its URL in flight at once,"
-                        + " or sent in a second or a minute, each kind once; dc holds it for every request of the run"
-                        + " to that host, those of the logins too.")
+                .means("A cap of the host the limiter never passes: at most so many requests in flight at once, or"
+                        + " started in a second or a minute, spaced evenly; each kind once. With several tasks on one"
+                        + " host the strictest cap of them holds.")
                 .codes("model.out-of-range", "model.duplicate-limit").build());
+        words.add(word(START, LIMITS, LIMIT_GROUP, 0).once()
+                .follows(keyword("with"), slot("number", "the requests at once, a whole number from 1"),
+                        keyword("at"), keyword("once"))
+                .means("Where the limiter starts the host when it knows nothing of it yet, and learns from there; at"
+                        + " most the cap at once. Without it, a host with a cap at once starts at the cap, and one"
+                        + " without at the run's threads.")
+                .codes("model.out-of-range", "limits.start-above-cap").build());
+        words.add(word(BUSY, LIMITS, LIMIT_GROUP, 0)
+                .follows(keyword("when"), keyword("status"), slot("number", "a status code from 100 to 599"))
+                .means("A status the host answers to say slow down, besides 429 and 503, which dc reads as busy"
+                        + " already: the limiter cuts the host, and pauses it until a Retry-After the answer gives.")
+                .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
+                        "limits.success-status", "limits.built-in-busy").build());
+        words.add(word(BLOCKED, LIMITS, LIMIT_GROUP, 0)
+                .follows(keyword("when"), choice(
+                        List.of(keyword("status"), slot("number", "a status code from 100 to 599")),
+                        List.of(keyword("body"), keyword("under"), slot("number", "a size, a whole number from 1"),
+                                keyword("KB"))))
+                .means("What tells that the host has blocked dc: an answer with the status, or a 2xx answer whose"
+                        + " body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not"
+                        + " content. The request fails, and the host is stopped until its cool-down ends; the size"
+                        + " once.")
+                .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
+                        "limits.success-status").build());
         // an identity
         words.add(word("bundle", IDENTITY, "identity line", 0).required().once()
                 .follows(slot(STRING, "the name of a certificate bundle; plain text"))
@@ -406,9 +464,12 @@ public final class ApiFeature {
     private static List<Block> blocks() {
         return List.of(
                 new Block(SOURCE, "the source", "The headers every request to the origin of its URL sends, the"
-                        + " signer of those requests, the certificate bundle of its TLS, and what the source allows:"
-                        + " how many requests at once and how many in a time.",
+                        + " signer of those requests, the certificate bundle of its TLS, and the limits of the hosts a"
+                        + " run reaches: what each allows and how it speaks.",
                         List.of("the headers", "the signer", "the certificate", "the limits"), null, List.of()),
+                new Block(LIMITS, "the limits", "What a host allows (its caps), where the limiter starts it, and how"
+                        + " it says it is busy or has blocked dc; how the limiter learns and backs off is dc's.",
+                        List.of("the lines"), null, List.of()),
                 new Block(IDENTITY, "the identity", "The lines of a JWT grant: bundle, issuer, audience, scope and"
                         + " ttl, each once, and claims.", List.of("the lines"), null, List.of()),
                 new Block(AUTH, "the login", "The requests of a login, at least one, then the headers it gives,"
@@ -467,12 +528,14 @@ public final class ApiFeature {
                         + " same name."),
                 new DiagnosticCode("model.duplicate-next", "Two next lines of one login with the same name."),
                 new DiagnosticCode("model.out-of-range", "A status code that is not from 100 to 599, a duration of"
-                        + " zero, below zero or too long, or a limit of the source below 1 or too large."),
+                        + " zero, below zero or too long, or a number of a block of limits below 1 or too large."),
                 new DiagnosticCode("model.reversed-range", "A range of status codes whose first is above its"
                         + " last."),
                 new DiagnosticCode("model.misplaced-term", "A term that takes no input after a |."),
-                new DiagnosticCode("model.duplicate-limit", "Two limits of the source of the same kind: two at once,"
-                        + " or two in a time."),
+                new DiagnosticCode("model.duplicate-limit", "Two lines of one block of limits that say the same:"
+                        + " two at most at once, two at most in a time, one status twice in busy when or in blocked"
+                        + " when, or two blocked when body under."),
+                new DiagnosticCode("model.duplicate-limits", "Two limits blocks of the source without for."),
                 new DiagnosticCode("check.no-start-function", "The start of the specification is not one of its"
                         + " functions."),
                 new DiagnosticCode("check.unknown-function", "A call names a function the specification does not"
@@ -511,6 +574,20 @@ public final class ApiFeature {
                 new DiagnosticCode("check.header-case", "Two headers whose names differ only in case; a"
                         + " warning."),
                 new DiagnosticCode("check.too-large", "A model larger than the checks follow."),
+                new DiagnosticCode("limits.start-above-cap", "A start with above the at most at once of its block."),
+                new DiagnosticCode("limits.not-an-origin", "A limits for, written in full, that is not for an"
+                        + " origin."),
+                new DiagnosticCode("limits.own-host", "A limits for the host of the source's URL, whose limits are"
+                        + " the source's own block."),
+                new DiagnosticCode("limits.duplicate-host", "Two limits for blocks for one host."),
+                new DiagnosticCode("limits.unreached-origin", "A limits for an origin that, as far as the text says,"
+                        + " no request goes to: neither the source's, nor one a login lists, nor that of a URL it"
+                        + " writes."),
+                new DiagnosticCode("limits.busy-and-blocked", "One status in both busy when and blocked when of a"
+                        + " block."),
+                new DiagnosticCode("limits.success-status", "A status 2xx or 3xx in busy when or blocked when."),
+                new DiagnosticCode("limits.built-in-busy", "429 or 503 in busy when: dc reads both as busy"
+                        + " already."),
                 new DiagnosticCode("fetch.unknown", "A fetch with that names http, which is never named, or a name"
                         + " that is not a fetcher dc has."),
                 new DiagnosticCode("fetch.credentials", "A request through another fetcher than http that names a"

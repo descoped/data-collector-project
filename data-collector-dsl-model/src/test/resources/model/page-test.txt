@@ -21,8 +21,8 @@ Specification
         "accept"
           Template "application/xml"
       certificate null
-      atOnce null
-      rate null
+      limits null
+      limitsFor []
       signer null
   identities []
   logins []

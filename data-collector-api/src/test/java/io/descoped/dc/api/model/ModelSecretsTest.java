@@ -72,7 +72,8 @@ class ModelSecretsTest {
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
-                specification.source().rate(), new Reference("argument"),
+                specification.source().limits(), specification.source().limits().rate(),
+                specification.source().limitsFor().getFirst(), new Reference("argument"),
                 specification.uses().get("api"), SIGNER, FETCH));
         records.addAll(request.steps());
         return records;
@@ -107,8 +108,10 @@ class ModelSecretsTest {
                 new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)));
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
-                new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates", 2,
-                        new Rate(1, ChronoUnit.MINUTES), SIGNER), List.of(identity),
+                new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates",
+                        new Limits(2, new Rate(1, ChronoUnit.MINUTES), 1, List.of(420), List.of(451), 2),
+                        List.of(new LimitsFor(TEMPLATE, new Limits(1, null, null, List.of(), List.of(), null))),
+                        SIGNER), List.of(identity),
                 List.of(login),
                 Models.functions(request, feed), REQUEST);
     }

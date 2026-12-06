@@ -1,11 +1,17 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Limits;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.Audience;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
+import io.descoped.dc.dsl.syntax.BusyStatus;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
@@ -15,11 +21,12 @@ import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LimitKind;
+import io.descoped.dc.dsl.syntax.LimitLine;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.SourceLimit;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.SourceLine;
 
 import java.time.temporal.ChronoUnit;
@@ -33,7 +40,8 @@ import java.util.Set;
  * The lines of the specification before its functions, the mirror of {@link HeaderReader} and
  * {@link IdentityReader}, in the order <code>topic</code>, <code>parameter</code>, <code>source</code>,
  * <code>identity</code>, <code>auth</code> ({@link LoginWriter}): the source with a block of its <code>header</code>
- * lines, its <code>certificate</code> and its limits when it has any, and an identity with its lines in the order of the
+ * lines, its <code>certificate</code>, its <code>limits</code> block and its <code>limits for</code> blocks when it has
+ * any, and an identity with its lines in the order of the
  * model's fields, its claims last. A field of the specification or of an identity has no address in a
  * diagnostic, only its field.
  */
@@ -96,17 +104,61 @@ final class HeaderWriter {
             lines.add(new Certificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
                     source.certificate(), null, SOURCE, "the certificate")));
         }
-        if (source.atOnce() != null) {
-            lines.add(new SourceLimit(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(source.atOnce()),
-                    LimitKind.AT_ONCE));
+        if (source.limits() != null) {
+            lines.add(new io.descoped.dc.dsl.syntax.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, false, null,
+                    limitLines(source.limits(), "source.limits", "the limits of the source"), Leading.NONE));
         }
-        if (source.rate() != null) {
-            lines.add(new SourceLimit(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                    Printing.integer(source.rate().requests()), source.rate().per() == ChronoUnit.SECONDS
-                    ? LimitKind.PER_SECOND : LimitKind.PER_MINUTE));
+        for (int i = 0; i < source.limitsFor().size(); i++) {
+            LimitsFor limits = source.limitsFor().get(i);
+            String field = "source.limitsFor[" + i + "]";
+            String what = "the limits for block " + (i + 1) + " of the source";
+            lines.add(new io.descoped.dc.dsl.syntax.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, true,
+                    ValueWriter.value(printing, limits.origin(), null, field + ".origin", "the origin of " + what),
+                    limitLines(limits.limits(), field, what), Leading.NONE));
         }
         return new io.descoped.dc.dsl.syntax.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
                 lines.isEmpty() ? null : Leading.NONE);
+    }
+
+    // the lines of a block of limits, in one order: the caps, the start, the statuses busy and blocked, the size
+    private List<LimitLine> limitLines(Limits limits, String field, String what) {
+        List<LimitLine> lines = new ArrayList<>();
+        if (limits.atOnce() != null) {
+            lines.add(new AtMost(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.atOnce()),
+                    LimitKind.AT_ONCE));
+        }
+        if (limits.rate() != null) {
+            lines.add(new AtMost(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.rate().requests()),
+                    limits.rate().per() == ChronoUnit.SECONDS ? LimitKind.PER_SECOND : LimitKind.PER_MINUTE));
+        }
+        if (limits.startWith() != null) {
+            lines.add(new StartWith(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.startWith())));
+        }
+        Set<Integer> busy = new HashSet<>();
+        for (Integer status : limits.busyWhen()) {
+            if (busy.add(status)) {
+                lines.add(new BusyStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
+            } else {
+                duplicate(field, what, status, "busy when");
+            }
+        }
+        Set<Integer> blocked = new HashSet<>();
+        for (Integer status : limits.blockedWhen()) {
+            if (blocked.add(status)) {
+                lines.add(new BlockedStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
+            } else {
+                duplicate(field, what, status, "blocked when");
+            }
+        }
+        if (limits.blockedUnder() != null) {
+            lines.add(new BlockedBody(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.blockedUnder())));
+        }
+        return lines;
+    }
+
+    private void duplicate(String field, String what, int status, String line) {
+        printing.report(PrintCodes.DUPLICATE_LIMIT, null, field, "the status " + status + " is twice in " + line
+                + " of " + what + "; the text names it once");
     }
 
     private Identity identity(JwtIdentity identity) {

@@ -2,8 +2,6 @@ package io.descoped.dc.core.health;
 
 import io.descoped.dc.api.health.HealthRenderPriority;
 import io.descoped.dc.api.health.HealthResource;
-import io.descoped.dc.core.limits.HostLimiters;
-import io.descoped.dc.core.limits.HostState;
 
 import java.util.Deque;
 import java.util.Map;
@@ -47,14 +45,7 @@ public class HealthHostLimitsResource implements HealthResource {
 
     @Override
     public Object resource() {
-        return HostLimiters.shared().hosts().stream().map(HealthHostLimitsResource::host).toList();
-    }
-
-    private static Host host(HostState state) {
-        HostState.BlockState block = state.block();
-        return new Host(state.host(), state.limit(), state.inFlight(), state.waiting(), state.spacing().toMillis(),
-                state.pause().toMillis(), block == null ? null
-                : new Block(block.why(), block.endsIn().toMillis(), block.count()), state.runs(), state.ended());
+        return HostLimits.hosts();
     }
 
     /**

@@ -17,8 +17,8 @@ Specification
         Template "https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1"
       headers {}
       certificate "ske-p12-certs"
-      atOnce null
-      rate null
+      limits null
+      limitsFor []
       signer null
   identities []
   logins []

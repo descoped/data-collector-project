@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.server.limits.LimitsController;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -65,8 +66,32 @@ final class DryRunAnswer {
         value(answer, "ends", result.ends());
         answer.put("keptPage", result.keptPage());
         answer.put("failure", result.failure());
+        limits(answer, result.limits());
         answer.set("diagnostics", DiagnosticsAnswer.array(diagnostics));
         return answer;
+    }
+
+    // the limits that would hold for the host of the request: the caps, the start, the text's signals and the state
+    private static void limits(ObjectNode parent, DryRun.HostLimits limits) {
+        if (limits == null) {
+            parent.putNull("limits");
+            return;
+        }
+        ObjectNode node = parent.putObject("limits");
+        node.put("host", limits.host());
+        value(node, "atOnce", limits.atOnce());
+        value(node, "spacingMillis", limits.spacingMillis());
+        value(node, "start", limits.start());
+        ArrayNode busy = node.putArray("busyWhen");
+        limits.busyWhen().forEach(busy::add);
+        ArrayNode blocked = node.putArray("blockedWhen");
+        limits.blockedWhen().forEach(blocked::add);
+        value(node, "blockedUnderBytes", limits.blockedUnderBytes());
+        if (limits.state() == null) {
+            node.putNull("state");
+        } else {
+            LimitsController.host(node.putObject("state"), limits.state());
+        }
     }
 
     private static void request(ObjectNode parent, String name, DryRun.SentRequest request) {

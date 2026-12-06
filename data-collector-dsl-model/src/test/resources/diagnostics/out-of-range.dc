@@ -3,8 +3,18 @@ specification S "s" {
   topic "t"
 
   source "https://example.org" {
-    at most 0 at once
-    at most 3000000000 per second
+    limits {
+      at most 0 at once
+      at most 3000000000 per second
+      start with 0 at once
+      busy when status 99
+      blocked when status 600
+      blocked when body under 0 KB
+    }
+
+    limits for "https://files.example.org" {
+      blocked when body under 3000000 KB
+    }
   }
 
   feed loop "https://example.org/items?page=${fromPage}" {

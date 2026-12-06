@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl.syntax;
 
 /**
- * What a limit of a source counts: requests in flight at once, or requests in a second or a minute.
+ * What an <code>at most</code> line of a <code>limits</code> block counts: requests in flight at once, or requests in a second or a minute.
  */
 public enum LimitKind {
     /**

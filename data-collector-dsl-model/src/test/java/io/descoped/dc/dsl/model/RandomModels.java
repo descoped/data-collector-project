@@ -32,6 +32,8 @@ import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.Limits;
+import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -121,9 +123,8 @@ final class RandomModels {
             logins.add(login(id));
         }
         Source source = random.nextInt(3) == 0 ? null
-                : new Source(value(), headers(), optional(() -> plain(true)), optional(() -> 1 + random.nextInt(8)),
-                optional(() -> new Rate(1 + random.nextInt(100), random.nextBoolean() ? ChronoUnit.SECONDS
-                        : ChronoUnit.MINUTES)), optional(this::signer));
+                : new Source(value(), headers(), optional(() -> plain(true)), optional(this::limits),
+                limitsFor(), optional(this::signer));
         Template topic = template();
         if (topic.text().isBlank()) {
             topic = new Template("t" + topic.text());
@@ -263,6 +264,32 @@ final class RandomModels {
 
     private int status() {
         return 100 + random.nextInt(500);
+    }
+
+    // ---- limits
+
+    // a block of limits: each line or not, the statuses distinct in each list
+    private Limits limits() {
+        return new Limits(optional(() -> 1 + random.nextInt(8)),
+                optional(() -> new Rate(1 + random.nextInt(100), random.nextBoolean() ? ChronoUnit.SECONDS
+                        : ChronoUnit.MINUTES)), optional(() -> 1 + random.nextInt(8)), statuses(), statuses(),
+                optional(() -> 1 + random.nextInt(64)));
+    }
+
+    private List<Integer> statuses() {
+        Set<Integer> statuses = new LinkedHashSet<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            statuses.add(status());
+        }
+        return new ArrayList<>(statuses);
+    }
+
+    private List<LimitsFor> limitsFor() {
+        List<LimitsFor> blocks = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            blocks.add(new LimitsFor(value(), limits()));
+        }
+        return blocks;
     }
 
     // ---- steps

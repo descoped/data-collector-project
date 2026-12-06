@@ -45,7 +45,8 @@ import java.util.random.RandomGenerator;
  * answers were sent with fewer than L in flight, and show nothing of the load at L.
  * <p>
  * <b>The retry budget</b>: in the last {@link Defaults.Retries#span()}, at most {@link Defaults.Retries#ratio()} of
- * the host's answers plus {@link Defaults.Retries#extra()} retries (Google SRE).
+ * the host's answers plus the larger of {@link Defaults.Retries#extra()} and the places of the runs on the host
+ * ({@link #onRetryAllowance}) retries (Google SRE).
  */
 public final class Controller {
 
@@ -112,6 +113,8 @@ public final class Controller {
 
     private final SlidingCount answers;
     private final SlidingCount retries;
+    // the retries on top of the budget's share that the places of the runs on the host allow
+    private int allowance;
 
     private Controller(int start, int ssthresh, Phase phase, int ceiling, Caps caps, Defaults defaults,
                        RandomGenerator random, long now) {
@@ -144,6 +147,25 @@ public final class Controller {
      */
     public static Controller probing(Caps caps, Defaults defaults, RandomGenerator random, long now) {
         return new Controller(1, NONE, Phase.SLOW_START, NONE, caps, defaults, random, now);
+    }
+
+    /**
+     * A controller that learns the host from a given start, in slow start: a source that says where the host starts
+     * ({@code start with n at once}). L doubles after each clean window, up to the caps.
+     *
+     * @param start    the L to start at
+     * @param caps     the caps of the host
+     * @param defaults the constants
+     * @param random   the random the jitter is drawn from
+     * @param now      the time
+     * @return the controller
+     * @throws IllegalArgumentException when the start is under 1
+     */
+    public static Controller startingWith(int start, Caps caps, Defaults defaults, RandomGenerator random, long now) {
+        if (start < 1) {
+            throw new IllegalArgumentException("A limit starts at 1 or more, not " + start);
+        }
+        return new Controller(start, NONE, Phase.SLOW_START, NONE, caps, defaults, random, now);
     }
 
     /**
@@ -260,7 +282,42 @@ public final class Controller {
             return false;
         }
         Defaults.Retries budget = defaults.retries();
-        return retries.count(now) < (int) (budget.ratio() * answers.count(now)) + budget.extra();
+        return retries.count(now) < (int) (budget.ratio() * answers.count(now)) + Math.max(budget.extra(), allowance);
+    }
+
+    /**
+     * Takes in the retries the budget allows on top of its share from now: the places of the runs on the host, so
+     * that a burst of failures of every attempt they send at once may each be tried again once. The budget's own
+     * {@link Defaults.Retries#extra()} holds when it is larger.
+     *
+     * @param places the places of the runs on the host now, 0 or more
+     */
+    public void onRetryAllowance(int places) {
+        allowance = Math.max(0, places);
+    }
+
+    /**
+     * Ends the block in force now, as its cool-down would (an operator cleared it): the next attempt probes the host
+     * at 1 at once, and its ceiling stays where the block set it. A block that is not in force is left as it is.
+     *
+     * @param now the time
+     * @return the decision from now on, and whether a block in force was ended
+     */
+    public Cleared onClear(long now) {
+        boolean cleared = block != null && block.inForce(now);
+        if (cleared) {
+            block = null;
+        }
+        return new Cleared(decide(now), cleared);
+    }
+
+    /**
+     * The decision after a block was cleared, and whether one was in force.
+     *
+     * @param decision the decision from now on
+     * @param cleared  whether a block in force was ended
+     */
+    public record Cleared(Decision decision, boolean cleared) {
     }
 
     /**

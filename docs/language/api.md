@@ -76,7 +76,11 @@ header     = source | identity | auth ;
 source     = "source" value [ "{" { source-line } "}" ] ;
 source-line
            = "header" data-name "=" value | signed | "certificate" string
-           | "at" "most" integer ( "at" "once" | "per" ( "second" | "minute" ) ) ;
+           | "limits" [ "for" value ] "{" { limit-line } "}" ;
+limit-line = "at" "most" integer ( "at" "once" | "per" ( "second" | "minute" ) )
+           | "start" "with" integer "at" "once"
+           | "busy" "when" "status" integer
+           | "blocked" "when" ( "status" integer | "body" "under" integer "KB" ) ;
 signed     = "signed" "by" name "." name "(" [ signer-arg { "," signer-arg } ] ")" ;
 signer-arg = name [ "=" call-argument ] ;
 fetch      = "fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")" ;
@@ -135,7 +139,7 @@ core's.
 ## The rules of a text
 
 The order of the grammar is a rule: headers before functions, a source's `header` lines before its `signed by`, that
-before its `certificate` and its `certificate` before its limits (`at most`), a
+before its `certificate` and its `certificate` before its `limits` blocks, a
 request's lines before its steps, the `var` lines of an items block before its steps, in a feed its request lines,
 then `start`, its steps, `next` and last `stop`, the requests of a login before its headers and its headers before
 its `for` lines, and a login request's
@@ -144,8 +148,10 @@ lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the
 
 **What a block must have, and what stands once.** An identity has each of `bundle`, `issuer`, `audience`, `scope` and
 `ttl` once. A login has at least one request and one `header`. A feed has its `start` and its `next`, and at most one
-`stop`. A source has at most one `certificate`, and at most one limit of each kind: one `at most n at once`, and one
-`at most n per second` or `per minute` (`model.duplicate-limit`), and at most one `signed by`; a request at most one
+`stop`. A source has at most one `certificate`, at most one `signed by`, and at most one `limits` block without `for`
+(`model.duplicate-limits`); a block of limits at most one line of each kind: one `at most n at once`, one
+`at most n per second` or `per minute`, one `start with` (`syntax.repeated`), one `blocked when body under`, and each
+status once in its `busy when` lines and once in its `blocked when` lines (`model.duplicate-limit`); a request at most one
 `auth`, `signed by`, `fetch with`, `body` and `retry`, and a `body` or
 `part` lines, never both; a request of a login at most one `expires`. Steps may repeat: two `items` in one request
 parse. The [table of words](#words) says it for each word.
@@ -193,30 +199,96 @@ makes relative fails its request. The source's URL is a template the parameters 
   server that asks for one during the TLS handshake, the source's or another's: a certificate is not a secret (its
   private key never leaves dc), and [Where credentials go](#where-credentials-go) says why it is not bound to an
   origin.
-- Its **limits** say what the source allows, as facts of the source, and dc holds them:
+- Its **`limits`** block says what the host of its URL allows and how it speaks, and each **`limits for "origin"`**
+  block says it of another host the run reaches ([Limits](#limits)).
 
-  ```
-  source "https://api.example.no" {
-    at most 4 at once
-    at most 10 per second
+### Limits
+
+dc's **host limiter** decides when each attempt of each request is sent: every attempt to a host, from any function,
+page, item, login, a feed's `start` and every retry, takes its place at the limiter of that host first. It needs no
+word to work: it is on for every source, learns how much a host takes, grows while the host is stable and backs off
+before a block. A text says only what is true of a source: what its owner allows, and how it says "slow down" or
+"blocked". How the limiter learns (its factors, windows and cool-downs) is dc's, set by the operator if at all
+([configuration](#configuration-keys-that-affect-a-specification)), never by a text.
+
+```
+source "https://www.example.no" {
+  header accept = "text/html"
+
+  limits {
+    at most 2 at once
+    at most 1 per second
+    start with 1 at once
+    busy when status 420
+    blocked when status 451
+    blocked when body under 2 KB
   }
-  ```
 
-  `at most n at once` is the most requests to the host of the source's URL (the host name alone: its scheme and port
-  do not make another host) in flight at one time: from when a request
-  is sent until its answer is in, or it is given up. `at most n per second` (or `per minute`) is the most sent in that
-  time, spaced evenly: one each second divided by `n`. `n` is a whole number from 1 (`model.out-of-range`). Both are
-  caps of dc's host limiter, which every request of every host passes, and which never passes them: they hold for
-  every request of the run to that host, whatever function, page or item sends it, the requests of a login and of a
-  feed's `start` too, and each attempt of a request counts as a request; a request to another host is not held by
-  them. Below the caps the limiter learns how much the host takes: a source that declares `at most n at once` starts
-  at `n`, cuts when the host is busy or slow, and recovers to `n`; one that declares nothing starts at the run's
-  `data.collector.worker.threads`, and never has more in flight than that. Requests are spaced evenly, never sent in
-  a burst. A request waits for its turn, in the order the requests come, and the wait ends at once when the run is
-  stopped. The limiter of a host is shared by every run that reaches it in a server, so the caps of the tasks running
-  on a host combine to the strictest, and the host is pressed by all of them together as by one; what a task declared
-  holds only while it runs, never for a later task. A dry run sends nothing, and
-  waits for no limit.
+  limits for "https://files.example.no" {
+    at most 1 at once
+  }
+}
+```
+
+- **`limits { ... }`** holds for the host of the source's URL; **`limits for "origin" { ... }`** for the host of the
+  origin, `http://` or `https://`, a host and an optional port, which the parameters fill in: another host the run
+  reaches, a host of files, a CDN, the token endpoint of a login. The limiter is per host: the host name alone, its
+  scheme and port do not make another host. A source has one `limits` block and one `limits for` block for each other
+  host. A `limits for` gives no credentials anywhere ([Where credentials go](#where-credentials-go) is as it was), and
+  it limits a host only when the run sends to it.
+- **`at most n at once`** is the most requests to the host in flight at one time: from when a request is sent until
+  its answer is in, or it is given up. **`at most n per second`** (or **`per minute`**) is the most started in that
+  time, spaced evenly: one each second divided by `n`. Both are caps the limiter never passes, whatever it learns;
+  each attempt of a request counts as a request. `n` is a whole number from 1 (`model.out-of-range`).
+- **`start with n at once`** is where the limiter starts the host when it knows nothing of it yet, and learns up from
+  there, in slow start: the limit doubles after each window of clean answers, up to the caps. It is at most the cap at
+  once (`limits.start-above-cap`). Without it, a host whose block has `at most n at once` starts at `n`, cuts when the
+  host is busy or slow, and recovers to `n`; a host without starts at the run's `data.collector.worker.threads`, and
+  never has more in flight than the runs on it have threads together.
+- **`busy when status n`** names a status the source answers to say "slow down", besides `429` and `503`, which dc
+  reads as busy already (`limits.built-in-busy`): such an answer is a busy source, as below. A line for each status.
+- **`blocked when status n`** names a status that means the source has blocked dc, and **`blocked when body under n
+  KB`** says that a `2xx` answer smaller than `n` kilobytes (of 1024 bytes) is a block page, not content: either is a
+  block, as below. A line for each status; the size once. One status is never both busy and blocked
+  (`limits.busy-and-blocked`), and a `2xx` or `3xx` status is neither (`limits.success-status`).
+- **Many tasks on one host.** The limiter of a host is shared by every run that reaches it in a server, and each
+  text speaks for its own requests. The caps combine to the strictest: the host's limit is under the lowest
+  `at most n at once` and the slowest `per second` of every running task that names the host, and a task that ends
+  takes its caps with it, never binding a later task. `start with` counts only when the limiter has no state for the
+  host. The signals are per request: a text's `busy when` and `blocked when` decide how its own answers are read,
+  while what they cause (a cut, a pause, a block) is for the host, so every task on it slows or stops together.
+- Requests are spaced evenly, never sent in a burst. A request waits for its turn, in the order the requests come,
+  and the wait ends at once when the run is stopped. A dry run sends nothing, and waits for no limit; it shows the
+  limits that would hold for its request's host ([A dry run of one page](#a-dry-run-of-one-page)).
+
+**A busy source.** An answer `429`, `503` or one of the text's `busy when` statuses that neither `accept` nor
+`retry while` takes says the source is busy, and dc waits before the next attempt, in place of the nap. With a
+`Retry-After` header, whole seconds or an HTTP date, the host is paused until then: no request of any run starts to
+it before that time, and the next attempt waits for it; a wait longer than `data.collector.http.retry-after.max`
+(5 minutes) fails the request at once, with a message that names that key, and still pauses the host for that
+maximum, since the host asked for a wait. Without one, the request backs off: the wait after the first attempt is at
+most `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
+`data.collector.http.backoff.max` (1 minute), and each wait is between none and all of that, at random (full
+jitter), so requests that were refused together do not come back together. Either wait counts against the request's
+attempts: a source that is still busy at the last attempt fails the request as any refused answer does. A busy status
+the text names itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source for the
+request: the text's rule decides whether it is sent again. The host limiter reads every answer all the same, so its
+`Retry-After` still pauses the host, and a busy answer still lowers how many requests go to the host at once.
+
+**Retries and blocks.** A failed attempt is tried again only while the host's retry budget allows: at most a tenth of
+its answers of the last 2 minutes, plus 3 or the threads of the runs on the host together
+(`data.collector.worker.threads` of each) when they are more, are retries. A retry the budget refuses fails the
+request at once, with `No response received` and a message that says so. An answer that is not the source's content
+but a block page (a `cf-mitigated` header; an HTML page, by its `Content-Type` or its first bytes, to a request whose
+`Accept` takes only JSON or XML; a `blocked when` status; a `2xx` answer under the `blocked when body under` size), or
+the third `401` or `403` in a short while from a host that answered before, is a block: the request fails, and every
+request to that host fails at once until the block's cool-down ends (`data.collector.limits.block-cool-down`,
+15 minutes), with a `HostBlockedException` that names the host and why; the run ends `FAILED`. Requests to other hosts
+are not held. A block holds for every run on the host, and lifts after its cool-down, or when an operator clears it
+([`DELETE /limits/<host>`](../rest-api.md#delete-limitshost)); a run that met two blocks of a host
+(`data.collector.limits.blocks-per-run`) has ended its work there, and each of its later requests to it fails at
+once, while other runs probe the host again. A `401` that renews the request's login is the login's expiry, no
+refusal; a `401` after the login was renewed is one.
 
 ### Requests
 
@@ -242,31 +314,9 @@ that fails ends the function there, and the steps after it do not run.
   up to `data.collector.http.request.retryCount` attempts; then the request fails with `No response received` and the
   last failure as its cause. An attempt that is not waited for any more (a timeout, a stop, a failure of the run) is
   aborted: its connection is closed.
-- **A busy source.** An answer `429` or `503` that neither `accept` nor `retry while` takes says the source is busy,
-  and dc waits before the next attempt, in place of the nap, without a word in the text. With a `Retry-After` header,
-  whole seconds or an HTTP date, the host is paused until then: no request of any run starts to it before that time,
-  and the next attempt waits for it; a wait longer than `data.collector.http.retry-after.max` (5 minutes) fails the
-  request at once, with a message that names that key, and still pauses the host for that maximum, since the host
-  asked for a wait. Without one, the request backs off: the wait after the first
-  attempt is at most `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
-  `data.collector.http.backoff.max` (1 minute), and each wait is between none and all of that, at random (full
-  jitter), so requests that were refused together do not come back together. Either wait counts against the request's
-  attempts: a source that is still busy at the last attempt fails the request as any refused answer does. A `429` or
-  `503` the text names itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source for the
-  request: the text's rule decides whether it is sent again. The host limiter reads every answer all the same, so its
-  `Retry-After` still pauses the host, and a busy answer still lowers how many requests go to the host at once.
-- **Retries and blocks.** A failed attempt is tried again only while the host's retry budget allows: at most a tenth
-  of its answers of the last 2 minutes, plus 3 or the run's places (`data.collector.worker.threads`) when they are
-  more, are retries. A retry the budget refuses fails the request at once,
-  with `No response received` and a message that says so. An answer that is not the source's content but a block page
-  (a `cf-mitigated` header, or an HTML page, by its `Content-Type` or its first bytes, to a request whose `Accept`
-  takes only JSON or XML), or the third `401` or `403` in a short while from a host that answered before, is a block:
-  the request fails, and every request to that host fails at once until the block's cool-down ends
-  (`data.collector.limits.block-cool-down`, 15 minutes), with a `HostBlockedException` that names the host and why;
-  the run ends `FAILED`. Requests to other hosts are not held. A block holds for every run on the host, and lifts after
-  its cool-down; a run that met two blocks of a host (`data.collector.limits.blocks-per-run`) has ended its work
-  there, and each of its later requests to it fails at once, while other runs probe the host again. A `401` that
-  renews the request's login is the login's expiry, no refusal; a `401` after the login was renewed is one.
+- **A busy source, retries and blocks.** Every attempt passes the limiter of its host; a busy answer waits before the
+  next attempt, a retry needs the host's retry budget, and a block page fails the request and stops the host
+  ([Limits](#limits)).
 - **`User-Agent`.** Every request names dc: `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, the headers of its login or its own set one. A dry
   run shows the headers the text gives, without it.
@@ -685,7 +735,7 @@ get page "https://site.example/items.json" {
   holds (a setting, a call, a secret name), is refused before the run (`fetch.credentials`), and a header a
   deployment's `data.collector.secret-headers` makes secret fails the request before it is sent. A fetcher sends the
   headers it is given only to the origin of the request's URL, never with a redirect or a sub-resource to another.
-- **Around the fetch nothing changes.** The headers, where they go, the source's limits (`at most`), the attempts and
+- **Around the fetch nothing changes.** The headers, where they go, the limits of the host (`limits`), the attempts and
   their waits, a busy source, `accept` and `retry while` are dc's and act on what any fetcher gives. A fetcher is
   given each attempt with the request's method, URL, own headers, body and the values of its options; an attempt
   that takes longer than `data.collector.http.request.timeout.seconds` is cancelled and counts as failed, as one that
@@ -806,6 +856,13 @@ it cannot do what it says, and a warning when it is legal and probably a mistake
   value. One name is one value.
 - `check.too-large`: more than 100 000 steps along the call paths of the model, or an address more than 1 000
   segments deep.
+- `limits.*`: a block of limits that starts above its cap, names one status both busy and blocked, a `2xx` or `3xx`
+  as either, or `429` or `503` as busy; a `limits for`, written in full, that is not for an origin, is for the host
+  of the source's URL or of another `limits for`, or for an origin that, as far as the text says, no request goes to:
+  neither the source's, nor one a login lists, nor that of a URL the text writes. A URL whose origin reads a value
+  may go anywhere, so with one in the text that last check is left to the run: a `limits for` the run never sends to
+  limits nothing. The run checks a `limits for` whose origin reads a value as it fills it in, and fails before the
+  first request when it is not an origin or names a host another block has.
 
 A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside `items` through a call)
 is reported once, at the first path that reaches it so; every other finding is found in every function, reached or
@@ -870,9 +927,13 @@ What a dry run cannot do:
 - **No signer is called.** A request a signer would sign is told with each header the signer's provider names as
   `****`, so the answer shows that it is signed and by which headers, never a signature. Where its credentials go
   holds as in a run: a request with a login to an origin the login is not for fails the page.
-- **Nothing of politeness applies**: a dry run sends nothing, so it waits for no limit of the source, and a `429` or a
+- **Nothing of politeness applies**: a dry run sends nothing, so it waits for no limit of the host, and a `429` or a
   `503` in the saved response is refused at once as any answer `accept` does not take, whatever its `Retry-After`.
-  The request it tells has the headers the text gives, without dc's `User-Agent`.
+  The request it tells has the headers the text gives, without dc's `User-Agent`. It shows the **limits** that would
+  hold for the host of the function's request if a run sent it now (`limits`): the caps of the text's block for that
+  host combined with those of the tasks running on it, the strictest of each; where the limiter would start the host
+  when it has no state for it yet; the statuses and the size the text reads as busy or blocked; and what the limiter
+  holds for the host now, as [`GET /limits/<host>`](../rest-api.md#get-limitshost) shows it.
 
 ## Positions and the content stream
 
@@ -981,7 +1042,7 @@ tests of data-collector-core.
 | [`ske-freg-bulk-uttrekk-spec.dc`](../../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-spec.dc`](../../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
-| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`); a made-up source |
+| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`limits` with `at most 2 at once`, `at most 10 per second`); a made-up source |
 
 [`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
 server ships: it pages through an XML feed, stores each entry and the event document it calls under the entry's
@@ -1000,7 +1061,8 @@ is the word and what follows it, in the notation of the [grammar](#grammar), wit
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `source` | The headers every request to the origin of its URL sends, the signer of those requests, the certificate bundle of its TLS, and what the source allows: how many requests at once and how many in a time. | the headers, then the signer, then the certificate, then the limits |  |
+| `source` | The headers every request to the origin of its URL sends, the signer of those requests, the certificate bundle of its TLS, and the limits of the hosts a run reaches: what each allows and how it speaks. | the headers, then the signer, then the certificate, then the limits |  |
+| `limits` | What a host allows (its caps), where the limiter starts it, and how it says it is busy or has blocked dc; how the limiter learns and backs off is dc's. | the lines |  |
 | `identity` | The lines of a JWT grant: bundle, issuer, audience, scope and ttl, each once, and claims. | the lines |  |
 | `auth` | The requests of a login, at least one, then the headers it gives, then the origins beside the source's that those headers may go to. | the requests, then the headers, then the origins | a request |
 | `auth-request` | The lines of a request of a login, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
@@ -1044,7 +1106,11 @@ Besides [the core's](core.md#slots):
 | `header` | `source`, the headers | `"header" data-name "=" value` |  | A header sent with every request of a function to the origin of the source's URL; a request of a login, or one to another origin, does not send it. |
 | `signed` | `source`, the signer | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of every request of a function to the origin of the source's URL: called before each attempt, it adds the headers that sign the request, after every other header. |
 | `certificate` | `source`, the certificate | `"certificate" string` | once | The certificate bundle the HTTP client uses for TLS. |
-| `at` | `source`, the limits | `"at" "most" number ( "at" "once" \| "per" ( "second" \| "minute" ) )` |  | What the source allows: at most so many requests to the host of its URL in flight at once, or sent in a second or a minute, each kind once; dc holds it for every request of the run to that host, those of the logins too. |
+| `limits` | `source`, the limits | `"limits" [ "for" value ] "{" limits-block "}"` |  | What a host allows and how it speaks: without for, the host of the source's URL; with for, the host of the origin, another host a run reaches. dc's host limiter holds it for every request of the run to that host, those of the logins too; the source has one block for its own host and one for each other host. |
+| `at` | `limits`, the lines | `"at" "most" number ( "at" "once" \| "per" ( "second" \| "minute" ) )` |  | A cap of the host the limiter never passes: at most so many requests in flight at once, or started in a second or a minute, spaced evenly; each kind once. With several tasks on one host the strictest cap of them holds. |
+| `start` | `limits`, the lines | `"start" "with" number "at" "once"` | once | Where the limiter starts the host when it knows nothing of it yet, and learns from there; at most the cap at once. Without it, a host with a cap at once starts at the cap, and one without at the run's threads. |
+| `busy` | `limits`, the lines | `"busy" "when" "status" number` |  | A status the host answers to say slow down, besides 429 and 503, which dc reads as busy already: the limiter cuts the host, and pauses it until a Retry-After the answer gives. |
+| `blocked` | `limits`, the lines | `"blocked" "when" ( "status" number \| "body" "under" number "KB" )` |  | What tells that the host has blocked dc: an answer with the status, or a 2xx answer whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content. The request fails, and the host is stopped until its cool-down ends; the size once. |
 | `bundle` | `identity`, the lines | `"bundle" string` | required; once | The bundle whose key signs the grant and whose certificates its header holds. |
 | `issuer` | `identity`, the lines | `"issuer" value` | required; once | The issuer of the grant, its iss. |
 | `audience` | `identity`, the lines | `"audience" value` | required; once | The audience of the grant, its aud. |
@@ -1111,7 +1177,8 @@ Besides [the core's](core.md#slots):
 ## Codes
 
 The codes of the diagnostics `api` can give: what its model cannot hold (`model.*`), whether the parts of a
-specification fit together (`check.*`), what dc cannot run (`lower.*`), and the paging value a feed's URL reads
+specification fit together (`check.*`), whether the limits of the source fit together (`limits.*`), what dc cannot
+run (`lower.*`), and the paging value a feed's URL reads
 (`variable.paging-unread`). A query language gives the codes of its queries (`query.*`); the core gives the rest.
 
 <!-- generated codes -->
@@ -1126,10 +1193,11 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `model.duplicate-state` | Two entries of the with block of a store with the same name. |
 | `model.duplicate-item-variable` | Two var lines of an items block with the same name. |
 | `model.duplicate-next` | Two next lines of one login with the same name. |
-| `model.out-of-range` | A status code that is not from 100 to 599, a duration of zero, below zero or too long, or a limit of the source below 1 or too large. |
+| `model.out-of-range` | A status code that is not from 100 to 599, a duration of zero, below zero or too long, or a number of a block of limits below 1 or too large. |
 | `model.reversed-range` | A range of status codes whose first is above its last. |
 | `model.misplaced-term` | A term that takes no input after a \|. |
-| `model.duplicate-limit` | Two limits of the source of the same kind: two at once, or two in a time. |
+| `model.duplicate-limit` | Two lines of one block of limits that say the same: two at most at once, two at most in a time, one status twice in busy when or in blocked when, or two blocked when body under. |
+| `model.duplicate-limits` | Two limits blocks of the source without for. |
 | `check.no-start-function` | The start of the specification is not one of its functions. |
 | `check.unknown-function` | A call names a function the specification does not have. |
 | `check.cycle` | Functions the start function reaches call each other in a cycle. |
@@ -1152,6 +1220,14 @@ specification fit together (`check.*`), what dc cannot run (`lower.*`), and the 
 | `check.unreachable-function` | A function no call path from the start function reaches; a warning. |
 | `check.header-case` | Two headers whose names differ only in case; a warning. |
 | `check.too-large` | A model larger than the checks follow. |
+| `limits.start-above-cap` | A start with above the at most at once of its block. |
+| `limits.not-an-origin` | A limits for, written in full, that is not for an origin. |
+| `limits.own-host` | A limits for the host of the source's URL, whose limits are the source's own block. |
+| `limits.duplicate-host` | Two limits for blocks for one host. |
+| `limits.unreached-origin` | A limits for an origin that, as far as the text says, no request goes to: neither the source's, nor one a login lists, nor that of a URL it writes. |
+| `limits.busy-and-blocked` | One status in both busy when and blocked when of a block. |
+| `limits.success-status` | A status 2xx or 3xx in busy when or blocked when. |
+| `limits.built-in-busy` | 429 or 503 in busy when: dc reads both as busy already. |
 | `fetch.unknown` | A fetch with that names http, which is never named, or a name that is not a fetcher dc has. |
 | `fetch.credentials` | A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own. |
 | `lower.body-not-sent` | A get or a delete with a body. |

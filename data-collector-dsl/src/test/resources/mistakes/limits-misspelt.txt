@@ -1,0 +1,7 @@
+7:21 [134-138] syntax.expected: expected 'second' or 'minute' after 'per', found 'hour'
+8:17 [155-157] syntax.expected: expected 'at once' or 'per' after the most requests, found 'in'
+9:10 [176-181] syntax.expected: expected 'most' after 'at', found 'least'
+11:7 [217-221] syntax.expected: expected 'at' after the requests at once, found 'busy'
+11:17 [227-230] syntax.expected: expected 'status' after 'when', found the number 420
+12:33 [263-265] syntax.expected: expected 'KB' after the size, found 'MB'
+13:15 [280-282] syntax.expected: expected 'when' after 'blocked', found 'if'

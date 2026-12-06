@@ -86,11 +86,15 @@ final class CaseText {
             if (requests.specificationHeader()) {
                 line(2, "header " + CASE_HEADER + " = \"case\"");
             }
-            if (requests.atOnce() > 0) {
-                line(2, "at most " + requests.atOnce() + " at once");
-            }
-            if (requests.perSecond() > 0) {
-                line(2, "at most " + requests.perSecond() + " per second");
+            if (requests.atOnce() > 0 || requests.perSecond() > 0) {
+                line(2, "limits {");
+                if (requests.atOnce() > 0) {
+                    line(3, "at most " + requests.atOnce() + " at once");
+                }
+                if (requests.perSecond() > 0) {
+                    line(3, "at most " + requests.perSecond() + " per second");
+                }
+                line(2, "}");
             }
             line(1, BLOCK_END.trim());
         } else if (shape.requests().baseVariable()) {

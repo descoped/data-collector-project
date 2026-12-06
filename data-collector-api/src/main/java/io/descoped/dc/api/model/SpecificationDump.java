@@ -94,9 +94,27 @@ public final class SpecificationDump {
         node(field, URL, source.url(), this::value);
         valueLists(field, HEADERS, source.headers());
         property(field, "certificate", source.certificate());
-        property(field, "atOnce", source.atOnce());
-        node(field, "rate", source.rate(), this::rate);
+        node(field, "limits", source.limits(), this::limits);
+        list(field, "limitsFor", source.limitsFor(), this::limitsFor);
         node(field, SIGNER, source.signer(), this::signer);
+    }
+
+    private void limits(Limits limits, int depth) {
+        line(depth, "Limits");
+        int field = depth + 1;
+        property(field, "atOnce", limits.atOnce());
+        node(field, "rate", limits.rate(), this::rate);
+        property(field, "startWith", limits.startWith());
+        property(field, "busyWhen", limits.busyWhen());
+        property(field, "blockedWhen", limits.blockedWhen());
+        property(field, "blockedUnder", limits.blockedUnder());
+    }
+
+    private void limitsFor(LimitsFor limits, int depth) {
+        line(depth, "LimitsFor");
+        int field = depth + 1;
+        node(field, "origin", limits.origin(), this::value);
+        node(field, "limits", limits.limits(), this::limits);
     }
 
     private void signer(Signer signer, int depth) {
