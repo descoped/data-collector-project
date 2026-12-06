@@ -11,7 +11,7 @@ package io.descoped.dc.dsl.syntax;
  *                for
  * @param written the name as written: the word, or the string with its quotes and its escapes
  */
-public record Name(Span span, String text, String written) implements SyntaxNode {
+public record Name(Span span, String text, String written) implements CallArgument {
 
     /**
      * A name written as a word.

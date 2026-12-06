@@ -1,11 +1,17 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.function.FunctionProvider;
+import io.descoped.dc.api.function.ValueFunction;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.value.FunctionProviders;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -19,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A provider's compile that fails with anything but a {@code QuerySyntaxException} is a {@code query.syntax} error at
  * the query's place, never an exception out of the check, and its message names the failure's class only, never what
- * the provider's message says.
+ * the provider's message says. A call of a function no provider gives is a {@code function.unknown} error at the
+ * value's place.
  */
 class TextTableTest {
 
@@ -75,7 +82,7 @@ class TextTableTest {
     @Test
     void thatACompileThatFailsIsASyntaxErrorAtTheQuery() {
         Failing failing = new Failing();
-        TextTable table = new TextTable(QueryLanguages.of(List.of(failing)));
+        TextTable table = new TextTable(QueryLanguages.of(List.of(failing)), FunctionProviders.of(List.of()));
         StepAddress at = StepAddress.of("start").step("steps", 0).part("split");
 
         table.query(at, failing, "a b");
@@ -92,5 +99,44 @@ class TextTableTest {
                 + " java.lang.IllegalStateException", diagnostic.message());
         assertFalse(diagnostic.message().contains("secret"));
         assertTrue(table.queries().texts("failing").isEmpty());
+    }
+
+    // a provider of one function, hmac
+    static FunctionProvider sign() {
+        return new FunctionProvider() {
+            @Override
+            public String name() {
+                return "sign";
+            }
+
+            @Override
+            public Map<String, ValueFunction> functions() {
+                return Map.of("hmac", arguments -> "x");
+            }
+        };
+    }
+
+    @Test
+    void thatACallOfAProviderOrAFunctionDcDoesNotHaveIsAnErrorAtTheValue() {
+        TextTable table = new TextTable(QueryLanguages.of(List.of()), FunctionProviders.of(List.of(sign())));
+        StepAddress at = StepAddress.of("start");
+
+        table.value(at, "url", new Template("/items?sig=${sign.hmac(page)}"));
+        table.value(at, "url", new FunctionCall("sign", "md5", List.of(new Reference("page"))));
+        table.value(at.part("headers").key("X-Sig").index(0), null, new Template("${hash.sha(page)}"));
+
+        List<Diagnostic> diagnostics = table.diagnostics();
+        assertEquals(List.of(FunctionCodes.UNKNOWN, FunctionCodes.UNKNOWN),
+                diagnostics.stream().map(Diagnostic::code).toList(), diagnostics::toString);
+        assertEquals(at, diagnostics.getFirst().address());
+        assertEquals("url", diagnostics.getFirst().field());
+        assertNull(diagnostics.getFirst().range(), "a call that is the whole value is found at its field");
+        assertEquals("The call sign.md5 names a function the provider sign does not give: it has hmac",
+                diagnostics.getFirst().message());
+        assertEquals(at.part("headers").key("X-Sig").index(0), diagnostics.get(1).address());
+        assertNull(diagnostics.get(1).field());
+        assertEquals(new Diagnostic.Range(0, 17), diagnostics.get(1).range(), "a call in a text is found at its ${...}");
+        assertEquals("The call hash.sha names a provider of functions dc does not have: it has sign",
+                diagnostics.get(1).message());
     }
 }

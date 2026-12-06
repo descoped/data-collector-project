@@ -83,11 +83,11 @@ class EngineEventsPinTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test%s?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' + 1
               }
             }
             """;

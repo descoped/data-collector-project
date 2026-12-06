@@ -110,7 +110,7 @@ class TaskControllerTest {
         assertFalse(ioThreads.contains(creatingThread.get()), "the task is created on " + creatingThread.get().getName());
     }
 
-    // a specification that is refused, for a wrong expression or because it cannot be read, and one that is only
+    // a specification that is refused, for a wrong call or because it cannot be read, and one that is only
     // validated, create no task and do not touch the content store: no topic is opened
     @Test
     @Timeout(60)
@@ -128,18 +128,18 @@ class TaskControllerTest {
         server.start();
         try (HttpClient client = HttpClient.newHttpClient()) {
             String base = "http://localhost:" + ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
-            String wrongExpression = """
-                    specification refused "a wrong expression" {
+            String wrongCall = """
+                    specification refused "a wrong call" {
                       topic "refused"
 
-                      get list "http://localhost/list?from=${}" {
+                      get list "http://localhost/list?from=${sign.hmac()}" {
                       }
                     }
                     """;
 
-            assertEquals(400, send(client, "PUT", base + "/tasks", wrongExpression).statusCode());
+            assertEquals(400, send(client, "PUT", base + "/tasks", wrongCall).statusCode());
             assertEquals(400, send(client, "PUT", base + "/tasks", "specification { not a specification").statusCode());
-            assertEquals(200, send(client, "POST", base + "/specifications/validate", wrongExpression).statusCode());
+            assertEquals(200, send(client, "POST", base + "/specifications/validate", wrongCall).statusCode());
 
             assertTrue(workerService.list().isEmpty(), "no task is created");
             assertEquals(List.of(), storeCalls, "the content store is not touched, so no topic is opened");

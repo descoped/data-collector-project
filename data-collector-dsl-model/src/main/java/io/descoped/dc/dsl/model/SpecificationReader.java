@@ -28,8 +28,7 @@ import java.util.Objects;
  * one function at a time; whether the functions fit together (a call of a function the specification has, a
  * <code>store</code> inside <code>items</code>) is for the compile of the model.
  * <p>
- * It never throws for anything in the text. A message never shows the text of a string, a raw literal or an
- * expression, since a specification may hold a secret there: such a part is named by its kind. A name, a word or a
+ * It never throws for anything in the text. A message never shows the text of a string or a raw literal, since a specification may hold a secret there: such a part is named by its kind. A name, a word or a
  * number is shown, at most 40 characters of it.
  */
 public final class SpecificationReader {

@@ -1,8 +1,8 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.Token.Kind;
-import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
@@ -12,23 +12,23 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Texts written as tokens of the language: whether a text is a name, a text written as a string, an expression or a
+ * Texts written as tokens of the language: whether a text is a name, a text written as a string, a template or a
  * raw literal, and a name that may be written as a word or a string. It is for a syntax tree built to be printed
  * ({@link SpecificationFormatter#format(io.descoped.dc.dsl.syntax.SpecificationFile)}), whose leaves are written as
  * the parser keeps them.
  * <p>
  * Each method writes the token and reads it back with the lexer, and gives the token as the lexer reads it only when
  * that gives back exactly the text it was given. A text that no token of the kind can hold gives nothing: a raw
- * literal or an expression with a line end (<code>\n</code>, so also <code>\r\n</code>), which no token spans, an
- * expression whose braces do not balance or that leaves a quote open, and a name written as a string that is empty or
- * holds a control character. A string holds every text: a line feed, a carriage return and a tab are written as the
+ * literal with a line end (<code>\n</code>, so also <code>\r\n</code>), which no token spans, a template with a
+ * <code>${</code> that does not start a placeholder, and a name written as a string that is empty or holds a control
+ * character. A string holds every text: a line feed, a carriage return and a tab are written as the
  * escapes <code>\n</code>, <code>\r</code> and <code>\t</code>. The spans of a token are those of the token written
  * alone. Each method takes time linear in the length of the text.
  */
 public final class Tokens {
 
     private static final String FILE = "token";
-    private static final String EXPRESSION_START = "${";
+    private static final String PLACEHOLDER_START = "${";
     private static final String QUOTE = "'";
 
     private Tokens() {
@@ -51,7 +51,7 @@ public final class Tokens {
      * Whether a text is a name that a query reads alone, as the value of that name: a name ({@link #isName}) that is
      * not {@code body}, {@code json-items} or {@code xml-items}, which are terms of their own, and not a word that
      * starts a statement, which a query never takes, so that a query that is missing does not take the word of the next
-     * statement. Such a name is read in a query as <code>${name}</code> is.
+     * statement.
      *
      * @param text the text
      * @return {@code true} when a query reads the text alone as a name
@@ -62,8 +62,8 @@ public final class Tokens {
     }
 
     /**
-     * A text written as a string that holds no expression: a <code>"</code> and a backslash are escaped, and so is a
-     * <code>$</code> right before <code>{</code>, which would start an expression; a line feed, a carriage return
+     * A text written as a string that holds no placeholder: a <code>"</code> and a backslash are escaped, and so is a
+     * <code>$</code> right before <code>{</code>, which would start a placeholder; a line feed, a carriage return
      * and a tab are written <code>\n</code>, <code>\r</code> and <code>\t</code>.
      *
      * @param text the text the string gives
@@ -115,15 +115,14 @@ public final class Tokens {
     }
 
     /**
-     * A template written as a string: text with expressions in it, each written <code>${...}</code>. Each
-     * <code>${</code> of the template starts an expression, which runs to its closing brace as the lexer reads one
-     * in a string, and is written as it is; in the text between them, a <code>"</code> and a backslash are escaped,
-     * and a line feed, a carriage return and a tab are written <code>\n</code>, <code>\r</code> and <code>\t</code>.
+     * A template written as a string: text with names and calls in it, each written <code>${...}</code>. Each
+     * <code>${</code> of the template starts a placeholder, which runs to its <code>}</code> as the lexer reads one in a
+     * string, and is written as it is; in the text between them, a <code>"</code> and a backslash are escaped, and a
+     * line feed, a carriage return and a tab are written <code>\n</code>, <code>\r</code> and <code>\t</code>.
      *
      * @param template the template
-     * @return the string, whose parts joined, each expression as <code>${source}</code>, are the template; nothing
-     *         when a <code>${</code> of the template has an expression that does not close, also when a line end in
-     *         it ends it first
+     * @return the string, whose parts joined, each placeholder as written, are the template; nothing when a
+     *         <code>${</code> of the template does not start a placeholder the lexer reads on one line
      * @throws NullPointerException if the template is {@code null}
      */
     public static Optional<StringLiteral> template(String template) {
@@ -134,11 +133,12 @@ public final class Tokens {
         int i = 0;
         while (i < template.length()) {
             char c = template.charAt(i);
-            if (template.startsWith(EXPRESSION_START, i)) {
-                int end = lexer.expressionAt(i).span().end();
-                if (reporter.attempts() > 0) {
+            if (template.startsWith(PLACEHOLDER_START, i)) {
+                Placeholder placeholder = lexer.placeholderAt(i);
+                if (placeholder == null) {
                     return Optional.empty();
                 }
+                int end = placeholder.span().end();
                 written.append(template, i, end);
                 i = end;
                 continue;
@@ -148,26 +148,8 @@ public final class Tokens {
         }
         return stringToken(written.append('"').toString())
                 .filter(string -> string.parts().stream()
-                        .noneMatch(part -> part instanceof TextPart text && text.text().contains(EXPRESSION_START)))
+                        .noneMatch(part -> part instanceof TextPart text && text.text().contains(PLACEHOLDER_START)))
                 .filter(string -> template.equals(joined(string)));
-    }
-
-    /**
-     * An expression written <code>${source}</code>.
-     *
-     * @param source the expression, as written between <code>${</code> and <code>}</code>
-     * @return the expression, or nothing when the lexer would not read the source as one expression: its braces do
-     *         not balance, a quote in it is not closed, or it holds a line end
-     * @throws NullPointerException if the source is {@code null}
-     */
-    public static Optional<Expression> expression(String source) {
-        Objects.requireNonNull(source, "source");
-        Token token = token(EXPRESSION_START + source + "}");
-        if (token == null || !token.is(Kind.EXPRESSION)) {
-            return Optional.empty();
-        }
-        Expression expression = (Expression) token.value();
-        return source.equals(expression.source()) ? Optional.of(expression) : Optional.empty();
     }
 
     /**
@@ -211,13 +193,13 @@ public final class Tokens {
         }
     }
 
-    // the text of a string's parts, each expression as ${source}
+    // the text of a string's parts, each placeholder as written
     private static String joined(StringLiteral string) {
         StringBuilder text = new StringBuilder();
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> text.append(textPart.text());
-                case Expression expression -> text.append(EXPRESSION_START).append(expression.source()).append('}');
+                case Placeholder placeholder -> text.append(placeholder.written());
             }
         }
         return text.toString();

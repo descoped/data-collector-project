@@ -28,7 +28,7 @@ import java.util.Objects;
  * <p>
  * It is a pure function. It takes time linear in the size of the model, and its recursion is no deeper than the
  * items and each blocks of the model nest, at most 64, the most the parser reads: a model nested deeper is a
- * diagnostic. A message never shows the text of a template, an expression or a query, since it may hold a secret: it
+ * diagnostic. A message never shows the text of a template, a call or a query, since it may hold a secret: it
  * names the field. A name or an id is shown, at most 40 characters of it.
  */
 public final class SpecificationPrinter {

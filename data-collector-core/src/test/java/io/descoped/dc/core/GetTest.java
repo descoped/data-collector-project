@@ -223,7 +223,7 @@ class GetTest {
               parameter nextPosition = 0
 
               feed loop "https://source.test/events?position=${fromPosition}&pageSize=0" {
-                start fromPosition = ${nextPosition}
+                start fromPosition = "${nextPosition}"
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }

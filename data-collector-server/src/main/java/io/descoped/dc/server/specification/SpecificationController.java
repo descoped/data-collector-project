@@ -23,8 +23,9 @@ import java.util.Set;
  * it starts a task ({@link SpecificationBody#check(String, String)}); neither creates a task, opens a topic or sends a
  * request to a source.
  * <p>
- * A dry run sees none of the server's configuration as {@code ENV}, so that no configuration value reaches its answer:
- * only the server's secret headers ({@link Masking#SECRET_HEADERS_KEY}), which its answer masks. Neither endpoint logs
+ * A dry run sees none of the server's configuration, so that no configuration value reaches its answer: a
+ * {@code setting} reads nothing in it. It sees only the server's secret headers ({@link Masking#SECRET_HEADERS_KEY}),
+ * which its answer masks. Neither endpoint logs
  * a body, the text of a specification or the value of a variable.
  */
 public class SpecificationController implements Controller {

@@ -179,7 +179,7 @@ class SharedSpecificationTest {
                       }
 
                       feed loop "https://source.test/page?position=${position}" {
-                        start position = ${first}
+                        start position = "${first}"
                         each jq '.items[]' {
                           call loop()
                         }

@@ -3,9 +3,9 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
-import io.descoped.dc.core.el.CompiledTexts;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.value.FunctionProviders;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,35 +21,30 @@ import java.util.Objects;
  *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*});</li>
  *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes}, and {@code query.unknown-language} for a
  *       query whose language no provider has);</li>
- *   <li>the texts and queries a run evaluates ({@code ModelTexts}, codes {@code expression.*} and
- *       {@code query.*}): the table of texts ({@link CompiledTexts}) and the table of queries
- *       ({@link CompiledQueries}), each query compiled by its language;</li>
- *   <li>the variables the texts, the bindings and the {@code require} names read, each set where it is read on every
- *       call path from the start function, and the paging value each feed's URL reads ({@code ModelVariables}, codes
- *       of {@link VariableCodes}).</li>
+ *   <li>the queries a run evaluates and the calls of functions its values make ({@code ModelTexts}, codes
+ *       {@code query.*} and {@link FunctionCodes#UNKNOWN}): the table of queries ({@link CompiledQueries}), each
+ *       query compiled by its language, and each call checked against the function providers;</li>
+ *   <li>the names the values, the bindings and the queries read, each seen where it is read, and the paging value
+ *       each feed's URL reads ({@code ModelVariables}, codes of {@link VariableCodes}).</li>
  * </ol>
  * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
- * model and the query languages dc has ({@link QueryLanguages#installed()}): it looks at each record of the model a
- * bounded number of times, and loads nothing by a name of the model; a query's language is looked up among the
- * providers only.
+ * model, the query languages dc has ({@link QueryLanguages#installed()}) and the function providers
+ * ({@link FunctionProviders#installed()}): it looks at each record of the model a bounded number of times, and loads
+ * nothing by a name of the model; a query's language and a call's function are looked up among the providers only.
  *
- * @param texts       the compiled texts; empty when a step before the texts found an error, and without the texts
- *                    that do not compile
  * @param queries     the compiled queries; empty when a step before the texts found an error, and without the queries
  *                    that do not compile
  * @param diagnostics the diagnostics, those of each step in the order it found them
  */
-public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<Diagnostic> diagnostics) {
+public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostics) {
 
     /**
      * Creates the compile, with an unmodifiable copy of the diagnostics.
      *
-     * @param texts       the compiled texts
      * @param queries     the compiled queries
      * @param diagnostics the diagnostics
      */
     public CompiledModel {
-        Objects.requireNonNull(texts, "texts");
         Objects.requireNonNull(queries, "queries");
         diagnostics = List.copyOf(diagnostics);
     }
@@ -72,8 +67,8 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
      * @param parameters the values given for the specification's parameters, as text
      * @return the tables and the diagnostics
      * @throws NullPointerException  if the model or the values are {@code null}
-     * @throws IllegalStateException if two providers of a query language give one name, or one gives a name that is
-     *                               not one
+     * @throws IllegalStateException if two providers of a query language, or of functions, give one name, or one
+     *                               gives a name that is not one
      */
     public static CompiledModel compile(Specification model, Map<String, String> parameters) {
         Objects.requireNonNull(model, "model");
@@ -87,17 +82,16 @@ public record CompiledModel(CompiledTexts texts, CompiledQueries queries, List<D
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        TextTable table = ModelTexts.compile(model, languages);
+        TextTable table = ModelTexts.compile(model, languages, FunctionProviders.installed());
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
-            diagnostics.addAll(ModelVariables.check(model, table, Map.copyOf(parameters)));
+            diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));
         }
-        return new CompiledModel(table.texts(), table.queries(), diagnostics);
+        return new CompiledModel(table.queries(), diagnostics);
     }
 
     private static CompiledModel failed(QueryLanguages languages, List<Diagnostic> diagnostics) {
-        return new CompiledModel(CompiledTexts.of(Map.of(), Map.of()), CompiledQueries.of(languages, Map.of()),
-                diagnostics);
+        return new CompiledModel(CompiledQueries.of(languages, Map.of()), diagnostics);
     }
 
     private static boolean hasErrors(List<Diagnostic> diagnostics) {

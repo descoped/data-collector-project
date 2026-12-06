@@ -5,12 +5,10 @@ import java.util.Objects;
 /**
  * A finding of a compile: an error, which stops the specification from running, or a warning. It names where it is
  * by the step's address and the field, never by a step's text: a step may hold a secret, so neither the message nor
- * {@link #toString()} prints one. The texts a message shows are a wrong expression of the specification: from its
- * <code>${</code> to its closing brace, or the whole text of a field that is evaluated as one expression; and a query
- * of the specification that does not compile, whole. An
- * expression that nothing closes is named by its offset and not shown: what follows its <code>${</code> is the rest
- * of the field, which may be a credential. No value a run gives, and no part of a variable given to the worker, is
- * ever in a diagnostic: such a variable is a value, which is never compiled.
+ * {@link #toString()} prints one. The one text a message shows is a query of the specification that does not
+ * compile, or does not split, whole; a call of a function is named by its provider and function, which are names. No
+ * value a run gives, no setting, and no part of a variable given to the worker, is ever in a diagnostic: such a
+ * variable is a value, which is never read as a text.
  *
  * @param severity the severity
  * @param code     a short, stable text that names the kind of finding, such as {@code check.unknown-function}

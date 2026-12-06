@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
@@ -11,9 +11,9 @@ import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.RawLiteral;
@@ -28,10 +28,9 @@ import java.util.Set;
 
 /**
  * Queries, the mirror of {@link QueryReader}: a query and its inputs are a pipeline, the innermost input first, so
- * {@code c} with the input {@code b}, whose input is {@code a}, is <code>a | b | c</code>. {@code Eval(t, n, e)} is
- * <code>t as n | ${e}</code>, and {@code Eval(null, null, e)} a lone <code>${e}</code>. A binding of a variable to its
- * own name is <code>with { a }</code>, and a {@link Reference} is its name. The inputs are walked in a loop, however
- * many there are.
+ * {@code c} with the input {@code b}, whose input is {@code a}, is <code>a | b | c</code>. A binding of a variable to
+ * its own name is <code>with { a }</code>, a {@link Reference} is its name and a {@link Literal} its whole number, or
+ * <code>true</code> or <code>false</code>. The inputs are walked in a loop, however many there are.
  */
 final class QueryWriter {
 
@@ -58,10 +57,7 @@ final class QueryWriter {
         }
         List<Term> terms = new ArrayList<>(chain.size());
         for (int depth = chain.size() - 1; depth >= 0; depth--) {
-            Query next = depth > 0 ? chain.get(depth - 1) : null;
-            Name as = next instanceof Eval eval && eval.input() != null
-                    ? name(printing, eval.bind(), new Place(at, depth - 1), "bind", "the name after 'as'") : null;
-            terms.add(term(printing, chain.get(depth), as, new Place(at, depth)));
+            terms.add(term(printing, chain.get(depth), new Place(at, depth)));
         }
         return new io.descoped.dc.dsl.syntax.Query(Printing.NO_SPAN, terms);
     }
@@ -69,19 +65,18 @@ final class QueryWriter {
     private static Query input(Query query) {
         return switch (query) {
             case LanguageQuery language -> language.input();
-            case Eval eval -> eval.input();
-            case ResponseBody _, StreamItems _, Reference _ -> null;
+            case ResponseBody _, StreamItems _, Reference _, Literal _ -> null;
         };
     }
 
-    private static Term term(Printing printing, Query query, Name as, Place place) {
+    private static Term term(Printing printing, Query query, Place place) {
         return switch (query) {
-            case LanguageQuery language -> language(printing, language, as, place);
-            case Eval eval -> new ExpressionTerm(Printing.NO_SPAN, expression(printing, eval, place), as);
-            case ResponseBody _ -> new BodyTerm(Printing.NO_SPAN, as);
-            case StreamItems items -> items.format() == StreamFormat.JSON ? new JsonItemsTerm(Printing.NO_SPAN, as)
-                    : new XmlItemsTerm(Printing.NO_SPAN, as);
-            case Reference reference -> new NameTerm(Printing.NO_SPAN, reference(printing, reference, place), as);
+            case LanguageQuery language -> language(printing, language, place);
+            case ResponseBody _ -> new BodyTerm(Printing.NO_SPAN);
+            case StreamItems items -> items.format() == StreamFormat.JSON ? new JsonItemsTerm(Printing.NO_SPAN)
+                    : new XmlItemsTerm(Printing.NO_SPAN);
+            case Reference reference -> new NameTerm(Printing.NO_SPAN, reference(printing, reference, place));
+            case Literal literal -> new LiteralTerm(Printing.NO_SPAN, ValueWriter.literal(literal));
         };
     }
 
@@ -89,14 +84,14 @@ final class QueryWriter {
     private static Name reference(Printing printing, Reference reference, Place place) {
         if (Tokens.isName(reference.name()) && !Tokens.isNameTerm(reference.name())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), "name", "the name '" + reference.name()
-                    + "' is a term of a query or a word that starts a statement in the text, never a name a query"
-                    + " reads alone: write ${" + reference.name() + "}");
+                    + "' is a term of a query, a boolean or a word that starts a statement in the text, never a name a"
+                    + " query reads alone");
             return Printing.STAND_IN_NAME;
         }
         return name(printing, reference.name(), place, "name", "the name of the value");
     }
 
-    private static LanguageTerm language(Printing printing, LanguageQuery query, Name as, Place place) {
+    private static LanguageTerm language(Printing printing, LanguageQuery query, Place place) {
         Name language;
         if (TERMS.contains(query.language())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), LANGUAGE, "the query language '"
@@ -108,7 +103,7 @@ final class QueryWriter {
         Optional<RawLiteral> written = Tokens.raw(query.text());
         RawLiteral text = written.isPresent() ? written.get()
                 : raw(printing, written, query.text(), place.address());
-        return new LanguageTerm(Printing.NO_SPAN, language, text, bindings(printing, query.bindings(), place), as);
+        return new LanguageTerm(Printing.NO_SPAN, language, text, bindings(printing, query.bindings(), place));
     }
 
     /**
@@ -142,12 +137,6 @@ final class QueryWriter {
     private static Name name(Printing printing, String text, Place place, String field, String what) {
         return Tokens.isName(text) ? new Name(Printing.NO_SPAN, text)
                 : printing.name(text, place.address(), field, what);
-    }
-
-    private static io.descoped.dc.dsl.syntax.Expression expression(Printing printing, Eval eval, Place place) {
-        Optional<io.descoped.dc.dsl.syntax.Expression> written = Tokens.expression(eval.expression().text());
-        return written.isPresent() ? written.get() : ValueWriter.expression(printing, eval.expression(),
-                place.address(), "expression", "the expression of the query");
     }
 
     /**

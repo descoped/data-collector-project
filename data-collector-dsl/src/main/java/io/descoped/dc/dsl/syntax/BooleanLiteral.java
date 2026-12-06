@@ -6,7 +6,7 @@ package io.descoped.dc.dsl.syntax;
  * @param span  where it is in the text
  * @param value the boolean
  */
-public record BooleanLiteral(Span span, boolean value) implements Value {
+public record BooleanLiteral(Span span, boolean value) implements Value, CallArgument {
 
     /**
      * The boolean as written.

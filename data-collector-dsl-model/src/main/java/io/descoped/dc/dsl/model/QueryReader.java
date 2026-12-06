@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamFormat;
@@ -9,9 +9,11 @@ import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Query;
@@ -26,10 +28,9 @@ import java.util.Map;
 
 /**
  * Queries: a pipeline <code>a | b | c</code> nests, each later term taking the one before as its input, so the model
- * holds {@code c} with the input {@code b}, whose input is {@code a}. <code>t as n | ${e}</code> is
- * {@code Eval(t, n, e)}; a lone <code>${e}</code> is {@code Eval(null, null, e)}. An expression after <code>|</code>
- * reads its input by the name after <code>as</code>, so the term before it has one. A binding <code>with { a }</code>
- * binds the variable of the same name. A name alone is a {@link Reference}, the value of that name.
+ * holds {@code c} with the input {@code b}, whose input is {@code a}. A binding <code>with { a }</code> binds the
+ * variable of the same name. A name alone is a {@link Reference}, the value of that name, and a whole number,
+ * <code>true</code> or <code>false</code> alone a {@link Literal}, which gives itself.
  */
 final class QueryReader {
 
@@ -45,29 +46,32 @@ final class QueryReader {
      */
     static io.descoped.dc.api.model.Query query(Reading reading, Query query, StepAddress at) {
         List<Term> terms = query.terms();
-        check(reading, terms);
+        for (int i = 1; i < terms.size(); i++) {
+            afterPipe(reading, terms.get(i));
+        }
         io.descoped.dc.api.model.Query result = null;
-        Name bind = null;
         for (Term term : terms) {
-            result = term(reading, term, result, bind);
-            bind = term.as();
+            result = term(reading, term, result);
         }
         places(reading, terms, at);
         return result;
     }
 
     private static io.descoped.dc.api.model.Query term(Reading reading, Term term,
-                                                        io.descoped.dc.api.model.Query input, Name bind) {
+                                                        io.descoped.dc.api.model.Query input) {
         return switch (term) {
             case LanguageTerm language -> new LanguageQuery(language.language().text(), language.text().text(),
                     input, bindings(reading, language.bindings()));
             case BodyTerm _ -> new ResponseBody();
             case JsonItemsTerm _ -> new StreamItems(StreamFormat.JSON);
             case XmlItemsTerm _ -> new StreamItems(StreamFormat.XML);
-            // an input without a name is reported: the expression stands alone
-            case ExpressionTerm expression -> new Eval(bind == null ? null : input, bind == null ? null : bind.text(),
-                    new io.descoped.dc.api.model.Expression(expression.expression().source()));
             case NameTerm name -> new Reference(name.name().text());
+            case LiteralTerm literal -> switch (literal.value()) {
+                case IntegerLiteral number -> new Literal(number.value());
+                case BooleanLiteral bool -> new Literal(bool.value());
+                // the parser gives a literal term a number or a boolean only
+                default -> new Literal(Boolean.FALSE);
+            };
         };
     }
 
@@ -83,70 +87,33 @@ final class QueryReader {
         return variables;
     }
 
-    // what the model has no place for: a term without input after '|', an expression after '|' that reads its
-    // input by no name, a name that no expression reads
-    private static void check(Reading reading, List<Term> terms) {
-        for (int i = 0; i < terms.size(); i++) {
-            Term term = terms.get(i);
-            if (i > 0) {
-                afterPipe(reading, terms.get(i - 1), term);
-            }
-            boolean expressionNext = i + 1 < terms.size() && terms.get(i + 1) instanceof ExpressionTerm;
-            if (term.as() != null && !expressionNext) {
-                reading.report(ModelCodes.AS_WITHOUT_EXPRESSION, term.as().span(), "'as "
-                        + Reading.shown(term.as().text()) + "' names a result that only an expression after '|'"
-                        + " reads, and no expression follows");
-            }
-        }
-    }
-
-    private static void afterPipe(Reading reading, Term before, Term term) {
-        String word = withoutInput(term);
-        if (term instanceof NameTerm name) {
-            reading.report(ModelCodes.MISPLACED_TERM, term.span(), "'" + Reading.shown(name.name().text())
-                    + "' gives the value of that name and takes no input, so it cannot stand after '|'");
-        } else if (word != null) {
-            reading.report(ModelCodes.MISPLACED_TERM, term.span(), "'" + word + "' reads the response and takes no"
-                    + " input, so it cannot stand after '|'");
-        }
-        if (term instanceof ExpressionTerm && before.as() == null) {
-            reading.report(ModelCodes.EXPRESSION_WITHOUT_AS, term.span(), "an expression after '|' reads the result"
-                    + " before it by a name, and the term before it has no 'as'");
-        }
-    }
-
-    private static String withoutInput(Term term) {
-        return switch (term) {
-            case BodyTerm _ -> "body";
-            case JsonItemsTerm _ -> "json-items";
-            case XmlItemsTerm _ -> "xml-items";
-            case LanguageTerm _, ExpressionTerm _, NameTerm _ -> null;
+    // what the model has no place for: a term that takes no input after '|'
+    private static void afterPipe(Reading reading, Term term) {
+        String what = switch (term) {
+            case BodyTerm _ -> "'body' reads the response";
+            case JsonItemsTerm _ -> "'json-items' reads the response";
+            case XmlItemsTerm _ -> "'xml-items' reads the response";
+            case NameTerm name -> "'" + Reading.shown(name.name().text()) + "' gives the value of that name";
+            case LiteralTerm _ -> "a whole number or a boolean gives itself";
+            case LanguageTerm _ -> null;
         };
+        if (what != null) {
+            reading.report(ModelCodes.MISPLACED_TERM, term.span(), what + " and takes no input, so it cannot stand"
+                    + " after '|'");
+        }
     }
 
-    // the query at its address, its input under 'input', and the text, bindings, expression and bind of each
+    // the query at its address, its input under 'input', and the text and bindings of each
     private static void places(Reading reading, List<Term> terms, StepAddress at) {
         Span first = terms.getFirst().span();
         StepAddress level = at;
         for (int i = terms.size() - 1; i >= 0; i--) {
             Term term = terms.get(i);
             reading.put(level, first, term.span());
-            switch (term) {
-                case LanguageTerm language -> {
-                    reading.put(level.part("text"), language.text().span());
-                    for (Binding binding : language.bindings()) {
-                        reading.put(level.part("bindings").key(binding.name().text()), binding.span());
-                    }
-                }
-                case ExpressionTerm expression -> {
-                    reading.put(level.part("expression"), expression.expression().span());
-                    Name bind = i > 0 ? terms.get(i - 1).as() : null;
-                    if (bind != null) {
-                        reading.put(level.part("bind"), bind.span());
-                    }
-                }
-                case BodyTerm _, JsonItemsTerm _, XmlItemsTerm _, NameTerm _ -> {
-                    // no part of its own
+            if (term instanceof LanguageTerm language) {
+                reading.put(level.part("text"), language.text().span());
+                for (Binding binding : language.bindings()) {
+                    reading.put(level.part("bindings").key(binding.name().text()), binding.span());
                 }
             }
             level = level.part(INPUT);

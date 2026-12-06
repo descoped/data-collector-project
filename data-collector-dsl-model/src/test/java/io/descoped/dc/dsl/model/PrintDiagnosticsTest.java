@@ -1,7 +1,6 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -14,6 +13,7 @@ import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
@@ -50,11 +50,9 @@ class PrintDiagnosticsTest {
 
     private static final String NAME_RULE = " is not a name of the language: a name is an ASCII letter or '_', then"
             + " ASCII letters, digits, '_' and '-'";
-    private static final String UNBALANCED = ": its braces do not balance, or a quote in it is not closed";
     private static final String STRING_NAME_RULE = " cannot be written: a name written as a string cannot be empty or"
             + " hold a control character";
-    private static final String WHICH_NO_TOKEN = ", which no raw literal or expression of the language can hold";
-    private static final String LINE_BREAK = " holds a line break" + WHICH_NO_TOKEN;
+    private static final String LINE_BREAK = " holds a line break, which no raw literal of the language can hold";
     private static final Template VALUE = new Template("v");
     private static final String F = "f";
     private static final String TOPIC = "topic";
@@ -81,15 +79,8 @@ class PrintDiagnosticsTest {
                         STRING_NAME_RULE)),
                 new Case(PrintCodes.LINE_BREAK, lineBreaks(), """
                         print.line-break f (url): the URL of the function 'f'%1$s
-                        print.line-break f (headers): the header 'h' has a value that holds a line break in an \
-                        expression%2$s
-                        print.line-break f#0:split (text): the text of the query%1$s""".formatted(LINE_BREAK,
-                        WHICH_NO_TOKEN)),
-                new Case(PrintCodes.UNBALANCED_EXPRESSION, unbalanced(), """
-                        print.unbalanced-expression f (url): the URL of the function 'f' cannot be written as \
-                        ${...}%1$s
-                        print.unbalanced-expression f (headers): the header 'h' has a value that holds a '${' whose \
-                        expression does not close%1$s""".formatted(UNBALANCED)),
+                        print.line-break f (headers): the header 'h' has a value that%1$s
+                        print.line-break f#0:split (text): the text of the query%1$s""".formatted(LINE_BREAK)),
                 new Case(PrintCodes.INEXACT_DURATION, Models.specification(retry(Duration.ofNanos(1_500_000))),
                         "print.inexact-duration f:retry (every): the wait of the retry of the function 'f' is"
                                 + " PT0.0015S, which no unit of the language (ms, s, m, h) gives in a whole number"),
@@ -219,17 +210,12 @@ class PrintDiagnosticsTest {
                 null))), null, List.of(), steps));
     }
 
-    // a line break in an expression, in an expression of a template and in the text of a query; one in the text of a
-    // template is an escape
+    // a line break in the name of a setting, in a text argument of a call in a template and in the text of a query;
+    // one in the text of a template is an escape
     private static Specification lineBreaks() {
-        return Models.specification(new Request(F, List.of(), Method.GET, new Expression("a\nb"), null, Map.of("h",
-                List.of(new Template("a\n${x\ny}"))), null, null, List.of(),
+        return Models.specification(new Request(F, List.of(), Method.GET, new Setting("a\nb"), null, Map.of("h",
+                List.of(new Template("a\n${f.g('x\ny')}"))), null, null, List.of(),
                 List.of(new Items(Models.jq(".\n"), DOT, Map.of(), List.of()))));
-    }
-
-    private static Specification unbalanced() {
-        return Models.specification(new Request(F, List.of(), Method.GET, new Expression("a}b"), null, Map.of("h",
-                List.of(new Template("x ${a"))), null, null, List.of(), List.of()));
     }
 
     private static Request retry(Duration every) {

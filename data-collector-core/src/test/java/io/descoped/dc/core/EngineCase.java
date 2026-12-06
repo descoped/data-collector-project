@@ -553,7 +553,7 @@ final class EngineCase implements AutoCloseable {
         private boolean debug;
 
         /**
-         * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code ENV.token}.
+         * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code setting 'token'}.
          *
          * @param key   the key
          * @param value the value

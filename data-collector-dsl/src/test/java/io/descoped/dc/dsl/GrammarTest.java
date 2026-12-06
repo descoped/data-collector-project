@@ -11,13 +11,12 @@ import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.Expression;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.HeaderLine;
@@ -27,19 +26,22 @@ import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Next;
 import io.descoped.dc.dsl.syntax.NameTerm;
+import io.descoped.dc.dsl.syntax.Next;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Start;
@@ -131,7 +133,7 @@ class GrammarTest {
         Specification specification = specification(wrap("""
                 topic "t"
                 parameter a = "1"
-                parameter b = ${a}
+                parameter b = "${a}"
                 source "https://example.org"
                 identity id jwt {}
                 auth login {
@@ -142,7 +144,7 @@ class GrammarTest {
         Parameter parameter = assertInstanceOf(Parameter.class, headers.get(1));
         assertEquals("a", parameter.name().text());
         assertEquals("\"1\"", written(parameter.value()));
-        assertEquals("${a}", written(assertInstanceOf(Parameter.class, headers.get(2)).value()));
+        assertEquals("\"${a}\"", written(assertInstanceOf(Parameter.class, headers.get(2)).value()));
         assertInstanceOf(Source.class, headers.get(3));
         assertInstanceOf(Identity.class, headers.get(4));
         assertInstanceOf(Auth.class, headers.get(5));
@@ -155,8 +157,8 @@ class GrammarTest {
         assertEquals(List.of(), smallest.lines());
         assertNull(smallest.close());
 
-        Source empty = (Source) specification(wrap("source ${base} {}")).headers().getFirst();
-        assertEquals("${base}", written(empty.url()));
+        Source empty = (Source) specification(wrap("source \"${base}\" {}")).headers().getFirst();
+        assertEquals("\"${base}\"", written(empty.url()));
         assertEquals(List.of(), empty.lines());
         assertNotNull(empty.close());
 
@@ -204,9 +206,9 @@ class GrammarTest {
         Auth full = (Auth) specification(wrap("""
                 auth login {
                  post "u" {}
-                 put ${v} {}
+                 put "${v}" {}
                  header Authorization = "Bearer ${token}"
-                 header "X-Api.Key" = ${key}
+                 header "X-Api.Key" = setting 'api.key'
                 }""")).headers().getFirst();
         assertEquals(List.of(Method.POST, Method.PUT), full.requests().stream().map(AuthRequest::method).toList());
         assertEquals(List.of("Authorization", "X-Api.Key"), full.headers().stream()
@@ -246,7 +248,7 @@ class GrammarTest {
                 auth login {
                  post "u" {
                   next token = jq '.t'
-                  expires after jq '.e' as e | ${e - 10} seconds
+                  expires after jq '.e' | jq '. - 10' seconds
                  }
                 }""")).headers().getFirst()).requests().getFirst();
         assertEquals("token", assertInstanceOf(Next.class, request.steps().get(0)).name().text());
@@ -270,7 +272,7 @@ class GrammarTest {
         Identity identity = (Identity) specification(wrap("""
                 identity id jwt {
                  bundle "b"
-                 issuer ${i}
+                 issuer setting 'i'
                  audience "a"
                  scope "s"
                  ttl "30"
@@ -279,7 +281,7 @@ class GrammarTest {
                 }""")).headers().getFirst();
         var lines = identity.lines();
         assertEquals("\"b\"", assertInstanceOf(Bundle.class, lines.get(0)).bundle().written());
-        assertEquals("${i}", written(assertInstanceOf(Issuer.class, lines.get(1)).value()));
+        assertEquals("setting 'i'", written(assertInstanceOf(Issuer.class, lines.get(1)).value()));
         assertEquals("\"a\"", written(assertInstanceOf(Audience.class, lines.get(2)).value()));
         assertEquals("\"s\"", written(assertInstanceOf(Scope.class, lines.get(3)).value()));
         assertEquals("\"30\"", written(assertInstanceOf(TimeToLive.class, lines.get(4)).value()));
@@ -304,8 +306,8 @@ class GrammarTest {
         assertEquals(List.of(), smallest.lines());
         assertEquals(List.of(), smallest.steps());
 
-        Request expressionUrl = (Request) specification(wrap("get f ${url} {}")).functions().getFirst();
-        assertEquals("${url}", written(expressionUrl.url()));
+        Request callUrl = (Request) specification(wrap("get f sign.url(base, '/u') {}")).functions().getFirst();
+        assertEquals("sign.url(base, '/u')", written(callUrl.url()));
 
         Request full = request("header a = \"b\"\nretry while 404 every 1s\nprocess \"p\"\nstore x");
         assertEquals(2, full.lines().size());
@@ -323,12 +325,12 @@ class GrammarTest {
     @Test
     void requestLine() {
         List<RequestLine> lines = request("""
-                header a = ${b}
+                header a = "${b}"
                 body form "f"
-                body text ${t}
+                body text "${t}"
                 body form sign id as JWT "x"
                 part p = "v"
-                part q file "f.txt" = ${v} charset "UTF-8"
+                part q file "f.txt" = "${v}" charset "UTF-8"
                 retry while 404 every 15s
                 accept 200
                 auth login""").lines();
@@ -346,7 +348,7 @@ class GrammarTest {
         assertNull(smallest.charset());
         Part full = assertInstanceOf(Part.class, lines.get(5));
         assertEquals("\"f.txt\"", written(full.file()));
-        assertEquals("${v}", written(full.value()));
+        assertEquals("\"${v}\"", written(full.value()));
         assertEquals("\"UTF-8\"", full.charset().written());
         Retry retry = assertInstanceOf(Retry.class, lines.get(6));
         assertEquals(404, retry.status().value());
@@ -424,7 +426,7 @@ class GrammarTest {
 
     @Test
     void stop() {
-        Stop stop = (Stop) feed("start a = 1\nnext a = body\nstop when jq '.page' >= jq '.pages' | ${pages}")
+        Stop stop = (Stop) feed("start a = 1\nnext a = body\nstop when jq '.page' >= jq '.pages' | jq '. - 1'")
                 .paging().get(2);
         assertEquals(1, stop.left().terms().size());
         assertEquals(Comparison.GREATER_OR_EQUAL, stop.comparison());
@@ -462,7 +464,7 @@ class GrammarTest {
         List<Step> steps = steps("""
                 call f()
                 call g(a = body)
-                call h(a = body, b = jq '.b', c = ${c})
+                call h(a = body, b = jq '.b', c = c)
                 call i(x)
                 call j(x, y = body, z)""");
         Call smallest = (Call) steps.get(0);
@@ -518,10 +520,10 @@ class GrammarTest {
         List<Step> steps = steps("""
                 store entry
                 store "file-${id}"
-                store ${key}
+                store "${key}"
                 store entry with {}
                 store entry with {
-                 a = ${a}
+                 a = "${a}"
                  b = "b"
                 }""");
         Store name = (Store) steps.get(0);
@@ -531,18 +533,24 @@ class GrammarTest {
         Store string = (Store) steps.get(1);
         assertNull(string.name());
         assertEquals("\"file-${id}\"", written(string.value()));
-        assertEquals("${key}", written(((Store) steps.get(2)).value()));
+        assertEquals("\"${key}\"", written(((Store) steps.get(2)).value()));
         assertEquals(List.of(), ((Store) steps.get(3)).state().entries());
         var entries = ((Store) steps.get(4)).state().entries();
         assertEquals(List.of("a", "b"), entries.stream().map(entry -> entry.name().text()).toList());
-        assertEquals("${a}", written(entries.getFirst().value()));
+        assertEquals("\"${a}\"", written(entries.getFirst().value()));
     }
 
     @Test
     void next() {
-        Next next = (Next) feed("start nextPage = 1\nnext nextPage = jq '.page' as p | ${p + 1}").paging().get(1);
+        Next next = (Next) feed("start nextPage = 1\nnext nextPage = jq '.page' + 1").paging().get(1);
         assertEquals("nextPage", next.name().text());
-        assertEquals(2, next.query().terms().size());
+        assertEquals(1, next.query().terms().size());
+        assertFalse(next.offset().minus());
+        assertEquals(1, next.offset().amount().value());
+        Next back = (Next) feed("start p = 1\nnext p = p - 2").paging().get(1);
+        assertTrue(back.offset().minus());
+        assertEquals("p", assertInstanceOf(NameTerm.class, back.query().terms().getFirst()).name().text());
+        assertNull(((Next) feed("start p = 1\nnext p = body").paging().get(1)).offset());
     }
 
     @Test
@@ -558,33 +566,31 @@ class GrammarTest {
     void query() {
         Query one = nextQuery("jq '.a'");
         assertEquals(1, one.terms().size());
-        Query three = nextQuery("xpath '/a' | regex '[0-9]+' | ${x}");
+        Query three = nextQuery("xpath '/a' | regex '[0-9]+' | jq '.'");
         assertEquals(3, three.terms().size());
-        assertInstanceOf(ExpressionTerm.class, three.terms().get(2));
+        assertInstanceOf(LanguageTerm.class, three.terms().get(2));
     }
 
     @Test
     void term() {
-        Query query = nextQuery("jq '.a' | jq '.b' with { b } as c | body | json-items as j | xml-items"
-                + " | ${e} as f | body as g");
+        Query query = nextQuery("jq '.a' | jq '.b' with { b } | body | json-items | xml-items");
         List<Term> terms = query.terms();
         LanguageTerm language = assertInstanceOf(LanguageTerm.class, terms.get(0));
         assertEquals("jq", language.language().text());
         assertEquals(".a", language.text().text());
         assertEquals(List.of(), language.bindings());
-        assertNull(language.as());
         LanguageTerm bound = assertInstanceOf(LanguageTerm.class, terms.get(1));
         assertEquals(1, bound.bindings().size());
-        assertEquals("c", bound.as().text());
         assertInstanceOf(BodyTerm.class, terms.get(2));
-        assertEquals("j", assertInstanceOf(JsonItemsTerm.class, terms.get(3)).as().text());
+        assertInstanceOf(JsonItemsTerm.class, terms.get(3));
         assertInstanceOf(XmlItemsTerm.class, terms.get(4));
-        ExpressionTerm expression = assertInstanceOf(ExpressionTerm.class, terms.get(5));
-        assertEquals("e", expression.expression().source());
-        assertEquals("f", expression.as().text());
-        assertEquals("g", terms.get(6).as().text());
         NameTerm name = assertInstanceOf(NameTerm.class, nextQuery("cursor").terms().getFirst());
         assertEquals("cursor", name.name().text());
+        Stop stop = (Stop) feed("start a = 1\nnext a = body\nstop when jq '.n' = 0").paging().get(2);
+        LiteralTerm zero = assertInstanceOf(LiteralTerm.class, stop.right().terms().getFirst());
+        assertEquals(0, assertInstanceOf(IntegerLiteral.class, zero.value()).value());
+        Stop done = (Stop) feed("start a = 1\nnext a = body\nstop when jq '.done' = true").paging().get(2);
+        assertInstanceOf(BooleanLiteral.class, ((LiteralTerm) done.right().terms().getFirst()).value());
     }
 
     @Test
@@ -599,19 +605,54 @@ class GrammarTest {
 
     @Test
     void value() {
-        List<Parameter> vars = specification(wrap("parameter a = \"text ${x} \\\" end\"\nparameter b = ${x + 1}\n"
+        List<Parameter> vars = specification(wrap("parameter a = \"text ${x} \\\" end\"\nparameter b = setting 'x.y'\n"
                 + "parameter c = 5\nparameter d = -1\nparameter e = true\nparameter f = false")).headers().stream()
                 .map(Parameter.class::cast).toList();
         StringLiteral string = assertInstanceOf(StringLiteral.class, vars.get(0).value());
         assertEquals(3, string.parts().size());
-        Expression expression = assertInstanceOf(Expression.class, vars.get(1).value());
-        assertEquals("x + 1", expression.source());
+        assertInstanceOf(SettingValue.class, vars.get(1).value());
+        assertInstanceOf(CallValue.class, specification(wrap("parameter c = sign.hmac()")).headers().stream()
+                .map(Parameter.class::cast).toList().getFirst().value());
         assertEquals(5, assertInstanceOf(IntegerLiteral.class, vars.get(2).value()).value());
         assertEquals(-1, assertInstanceOf(IntegerLiteral.class, vars.get(3).value()).value());
         assertTrue(assertInstanceOf(BooleanLiteral.class, vars.get(4).value()).value());
         assertFalse(assertInstanceOf(BooleanLiteral.class, vars.get(5).value()).value());
         assertEquals("-1", written(vars.get(3).value()));
         assertEquals("false", written(vars.get(5).value()));
+    }
+
+    @Test
+    void setting() {
+        SettingValue setting = assertInstanceOf(SettingValue.class, specification(wrap("parameter b = setting 'x.y'"))
+                .headers().stream().map(Parameter.class::cast).toList().getFirst().value());
+        assertEquals("x.y", setting.name().text());
+    }
+
+    // a call of a function: its provider, its function and its arguments
+    @Test
+    void functionCall() {
+        CallValue call = callValue("sign.hmac()");
+        assertEquals("sign", call.provider().text());
+        assertEquals("hmac", call.function().text());
+        assertEquals(List.of(), call.arguments());
+        assertEquals(2, callValue("sign.hmac(a, b)").arguments().size());
+    }
+
+    // an argument of a call is a name, a raw literal, a whole number, true, false or a setting
+    @Test
+    void callArgument() {
+        CallValue call = callValue("sign.hmac(a, 'b', -2, true, setting 'k')");
+        assertEquals(5, call.arguments().size());
+        assertInstanceOf(Name.class, call.arguments().get(0));
+        assertInstanceOf(RawLiteral.class, call.arguments().get(1));
+        assertEquals(-2, assertInstanceOf(IntegerLiteral.class, call.arguments().get(2)).value());
+        assertInstanceOf(BooleanLiteral.class, call.arguments().get(3));
+        assertInstanceOf(SettingValue.class, call.arguments().get(4));
+    }
+
+    private static CallValue callValue(String call) {
+        return assertInstanceOf(CallValue.class, specification(wrap("parameter c = " + call)).headers().stream()
+                .map(Parameter.class::cast).toList().getFirst().value());
     }
 
     // a number and a boolean are values wherever a value is taken: a header, a line of an identity, a body
@@ -707,7 +748,7 @@ class GrammarTest {
     @Test
     void everyProductionOfTheGrammarHasATest() throws Exception {
         Set<String> productions = productions(Files.readString(repository().resolve("docs/specification-language.md")));
-        assertEquals(33, productions.size(), productions::toString);
+        assertEquals(36, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -790,7 +831,15 @@ class GrammarTest {
     private static String written(Value value) {
         return switch (value) {
             case StringLiteral string -> string.written();
-            case Expression expression -> expression.written();
+            case SettingValue setting -> "setting " + setting.name().written();
+            case CallValue call -> call.provider().written() + "." + call.function().written() + "("
+                    + String.join(", ", call.arguments().stream().map(argument -> switch (argument) {
+                        case Name name -> name.written();
+                        case RawLiteral raw -> raw.written();
+                        case IntegerLiteral number -> number.written();
+                        case BooleanLiteral bool -> bool.written();
+                        case SettingValue setting -> "setting " + setting.name().written();
+                    }).toList()) + ")";
             case IntegerLiteral number -> number.written();
             case BooleanLiteral bool -> bool.written();
         };

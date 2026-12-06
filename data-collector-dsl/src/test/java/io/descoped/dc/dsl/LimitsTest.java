@@ -86,9 +86,9 @@ class LimitsTest {
                     .append("    header Authorization = \"Bearer ${accessToken}\"\n")
                     .append("    start page = 1\n")
                     .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
-                    .append("      store entry with {\n        index = ${").append(i).append("}\n      }\n")
+                    .append("      store entry with {\n        index = ").append(i).append("\n      }\n")
                     .append("      call f").append(i + 1).append("(id = jq '.id', all = body)\n")
-                    .append("    }\n    next page = jq '.next' as n | ${n + 1}\n  }\n\n");
+                    .append("    }\n    next page = jq '.next' + 1\n  }\n\n");
         }
         ParseResult result = Texts.valid(text.append("}\n").toString());
         assertTrue(result.tree().specification().functions().size() > 4000);

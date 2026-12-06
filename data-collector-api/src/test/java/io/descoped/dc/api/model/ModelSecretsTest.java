@@ -24,7 +24,9 @@ class ModelSecretsTest {
     private static final String MARKER = "s3cr3t-marker";
     private static final long MARKER_NUMBER = 5_318_008_271L;
     private static final Template TEMPLATE = new Template(MARKER);
-    private static final Expression EXPRESSION = new Expression(MARKER);
+    // a setting's name is not a secret, its value is; a call's arguments may be
+    private static final Setting SETTING = new Setting("token");
+    private static final FunctionCall CALL = new FunctionCall("sign", "hmac", List.of(TEMPLATE, SETTING));
     private static final LanguageQuery QUERY = new LanguageQuery(Models.JQ, MARKER, null, Map.of());
     private static final String REQUEST = "request";
     private static final String FEED = "feed";
@@ -62,7 +64,7 @@ class ModelSecretsTest {
                 login.requests().getFirst(),
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
-                multipart.parts().getFirst(), SIGN, TEMPLATE, EXPRESSION, QUERY, new Eval(QUERY, BOUND, EXPRESSION),
+                multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(), new Reference("argument")));
         records.addAll(request.steps());
         return records;
@@ -71,28 +73,29 @@ class ModelSecretsTest {
     private static Specification specification() {
         Map<String, Value> parameters = new LinkedHashMap<>();
         parameters.put("password", TEMPLATE);
-        parameters.put("token", EXPRESSION);
-        JwtIdentity identity = new JwtIdentity("signer", MARKER, EXPRESSION, TEMPLATE, TEMPLATE, TEMPLATE,
+        parameters.put("token", SETTING);
+        parameters.put("signed", CALL);
+        JwtIdentity identity = new JwtIdentity("signer", MARKER, SETTING, TEMPLATE, TEMPLATE, TEMPLATE,
                 ordered(entry("claim", TEMPLATE)));
         Login login = new Login("login", List.of(new LoginRequest(Method.POST, TEMPLATE,
                 ordered(entry("Authorization", List.of(TEMPLATE))), new Text(TEMPLATE, SIGN), null, List.of(),
-                List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(EXPRESSION))));
+                List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))));
         Request request = new Request(REQUEST, List.of(), Method.POST, TEMPLATE, "login",
-                ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))), new Text(TEMPLATE, SIGN),
+                ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
                         new Call(FEED, ordered(entry("argument", QUERY))),
                         new Items(QUERY, QUERY, ordered(entry("variable", QUERY)), List.of(
-                                new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", EXPRESSION))))),
+                                new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", CALL))))),
                         new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
-                        new Store(EXPRESSION, Map.of())));
-        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, EXPRESSION))),
+                        new Store(CALL, Map.of())));
+        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, CALL))),
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
-                List.of(new Call(REQUEST, ordered(entry("argument", new Eval(QUERY, BOUND, EXPRESSION))))),
+                List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
-                new Stop(QUERY, Comparison.LESS, new Eval(QUERY, BOUND, EXPRESSION)));
+                new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)));
         return new Specification("secrets", "Secrets", new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates"), List.of(identity),

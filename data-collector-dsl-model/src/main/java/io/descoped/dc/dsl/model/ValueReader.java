@@ -1,24 +1,38 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.FunctionArgument;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
+import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
-import io.descoped.dc.dsl.syntax.Expression;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Placeholder;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
 import io.descoped.dc.dsl.syntax.TextPart;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Values: a string is a {@link Template}, its parts joined, the text as cooked and each expression as
- * <code>${source}</code>; an expression alone is an {@link io.descoped.dc.api.model.Expression}; a whole number and
- * <code>true</code> or <code>false</code> are a {@link Literal} of a {@code Long} or a {@code Boolean}. A string where the
- * model holds plain text is its text, without an expression.
+ * Values: a string is a {@link Template}, its parts joined, the text as cooked and each placeholder as written
+ * (<code>${name}</code> or <code>${provider.function(...)}</code>); a whole number and <code>true</code> or
+ * <code>false</code> are a {@link Literal} of a {@code Long} or a {@code Boolean}; <code>setting 'name'</code> is a
+ * {@link Setting}; <code>provider.function(...)</code> is a {@link FunctionCall}, each argument a {@link Reference}
+ * for a name, a {@link Literal}, a {@link Setting}, or a {@link Template} of plain text for a raw literal. A string
+ * where the model holds plain text is its text, without a placeholder.
  */
 final class ValueReader {
 
-    private static final String EXPRESSION_START = "${";
+    private static final String PLACEHOLDER_START = "${";
     // what a field the model needs a name in takes after a diagnostic, so that the reading goes on
     private static final String STAND_IN = "-";
 
@@ -28,9 +42,10 @@ final class ValueReader {
     static Value value(Reading reading, io.descoped.dc.dsl.syntax.Value value) {
         return switch (value) {
             case StringLiteral string -> template(reading, string);
-            case Expression expression -> new io.descoped.dc.api.model.Expression(expression.source());
             case IntegerLiteral number -> new Literal(number.value());
             case BooleanLiteral bool -> new Literal(bool.value());
+            case SettingValue setting -> setting(reading, setting);
+            case CallValue call -> call(reading, call);
         };
     }
 
@@ -39,18 +54,52 @@ final class ValueReader {
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> {
-                    // the lexer gives the text between two expressions as one part, so an escaped '${' is never
+                    // the lexer gives the text between two placeholders as one part, so an escaped '${' is never
                     // split over two parts
-                    if (textPart.text().contains(EXPRESSION_START)) {
-                        reading.report(ModelCodes.ESCAPED_EXPRESSION, textPart.span(), "a string holds an escaped"
+                    if (textPart.text().contains(PLACEHOLDER_START)) {
+                        reading.report(ModelCodes.ESCAPED_PLACEHOLDER, textPart.span(), "a string holds an escaped"
                                 + " '${', which a template cannot hold yet");
+                        text.append(textPart.text().replace(PLACEHOLDER_START, "$"));
+                    } else {
+                        text.append(textPart.text());
                     }
-                    text.append(textPart.text());
                 }
-                case Expression expression -> text.append(EXPRESSION_START).append(expression.source()).append('}');
+                case Placeholder placeholder -> text.append(placeholder.written());
             }
         }
         return new Template(text.toString());
+    }
+
+    private static Setting setting(Reading reading, SettingValue setting) {
+        if (setting.name().text().isBlank()) {
+            reading.report(ModelCodes.BLANK_TEXT, setting.name().span(), "the name of a setting is empty or blank");
+            return new Setting(STAND_IN);
+        }
+        return new Setting(setting.name().text());
+    }
+
+    private static FunctionCall call(Reading reading, CallValue call) {
+        List<FunctionArgument> arguments = new ArrayList<>(call.arguments().size());
+        for (CallArgument argument : call.arguments()) {
+            arguments.add(switch (argument) {
+                case Name name -> new Reference(name.text());
+                case IntegerLiteral number -> new Literal(number.value());
+                case BooleanLiteral bool -> new Literal(bool.value());
+                case SettingValue setting -> setting(reading, setting);
+                case RawLiteral raw -> plainArgument(reading, raw);
+            });
+        }
+        return new FunctionCall(call.provider().text(), call.function().text(), arguments);
+    }
+
+    // a text in quotes as an argument is plain text: a '${' in it would be a placeholder, which it cannot hold
+    private static Template plainArgument(Reading reading, RawLiteral raw) {
+        if (raw.text().contains(PLACEHOLDER_START)) {
+            reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a text argument of a call is plain text and cannot"
+                    + " hold a '${'");
+            return new Template(raw.text().replace(PLACEHOLDER_START, "$"));
+        }
+        return new Template(raw.text());
     }
 
     /**
@@ -64,10 +113,10 @@ final class ValueReader {
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> text.append(textPart.text());
-                case Expression expression -> {
+                case Placeholder placeholder -> {
                     if (!reported) {
-                        reading.report(ModelCodes.NOT_PLAIN_TEXT, expression.span(), what
-                                + " is plain text and cannot hold an expression");
+                        reading.report(ModelCodes.NOT_PLAIN_TEXT, placeholder.span(), what
+                                + " is plain text and cannot hold a ${...}");
                         reported = true;
                     }
                 }
@@ -84,7 +133,7 @@ final class ValueReader {
     static String name(Reading reading, StringLiteral string, String what) {
         String text = plain(reading, string, what);
         if (text.isBlank()) {
-            if (string.parts().stream().noneMatch(Expression.class::isInstance)) {
+            if (string.parts().stream().noneMatch(Placeholder.class::isInstance)) {
                 reading.report(ModelCodes.BLANK_TEXT, string.span(), what + " is empty or blank");
             }
             return STAND_IN;

@@ -25,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The specification's variables are evaluated once, when the run starts, in the written order, and the evaluated
- * values are the variables of the run's first context; a variable given to the worker is a value that is never
- * evaluated and wins over the specification's. Each test is the text of a specification (EngineCase) against the
+ * The specification's parameters are filled in once, when the run starts, in the written order, and their values are
+ * the variables of the run's first context; a value given to the worker is never filled in and wins over the
+ * specification's. Each test is the text of a specification (EngineCase) against the
  * scripted source, which answers /items-w and /first with two items, 1001 and 1002, and anything else with no items.
  */
 @ExtendWith(TestServerExtension.class)
@@ -35,7 +35,7 @@ class RunStartVariablesTest {
 
     static final String TOPIC = "variables";
     static final String SECRET = "s3cr3t";
-    static final String FAILED_AT_THE_START = "The default of the specification's parameter 'bad' could not be evaluated";
+    static final String FAILED_AT_THE_START = "The default of the specification's parameter 'bad' could not be had";
 
     @Inject
     TestServer testServer;
@@ -55,9 +55,9 @@ class RunStartVariablesTest {
                 {"items": []}""");
     }
 
-    // the start function is a GET, before any feed: its URL has the evaluated values, and b reads a, written before
-    // it, as its evaluated value, the number 11 (before, the GET had the raw texts, and only the start of a paginate
-    // evaluated the variables, each over the raw texts of the others)
+    // the start function is a GET, before any feed: its URL has the filled-in values, and b reads a, written before
+    // it, as its filled-in value (before, the GET had the raw texts, and only the start of a paginate evaluated the
+    // variables, each over the raw texts of the others)
     @Test
     @Timeout(120)
     void thatAStepBeforeAnyFeedSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
@@ -65,33 +65,33 @@ class RunStartVariablesTest {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
                       topic "variables"
-                      parameter pageSize = "10"
-                      parameter a        = ${cast.toLong(pageSize) + 1}
-                      parameter b        = ${a * 2}
+                      parameter pageSize = 10
+                      parameter a        = "${pageSize}1"
+                      parameter b        = "${a}-${pageSize}"
 
                       get start "https://source.test/start/${a}/${b}" {
                       }
                     }
                     """).status());
 
-            assertEquals(List.of("GET /start/11/22"), engineCase.source().lines());
+            assertEquals(List.of("GET /start/101/101-10"), engineCase.source().lines());
         }
     }
 
-    // the task's v wins: the specification's default of v, which would fail, is not evaluated, and the given text
+    // the task's v wins: the specification's default of v, which would fail, is not filled in, and the given text
     // reaches the request as it is (a request header: a URL cannot carry the braces); the default of path reads the
     // given kind. The header is sent so, and the manifest of each item records it so
     @Test
     @Timeout(120)
     void thatAParameterATaskGivesWinsAndIsNotEvaluated() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            engineCase.settings().parameter("v", "${'worker'}").parameter("kind", "w");
+            engineCase.settings().parameter("v", "${worker}").parameter("kind", "w");
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification VARIABLES "worker variables" {
                       topic "variables"
                       parameter kind = "k"
-                      parameter v    = ${undefinedName}
-                      parameter path = ${'items-' + kind}
+                      parameter v    = "${undefinedName}"
+                      parameter path = "items-${kind}"
 
                       get items "https://source.test/${path}" {
                         header x-v = "${v}"
@@ -103,10 +103,10 @@ class RunStartVariablesTest {
                     """).status());
 
             assertEquals(List.of("GET /items-w"), engineCase.source().lines());
-            assertEquals("${'worker'}", engineCase.source().requests().getFirst().header("x-v"));
+            assertEquals("${worker}", engineCase.source().requests().getFirst().header("x-v"));
             List<EngineCase.Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("1001", "1002"), messages.stream().map(EngineCase.Message::position).toList());
-            assertTrue(messages.stream().allMatch(message -> message.text("manifest.json").contains("\"x-v\":\"${'worker'}\"")),
+            assertTrue(messages.stream().allMatch(message -> message.text("manifest.json").contains("\"x-v\":\"${worker}\"")),
                     () -> messages.getFirst().text("manifest.json"));
         }
     }
@@ -121,8 +121,8 @@ class RunStartVariablesTest {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification VARIABLES "a failing variable" {
                       topic "variables"
-                      parameter secret = ${ENV.token}
-                      parameter bad    = ${secret + undefinedName}
+                      parameter secret = setting 'token'
+                      parameter bad    = "${secret}${undefinedName}"
 
                       get start "https://source.test/start/${bad}" {
                       }
@@ -139,17 +139,19 @@ class RunStartVariablesTest {
         }
     }
 
-    // a parameter whose default casts a text that is no number: the build fails, before any topic is opened or
-    // request sent, and neither the failure nor its causes hold the text (before, the run failed when it started)
+    // a parameter whose default cannot be filled in, as it reads a setting that is not set: the build fails, before
+    // any topic is opened or request sent, and neither the failure nor its causes hold a value (before, the run failed
+    // when it started)
     @Test
     @Timeout(120)
-    void thatAFailedCastOfADefaultShowsNoValue() {
+    void thatADefaultThatCannotBeFilledInShowsNoValue() {
         try (EngineCase engineCase = variablesCase(testServer)) {
             ParameterException failed = assertThrows(ParameterException.class, () -> engineCase.run("""
-                    specification VARIABLES "a failing cast" {
+                    specification VARIABLES "a failing default" {
                       topic "variables"
-                      parameter secret = ${ENV.token}
-                      parameter bad    = ${cast.toLong(secret)}
+                      parameter secret = setting 'token'
+                      parameter absent = setting 'absent'
+                      parameter bad    = "${secret}${absent}"
 
                       get start "https://source.test/start/${bad}" {
                       }
@@ -159,7 +161,7 @@ class RunStartVariablesTest {
             assertEquals(FAILED_AT_THE_START, failed.getMessage());
             String stackTrace = CommonUtils.captureStackTrace(failed);
             assertFalse(stackTrace.contains(SECRET));
-            assertTrue(stackTrace.contains("The text is not a number of the type Long"), stackTrace);
+            assertTrue(stackTrace.contains("The name absent in parameters[bad] is null"), stackTrace);
             assertEquals(List.of(), engineCase.source().lines());
         }
     }
@@ -172,7 +174,7 @@ class RunStartVariablesTest {
                 specification TOPICS "a topic of a parameter" {
                   topic "events-${event}"
                   parameter event = "utkast"
-                  parameter none  = ${null}
+                  parameter none  = setting 'none'
 
                   get start "https://source.test/start" {
                   }
@@ -189,7 +191,7 @@ class RunStartVariablesTest {
 
         ParameterException nothing = assertThrows(ParameterException.class,
                 () -> Worker.topic(EngineCase.read(text.replace("${event}", "${none}")), Map.of(), Map.of()));
-        assertEquals("The expression ${none} in topic is null: a null cannot be written into a text",
+        assertEquals("The name none in topic is null: a null cannot be written into a text",
                 nothing.getMessage());
     }
 
@@ -211,7 +213,7 @@ class RunStartVariablesTest {
                       }
 
                       feed first "https://source.test/first?from=${fromPosition}" {
-                        start fromPosition = ${from}
+                        start fromPosition = "${from}"
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }
@@ -219,7 +221,7 @@ class RunStartVariablesTest {
                       }
 
                       feed second "https://source.test/second?from=${fromPosition}" {
-                        start fromPosition = ${from}
+                        start fromPosition = "${from}"
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }

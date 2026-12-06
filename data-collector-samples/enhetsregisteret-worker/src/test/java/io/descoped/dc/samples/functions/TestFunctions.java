@@ -1,12 +1,20 @@
 package io.descoped.dc.samples.functions;
 
-import io.descoped.dc.api.el.ExpressionFunctions;
+import io.descoped.dc.api.function.FunctionProvider;
+import io.descoped.dc.api.function.ValueFunction;
+
+import java.util.Map;
 
 /**
- * Registers {@link Signing} as {@code sign}, in this module's test resources, as a deployment registers its own
- * functions.
+ * Gives the functions {@code sign.hmac} and {@code sign.fail}, registered in this module's test resources, as a
+ * deployment registers its own.
  */
-public final class TestFunctions implements ExpressionFunctions {
+public final class TestFunctions implements FunctionProvider {
+
+    /**
+     * What {@code sign.fail} throws: a message a failure of the step must not show.
+     */
+    public static final String FAILURE = "a secret the function holds";
 
     @Override
     public String name() {
@@ -14,16 +22,11 @@ public final class TestFunctions implements ExpressionFunctions {
     }
 
     @Override
-    public Object functions() {
-        return new Signing();
-    }
-
-    /**
-     * Functions a specification calls as {@code sign.*}.
-     */
-    public static final class Signing {
-        public String hmac(String value) {
-            return "signed:" + value;
-        }
+    public Map<String, ValueFunction> functions() {
+        return Map.of(
+                "hmac", arguments -> "signed:" + arguments.getFirst(),
+                "fail", arguments -> {
+                    throw new IllegalStateException(FAILURE);
+                });
     }
 }

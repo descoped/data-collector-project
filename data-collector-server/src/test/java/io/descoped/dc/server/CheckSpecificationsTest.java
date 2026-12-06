@@ -27,7 +27,7 @@ class CheckSpecificationsTest {
     static final String SECRET = "s3cr3t-T0KEN-4711";
     // a valid example, and the wrong specification CI checks in the images too
     static final String VALID = SpecificationTexts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc").toString();
-    static final String WRONG = "src/test/resources/check/wrong-expression.dc";
+    static final String WRONG = "src/test/resources/check/wrong-function.dc";
 
     @TempDir
     Path dir;
@@ -64,14 +64,14 @@ class CheckSpecificationsTest {
     }
 
     @Test
-    void thatAWrongExpressionIsOneLineWithThePathFirst() {
+    void thatAnUnknownFunctionIsOneLineWithThePathFirst() {
         Run run = check(WRONG);
 
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(1, run.lines().size(), run::toString);
-        assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR expression.syntax list (url) ["), run::toString);
-        // the place of the URL
-        assertTrue(run.lines().getFirst().contains("] at " + WRONG + ":4:12: "), run::toString);
+        // the call's ${...} in the URL, at the place of the URL
+        assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR function.unknown list (url) [27-41] at " + WRONG
+                + ":4:12: "), run::toString);
         assertEquals("", run.err());
     }
 
@@ -105,7 +105,7 @@ class CheckSpecificationsTest {
         assertEquals(CheckSpecifications.INVALID, run.status(), run::toString);
         assertEquals(2, run.lines().size(), run::toString);
         assertEquals(VALID + ": valid", run.lines().get(0));
-        assertTrue(run.lines().get(1).startsWith(WRONG + ": ERROR expression.syntax "), run::toString);
+        assertTrue(run.lines().get(1).startsWith(WRONG + ": ERROR function.unknown "), run::toString);
     }
 
     @Test
@@ -167,7 +167,17 @@ class CheckSpecificationsTest {
         String escape = String.valueOf((char) 0x1b);
         String lineSeparator = String.valueOf((char) 0x2028);
         // the characters themselves: the text language has no escape for them
-        Path wrong = file("control.dc", Files.readString(Path.of(WRONG)).replace("${}", "${a " + escape + "[2J" + lineSeparator + " +}"));
+        Path wrong = file("control.dc", """
+                specification control "a query with control characters" {
+                  topic "control"
+
+                  get list "http://localhost/list" {
+                    items jq '.[%s' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """.formatted(escape + "[2J" + lineSeparator));
 
         Run run = check(wrong.toString());
 

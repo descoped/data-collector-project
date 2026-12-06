@@ -3,7 +3,6 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
-import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
@@ -33,7 +32,6 @@ final class Printing {
     static final Trivia NO_TRIVIA = new Trivia(Leading.NONE, List.of(), null);
     static final Name STAND_IN_NAME = new Name(NO_SPAN, "-");
     static final StringLiteral STAND_IN_STRING = new StringLiteral(NO_SPAN, "\"\"", List.of());
-    static final Expression STAND_IN_EXPRESSION = new Expression(NO_SPAN, "${}", "");
     static final RawLiteral STAND_IN_RAW = new RawLiteral(NO_SPAN, "''", "");
 
     // the most characters of a name that a message shows

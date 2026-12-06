@@ -1,0 +1,211 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.value.Values;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * The names a specification makes secret by what they hold, beside those secret by their names
+ * ({@link Masking#isSecret}), and the masking of the run and of each function with them. Secret are:
+ * <ul>
+ *     <li>every header a login gives;</li>
+ *     <li>a parameter of the specification whose default reads a setting ({@code setting 'name'}, also as an argument
+ *     of a call), makes a call of a function, or reads a secret name;</li>
+ *     <li>a parameter of a function that a call gives a value reading a secret name of the caller (a name, or a binding
+ *     of a query), and a {@code var} of an item that reads one: these are secret in their function only, since a
+ *     name of one function is no name of another. A call in an {@code items} or an {@code each}, and a call of a
+ *     feed, count too, until no more names are found;</li>
+ *     <li>a header of the source, a function or a login's request whose value reads a setting, makes a call or reads a
+ *     secret name of its scope.</li>
+ * </ul>
+ * So a value of the configuration, or what a function makes of it, never reaches a log, a message, the health output,
+ * a page mark or a dry run's answer under a name that does not look secret.
+ */
+public final class Secrets {
+
+    private final Masking masking;
+    private final Map<String, Masking> functions;
+
+    private Secrets(Masking masking, Map<String, Masking> functions) {
+        this.masking = masking;
+        this.functions = functions;
+    }
+
+    /**
+     * The secrets of a specification, with the names the configuration makes secret.
+     *
+     * @param configuration the configuration
+     * @param model         the model of the specification
+     * @return the secrets
+     */
+    public static Secrets of(ConfigurationMap configuration, Specification model) {
+        return of(Masking.of(configuration), model);
+    }
+
+    /**
+     * The secrets of a specification, beside the names a masking makes secret.
+     *
+     * @param base  the masking of the names secret by their names
+     * @param model the model of the specification
+     * @return the secrets
+     */
+    static Secrets of(Masking base, Specification model) {
+        Set<String> names = new LinkedHashSet<>(Logins.headerNames(model.logins()));
+        Set<String> parameters = new LinkedHashSet<>();
+        model.parameters().forEach((name, value) -> {
+            if (secret(value, other -> base.isSecret(other) || parameters.contains(other))) {
+                parameters.add(name);
+            }
+        });
+        names.addAll(parameters);
+        Masking everywhere = base.withSecretHeaders(names);
+        Map<String, Set<String>> held = new LinkedHashMap<>();
+        model.functions().keySet().forEach(id -> held.put(id, new LinkedHashSet<>()));
+        boolean found = true;
+        while (found) {
+            found = false;
+            for (Function function : model.functions().values()) {
+                Set<String> own = held.get(function.id());
+                found |= steps(steps(function), name -> everywhere.isSecret(name) || own.contains(name), own, held);
+            }
+        }
+        headers(model.sourceHeaders(), everywhere::isSecret, names);
+        for (Function function : model.functions().values()) {
+            Set<String> own = held.get(function.id());
+            headers(headers(function), name -> everywhere.isSecret(name) || own.contains(name), names);
+        }
+        for (Login login : model.logins()) {
+            for (LoginRequest request : login.requests()) {
+                headers(request.headers(), everywhere::isSecret, names);
+            }
+        }
+        Masking masking = base.withSecretHeaders(names);
+        Map<String, Masking> functions = new LinkedHashMap<>();
+        held.forEach((id, own) -> functions.put(id, masking.withSecretHeaders(own)));
+        return new Secrets(masking, Map.copyOf(functions));
+    }
+
+    /**
+     * The masking of the run: the names secret by their names, and those secret everywhere by what they hold.
+     *
+     * @return the masking
+     */
+    public Masking masking() {
+        return masking;
+    }
+
+    /**
+     * The masking in a function: that of the run, and the names of the function a call or an item made secret.
+     *
+     * @param function the id of the function
+     * @return the masking
+     */
+    public Masking in(String function) {
+        return functions.getOrDefault(Objects.requireNonNull(function, "function"), masking);
+    }
+
+    private static List<Step> steps(Function function) {
+        return switch (function) {
+            case Request request -> request.steps();
+            case Feed feed -> feed.steps();
+        };
+    }
+
+    private static Map<String, List<Value>> headers(Function function) {
+        return switch (function) {
+            case Request request -> request.headers();
+            case Feed feed -> feed.headers();
+        };
+    }
+
+    // the parameters of the called functions, and the variables of the items, that read a secret name; whether one was
+    // found that was not before
+    private static boolean steps(List<Step> steps, Predicate<String> secret, Set<String> own,
+                                 Map<String, Set<String>> held) {
+        boolean found = false;
+        for (Step step : steps) {
+            switch (step) {
+                case Call call -> {
+                    Set<String> target = held.get(call.target());
+                    if (target != null) {
+                        for (Map.Entry<String, Query> argument : call.arguments().entrySet()) {
+                            if (reads(argument.getValue()).stream().anyMatch(secret)) {
+                                found |= target.add(argument.getKey());
+                            }
+                        }
+                    }
+                }
+                case Items items -> {
+                    for (Map.Entry<String, Query> variable : items.variables().entrySet()) {
+                        if (reads(variable.getValue()).stream().anyMatch(secret)) {
+                            found |= own.add(variable.getKey());
+                        }
+                    }
+                    found |= steps(items.steps(), secret, own, held);
+                }
+                case Each each -> found |= steps(each.steps(), secret, own, held);
+                default -> {
+                    // a store and a process step give no name a secret
+                }
+            }
+        }
+        return found;
+    }
+
+    // the names a query reads: a name alone, and the names its bindings give, through its inputs
+    private static Set<String> reads(Query query) {
+        Set<String> names = new LinkedHashSet<>();
+        Query current = query;
+        while (current != null) {
+            Query input = null;
+            switch (current) {
+                case Reference reference -> names.add(reference.name());
+                case LanguageQuery language -> {
+                    language.bindings().values().stream().filter(Objects::nonNull).forEach(names::add);
+                    input = language.input();
+                }
+                default -> {
+                    // the body, an item stream and a literal read no name
+                }
+            }
+            current = input;
+        }
+        return names;
+    }
+
+    private static void headers(Map<String, List<Value>> headers, Predicate<String> secret, Set<String> names) {
+        headers.forEach((name, values) -> {
+            if (values.stream().anyMatch(value -> secret(value, secret))) {
+                names.add(name);
+            }
+        });
+    }
+
+    // a value that reads a setting, makes a call, or reads a secret name
+    private static boolean secret(Value value, Predicate<String> secret) {
+        return Values.readsSetting(value) || !Values.calls(value).isEmpty()
+                || Values.names(value).stream().anyMatch(secret);
+    }
+}

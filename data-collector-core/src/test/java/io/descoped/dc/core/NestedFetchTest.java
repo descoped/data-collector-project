@@ -35,7 +35,7 @@ class NestedFetchTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test/entities?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 items jq '.entities[]' key jq '.id' {
                   store entity
                   call document(id = jq '.id')

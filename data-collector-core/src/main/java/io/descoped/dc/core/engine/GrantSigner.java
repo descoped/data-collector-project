@@ -6,6 +6,7 @@ import com.auth0.jwt.algorithms.Algorithm;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,30 +24,31 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Signs the JWT grant of an identity with the key of its certificate bundle, RS256 (what a closed source receives
- * is kept exactly): the header holds {@code alg} and {@code x5c} (each certificate checked
- * for validity); {@code iss} is the issuer filled in; {@code aud} is the audience as written; then every claim and
- * every field of the identity under its own name, as written, by name; then {@code iat} now, {@code exp} that plus
- * the time to live filled in, and {@code jti} a new random id.
+ * Signs the JWT grant of an identity with the key of its certificate bundle, RS256: the header holds {@code alg} and
+ * {@code x5c} (each certificate checked for validity); every value of the identity is filled in over the names the
+ * signing request sees, as every value is ({@link Values#fill}); {@code iss} is the issuer and {@code aud} the
+ * audience; then every claim and every line of the identity under its own name, by name; then {@code iat} now,
+ * {@code exp} that plus the time to live, and {@code jti} a new random id.
  */
 final class GrantSigner {
 
     private static final Logger LOG = LoggerFactory.getLogger(GrantSigner.class);
     private static final String TIME_TO_LIVE = "timeToLiveInSeconds";
+    private static final String FIELD = "identity.claims.";
 
     private final CertificateFactory certificates;
-    private final Expressions expressions;
+    private final Values values;
 
-    GrantSigner(CertificateFactory certificates, Expressions expressions) {
+    GrantSigner(CertificateFactory certificates, Values values) {
         this.certificates = certificates;
-        this.expressions = expressions;
+        this.values = values;
     }
 
     /**
      * Signs a grant.
      *
      * @param identity  the identity
-     * @param variables the variables its issuer and time to live are filled with
+     * @param variables the names its values are filled with
      * @return the signed grant
      */
     String sign(JwtIdentity identity, Map<String, Object> variables) {
@@ -57,15 +59,15 @@ final class GrantSigner {
         CertificateContext certificate = certificates.getCertificateContext(identity.bundle());
         Algorithm algorithm = Algorithm.RSA256((RSAPublicKey) certificate.keyPair().getPublic(),
                 (RSAPrivateKey) certificate.keyPair().getPrivate());
+        Map<String, String> claims = claims(identity, variables);
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("alg", "RS256");
         header.put("x5c", Arrays.stream(certificate.clientCertificates()).map(GrantSigner::encoded).toList());
         JWTCreator.Builder grant = JWT.create().withHeader(header);
-        grant.withIssuer(expressions.fill(identity.issuer(), variables, "identity.claims.issuer"));
-        grant.withAudience(Expressions.text(identity.audience()));
-        claims(identity).forEach(grant::withClaim);
-        long timeToLive = Long.parseLong(expressions.fill(identity.timeToLive(), variables,
-                "identity.claims." + TIME_TO_LIVE));
+        grant.withIssuer(claims.get("issuer"));
+        grant.withAudience(claims.get("audience"));
+        claims.forEach(grant::withClaim);
+        long timeToLive = Long.parseLong(claims.get(TIME_TO_LIVE));
         Instant now = Instant.now();
         grant.withIssuedAt(now);
         grant.withExpiresAt(now.plusSeconds(timeToLive));
@@ -75,14 +77,14 @@ final class GrantSigner {
         return signed;
     }
 
-    // the claims and the fields of the identity, each as written, sorted by name
-    private static Map<String, String> claims(JwtIdentity identity) {
+    // the claims and the lines of the identity, each filled in, sorted by name
+    private Map<String, String> claims(JwtIdentity identity, Map<String, Object> variables) {
         Map<String, String> claims = new TreeMap<>();
-        identity.claims().forEach((name, value) -> claims.put(name, Expressions.text(value)));
-        claims.put("issuer", Expressions.text(identity.issuer()));
-        claims.put("audience", Expressions.text(identity.audience()));
-        claims.put("scope", Expressions.text(identity.scope()));
-        claims.put(TIME_TO_LIVE, Expressions.text(identity.timeToLive()));
+        claims.put("issuer", values.fill(identity.issuer(), variables, FIELD + "issuer"));
+        claims.put(TIME_TO_LIVE, values.fill(identity.timeToLive(), variables, FIELD + TIME_TO_LIVE));
+        claims.put("audience", values.fill(identity.audience(), variables, FIELD + "audience"));
+        claims.put("scope", values.fill(identity.scope(), variables, FIELD + "scope"));
+        identity.claims().forEach((name, value) -> claims.put(name, values.fill(value, variables, FIELD + name)));
         return claims;
     }
 

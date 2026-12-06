@@ -1,1 +1,1 @@
-5:3 [79-87] syntax.expected: expected a value (a string, ${...}, a whole number, true or false) after '=', found 'identity'
+5:3 [79-87] syntax.expected: expected a value (a string, a whole number, true, false, setting '...' or a call) after '=', found 'identity'

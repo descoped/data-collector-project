@@ -4,7 +4,7 @@ import io.descoped.dc.api.http.Response;
 
 /**
  * The engine of the Data Collector: the worker, the compile of the model of a specification, the engine that runs it,
- * the expression language, the query languages jq, XPath and regex, the HTTP client, client certificates and metrics.
+ * the rules of its values and the functions deployments give, the query languages jq, XPath and regex, the HTTP client, client certificates and metrics.
  */
 module io.descoped.dc.core {
     requires io.descoped.dynamic.config; // the tests, compiled into this module, use it
@@ -32,11 +32,9 @@ module io.descoped.dc.core {
 
     requires com.auth0.jwt;
 
-    requires org.apache.commons.jexl3;
-
     requires io.prometheus.metrics.core;
 
-    uses io.descoped.dc.api.el.ExpressionFunctions;
+    uses io.descoped.dc.api.function.FunctionProvider;
     uses io.descoped.dc.api.observer.EngineObserver;
     uses io.descoped.dc.api.query.QueryLanguage;
 
@@ -58,8 +56,6 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.observer;
     exports io.descoped.dc.core.security;
     exports io.descoped.dc.core.util;
-    // JEXL calls the built-in functions of expressions (cast, convert) reflectively
-    exports io.descoped.dc.core.el to org.apache.commons.jexl3;
 
     // TODO API requires access to Core test scope. Added CircumventIllegalModulePackage to allow package exports and opens.
     exports io.descoped.dc.core.service;

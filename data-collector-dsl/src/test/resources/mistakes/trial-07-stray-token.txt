@@ -1,1 +1,1 @@
-14:3 [357-358] syntax.expected: expected a function (get, post, put, delete, feed) or '}', found ')'
+14:3 [332-333] syntax.expected: expected a function (get, post, put, delete, feed) or '}', found ')'

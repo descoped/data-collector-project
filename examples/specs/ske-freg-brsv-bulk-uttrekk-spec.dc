@@ -6,10 +6,10 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
 
   identity maskinporten jwt {
     bundle   "ske-p12-certs"
-    issuer   ${ENV.'ssb.ske.freg.prod.clientId'}
+    issuer   setting 'ssb.ske.freg.prod.clientId'
     audience "https://maskinporten.no/"
     scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-    ttl      ${ENV.'ssb.jwtGrant.expiration'}
+    ttl      setting 'ssb.jwtGrant.expiration'
   }
 
   auth maskinporten {
@@ -35,7 +35,7 @@ specification SKE-FREG-BRSV-UTTREKK-BATCH "Collect FREG BRSV Bulk Uttrekk" {
       store entry
       call person(id = key)
     }
-    next batch = ${batch + 1}
+    next batch = batch + 1
   }
 
   get person(id) "/personer/arkiv/${id}?part=historikk" {

@@ -131,6 +131,7 @@ class ItemsFanOutTest {
               source "https://source.test" {
                 header accept = "application/xml"
               }
+              parameter none = setting 'none'
 
               %s
 
@@ -153,7 +154,7 @@ class ItemsFanOutTest {
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   call entry()
                 }
-                next from = ${null}
+                next from = none
               }""";
 
     // a case whose pool has more threads than a page has entries (8 for 5), whatever the machine: every entry of the
@@ -216,7 +217,7 @@ class ItemsFanOutTest {
               parameter nextPosition = "1"
 
               feed loop "https://source.test/events?position=${fromPosition}" {
-                start fromPosition = ${nextPosition}
+                start fromPosition = "${nextPosition}"
                 items xpath '/feed/entry' key xpath '/entry/id' {
                   store entry
                 }

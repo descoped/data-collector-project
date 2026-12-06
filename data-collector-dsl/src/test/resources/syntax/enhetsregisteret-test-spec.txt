@@ -1,5 +1,5 @@
-SpecificationFile 0-434 1:1
-  specification Specification 0-433 1:1
+SpecificationFile 0-390 1:1
+  specification Specification 0-389 1:1
     id Name 14-30 1:15 text="Enhetsregisteret" written="Enhetsregisteret"
     name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
       parts
@@ -21,14 +21,16 @@ SpecificationFile 0-434 1:1
               parts
                 TextPart 162-178 5:22 written="application/json" text="application/json"
     functions
-      Feed 187-431 8:3
+      Feed 187-387 8:3
         trivia blankLines=1
         name Name 192-199 8:8 text="enheter" written="enheter"
         parameters []
         url StringLiteral 200-232 8:16 written="\"/enheter/?page=${page}&size=20\""
           parts
             TextPart 201-216 8:17 written="/enheter/?page=" text="/enheter/?page="
-            Expression 216-223 8:32 written="${page}" source="page"
+            Placeholder 216-223 8:32 written="${page}"
+              name Name 218-222 8:34 text="page" written="page"
+              call null
             TextPart 223-231 8:39 written="&size=20" text="&size=20"
         lines []
         paging
@@ -37,18 +39,16 @@ SpecificationFile 0-434 1:1
             value IntegerLiteral 252-253 9:18 written="0" value=0
             url null
             query null
-          Next 350-427 13:5
+          Next 350-383 13:5
             name Name 355-359 13:10 text="page" written="page"
-            query Query 362-427 13:17
+            query Query 362-379 13:17
               terms
-                LanguageTerm 362-400 13:17
+                LanguageTerm 362-379 13:17
                   language Name 362-364 13:17 text="jq" written="jq"
                   text RawLiteral 365-379 13:20 written="'.page.number'" text=".page.number"
                   bindings []
-                  as Name 383-400 13:38 text="currentPageNumber" written="currentPageNumber"
-                ExpressionTerm 403-427 13:58
-                  expression Expression 403-427 13:58 written="${currentPageNumber + 1}" source="currentPageNumber + 1"
-                  as null
+            offset Offset 380-383 13:35 minus=false
+              amount IntegerLiteral 382-383 13:37 written="1" value=1
         steps
           Items 258-345 10:5
             split Query 264-289 10:11
@@ -57,14 +57,12 @@ SpecificationFile 0-434 1:1
                   language Name 264-266 10:11 text="jq" written="jq"
                   text RawLiteral 267-289 10:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
                   bindings []
-                  as null
             key Query 294-319 10:41
               terms
                 LanguageTerm 294-319 10:41
                   language Name 294-296 10:41 text="jq" written="jq"
                   text RawLiteral 297-319 10:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
-                  as null
             variables []
             steps
               Store 328-339 11:7

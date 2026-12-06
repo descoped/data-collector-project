@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Processors are reached by the names their providers register, never by a class name. Expression functions are
- * tested with their engine, in the enhetsregisteret sample (ExpressionFunctionsTest).
+ * tested with their engine, in the enhetsregisteret sample (FunctionsTest).
  */
 class ProvidersTest {
 

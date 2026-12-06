@@ -56,7 +56,7 @@ class WorkerHealthEventsTest {
               parameter nextPosition = "1"
 
               feed page-loop "https://source.test/%1$s/events?position=${fromPosition}&pageSize=10&stopAt=%2$d" {
-                start fromPosition = ${nextPosition}
+                start fromPosition = "${nextPosition}"
                 items jq '.items[]' key jq '.id' {
                   store entry
                 }

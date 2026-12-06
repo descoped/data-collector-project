@@ -1,12 +1,17 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.Token.Kind;
+import io.descoped.dc.dsl.syntax.BooleanLiteral;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
-import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
@@ -19,10 +24,10 @@ import java.util.Set;
 
 /**
  * The modal lexer: it gives one token at a time, when the parser asks for it. The modes are scanning methods: the
- * outer language ({@link #next()}), a string ({@link #string}), which calls the expression mode for each
- * <code>${</code> in it, an expression ({@link #expression}), which counts its braces in a loop and skips its quoted
- * strings, and a raw literal ({@link #raw}). No token spans a line end: a string, raw literal or expression that is
- * not closed on its line is reported at its start and ends at the line end, so the next line is read as it is. A line
+ * outer language ({@link #next()}), a string ({@link #string}), which reads a placeholder for each <code>${</code> in
+ * it ({@link #placeholder}: a name or a call of a function, and its <code>}</code>), and a raw literal
+ * ({@link #raw}). No token spans a line end: a string or raw literal that is not closed on its line is reported at
+ * its start and ends at the line end, so the next line is read as it is. A line
  * ends at <code>\n</code> or <code>\r\n</code>. Comments and blank lines are given to the tokens they stand before
  * or after.
  */
@@ -75,8 +80,7 @@ final class Lexer {
             scanName();
             return Kind.WORD;
         }
-        if (isDigit(c) || c == '-') {
-            // startsToken lets a '-' through only when a digit follows it
+        if (isDigit(c) || (c == '-' && pos + 1 < text.length() && isDigit(text.charAt(pos + 1)))) {
             value = number(start, column);
             return value instanceof DurationLiteral ? Kind.DURATION : Kind.NUMBER;
         }
@@ -89,14 +93,10 @@ final class Lexer {
                 value = raw(start, column);
                 return Kind.RAW;
             }
-            case '$' -> {
-                value = expression(start, column);
-                return Kind.EXPRESSION;
-            }
             case '.' -> {
-                // startsToken lets a '.' through only when a second '.' follows it
-                pos += 2;
-                return Kind.RANGE;
+                boolean range = at(pos + 1, '.');
+                pos += range ? 2 : 1;
+                return range ? Kind.RANGE : Kind.DOT;
             }
             case '<', '>', '!' -> {
                 // startsToken lets a '!' through only when a '=' follows it
@@ -118,6 +118,8 @@ final class Lexer {
             case ')' -> Kind.CLOSE_PAREN;
             case '=' -> Kind.EQUALS;
             case ',' -> Kind.COMMA;
+            case '+' -> Kind.PLUS;
+            case '-' -> Kind.MINUS;
             default -> Kind.PIPE;
         };
     }
@@ -183,9 +185,7 @@ final class Lexer {
 
     private boolean startsToken(int i) {
         char c = text.charAt(i);
-        return isNameStart(c) || isDigit(c) || "\"'{}()=,|<>".indexOf(c) >= 0
-                || (c == '$' && at(i + 1, '{')) || (c == '.' && at(i + 1, '.')) || (c == '!' && at(i + 1, '='))
-                || (c == '-' && i + 1 < text.length() && isDigit(text.charAt(i + 1)));
+        return isNameStart(c) || isDigit(c) || "\"'{}()=,|<>.+-".indexOf(c) >= 0 || (c == '!' && at(i + 1, '='));
     }
 
     // ---- words and numbers
@@ -234,7 +234,7 @@ final class Lexer {
         return new IntegerLiteral(new Span(start, pos, line, column), text.substring(start, pos), amount);
     }
 
-    // ---- the string mode: text, the escapes \" \\ \$ \n \r \t, and expressions
+    // ---- the string mode: text, the escapes \" \\ \$ \n \r \t, and placeholders
 
     private StringLiteral string(int start, int column) {
         pos++;
@@ -251,13 +251,18 @@ final class Lexer {
             if (c == '\\') {
                 escape(cooked);
             } else if (c == '$' && at(pos + 1, '{')) {
-                addText(parts, textStart, cooked);
-                int mark = reporter.attempts();
-                parts.add(expression(pos, pos - lineStart + 1));
-                textStart = pos;
-                if (reporter.attempts() > mark) {
-                    // the expression ran to the line end and is reported; the string is not reported too
-                    return new StringLiteral(new Span(start, pos, line, column), text.substring(start, pos), parts);
+                int placeholderStart = pos;
+                Placeholder placeholder = placeholder(placeholderStart);
+                if (placeholder == null) {
+                    // reported; the rest is read as text
+                    cooked.append("${");
+                    pos = placeholderStart + 2;
+                } else {
+                    pos = placeholderStart;
+                    addText(parts, textStart, cooked);
+                    pos = placeholder.span().end();
+                    parts.add(placeholder);
+                    textStart = pos;
                 }
             } else {
                 cooked.append(c);
@@ -302,50 +307,136 @@ final class Lexer {
         }
     }
 
-    // ---- the expression mode: balanced braces, counted in a loop; ' " ` quote, and hide braces
+    // ---- placeholders: ${name} or ${provider.function(argument, ...)}, read on one line
 
     /**
-     * The expression whose <code>${</code> is at the offset, read as in a string: to its closing brace, or reported
-     * and to the line end. {@link Tokens} uses it to find the expressions of a template, and reads only where the
-     * expression ends: the line and the column of its span are not counted.
+     * The placeholder whose <code>${</code> is at the offset, as in a string; {@code null} when a placeholder does not
+     * start there, which is reported. {@link Tokens} uses it to find the placeholders of a template, and reads only
+     * where one ends.
      */
-    Expression expressionAt(int start) {
+    Placeholder placeholderAt(int start) {
         pos = start;
-        return expression(start, start - lineStart + 1);
+        return placeholder(start);
     }
 
-    private Expression expression(int start, int column) {
-        pos += 2;
-        int depth = 1;
+    // a name or a call and its '}', the position after it; null, reported, when the text there is not one
+    private Placeholder placeholder(int start) {
+        int column = start - lineStart + 1;
+        pos = start + 2;
+        Name name = scanNameNode();
+        CallValue call = null;
+        if (name != null && at(pos, '.')) {
+            pos++;
+            call = callRest(name);
+            name = call == null ? null : name;
+        }
+        if (name == null || !at(pos, '}')) {
+            reporter.error(SyntaxCodes.PLACEHOLDER, start, Math.max(pos, start + 2), line, column,
+                    "a ${ in a string holds one name, or one call of a function, and its }: ${name} or"
+                            + " ${provider.function(...)}");
+            return null;
+        }
+        pos++;
+        return new Placeholder(new Span(start, pos, line, column), text.substring(start, pos),
+                call == null ? name : null, call);
+    }
+
+    // after a provider's name and its '.': the function's name and its arguments, each after ',' and spaces
+    private CallValue callRest(Name provider) {
+        Name function = scanNameNode();
+        if (function == null || !at(pos, '(')) {
+            return null;
+        }
+        pos++;
+        List<CallArgument> arguments = new ArrayList<>();
+        if (!at(pos, ')')) {
+            CallArgument argument = callArgument();
+            if (argument == null) {
+                return null;
+            }
+            arguments.add(argument);
+            while (at(pos, ',')) {
+                pos++;
+                while (at(pos, ' ')) {
+                    pos++;
+                }
+                argument = callArgument();
+                if (argument == null) {
+                    return null;
+                }
+                arguments.add(argument);
+            }
+        }
+        if (!at(pos, ')')) {
+            return null;
+        }
+        pos++;
+        return new CallValue(new Span(provider.span().start(), pos, line, provider.span().column()), provider, function,
+                arguments);
+    }
+
+    // an argument of a call in a string: a name, a raw literal, a whole number, true, false or a setting
+    private CallArgument callArgument() {
+        int start = pos;
+        if (at(pos, '\'')) {
+            return placeholderRaw();
+        }
+        if (at(pos, '-') || (pos < text.length() && isDigit(text.charAt(pos)))) {
+            pos++;
+            while (pos < text.length() && isDigit(text.charAt(pos))) {
+                pos++;
+            }
+            String written = text.substring(start, pos);
+            if (written.equals("-")) {
+                return null;
+            }
+            try {
+                return new IntegerLiteral(span(start), written, Long.parseLong(written));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        Name name = scanNameNode();
+        if (name == null) {
+            return null;
+        }
+        if (name.text().equals("true") || name.text().equals("false")) {
+            return new BooleanLiteral(name.span(), name.text().equals("true"));
+        }
+        if (name.text().equals("setting") && at(pos, ' ')) {
+            while (at(pos, ' ')) {
+                pos++;
+            }
+            RawLiteral setting = at(pos, '\'') ? placeholderRaw() : null;
+            return setting == null ? null : new SettingValue(span(start), setting);
+        }
+        return name;
+    }
+
+    // a raw literal in a placeholder: null when it is not closed on its line, which the placeholder reports
+    private RawLiteral placeholderRaw() {
+        int start = pos;
+        pos++;
+        StringBuilder cooked = new StringBuilder();
         while (!atLineEnd(pos)) {
             char c = text.charAt(pos);
-            if (c == '"' || c == '\'' || c == '`') {
-                skipQuoted(c);
-                continue;
+            if (c == '\'' && !at(pos + 1, '\'')) {
+                pos++;
+                return new RawLiteral(span(start), text.substring(start, pos), cooked.toString());
             }
-            pos++;
-            if (c == '{') {
-                depth++;
-            } else if (c == '}' && --depth == 0) {
-                return new Expression(new Span(start, pos, line, column), text.substring(start, pos),
-                        text.substring(start + 2, pos - 1));
-            }
+            cooked.append(c);
+            pos += c == '\'' ? 2 : 1;
         }
-        report(SyntaxCodes.UNCLOSED_EXPRESSION, start, "unclosed ${: the } that ends the expression"
-                + MISSING_BEFORE_LINE_END);
-        return new Expression(new Span(start, pos, line, column), text.substring(start, pos),
-                text.substring(start + 2, pos));
+        return null;
     }
 
-    /** A quoted string in an expression: a backslash escapes the next character; it ends at its quote or line end. */
-    private void skipQuoted(char quote) {
-        pos++;
-        while (!atLineEnd(pos) && text.charAt(pos) != quote) {
-            pos += text.charAt(pos) == '\\' && !atLineEnd(pos + 1) ? 2 : 1;
+    private Name scanNameNode() {
+        int start = pos;
+        if (pos >= text.length() || !isNameStart(text.charAt(pos))) {
+            return null;
         }
-        if (!atLineEnd(pos)) {
-            pos++;
-        }
+        scanName();
+        return new Name(span(start), text.substring(start, pos));
     }
 
     // ---- the raw mode: nothing is an escape but '' for a quote

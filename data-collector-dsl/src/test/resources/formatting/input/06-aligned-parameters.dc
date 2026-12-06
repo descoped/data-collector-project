@@ -3,7 +3,7 @@ specification PARAMETERS "Aligned parameters" {
   parameter a = "1"
   parameter longer = "2"
   parameter none = ""
-  parameter b = ${b}
+  parameter b = "${b}"
 
   parameter after-a-blank-line = "3"
   parameter c = "4"

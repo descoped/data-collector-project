@@ -68,7 +68,7 @@ class BaselineTest {
                   parameter nextPosition = 1
 
                   feed loop "%s" {
-                    start fromPosition = ${nextPosition}
+                    start fromPosition = "${nextPosition}"
                     items xpath '/feed/entry' key xpath '/entry/id' {
                       store entry
                     }

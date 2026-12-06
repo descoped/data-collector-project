@@ -2,11 +2,12 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.Token.Kind;
 import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
-import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Store;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The lexical rules of the language, each, and the readings the parser trial chose where the draft was silent, which
  * the rules now state: keywords are contextual (1), {@code body}, {@code json-items} and {@code xml-items} as a term
- * are never a language (2), no token spans a line end (4), the escapes of a string (5), quotes in an expression (6),
+ * are never a language (2), no token spans a line end (4), the escapes of a string (5), a <code>${</code> in a string (6),
  * ASCII letters and a trailing {@code -} in a name (7), the units of a duration and {@code 200..206} (8), {@code //}
  * in a literal is not a comment (9). Readings 10 to 13 are about the grammar and are in {@link GrammarTest} and
  * {@link MistakesTest}; reading 3 is gone, since bindings are now written in braces.
@@ -44,9 +45,9 @@ class LexerTest {
     }
 
     @Test
-    void doubleSlashInAStringARawLiteralOrAnExpressionIsNotAComment() {
-        List<Token> tokens = tokens("\"http://a\" 'x//y' ${'//' + b} // the comment");
-        assertEquals(List.of(Kind.STRING, Kind.RAW, Kind.EXPRESSION), kinds(tokens));
+    void doubleSlashInAStringOrARawLiteralIsNotAComment() {
+        List<Token> tokens = tokens("\"http://a\" 'x//y' \"${f.g('//')}\" // the comment");
+        assertEquals(List.of(Kind.STRING, Kind.RAW, Kind.STRING), kinds(tokens));
         assertEquals("// the comment", tokens.get(2).trailing().text());
     }
 
@@ -82,14 +83,15 @@ class LexerTest {
     // ---- strings
 
     @Test
-    void aStringIsTextWithExpressionsInIt() {
-        StringLiteral string = string("\"Bearer ${accessToken} and ${a + b}!\"");
+    void aStringIsTextWithNamesAndCallsInIt() {
+        StringLiteral string = string("\"Bearer ${accessToken} and ${sign.hmac(a, 'x', -2, true, setting 'k')}!\"");
         List<String> parts = string.parts().stream().map(part -> switch (part) {
             case TextPart text -> "text " + text.text();
-            case Expression expression -> "expression " + expression.source();
+            case Placeholder placeholder when placeholder.name() != null -> "name " + placeholder.name().text();
+            case Placeholder placeholder -> "call " + placeholder.call().provider().text() + "."
+                    + placeholder.call().function().text() + " " + placeholder.call().arguments().size();
         }).toList();
-        assertEquals(List.of("text Bearer ", "expression accessToken", "text  and ", "expression a + b", "text !"),
-                parts);
+        assertEquals(List.of("text Bearer ", "name accessToken", "text  and ", "call sign.hmac 5", "text !"), parts);
     }
 
     @Test
@@ -143,27 +145,27 @@ class LexerTest {
     }
 
     @Test
-    void aQuoteInsideAnExpressionInAStringBelongsToTheExpression() {
-        StringLiteral string = string("\"${a == \"}\" ? 'x' : \"y\"} end\"");
-        Expression expression = assertInstanceOf(Expression.class, string.parts().getFirst());
-        assertEquals("a == \"}\" ? 'x' : \"y\"", expression.source());
+    void aBraceOrAQuoteInARawArgumentOfACallBelongsToTheArgument() {
+        StringLiteral string = string("\"${f.g('}\" ''')} end\"");
+        CallValue call = assertInstanceOf(Placeholder.class, string.parts().getFirst()).call();
+        assertEquals("}\" '", assertInstanceOf(RawLiteral.class, call.arguments().getFirst()).text());
         assertEquals(" end", ((TextPart) string.parts().get(1)).text());
     }
 
-    // ---- expressions
+    // ---- placeholders
 
+    // a ${ holds one name or one call and its }; anything else is a mistake at the ${, and the rest is text
     @Test
-    void anExpressionIsOneTokenWithBalancedBraces() {
-        Expression expression = expression("${ {'a': {'b': 1}}.a.b }");
-        assertEquals(" {'a': {'b': 1}}.a.b ", expression.source());
-        assertEquals("${ {'a': {'b': 1}}.a.b }", expression.written());
-    }
-
-    @Test
-    void quotedStringsInAnExpressionHideBraces() {
-        assertEquals("p == '}' ? null : p", expression("${p == '}' ? null : p}").source());
-        assertEquals("\"{\" + `}` + 'a\\'}'", expression("${\"{\" + `}` + 'a\\'}'}").source());
-        assertEquals("ENV.'ssb.altinn.appId'", expression("${ENV.'ssb.altinn.appId'}").source());
+    void aPlaceholderHoldsANameOrACall() {
+        for (String wrong : List.of("${}", "${ a}", "${a }", "${a + 1}", "${a.b}", "${a.b(c d)}", "${a.b(c ,d)}",
+                "${a.b(f.g())}", "${a.b(c,)}", "${a")) {
+            ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" { topic \"" + wrong
+                    + "\" get f \"u\" {} }");
+            assertEquals(List.of(SyntaxCodes.PLACEHOLDER), codes(result), wrong);
+            assertEquals(29, result.diagnostics().getFirst().span().start(), wrong);
+        }
+        assertEquals(List.of(), codes(SpecificationParser.parse("test.dc",
+                "specification S \"s\" { topic \"${a}${b.c()}${b.c(d, 'e', 1, false, setting 'f')}\" get f \"u\" {} }")));
     }
 
     // ---- raw literals
@@ -202,16 +204,18 @@ class LexerTest {
         }
     }
 
-    // a '-' is a number's only when a digit follows it; in a name it is part of the name, and alone it starts no
-    // token
+    // a '-' is a number's only when a digit follows it; in a name it is part of the name, and alone it is the sign of
+    // a next's offset, which no value starts with
     @Test
     void aMinusStartsANumberOnlyBeforeADigit() {
         assertEquals(List.of(Kind.WORD), kinds(tokens("a-1")));
         assertEquals(List.of(Kind.WORD, Kind.NUMBER), kinds(tokens("a -1")));
+        assertEquals(List.of(Kind.WORD, Kind.MINUS, Kind.NUMBER), kinds(tokens("a - 1")));
         ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  parameter a = - 1\n"
                 + "  get f \"u\" {}\n}");
-        assertEquals(SyntaxCodes.UNEXPECTED_CHARACTER, result.diagnostics().getFirst().code());
-        assertEquals("unexpected character '-'", result.diagnostics().getFirst().message());
+        assertEquals(SyntaxCodes.EXPECTED, result.diagnostics().getFirst().code());
+        assertTrue(result.diagnostics().getFirst().message().endsWith(", found '-'"),
+                result.diagnostics().getFirst().message());
     }
 
     @Test
@@ -237,7 +241,7 @@ class LexerTest {
 
     @Test
     void noTokenSpansALineEnd() {
-        for (String unclosed : List.of("\"text", "'query", "${a + {b}", "\"text ${a")) {
+        for (String unclosed : List.of("\"text", "'query", "\"text ${a")) {
             List<Token> tokens = tokens(unclosed + "\nnext");
             assertEquals(2, tokens.size(), unclosed);
             assertTrue(tokens.getFirst().broken(), unclosed);
@@ -323,10 +327,6 @@ class LexerTest {
 
     private static StringLiteral string(String text) {
         return (StringLiteral) tokens(text).getFirst().value();
-    }
-
-    private static Expression expression(String text) {
-        return (Expression) tokens(text).getFirst().value();
     }
 
     private static RawLiteral raw(String text) {

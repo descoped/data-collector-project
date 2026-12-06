@@ -1,1 +1,1 @@
-25:15 [601-602] syntax.unexpected-character: unexpected character '.'
+25:15 [578-579] syntax.expected: expected a request line (header, auth, body, part, retry, accept), a step (call, items, each, store, process) or '}', found '.'

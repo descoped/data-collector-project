@@ -3,9 +3,9 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
-import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Step;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -201,10 +201,10 @@ class FormatterTest {
                     .append("    header Authorization = \"Bearer ${accessToken}\"\n")
                     .append("    start page = 1\n")
                     .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
-                    .append("      store entry with {\n        index = ${").append(i).append("}\n      }\n")
+                    .append("      store entry with {\n        index = ").append(i).append("\n      }\n")
                     .append("      call f").append(i + 1).append("(\n        id = jq '.id',\n        all = body\n")
                     .append("      )\n")
-                    .append("    }\n    next page = jq '.next' as n | ${n + 1}\n  }\n\n");
+                    .append("    }\n    next page = jq '.next' + 1\n  }\n\n");
         }
         text.setLength(text.length() - 1);
         String large = text.append("}\n").toString();

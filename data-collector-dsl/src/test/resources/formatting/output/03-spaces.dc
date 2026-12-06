@@ -7,7 +7,7 @@ specification SPACES "Spaces" {
 
   get page(x, y) "u" {
     accept 200, 202..206 when jq '.s' is "ok", "done"
-    call loop(a = jq '.a' with { x, y = z } as b | ${b}, x)
+    call loop(a = jq '.a' with { x, y = z } | jq '.b', x)
     call none()
     process "p" yields a, b
   }

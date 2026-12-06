@@ -14,11 +14,11 @@ specification MISTAKE "Mistakes" {
     items jq '.items[]' key jq '.id' {
       var name = jq '.name'
       store entry with {
-        name = ${name}
+        name = "${name}"
       }
       call detail(id = jq '.id')
     }
-    next fromPage = jq '.page' as p | ${cast.toLong(p) + 1}
+    next fromPage = jq '.page' + 1
   }
 
   get detail "${baseURL}/items/${id}" {

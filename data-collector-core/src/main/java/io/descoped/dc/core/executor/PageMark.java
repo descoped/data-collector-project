@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.core.el.ValueText;
+import io.descoped.dc.core.value.ValueText;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -28,11 +28,10 @@ import java.util.TreeMap;
  * text a text. A later run starts the feed from {@code next}, or, when the feed ended at the page, from the page
  * itself, which an earlier run then committed.
  * <p>
- * Exactly these count in {@code values}, read from the texts of the feed's URL and of its own headers: each variable
- * they read, by its name and its text, or as unset; and each key of {@code ENV} they read, by its key and its value
- * ({@code ENV[name]} and a method of {@code ENV} read every key). Left out are the paging value; a header whose name
- * is secret, with all it reads; and a variable or a key whose name is secret
- * ({@link io.descoped.dc.api.security.Masking#isSecret}, which holds for every header a login gives). So no digest of
+ * Exactly these count in {@code values}: each parameter of the feed, by its name and its text, or as unset. Left out
+ * are the paging value; a parameter a header whose name is secret reads; and a parameter whose name is secret
+ * ({@link io.descoped.dc.api.security.Masking#isSecret}, which holds for every header a login gives and every
+ * parameter whose default reads a setting). A setting does not count. So no digest of
  * a secret is written to the stream, and a new key or token does not start the feed over. The specification's and
  * the worker's headers do not count.
  *

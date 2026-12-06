@@ -7,8 +7,8 @@ package io.descoped.dc.core.compile;
 public final class VariableCodes {
 
     /**
-     * A name is read where it is not seen: by an expression of a template or a value, a binding of a query or a name
-     * alone (an argument of a call); also a {@code next} or a {@code stop} of a feed that reads a value no page has. A
+     * A name is read where it is not seen: by a text or a call of a function, a binding of a query or a name alone (an
+     * argument of a call); also a {@code next} or a {@code stop} of a feed that reads a value no page has. A
      * function sees the parameters of the specification and its own, its paging value in a feed, and the key and the
      * variables of an item; nothing of its caller.
      */

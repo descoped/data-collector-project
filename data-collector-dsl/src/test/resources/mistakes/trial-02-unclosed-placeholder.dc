@@ -1,0 +1,18 @@
+specification MISTAKE "Mistakes" {
+  topic "mistakes"
+
+  parameter baseURL = "https://example.org/api"
+
+  feed page "${baseURL}/items?page=${fromPage}" {
+    header Authorization = "Bearer ${accessToken}"
+    start fromPage = 1
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next fromPage = jq '.page' + 1
+  }
+
+  get detail "${baseURL}/items/${key" {
+    store detail
+  }
+}

@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Feed;
+import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Store;
@@ -128,7 +128,7 @@ class RecoveryTest {
                   get page "u" {
                     items body key body {
                       store entry with {
-                        a ${a}
+                        a "${a}"
                         "b c" = "b"
                         get = "g"
                       }

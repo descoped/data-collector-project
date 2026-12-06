@@ -50,18 +50,20 @@ public class MoveItDeleteTest {
 
     /**
      * One file uploaded to the MoveIt test folder: an access token, the folder's id, then the file as a multipart form
-     * part. The blanks are the file's name and its content, each written as a string: a part is sent as written, its
-     * expressions are not filled.
+     * part. The blanks are the file's name and its content, each written as a string, which a part fills in as every
+     * value is.
      */
     static final String UPLOAD = """
             specification MOVEIT-UPLOAD-FILE "MoveIt upload file" {
               topic "moveit-test-upload"
 
-              parameter baseURL    = ${ENV.'moveIt.server.url'}
+              parameter baseURL    = setting 'moveIt.server.url'
               parameter rootFolder = "/Home/moveitapi"
+              parameter username   = setting 'moveIt.server.username'
+              parameter password   = setting 'moveIt.server.password'
 
               post authorize "${baseURL}/api/v1/token" {
-                body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+                body text "grant_type=password&username=${username}&password=${password}"
                 call find-root-folder(accessToken = jq '.access_token')
               }
 

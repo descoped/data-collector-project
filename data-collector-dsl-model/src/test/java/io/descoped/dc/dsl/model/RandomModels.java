@@ -5,11 +5,11 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.FunctionArgument;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -27,6 +27,7 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -59,7 +60,7 @@ import java.util.stream.Stream;
  * from a small set of names of the language (many of them words of the grammar, which are names too), names of
  * headers, claims, parts and state entries that only a string holds (with <code>.</code>, <code>[]</code>,
  * <code>/</code>, <code>:</code>, a space, non-ASCII letters) and the words that start a function, and texts from an
- * alphabet with what a string, a raw literal and an expression must escape or count: quotes, backslashes,
+ * alphabet with what a string and a raw literal must escape or count: quotes, backslashes,
  * <code>$</code>, braces, <code>|</code>, non-ASCII letters, a tab and a carriage return alone, and in the text of a
  * string a line feed too. The same seed gives the same model.
  */
@@ -75,13 +76,10 @@ final class RandomModels {
     private static final List<String> STRING_NAMES = Stream.concat(NAMES.stream(), Stream.of("post", "put",
             "delete", "X-Api.Version", "file[]", "https://example.org/role", "a b", " lead", "\u00e6\u00f8\u00e5",
             "\u4e2d", "x:y/z", "q\"\\${x}", "1a")).toList();
-    // the characters of a raw literal and of a quoted string in an expression: a lone carriage return is no line end
+    // the characters of a raw literal: a lone carriage return is no line end
     private static final String CHARACTERS = "ab Z0\"\\'$${}{}|/:.,\u00e6\u00f8\u00e5\u00e9\u4e2d\t\r";
     // the characters of a string's text, which holds a line break as an escape
     private static final String TEXT_CHARACTERS = CHARACTERS + "\n";
-    // the characters of an expression outside its quotes and braces
-    private static final String EXPRESSION_CHARACTERS = "ab1 +-.:?!$|\\\u00e6";
-    private static final String QUOTES = "'\"`";
     private static final int STEP_DEPTH = 3;
 
     private final Random random;
@@ -148,7 +146,7 @@ final class RandomModels {
                     next.add(value);
                 }
             }
-            requests.add(new LoginRequest(Method.values()[random.nextInt(Method.values().length)], value(),
+            requests.add(new LoginRequest(Method.values()[random.nextInt(Method.values().length)], loginUrl(),
                     headers(), optional(this::body), optional(this::retry), accept, next, optional(this::query)));
         }
         Map<String, List<Value>> headers = headers();
@@ -181,7 +179,7 @@ final class RandomModels {
         Stop stop = random.nextBoolean() ? null
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::name), headers(), optional(this::retry), accept, start, steps(0),
-                new Next(random.nextInt(5) == 0 ? name() : paging, query()), stop);
+                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
     }
 
     private Map<String, List<Value>> headers() {
@@ -285,13 +283,14 @@ final class RandomModels {
     }
 
     private Store store() {
-        Value key = switch (random.nextInt(5)) {
+        Value key = switch (random.nextInt(6)) {
             case 0 -> new Template(name());
             // a name the text reads as a boolean: written as a string
             case 1 -> new Template(random.nextBoolean() ? "true" : "false");
             case 2 -> template();
             case 3 -> literal();
-            default -> expression();
+            case 4 -> setting();
+            default -> functionCall();
         };
         Map<String, Value> state = new LinkedHashMap<>();
         for (String name : distinctStringNames(random.nextInt(3))) {
@@ -308,7 +307,16 @@ final class RandomModels {
         }
         String name = free.get(random.nextInt(free.size()));
         nextNames.add(name);
-        return new Next(name, query());
+        return new Next(name, query(), add());
+    }
+
+    // the whole number a next adds: none, a small one, or the largest the text writes after '+' or '-'
+    private long add() {
+        return switch (random.nextInt(4)) {
+            case 0, 1 -> 0;
+            case 2 -> random.nextInt(21) - 10;
+            default -> random.nextBoolean() ? Long.MAX_VALUE : -Long.MAX_VALUE;
+        };
     }
 
     // ---- queries: a pipeline of one to four terms
@@ -318,14 +326,17 @@ final class RandomModels {
             // a name alone is a query of its own, never the input of another
             return new Reference(nameTerm());
         }
-        Query query = switch (random.nextInt(5)) {
+        if (random.nextInt(8) == 0) {
+            // and so is a whole number or a boolean
+            return literal();
+        }
+        Query query = switch (random.nextInt(4)) {
             case 0 -> new ResponseBody();
             case 1 -> new StreamItems(random.nextBoolean() ? StreamFormat.JSON : StreamFormat.XML);
-            case 2 -> new Eval(null, null, expression());
             default -> language(null);
         };
         for (int i = random.nextInt(4); i > 0; i--) {
-            query = random.nextBoolean() ? language(query) : new Eval(query, name(), expression());
+            query = language(query);
         }
         return query;
     }
@@ -342,9 +353,10 @@ final class RandomModels {
     // ---- values and texts
 
     private Value value() {
-        return switch (random.nextInt(5)) {
+        return switch (random.nextInt(6)) {
             case 0, 1 -> template();
-            case 2, 3 -> expression();
+            case 2 -> setting();
+            case 3 -> functionCall();
             default -> literal();
         };
     }
@@ -359,21 +371,22 @@ final class RandomModels {
         });
     }
 
+    // text with names and calls in it, each written ${...}
     private Template template() {
         StringBuilder text = new StringBuilder();
-        boolean expression = random.nextBoolean();
+        boolean placeholder = random.nextBoolean();
         for (int i = random.nextInt(4); i > 0; i--) {
-            if (expression) {
-                text.append("${").append(expressionSource(0)).append('}');
+            if (placeholder) {
+                text.append("${").append(random.nextBoolean() ? name() : functionCall().text()).append('}');
             } else {
                 text.append(templateText());
             }
-            expression = !expression;
+            placeholder = !placeholder;
         }
         return new Template(text.toString());
     }
 
-    // text between the expressions of a template: no '${' in it, since each '${' of a template starts one
+    // text between the placeholders of a template: no '${' in it, since each '${' of a template starts one
     private String templateText() {
         StringBuilder text = new StringBuilder();
         for (int i = random.nextInt(8); i > 0; i--) {
@@ -385,34 +398,42 @@ final class RandomModels {
         return text.toString();
     }
 
-    private Expression expression() {
-        return new Expression(expressionSource(0));
+    // the URL of a request of a login: never a call, which the text cannot write there
+    private Value loginUrl() {
+        Value url = value();
+        return url instanceof FunctionCall ? template() : url;
     }
 
-    // an expression whose braces balance and whose quotes close, with braces and escaped quotes inside its quotes
-    private String expressionSource(int depth) {
-        StringBuilder source = new StringBuilder();
-        for (int i = random.nextInt(5); i > 0; i--) {
-            switch (random.nextInt(depth < 2 ? 4 : 3)) {
-                case 0, 1 -> source.append(text(EXPRESSION_CHARACTERS, 4));
-                case 2 -> quoted(source);
-                default -> source.append('{').append(expressionSource(depth + 1)).append('}');
-            }
+    // a setting, of a name a raw literal holds
+    private Setting setting() {
+        String name = rawText();
+        return new Setting(name.isBlank() ? "s" + name : name);
+    }
+
+    // a call of a function, its arguments names, texts, whole numbers, booleans and settings
+    private FunctionCall functionCall() {
+        List<FunctionArgument> arguments = new ArrayList<>();
+        for (int i = random.nextInt(4); i > 0; i--) {
+            arguments.add(switch (random.nextInt(5)) {
+                case 0 -> new Reference(name());
+                case 1 -> new Template(rawText());
+                case 2 -> setting();
+                default -> literal();
+            });
         }
-        return source.toString();
+        return new FunctionCall(name(), name(), arguments);
     }
 
-    private void quoted(StringBuilder source) {
-        char quote = QUOTES.charAt(random.nextInt(QUOTES.length()));
-        source.append(quote);
-        for (int i = random.nextInt(6); i > 0; i--) {
+    // the text of a raw literal: no '${' in it, which a text argument of a call cannot hold
+    private String rawText() {
+        StringBuilder text = new StringBuilder();
+        for (int i = random.nextInt(8); i > 0; i--) {
             char c = CHARACTERS.charAt(random.nextInt(CHARACTERS.length()));
-            if (c == quote || c == '\\') {
-                source.append('\\');
+            if (c != '{' || text.isEmpty() || text.charAt(text.length() - 1) != '$') {
+                text.append(c);
             }
-            source.append(c);
         }
-        source.append(quote);
+        return text.toString();
     }
 
     // plain text, with '${' in it at times; not blank when it must hold a name

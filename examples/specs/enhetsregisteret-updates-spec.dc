@@ -12,7 +12,7 @@ specification ENHETSREGISTERET-UPDATE "Collect Enhetsregiseret Updates" {
       store entry
       call event(url = jq '._links.enhet.href')
     }
-    next id = jq '._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid' as lastUpdateId | ${lastUpdateId + 1}
+    next id = jq '._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid' + 1
   }
 
   get event(url) "${url}" {

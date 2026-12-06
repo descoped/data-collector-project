@@ -89,7 +89,7 @@ class DefectPinsTest {
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
-                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' + 1
               }
             }
             """;

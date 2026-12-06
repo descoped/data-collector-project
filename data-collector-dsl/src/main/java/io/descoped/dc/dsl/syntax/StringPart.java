@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl.syntax;
 
 /**
- * A part of a string: text or an expression.
+ * A part of a string: text, or a name or a call (a placeholder).
  */
-public sealed interface StringPart extends SyntaxNode permits TextPart, Expression {
+public sealed interface StringPart extends SyntaxNode permits TextPart, Placeholder {
 }

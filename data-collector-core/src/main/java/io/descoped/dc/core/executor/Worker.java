@@ -4,31 +4,31 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Headers;
+import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.services.ObjectCreator;
 import io.descoped.dc.api.services.Services;
-import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
-import io.descoped.dc.core.el.CompiledTexts;
-import io.descoped.dc.core.el.EvaluationException;
+import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
-import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.observer.EngineObservers;
+import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.util.OwnThread;
+import io.descoped.dc.core.value.EvaluationException;
+import io.descoped.dc.core.value.Values;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,9 +37,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -133,7 +133,7 @@ public class Worker {
      *
      * @param model         the model of the specification
      * @param parameters    the values given for its parameters, as text
-     * @param configuration the configuration, which an expression reads as {@code ENV}
+     * @param configuration the configuration, whose keys under {@code spec.} the settings of the specification read
      * @return the topic, a topic name
      * @throws PlanException      when the check finds an error in the model
      * @throws ParameterException when the default of a parameter cannot be evaluated, or the topic filled in is null
@@ -144,17 +144,15 @@ public class Worker {
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }
-        CompiledTexts texts = check.compiledModel().texts();
-        ConfigurationMap configurationMap = new ConfigurationMap(new LinkedHashMap<>(configuration));
-        return filledTopic(model, texts, configurationMap, parameterValues(model, texts, configurationMap, parameters));
+        Values values = Values.of(new ConfigurationMap(new LinkedHashMap<>(configuration)));
+        return filledTopic(model, values, parameterValues(model, values, parameters));
     }
 
     // the values of the parameters: those given, read as the types of their defaults, and the others' defaults, each
     // evaluated once
-    static Map<String, Object> parameterValues(Specification model, CompiledTexts texts,
-                                               ConfigurationMap configuration, Map<String, String> given) {
+    static Map<String, Object> parameterValues(Specification model, Values values, Map<String, String> given) {
         try {
-            return ModelEngine.parameters(model, texts, configuration, WorkerBuilder.typed(model, given));
+            return ModelEngine.parameters(model, values, WorkerBuilder.typed(model, given));
         } catch (EvaluationException e) {
             throw new ParameterException(e.getMessage(), e);
         }
@@ -162,11 +160,10 @@ public class Worker {
 
     // the specification's topic filled in with the values of the parameters, which must make a topic name; the
     // message does not show it
-    static String filledTopic(Specification model, CompiledTexts texts, ConfigurationMap configuration,
-                              Map<String, Object> values) {
+    static String filledTopic(Specification model, Values values, Map<String, Object> parameters) {
         String topic;
         try {
-            topic = ModelEngine.topic(model, texts, configuration, values);
+            topic = ModelEngine.topic(model, values, parameters);
         } catch (EvaluationException e) {
             throw new ParameterException(e.getMessage(), e);
         }
@@ -322,7 +319,7 @@ public class Worker {
             engine.runStarted(workerEvent());
 
             // rawdata-client 3.2 (G1): a topic's last message is exact once a producer of it exists, also after a crash,
-            // so the producers are opened before the worker or the specification's expressions read what is committed
+            // so the producers are opened before the worker or the specification's values read what is committed
             openTopics();
 
             // what an earlier run of the topic committed is never written again (#71)
@@ -749,7 +746,6 @@ public class Worker {
                 throw new PlanException(check.diagnostics());
             }
             CompiledModel compiled = check.compiledModel();
-            services.register(CompiledTexts.class, compiled.texts());
             services.register(CompiledQueries.class, compiled.queries());
 
             services.register(ProcessorRegistry.class,
@@ -766,9 +762,9 @@ public class Worker {
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)
-            Map<String, Object> values = parameterValues(model, compiled.texts(), configurationMap, parameters);
-            String runTopic = topicName != null ? topicName
-                    : filledTopic(model, compiled.texts(), configurationMap, values);
+            Values read = Values.of(configurationMap);
+            Map<String, Object> values = parameterValues(model, read, parameters);
+            String runTopic = topicName != null ? topicName : filledTopic(model, read, values);
 
             boolean madeContentStore = contentStore();
 
@@ -785,7 +781,7 @@ public class Worker {
             Integer ahead = readAhead != null ? readAhead : taskNumber(configured, TASK_READ_AHEAD, 0);
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
-                    services.get(Client.class), configurationMap, compiled.texts(), compiled.queries(),
+                    services.get(Client.class), configurationMap, read, compiled.queries(),
                     services.get(CertificateFactory.class), values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE);

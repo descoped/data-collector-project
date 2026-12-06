@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * Pins of a signed body, as a closed source (Maskinporten) receives it: the body with the grant in it, and the grant's
  * header and claims, decoded (inventory F9, X6, X8; section 5: `body text sign`, and an identity whose audience and
- * scope are expressions, which no example has). JwtGrantPinTest pins the grant against the simulated Maskinporten
+ * scope read names, which no example has). JwtGrantPinTest pins the grant against the simulated Maskinporten
  * with literal values; these runs are from text, against the scripted source, which keeps the bytes.
  *
  * The bundle is made by TestCertificates in a directory the case gives the worker, as the server gives its
@@ -48,9 +48,9 @@ class SigningPinsTest {
     static final String JTI = "jti";
     static final String ASSERTION = "assertion=";
     static final String GRANT_TYPE = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&client=client one&" + ASSERTION;
-    static final String CLIENT_ID = "${clientId}";
+    static final String CLIENT_ID = "client one";
 
-    // an identity whose audience is an expression and whose scope and claim are templates, and a POST of a grant;
+    // an identity whose audience, scope and claim read names, and a POST of a grant;
     // the blank is the body's encoding, form or text
     static final String SPECIFICATION = """
             specification signing "a signed grant" {
@@ -60,7 +60,7 @@ class SigningPinsTest {
               identity grant jwt {
                 bundle   "test-certs"
                 issuer   "${clientId}"
-                audience ${aud}
+                audience "${aud}"
                 scope    "scope:${clientId}"
                 ttl      "30"
                 claim resource = "https://resource.example/${clientId}"
@@ -138,15 +138,15 @@ class SigningPinsTest {
     }
 
     // X8, F9: the grant's header is alg, x5c (the bundle's certificate) and typ, in that order. Its claims, in this
-    // order: iss, the issuer filled in; aud, the audience as written, an expression not evaluated; then every field
-    // of the identity again under its own name, as written (audience, issuer, scope, timeToLiveInSeconds), with the
-    // claims, as written too, sorted by name among them; then iat (now), exp (iat plus the time to live) and jti (a
-    // random UUID). The scope is sent only as the claim scope, not filled in. The signature is RS256 with the bundle's
-    // key
+    // order: iss, the issuer filled in; aud, the audience filled in; then every field of the identity again under its
+    // own name, filled in as every value is (audience, issuer, scope, timeToLiveInSeconds), with the claims, filled in
+    // too, sorted by name among them; then iat (now), exp (iat plus the time to live) and jti (a random UUID). The
+    // scope is sent only as the claim scope. The signature is RS256 with the bundle's key (before, every field but the
+    // issuer went out as written: finding N10)
     @Test
     @Tag("odd")
     @Timeout(60)
-    void thatTheGrantSendsTheIssuerFilledInAndEveryOtherFieldAsWritten() throws Exception {
+    void thatTheGrantSendsEveryFieldOfTheIdentityFilledIn() throws Exception {
         long before = Instant.now().getEpochSecond();
         String[] token = token(grant("form")).split(DOT);
         long after = Instant.now().getEpochSecond();
@@ -161,11 +161,11 @@ class SigningPinsTest {
         assertEquals(List.of("iss", "aud", "audience", "issuer", "resource", "scope", "timeToLiveInSeconds", "iat", "exp", JTI),
                 List.copyOf(claims.keySet()));
         assertEquals("client one", claims.get("iss"));
-        assertEquals("${aud}", claims.get("aud"), "the audience is not evaluated");
-        assertEquals("${aud}", claims.get("audience"));
-        assertEquals(CLIENT_ID, claims.get("issuer"), "the issuer is sent again, as written");
-        assertEquals("https://resource.example/" + CLIENT_ID, claims.get("resource"), "a claim is not filled in");
-        assertEquals("scope:" + CLIENT_ID, claims.get("scope"), "the scope is not filled in");
+        assertEquals("https://audience.example/", claims.get("aud"), "the audience is filled in");
+        assertEquals("https://audience.example/", claims.get("audience"));
+        assertEquals(CLIENT_ID, claims.get("issuer"), "the issuer is sent again, filled in");
+        assertEquals("https://resource.example/" + CLIENT_ID, claims.get("resource"), "a claim is filled in");
+        assertEquals("scope:" + CLIENT_ID, claims.get("scope"), "the scope is filled in");
         assertEquals("30", claims.get("timeToLiveInSeconds"));
         long issuedAt = ((Number) claims.get("iat")).longValue();
         assertTrue(issuedAt >= before && issuedAt <= after, () -> "iat is the time of the request: " + claims);

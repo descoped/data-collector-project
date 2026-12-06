@@ -1,18 +1,19 @@
 specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
   topic "every-kind-${host}"
   parameter host      = "example.org"
-  parameter firstPage = ${1 + 0}
+  parameter firstPage = 1
   parameter pageSize  = 20
   parameter below     = -9223372036854775808
   parameter verbose   = true
   source "https://${host}/api" {
     header Accept = "application/json"
-    header Accept = ${accept}
+    header Accept = "${accept}"
+    header X-Sign = sign.hmac(host, 'x''y', -2, true, setting 'sign.key')
     certificate "client-certs"
   }
   identity grant jwt {
     bundle   "jwt-certs"
-    issuer   ${clientId}
+    issuer   setting 'grant.clientId'
     audience "https://example.org/"
     scope    "read write"
     ttl      30
@@ -29,13 +30,13 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     header Authorization = "Bearer ${token}"
     retry while 503 every 1s
     accept 200, 404
-    start fromPage = ${firstPage}
+    start fromPage = "${firstPage}"
     call page(token, fromPage)
-    next fromPage = jq '.page' as page | ${page + 1}
+    next fromPage = jq '.page' + 1
     stop when jq '.page' >= jq '.pages'
   }
 
-  feed links ${nextURL} {
+  feed links "${nextURL}" {
     start nextURL = get "/first" jq '.next'
     items jq '.items[]' key jq '.id' {
       store entry
@@ -50,7 +51,7 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     items jq '.items[]' key jq '.id' | regex '[0-9]+' {
       var name = jq '.name'
       store entry with {
-        id = ${key}
+        id = "${key}"
       }
       store "file-${id}"
       store "true" with {
@@ -60,8 +61,8 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
       each jq '.parts[]' {
         call part(
           body = body,
-          sum = jq '.x | $v + $w' with { v, w = token } as x | ${x + 1},
-          one = ${1},
+          sum = jq '.x | $v + $w + 1' with { v, w = token },
+          one = 1,
           name,
           token,
           id = key
@@ -71,10 +72,10 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
     }
   }
 
-  get download ${downloadURL} {
+  get download "${downloadURL}?sig=${sign.hmac(downloadURL)}" {
     retry while 503 every 15s
     items json-items key jq '.id' {
-      store ${'file-' + key}
+      store "file-${key}"
     }
     items xml-items key xpath '/entry/@id' {
       store entry
@@ -83,7 +84,7 @@ specification EVERY-KIND "Every \"kind\", \\ and \${a}" {
 
   put upload "/upload" {
     part file file "a.txt" = "content" charset "UTF-8"
-    part note = ${note}
+    part note = "${note}"
     retry while 429 every 1500ms
   }
 

@@ -1,1 +1,1 @@
-24:7 [553-577] syntax.expected: expected the name of the function after 'get', found a string
+24:7 [530-554] syntax.expected: expected the name of the function after 'get', found a string

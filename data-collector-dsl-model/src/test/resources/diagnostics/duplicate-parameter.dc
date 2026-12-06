@@ -1,7 +1,7 @@
 specification S "s" {
   topic "t"
   parameter baseURL = "https://example.org"
-  parameter baseURL = ${ENV.'base'}
+  parameter baseURL = setting 'base'
 
   get page "${baseURL}/a" {
     store a

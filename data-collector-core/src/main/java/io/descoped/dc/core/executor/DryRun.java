@@ -23,6 +23,8 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.value.Values;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -123,7 +125,8 @@ public final class DryRun {
      * A request as the engine made it, not sent.
      *
      * @param method  the method
-     * @param url     the URL, filled in
+     * @param url     the URL, filled in, with each name that is secret, each setting and each call of a function
+     *                written as the mask
      * @param headers the headers, the values of secret ones masked, those of its login among them
      * @param auth    the id of the login the request uses, which the dry run did not run, or {@code null}
      */
@@ -201,8 +204,8 @@ public final class DryRun {
      * @param parameters    the values given for the specification's parameters, as text, as a task gives them
      * @param arguments     the values of the function's parameters, as a call gives them, and a feed's paging value
      *                      under its name
-     * @param configuration the configuration the expressions read as {@code ENV}, and the secret headers
-     *                      ({@link Masking#SECRET_HEADERS_KEY}) are read from
+     * @param configuration the configuration the settings of the specification read (its keys under {@code spec.}),
+     *                      and the secret headers ({@link Masking#SECRET_HEADERS_KEY}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
      * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run
@@ -228,24 +231,25 @@ public final class DryRun {
         settings.put(RETRY_COUNT, "1");
         settings.put(NAP, "0");
         ConfigurationMap configurationMap = new ConfigurationMap(settings);
-        Masking masking = ModelEngine.masking(configurationMap, model);
+        Secrets secrets = Secrets.of(configurationMap, model);
         CompiledModel compiled = check.compiledModel();
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
         // no entry limit, no read-ahead and no log of the response
+        Values read = Values.of(configurationMap);
         Map<String, Object> values;
         String topic;
         try {
-            values = Worker.parameterValues(model, compiled.texts(), configurationMap, parameters);
-            topic = Worker.filledTopic(model, compiled.texts(), configurationMap, values);
+            values = Worker.parameterValues(model, read, parameters);
+            topic = Worker.filledTopic(model, read, values);
         } catch (ParameterException e) {
             throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
         }
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
-                compiled.texts(), compiled.queries(), null, values, Map.of(), null,
+                read, compiled.queries(), null, values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
-        return result(model, function, outcome, client, store, masking);
+        return result(model, function, outcome, client, store, secrets);
     }
 
     private static Processor noProcessor(String name) {
@@ -343,13 +347,15 @@ public final class DryRun {
     }
 
     private static Result result(Specification model, String function, Rehearsal.Outcome outcome,
-                                 DryRunClient client, DryRunStore store, Masking masking) {
+                                 DryRunClient client, DryRunStore store, Secrets secrets) {
+        Masking masking = secrets.masking();
         Map<String, List<DryRunStore.Buffered>> buffered = store.buffered();
         Map<String, List<ReportedCall>> callsByPosition = new LinkedHashMap<>();
         List<ReportedCall> calls = new ArrayList<>();
         for (Rehearsal.Called called : outcome.calls()) {
-            ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(), masking),
-                    sent(called.request(), firstRequest(model, called.function()).login(), masking));
+            ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(),
+                    secrets.in(called.function())),
+                    sent(called.request(), model.functions().get(called.function()), outcome, masking));
             if (called.position() == null) {
                 calls.add(call);
             } else {
@@ -367,10 +373,11 @@ public final class DryRun {
             List<ReportedCall> itemCalls = callsByPosition.remove(position);
             items.add(new Item(position, List.copyOf(stored), itemCalls == null ? List.of() : List.copyOf(itemCalls)));
         }
-        return new Result(function, sent(client.answered(), firstRequest(model, function).login(), masking),
-                List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), masking),
+        return new Result(function, sent(client.answered(), model.functions().get(function), outcome, masking),
+                List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), secrets.in(function)),
                 outcome.endOfStream(), outcome.ends(),
-                keptPage(model.functions().get(function), outcome.keptPage(), masking), failure(outcome.failure()));
+                keptPage(model.functions().get(function), outcome.keptPage(), secrets.in(function)),
+                failure(outcome.failure()));
     }
 
     // the next paging value of a feed, masked when its name is secret
@@ -393,12 +400,21 @@ public final class DryRun {
                 .position();
     }
 
-    private static SentRequest sent(io.descoped.dc.api.http.Request request, String auth, Masking masking) {
+    // a request as a dry run shows it: its URL as the engine told it, with each name that is secret, each setting and
+    // each call of a function written as the mask (the mask alone for a request the engine did not tell), and its
+    // headers masked
+    private static SentRequest sent(io.descoped.dc.api.http.Request request, Function function, Rehearsal.Outcome outcome,
+                                    Masking masking) {
         if (request == null) {
             return null;
         }
         Map<String, List<String>> headers = new LinkedHashMap<>(masking.headers(request.headers().asMap()));
-        return new SentRequest(request.method().name(), request.url(), Collections.unmodifiableMap(headers), auth);
+        String login = switch (function) {
+            case Request own -> own.login();
+            case Feed feed -> feed.page().login();
+        };
+        return new SentRequest(request.method().name(), outcome.urls().getOrDefault(request, Masking.MASK),
+                Collections.unmodifiableMap(headers), login);
     }
 
     private static Stored stored(DryRunStore.Buffered document, Masking masking) {

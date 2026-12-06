@@ -2,7 +2,7 @@
 
 dc has a text language for specifications. This document describes it: the lexical rules, the grammar, the syntax
 tree, the mistakes the parser reports, the layout the formatter prints, how a text is read into dc's model, and what
-each part of a specification does when it runs: requests, feeds, steps, queries, expressions and positions.
+each part of a specification does when it runs: requests, feeds, steps, queries, values and positions.
 
 What exists today: the module `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) reads a text into a syntax tree and
 reports the mistakes in it, and prints a text in one fixed layout. It stands alone: it depends on nothing but the JDK,
@@ -25,7 +25,7 @@ specification as text ([REST API](rest-api.md#put-tasks)).
 - [Printing a model](#printing-a-model)
 - [Checks on the model](#checks-on-the-model)
 - [How a specification runs](#how-a-specification-runs)
-- [Expressions](#expressions)
+- [Values](#values)
 - [Positions and the content stream](#positions-and-the-content-stream)
 - [Configuration keys that affect a specification](#configuration-keys-that-affect-a-specification)
 - [Further examples](#further-examples)
@@ -46,33 +46,37 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet
     }
-    next page = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
+    next page = jq '.page.number' + 1
   }
 }
 ```
 
 ## Lexical rules
 
-- **Comments:** `//` to the end of the line. `//` inside a string, a raw literal or an expression is not a comment.
+- **Comments:** `//` to the end of the line. `//` inside a string or a raw literal is not a comment.
 - **Names:** an ASCII letter or `_`, then ASCII letters, digits, `_` and `-` (`loop-pages-until-done`,
   `SKE-FREG-PLAYGROUND`, `Content-Type`). A name may end with `-`.
-- **Strings** `"..."` are templates: text with `${...}` expressions in it. The escapes are `\"`, `\\`, `\$`, `\n`
+- **Strings** `"..."` are templates: text with placeholders in it. The escapes are `\"`, `\\`, `\$`, `\n`
   (a line feed), `\r` (a carriage return) and `\t` (a tab); any other backslash is a mistake. A `$` that is not
-  before `{` is text. A string holds a line break only as an escape, so a body of several lines is written
-  `"line one\nline two"`.
-- **Expressions** `${...}` are one token, with balanced braces, counted. Inside an expression, a quoted string (`'`,
-  `"` or a backtick) hides the braces in it, and a backslash in it escapes the next character. Inside a string, a `"`
-  within `${...}` belongs to the expression.
-- **Raw literals** `'...'` hold a query. Nothing in them is an escape or a template; a `'` is written `''`. A raw
-  literal and an expression have no escape for a line break: a query or an expression says one in its own language.
+  before `{` is text, and `\$` keeps one before `{` as text. A string holds a line break only as an escape, so a body
+  of several lines is written `"line one\nline two"`.
+- **Placeholders** in a string are `${name}` and `${provider.function(argument, ...)}`, read on the line of the
+  string: one name, or one call, and its `}`. An argument of the call is a name, a raw literal, a whole number, `true`,
+  `false` or `setting '...'`; spaces stand only after a `,` (and between `setting` and its quote). Anything else after
+  a `${` is a mistake at the `${` (`syntax.placeholder`), and the rest of the string is read as text. A `"` inside a
+  raw literal of a placeholder belongs to the raw literal.
+- **Raw literals** `'...'` hold a query, the name of a setting or a text argument of a call. Nothing in them is an
+  escape or a template; a `'` is written `''`. A raw literal has no escape for a line break: a query says one in its
+  own language.
 - **Numbers** are whole, from the smallest to the largest `long`, and may start with `-`: `20`, `-1`. A `-` is a
-  number's only when a digit follows it: in a name it is part of the name (`a-1` is a name), and alone it starts no
-  token. A **duration** is a number and a unit, `ms`, `s`, `m` or `h`: `15s`, `2m`, `500ms`. `200..206` is a number,
-  `..` and a number.
+  number's only when a digit follows it: in a name it is part of the name (`a-1` is a name), and alone it is
+  the sign `-`, which only a `next` takes, as it takes `+` (`next page = jq '.page' - 1`). A **duration** is a number
+  and a unit, `ms`, `s`, `m` or `h`: `15s`, `2m`, `500ms`. `200..206` is a number, `..` and a number. A `.` stands
+  between a provider and its function in a call (`sign.hmac(body)`).
 - **Booleans:** where a value is expected, the words `true` and `false` are the booleans, also after `store`.
 - White space and line ends mean nothing between tokens. A line ends at `\n` or `\r\n`.
-- **No token spans a line end:** a string, raw literal or expression that is not closed on its line is reported at
-  its start and ends at the line end, so it does not swallow the rest of the file.
+- **No token spans a line end:** a string or a raw literal that is not closed on its line is reported at its start
+  and ends at the line end, so it does not swallow the rest of the file.
 - **Words are contextual:** every word of the grammar can also be a name (`store file`, `header accept`, a function
   named `items`). A word is a keyword only where the grammar expects it. `body`, `json-items` and `xml-items` as a
   term of a query are always those terms, never the name of a query language.
@@ -123,15 +127,20 @@ argument   = name [ "=" query ] ;
 items      = "items" query "key" query "{" { "var" name "=" query } { step } "}" ;
 each       = "each" query "{" { step } "}" ;
 store      = "store" ( name | value ) [ "with" "{" { data-name "=" value } "}" ] ;
-next       = "next" name "=" query ;
+next       = "next" name "=" query [ ( "+" | "-" ) integer ] ;
 process    = "process" string [ "yields" name { "," name } ] ;
 
-query      = term { "|" term } ;
-term       = ( name raw [ "with" "{" binding { "," binding } "}" ]
-             | "body" | "json-items" | "xml-items" | expression | name ) [ "as" name ] ;
+query      = term { "|" term } | integer | "true" | "false" ;
+term       = name raw [ "with" "{" binding { "," binding } "}" ]
+           | "body" | "json-items" | "xml-items" | name ;
 binding    = name [ "=" name ] ;
 
-value      = string | expression | integer | "true" | "false" ;
+value      = string | integer | "true" | "false" | setting | function-call ;
+setting    = "setting" raw ;
+function-call
+           = name "." name "(" [ call-argument { "," call-argument } ] ")" ;
+call-argument
+           = name | raw | integer | "true" | "false" | setting ;
 data-name  = name | string ;
 ```
 
@@ -143,12 +152,16 @@ requests of a login before its headers, and a login request's lines before its `
 file holds one specification. A request of a login has no `auth` line: the parser takes the other request lines
 there.
 The grammar does not make a block unique: two `items` in one request parse. In a `store`, `true` and `false` are
-values, not names: `store true` has the boolean `true` as its key, which is the key `true`.
+values, not names: `store true` has the boolean `true` as its key, which is the key `true`. A name and a `.` start a
+call wherever a value is expected, so `sign.hmac(x)` after `body text` and `get.first()` after `start name =` are
+calls, not a signed body or a request. The `+ n` or `- n` of a `next` is a sign, a space and a whole number of 0 or
+more: `- 1`, never `-1`, which is a number that would stand where the sign is expected. What each value gives is in
+[Values](#values).
 
 **Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
 store's state: dc sends it to another system or that system reads it, so it need not be a name of the language. It is
 a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/role" = "reader"`,
-`part "file[]" file "a.txt" = ...`, `with { "a b" = ... }`. Such a string is plain text: it holds no expression (a
+`part "file[]" file "a.txt" = ...`, `with { "a b" = ... }`. Such a string is plain text: it holds no placeholder (a
 `$` before `{` is written `\$`), it is not empty, and it holds no control character, also none written as an
 escape. Every other name (of a function, a parameter, a variable, an identity, a paging value, a binding, an
 argument, a query language)
@@ -198,16 +211,18 @@ and column of its start, from 1).
 | argument | `Argument` |
 | `var` in items | `ItemVariable` |
 | `with` of store | `State`, `StateEntry` |
-| query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `ExpressionTerm`, `NameTerm`; `Binding` |
-| value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Expression`), `Expression`, `IntegerLiteral`, `BooleanLiteral` |
+| `+ n` or `- n` of a next | `Offset` |
+| query, term, binding | `Query`, `Term`: `LanguageTerm`, `BodyTerm`, `JsonItemsTerm`, `XmlItemsTerm`, `NameTerm`, `LiteralTerm`; `Binding` |
+| value | `Value`: `StringLiteral` (its `StringPart`s: `TextPart` and `Placeholder`), `IntegerLiteral`, `BooleanLiteral`, `SettingValue`, `CallValue` (its `CallArgument`s: `Name`, `RawLiteral`, `IntegerLiteral`, `BooleanLiteral`, `SettingValue`) |
 | leaves | `Name`, `DurationLiteral`, `RawLiteral` |
 
 A value keeps what the author wrote and gives its cooked form too: a `StringLiteral` has its text as written, with
-its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; an `Expression` has its
-text as written and its source, without `${` and `}`; a `RawLiteral` has its text as written, with `''`, and the
-query; an `IntegerLiteral` has its text as written and its number, which is also the number of a status code and a
-`retry`; a `BooleanLiteral` has its boolean. A `Name` has its text and how it is
-written: the word, or, for a `data-name` written as a string, the string with its quotes and escapes (`isString()`),
+its quotes and escapes, and its parts; a `TextPart` has its text as written and unescaped; a `Placeholder` has its
+text as written, from `${` to `}`, and its name or its call; a `RawLiteral` has its text as written, with `''`, and
+the text it holds; an `IntegerLiteral` has its text as written and its number, which is also the number of a status
+code and a `retry`; a `BooleanLiteral` has its boolean; a `SettingValue` has the raw literal of its name, and a
+`CallValue` its provider, its function and its arguments. A `Name` has its text and how it is written: the word, or,
+for a `data-name` written as a string, the string with its quotes and escapes (`isString()`),
 its text the string's text unescaped.
 
 ## Comments and blank lines
@@ -238,15 +253,15 @@ come in the order of the text. A caller that needs dc's `io.descoped.dc.api.plan
 
 | Code | What is wrong |
 |---|---|
-| `syntax.unexpected-character` | A character that starts no token, such as `#`, or a `$` that is not before `{` outside a string. A run of such characters is reported once. |
+| `syntax.unexpected-character` | A character that starts no token, such as `#`, or a `$` outside a string. A run of such characters is reported once. |
 | `syntax.unclosed-string` | A string whose closing `"` is missing before the end of its line. |
-| `syntax.unclosed-expression` | An expression whose closing `}` is missing before the end of its line. |
 | `syntax.unclosed-literal` | A raw literal whose closing `'` is missing before the end of its line. |
 | `syntax.unknown-escape` | A backslash in a string that is not `\"`, `\\`, `\$`, `\n`, `\r` or `\t`. |
 | `syntax.unknown-unit` | A duration whose unit is not `ms`, `s`, `m` or `h`. |
 | `syntax.number-too-large` | A whole number larger or smaller than a `long` holds. |
-| `syntax.expected` | Something else stands where the grammar expects a word, a name, a value or a sign. A value is a string, an expression, a whole number, `true` or `false`. |
-| `syntax.expression-in-name` | A name written as a string (a `data-name`) that holds an expression. |
+| `syntax.expected` | Something else stands where the grammar expects a word, a name, a value or a sign. A value is a string, a whole number, `true`, `false`, a setting or a call. |
+| `syntax.placeholder` | A `${` in a string that does not hold one name, or one call of a function, and its `}`, on its line: `${name}` or `${provider.function(argument, ...)}`, the arguments names, raw literals, whole numbers, `true`, `false` and settings, each after a `,` and spaces. It is reported at the `${`. |
+| `syntax.placeholder-in-name` | A name written as a string (a `data-name`) that holds a placeholder. |
 | `syntax.invalid-name` | A name written as a string that is empty or holds a control character, also one written as an escape. |
 | `syntax.unclosed-block` | A block whose closing `}` is missing. It is reported where the next function (a function word first on its line, not followed by `=`) or the end of the file starts, since nothing else ends a statement. |
 | `syntax.out-of-order` | A line in the wrong order (see [Grammar](#grammar)). |
@@ -264,7 +279,7 @@ line and column of its origin:
 19:3: expected '}' to close the feed 'page' opened at 12:48, found 'get'
 ```
 
-**A message never shows the text of a string, a raw literal or an expression**, since a specification may hold a
+**A message never shows the text of a string or a raw literal**, since a specification may hold a
 secret there, and diagnostics are sent back to callers and may be logged. Such a token is named by its kind ("a
 string"). A word, a name, a number or a sign is shown, at most 40 characters of it, with a control character written
 as its code (`U+0007`).
@@ -278,7 +293,7 @@ The text is input from outside, so the parser holds these limits:
 
 - It reads the text once, in time linear in its length, and uses no regular expressions.
 - Blocks nest through `items` and `each`: at most 64 of them in one another (`syntax.too-deep`). No other recursion
-  depends on the text; the braces of an expression are counted in a loop.
+  depends on the text.
 - At most 100 diagnostics for one text, then one that says the rest are not reported, and the parse stops.
 
 ## Formatting
@@ -302,13 +317,13 @@ grammar requires or nests its blocks deeper than 64. The formatter reads the tre
 of the text, and its recursion is no deeper than the parser's.
 
 `Tokens` writes the leaves of a tree built to be printed: `isName(text)` says whether a text is a name, and
-`string(text)`, `template(text)`, `expression(source)` and `raw(query)` give a text written as a string without
-expressions (with `"`, `\` and a `$` before `{` escaped), as a string with expressions (each `${` of the text starts
-one), as `${...}` and as `'...'`; in a string a line feed, a carriage return and a tab are written `\n`, `\r` and
-`\t`. `name(text)` gives a `data-name`: a name when the text is one, else a string. Each writes the token, reads it
-back with the lexer, and gives it only when that gives back exactly the text; a text that no token can hold gives
-nothing: a raw literal or an expression with a line break, an expression whose braces do not balance, and a
-`data-name` that is empty or holds a control character. A string without expressions holds every text.
+`string(text)`, `template(text)` and `raw(query)` give a text written as a string without placeholders (with `"`,
+`\` and a `$` before `{` escaped), as a string with placeholders (each `${` of the text starts one) and as `'...'`;
+in a string a line feed, a carriage return and a tab are written `\n`, `\r` and `\t`. `name(text)` gives a
+`data-name`: a name when the text is one, else a string. Each writes the token, reads it back with the lexer, and
+gives it only when that gives back exactly the text; a text that no token can hold gives nothing: a raw literal with a
+line break, a template with a `${` that does not start a placeholder, and a `data-name` that is empty or holds a
+control character. A string without placeholders holds every text.
 
 The rules:
 
@@ -318,8 +333,9 @@ The rules:
    the level of that line, also when the block is empty. A statement is on one line however long it is, but for the
    two in rules 4 and 5.
 3. **Spaces.** One space between two tokens, but none before `,` and `)`, none after `(`, none between the function
-   of a call and its `(`, none between the name of a function and the `(` of its parameters, and none around the `..`
-   of a range of codes. The bindings of a query are written `with { a, b = c }`.
+   of a call and its `(`, none between the name of a function and the `(` of its parameters, none around the `..`
+   of a range of codes, and none around the `.` of a call of a function or before its `(`
+   (`sign.hmac(body, 'x')`). The bindings of a query are written `with { a, b = c }`.
 4. **Calls.** A call with two or more arguments that each have a query (`name = query`) has each argument on a line
    of its own, one level deeper, each but the last followed by `,`, and its `)` on a line of its own at the level of
    the call. Any other call is on one line: no argument, one argument, or arguments that are names alone but for at
@@ -343,7 +359,7 @@ The rules:
 12. **Comments inside a statement.** A comment after the `{` of a block stays at the end of that line. Every other
     comment between the tokens of a statement goes on a line of its own before the statement, after the comments
     that stand before it, in its order: the statement is printed on one line, so the place it had cannot be kept.
-13. **As written.** Words, names, strings, raw literals, expressions, numbers and durations are printed as the
+13. **As written.** Words, names, strings, raw literals, numbers and durations are printed as the
     author wrote them: nothing is escaped again or changed. A comment is printed as written, but for the white
     space at its end.
 14. **Line ends.** Every line ends with `\n`, whatever the text used, no line ends with white space, and the file ends
@@ -405,7 +421,7 @@ The reader parses the text first. When the parser reports a mistake, the reading
 read after a mistake can lack parts. Otherwise the reader turns the tree into the model, and reports what the
 grammar allows but the model cannot hold, in the same way. A model is given only for a text without a diagnostic. The
 reader never throws for anything in the text, and its messages follow the parser's rule: they never show the text of
-a string, a raw literal or an expression.
+a string or a raw literal.
 
 The reader checks one function at a time and only what the model holds. It keeps each header name as written, also
 two names that differ only in upper and lower case (`Accept` and `accept`). Whether the records of the model fit
@@ -420,20 +436,24 @@ Most lines map to one record each, as their names say. Where the text alone does
   its value the default. `source "url" { ... }` is the `Source`: its URL, a template, its `header` lines and its
   `certificate`. The names in `(...)` after a function's id are its `parameters`, in order. A call's argument written
   as a name alone, `call f(id)`, is the argument `id` with the query `Reference(id)`; so is a term that is a name
-  alone in a query (`id = key`), which reads the value of that name. A name alone cannot be a word that starts a
-  statement (`store`, `call`, `items`, `next`, ...): write `${name}` for such a value.
-- **A string is a `Template`**: its text, with each expression in it written `${...}`. A value that is one
-  expression alone, `${...}` outside a string, is an `Expression`. A string that would hold a `${` the author escaped
-  (`\${`) is refused, since a template cannot hold it yet.
+  alone in a query (`id = key`), which reads the value of that name. A name alone cannot be `true`, `false` or a word
+  that starts a statement (`store`, `call`, `items`, `next`, ...).
+- **A string is a `Template`**: its text, with each placeholder in it written as it is, `${name}` or
+  `${provider.function(...)}`. A string that would hold a `${` the author escaped (`\${`) is refused, since a
+  template cannot hold it yet.
 - **A whole number and `true` or `false`** are a `Literal`: a `Long` or a `Boolean`. `store true` stores under the
-  key `true`, a `Literal` too.
+  key `true`, a `Literal` too. Alone as a query, a whole number or a boolean is a `Literal` as well, which gives itself
+  (`stop when jq '.count' = 0`).
+- **`setting 'name'`** is a `Setting`, and **`provider.function(...)`** a `FunctionCall` of the provider, the
+  function and the arguments: a name is a `Reference`, a whole number or a boolean a `Literal`, a setting a
+  `Setting`, and a raw literal a `Template` of plain text, which holds no `${`.
 - **A pipeline nests.** In `a | b | c` each later term takes the one before as its input: the model holds `c`, whose
-  input is `b`, whose input is `a`. `t as n | ${e}` is `Eval` with the input `t`, the name `n` and the expression `e`;
-  a lone `${e}` is an `Eval` without input. An expression after `|` reads the result before it by the name after
-  `as`, so that name must be there. `body` is `ResponseBody`; `json-items` and `xml-items` are `StreamItems`. A
+  input is `b`, whose input is `a`. `body` is `ResponseBody`; `json-items` and `xml-items` are `StreamItems`. A
   binding `with { a }` binds the variable of the same name; `with { a = b }` binds the variable `b` to the name `a`.
-- **`store name`** stores under the key `name`, a template of that text. `store "..."` and `store ${...}` have that
-  value as the key.
+- **`next name = query + n`** is a `Next` whose `add` is `n`, and `- n` one whose `add` is `-n`; without a sign the
+  `add` is 0.
+- **`store name`** stores under the key `name`, a template of that text. `store "..."`, `store setting '...'` and a
+  call have that value as the key.
 - **The lines of a request.** The `header` lines of the same name collect into that name's list, in order, both in
   the source and in a request. All `part` lines of a request make one multipart body. One `accept` line is one
   `Accept`: its codes, and its `when` when it has one; a single code is a range of one code. Without an `accept`
@@ -448,7 +468,7 @@ Most lines map to one record each, as their names say. Where the text alone does
 - **Durations.** A duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
 - **Plain text.** The name of the specification, the certificate, the bundle of an identity, the charset of a part,
   the processor of a `process` and the values of an `accept ... when` are plain text in the model: a string there
-  holds no expression, and all but the values must not be empty. The topic is a template, which the parameters of
+  holds no placeholder, and all but the values must not be empty. The topic is a template, which the parameters of
   the specification fill in, and must not be empty either.
 - **A name written as a string** is its text, each escape replaced by its character: `header "X-Api.Version"` is the
   header `X-Api.Version`. The model holds no blank name, so a name of only white space is refused.
@@ -476,12 +496,10 @@ twice, the second one.
 | `model.missing-line` | A feed without `start` or `next`; an identity without one of `bundle`, `issuer`, `audience`, `scope` and `ttl`; a login without a `header` line. |
 | `model.out-of-range` | A status code that is not from 100 to 599, or a duration of zero, below zero or too long to hold. |
 | `model.reversed-range` | A range of status codes whose first code is above its last, such as `404..400`. |
-| `model.as-without-expression` | `as` on a term that no expression term follows after `\|`. |
-| `model.expression-without-as` | An expression term after `\|` whose term before has no `as`. |
-| `model.misplaced-term` | `body`, `json-items` or `xml-items` after a `\|`: each reads the response and takes no input. |
-| `model.escaped-expression` | A string that holds an escaped `${`. |
-| `model.not-plain-text` | An expression in a string where the model holds plain text (see above). |
-| `model.blank-text` | An empty or blank string where the model needs a name (see above), or a name of a header, a claim, a part or a state entry written as a blank string. |
+| `model.misplaced-term` | A term that takes no input after a `\|`: `body`, `json-items` or `xml-items`, each of which reads the response, a name alone, or a whole number or a boolean. |
+| `model.escaped-placeholder` | A string that holds an escaped `${`. |
+| `model.not-plain-text` | A placeholder in a string where the model holds plain text (see above), or a `${` in a text argument of a call, which is plain text. |
+| `model.blank-text` | An empty or blank string where the model needs a name (see above), a name of a header, a claim, a part or a state entry written as a blank string, or the empty or blank name of a setting. |
 
 A specification without a function is the parser's mistake (`syntax.expected`), so the reader has no code for it.
 
@@ -503,9 +521,9 @@ itself as a diagnostic's `origin()` and `range()`.
   entry of a map field by its key, as `StepAddress` writes them. A field that holds a value, a query or a name is the
   text of it; a field that holds a line of its own (`body`, `retry`, an `accept` line, a part) is that line. The
   `start`, `next` and `stop` of a feed are `.part("start")`, `.part("next")` and `.part("stop")`, each the line: the
-  start's `value`, or its `url` and `query`, the next's `query` and the stop's `left` and `right` are under them. The
-  input of a query is under its `input`, the raw literal of a language query under `text`, and the expression of an
-  `Eval` and its name under `expression` and `bind`.
+  start's `value`, or its `url` and `query`, the next's `query` and its `+ n` or `- n` (`add`), and the stop's `left`
+  and `right` are under them. The input of a query is under its `input`, and the raw literal of a language query
+  under `text`.
 - An address with a call path, which a check on the model gives (`list#1/document#0`), is found in the last function
   on the path: `find` gives the place of the step in that function.
 - A login is found by its id (`login(id)`, its whole block) or by an address from `StepAddress.login(id)`, written
@@ -548,17 +566,20 @@ Each writing is the mirror of a reading in [What the text means in the model](#w
 - A function's parameters follow its id in `(...)`; a function without parameters has none. An argument whose query
   is a `Reference` of its own name is the name alone (`call f(id)`); any other `Reference` is the name
   (`id = key`).
-- A `Template` is a string: in the text between its expressions a `"` and a `\` are escaped, a line feed, a
-  carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. An
-  `Expression` is `${...}`. Plain text (the name of the specification, the topic, the certificate, a bundle, a
-  charset, a processor, a value of `accept ... when`) is a string escaped the same way, and with a `$` before `{`
-  escaped too, so that it holds no expression. A `Literal` is its number, or `true` or `false`.
+- A `Template` is a string: in the text between its placeholders a `"` and a `\` are escaped, a line feed, a
+  carriage return and a tab are `\n`, `\r` and `\t`, and each `${...}` of the template is written as it is. Plain
+  text (the name of the specification, the certificate, a bundle, a charset, a processor, a value of
+  `accept ... when`) is a string escaped the same way, and with a `$` before `{` escaped too, so that it holds no
+  placeholder. A `Literal` is its number, or `true` or `false`. A `Setting` is `setting 'name'`, and a
+  `FunctionCall` is `provider.function(...)`, a text argument a raw literal.
 - The name of a header, a claim, a part or a state entry is a name when it is a name of the language, the function
   words too, and else a string escaped as plain text is.
-- A query with inputs is a pipeline, the innermost input first: `Eval(input, bind, e)` is `input as bind | ${e}`, and
-  a binding of a variable to its own name is `with { a }`.
+- A query with inputs is a pipeline, the innermost input first, and a binding of a variable to its own name is
+  `with { a }`. A `Literal` query is its number, or `true` or `false`, and a `Next` with an `add` is its query, then
+  `+ n` or `- n`.
 - A store whose key is a template that is a name, but `true` and `false`, is `store name`; any other key is a string,
-  `${...}`, a number, `true` or `false`, and a template `true` is the string `"true"`. An empty state is no `with`.
+  a number, `true`, `false`, a setting or a call, and a template `true` is the string `"true"`. An empty state is no
+  `with`.
 - A multipart body is its `part` lines; one `Accept` is one `accept` line, and a range of one code is the code
   alone; a duration is written in the largest of `h`, `m`, `s` and `ms` that gives it in a whole number.
 
@@ -568,15 +589,14 @@ Each is a `Diagnostic` with a code of `PrintCodes`, and then there is no text: t
 reads back as another model, and never throws for anything in a model. A diagnostic has the address of the record
 that holds the field, as the [source map](#the-source-map) names it (none for a field of the specification or of an
 identity), and the field, the record's component; it has no origin and no range, since there is no text. A message
-never shows the text of a template, an expression or a query: it names the field. A name or an id is shown, at most
+never shows the text of a template, a setting, a call or a query: it names the field. A name or an id is shown, at most
 40 characters of it, with a control character written as its code (`U+0009`).
 
 | Code | What the model holds |
 |---|---|
 | `print.not-a-name` | An id or a name that the text writes as a name (of a function, a parameter, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a `Reference` to a word that starts a statement, which a name alone in a query cannot be; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
-| `print.line-break` | A line break (`\n`) in the text of a query or in an expression, also an expression of a template: a raw literal and an expression have no escape for it. A string holds one as `\n`. |
-| `print.unbalanced-expression` | An expression whose braces do not balance or that leaves a quote open, so the lexer would end it elsewhere; in a template, a `${` whose expression does not close. |
-| `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break. No text has one today; the code keeps the printer from printing a wrong text should the lexer change. |
+| `print.line-break` | A line break (`\n`) in a text written as a raw literal: the text of a query, the name of a setting, or a text argument of a call, also of a call in a template. A raw literal has no escape for it; a string holds one as `\n`. |
+| `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break; and a call as the URL of a request of a login, where the text reads a method word and a name as a function: write that URL as a string, `"${provider.function(...)}"`. |
 | `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
 | `print.out-of-range` | A duration in milliseconds, its only exact unit, past the largest `long`. |
 | `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |
@@ -593,7 +613,7 @@ is no deeper than the items and each blocks of the model nest.
 ## Checks on the model
 
 `ModelChecks.check(model)` (`io.descoped.dc.api.plan`, data-collector-api) checks whether the records of a model fit
-together, as far as the structure of the model decides it: it parses no expression and compiles no query. It gives a
+together, as far as the structure of the model decides it: it fills in no value and compiles no query. It gives a
 list of `Diagnostic`s with the codes of `ModelCheckCodes`, ordered by address, the findings about the whole
 specification first; an empty list when the records fit together. The check of a specification in core runs it
 first (see [Architecture](architecture.md#the-check-of-a-specification)).
@@ -629,8 +649,8 @@ of the step through the `steps` of the function and of the `items` and `each` st
 `items` through a call) has the address from the start function, through each call on the path
 (`list#1/document#0`), and is reported once, at the first path that reaches it so. Every other finding has its
 address in its function alone and is found in every function, reached or not. The field is the model record's
-component at fault, or none for the whole step. A message names ids and names only, never the text of a template,
-an expression or a query. A login is checked as a request function is, at its own address (`auth moveit`, then
+component at fault, or none for the whole step. A message names ids and names only, never the text of a template or
+a query. A login is checked as a request function is, at its own address (`auth moveit`, then
 `:requests[0]` and its fields): the names of its headers and of its requests' headers, the identity of a signed body,
 the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an `expires`
 (`check.misplaced-stream-items`).
@@ -639,38 +659,41 @@ The checks never throw for a model the records allow, and they are bounded: a cy
 the model without recursion, and past their limits they stop with `check.too-large` and do not report which functions
 are reached. The 15 example documents give no diagnostic.
 
-What the checks do not look at: an expression, a template or a query (a name that a function does not see, which the
+What the checks do not look at: a value or a query (a name that a function does not see, which the
 check of a specification finds ([A variable that is not set](#a-variable-that-is-not-set)), a feed whose URL
 does not read its paging value, which it finds too), and what dc cannot run although the records fit together, which the check of a specification
 reports with its `lower.` codes ([Architecture](architecture.md#the-check-of-a-specification)).
 
-A diagnostic of a text or a query (`expression.*`, `query.*`) has the address of the part of the model that holds
-the text, which the source map finds: the server places it at the text itself. A value of a record is its record's
+A diagnostic of a value or a query (`function.unknown`, `query.*`) has the address of the part of the model that
+holds it, which the source map finds: the server places it at the text itself. A value of a record is its record's
 address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language query's
-`text`, an `Eval`'s `expression`, a feed start's `value`); a
+`text`, a feed start's `value`); a
 value in a list or a map has an address of its own and no field (a header's value `:headers[name][i]`, a state entry
-`:state[name]`); the issuer and the time to live of the identity of a signed body are at the body's `sign`. The topic, the
+`:state[name]`); the fields of the identity of a signed body are at the body's `sign` (`issuer`, `audience`, `scope`,
+`timeToLive`, `claims[name]`). The topic, the
 source's URL and headers and a parameter's default have no address; the field is `topic`, `source.url`,
 `source.headers[name]` or `parameters[name]`, and the server places them through the source map.
 
 ## How a specification runs
 
-A `Worker` (data-collector-core) runs the model of a specification: it evaluates the specification's parameters and
+A `Worker` (data-collector-core) runs the model of a specification: it reads the specification's parameters and
 fills in its topic, then runs the start function, the first function of the text. How the engine is built is in
 [Architecture](architecture.md#execution-model); this section says what each part of a specification does.
 
 ### The specification
 
-- **`parameter name = value`** lines are evaluated once, when the worker is built, before the run, in the written
-  order. A default that holds an expression becomes the value of its first `${...}`, with its type (a number stays a
-  number); a whole number is a `Long` and `true` or `false` a `Boolean` (`parameter pageSize = 20`); any other value
-  is kept as it is. A default reads the parameters written before it, `ENV` and the functions; a name that is none of
-  these refuses the specification (`variable.unset`). A task gives a parameter a value: `PUT /tasks?event=fastsatt`
+- **`parameter name = value`** lines are read once, when the worker is built, before the run, in the written
+  order, each value as [Values](#values) says: a string is its text, filled in; a whole number is a `Long` and `true`
+  or `false` a `Boolean` (`parameter pageSize = 20`); a setting is its text, or nothing; a call what its function
+  gives. A default reads the parameters written before it; a name that is none of them refuses the specification
+  (`variable.unset`). A parameter whose default reads a setting, makes a call, or reads a secret name, is secret. A task gives a
+  parameter a value: `PUT /tasks?event=fastsatt`
   on the server, `WorkerBuilder.parameter(name, text)` in Java. A given value is text, read as the type of the
-  parameter's default (a whole number, `true` or `false`, or any text), never evaluated, and its parameter's default
-  is then not evaluated at all; a name the specification has no parameter of is refused
-  (`variable.unknown-parameter`), and so is a value its type does not take (`variable.parameter-type`). An evaluation
-  that fails fails the build, with a `ParameterException` that names the parameter and shows no value. Every
+  parameter's default (a whole number, `true` or `false`, or any text), never filled in, and its parameter's default
+  is then not read at all; a name the specification has no parameter of is refused
+  (`variable.unknown-parameter`), and so is a value its type does not take (`variable.parameter-type`). A default
+  that cannot be had (a name in it that holds nothing, a function that fails) fails the build, with a
+  `ParameterException` that names the parameter and shows no value. Every
   function sees the parameters, and so does every login.
 - **`topic`** is the topic the run publishes to, a template that the parameters fill in when the worker is built
   (`topic "sirius-person-${event}"`): one text collects to one topic for each value a task gives. A topic given to the
@@ -698,8 +721,8 @@ that fails ends the function there, and the steps after it do not run.
 - **`body text`** and **`body form`** are a template filled once, sent in the platform's charset; a form has the
   `Content-Type` `application/x-www-form-urlencoded`, and its filled values are not URL-encoded. `body form sign
   identity as name "..."` signs a JWT grant with the identity (below) and fills it into the template under `name`.
-  **`part`** lines make one multipart body (`multipart/form-data`, a random boundary), sent as written: a value and a
-  file name are not filled in, a text part is sent in UTF-8 whatever charset it names, and a file part has no
+  **`part`** lines make one multipart body (`multipart/form-data`, a random boundary): a value and a file name are
+  filled in as every value is, a text part is sent in UTF-8 whatever charset it names, and a file part has no
   `Content-Type` of its own. A `put` sends its body as a `post` does; a `get` and a `delete` send none.
 - **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges that dc knows
   (200 to 206, 300 to 305, 400 to 415 and 500 to 505), either whatever the body, or, with `when query is "a", "b"`,
@@ -729,7 +752,7 @@ feed enheter "/enheter/?page=${page}&size=${pageSize}" {
   items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
     store enhet
   }
-  next page = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
+  next page = jq '.page.number' + 1
 }
 ```
 
@@ -743,10 +766,13 @@ feed enheter "/enheter/?page=${page}&size=${pageSize}" {
   `null` asks for no page: the feed has nothing to start from, and ends.
 - **The steps** run on each page's response, as a request's steps do; a page sees the parameters and its paging
   value, under its name.
-- **`next name = query`** reads the paging value of the next page from the page, with its type. The name is the
-  start's: a feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
-- **`stop when value op value`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`, by one rule
-  whatever query gave them. A number is a number of any type (`2` equals `2.0`), and so is a text that reads as one:
+- **`next name = query`** reads the paging value of the next page from the page, with its type; with `+ n` or
+  `- n` after the query, the query's whole number plus or minus `n` ([Values](#values)). The name is the start's: a
+  feed has one paging value, and a `next` of another name refuses the specification (`check.next-name`).
+- **`stop when query op query`** compares two values of the page, `=`, `!=`, `<`, `<=`, `>` or `>=`, by one rule
+  whatever query gave them; a whole number, `true` or `false` alone is a query that gives itself
+  (`stop when jq '.last' = true`). A number is a number of any type (`2` equals `2.0`), and so is a text that reads as
+  one:
   an optional minus, digits, and an optional decimal part after a point (`"10"`, `"-2.5"`), spaces around it left
   out. XPath, regex and CSS give text, and their `"10"` is the number 10, so `"10" >= "9"` holds and `"2" >= "10"`
   does not.
@@ -859,9 +885,8 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
   is not there gives `null`, so a feed whose last page has no next link ends there: its `next` gives `null`. A
   query that gives an attribute splits nothing, and as the split of `items` or `each` refuses the specification
   (`query.not-a-split`). CSS takes no binding.
-- **An expression** after `as`: `jq '.page.number' as n | ${n + 1}` evaluates the expression with the result
-  before it as `n`, with its type, and gives its value with its type: the next page's number. A lone `${...}` is
-  evaluated without input.
+- **A name** alone gives the value of that name, with its type (`id = key`), and **a whole number, `true` or
+  `false`** alone gives itself. Neither takes an input, so neither stands after a `|`.
 - **`body`** gives the body of the function's response as text, for example a token that a request of a login is
   answered with: `next altinnToken = body`.
 - **`json-items`** and **`xml-items`** split a large body without holding it in memory, only as the split of `items`
@@ -872,11 +897,11 @@ another from the bytes the first wrote for it: an item of `css` read by `jq` is 
 
 **A value keeps its type.** jq gives a whole number as a `Long` (also one written `2.0`) and any other number as a
 `BigDecimal`, a boolean as a `Boolean`, a string as a `String` and JSON's `null` as `null`; an object or an array
-gives `null`. XPath, regex, CSS and `body` give text, and an expression its value with its type. A paging value, a
-call's argument, an item's `var` line and a binding hold a value with its type, so `cast.toLong` is needed only for a
-number read as text (XPath, regex, CSS). An item's key, its position, is the text of its
-value, and so are the input of a regex and the value an `accept ... when` compares. A value is written into a text as
-[How a value is evaluated](#how-a-value-is-evaluated) says.
+gives `null`. XPath, regex, CSS and `body` give text. A paging value, a call's argument, an item's `var` line and a
+binding hold a value with its type. A number read as text (XPath, regex, CSS) is compared as a number by `stop when`
+and added to by a `next`, both of which read a text that reads as a number as one. An item's key, its position, is
+the text of its value, and so are the input of a regex and the value an `accept ... when` compares. A value is
+written into a text as [Values](#values) says.
 
 A query's text is never a template: a `${` in the text of a query that reads the document (jq, XPath, CSS) refuses
 the specification (`query.template`). A value of the run reaches a jq or an XPath query through a **binding**,
@@ -897,10 +922,10 @@ call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { 
 
 An `identity name jwt { ... }` signs a JWT grant for a `body ... sign name as ...`, as Maskinporten takes it. The grant
 is signed with RS256 with the key of the certificate bundle of `bundle`; its header holds `alg` and `x5c`, the
-bundle's certificates, each checked for validity. `iss` is the `issuer` filled in, `aud` the `audience` as written;
-then every `claim` and every line of the identity is sent under its own name, as written; then `iat` (now), `exp` (now
-plus the `ttl` filled in) and `jti` (a random id). The issuer and the time to live are templates over the names the
-signing request sees, as they are: nothing is evaluated for the grant.
+bundle's certificates, each checked for validity. `iss` is the `issuer` and `aud` the `audience`; then every `claim`
+and every line of the identity is sent under its own name, sorted by name; then `iat` (now), `exp` (now plus the
+`ttl`) and `jti` (a random id). Every line and every claim is a value, filled in with the names the signing request
+sees as every value is: a name in it that holds nothing fails the grant before it is sent.
 
 ### Logins
 
@@ -909,9 +934,12 @@ the headers the token gives. A request that needs it names it with one line, `au
 header or parameter of its own.
 
 ```
+parameter username = setting 'moveIt.server.username'
+parameter password = setting 'moveIt.server.password'
+
 auth moveit {
   post "/api/v1/token" {
-    body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+    body text "grant_type=password&username=${username}&password=${password}"
     next token = jq '.access_token'
     expires after jq '.expires_in' seconds
   }
@@ -944,13 +972,15 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
 - **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
   failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
   it is not sent.
-- **What it sees.** The parameters of the specification and `ENV` only, never a name of the request that uses it. A request of a login sees the `next` values of the requests
+- **What it sees.** The parameters of the specification only, never a name of the request that uses it. A request
+  of a login sees the `next` values of the requests
   before it, a `next` and an `expires` those of its own request before it too, and the headers all of them. A `next`
   of a login is set only inside it: no function sees it. The [variable check](#a-variable-that-is-not-set) checks a
   login's reads in that scope.
 - **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
   message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
-  requests fill from a value (`${...}`), is masked wherever a run masks a secret header, whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
+  requests fill in (a string with a `${...}`, a setting or a call), is masked wherever a run masks a secret header,
+  whatever its name ([Masking](administration.md#secrets-in-logs-messages-and-health)). A login
   writes nothing to the stream.
 
 ### A dry run of one page
@@ -966,7 +996,7 @@ The engine runs the function's own steps, as a run runs them, so what a dry run 
 for that page:
 
 1. The text is read and checked as `PUT /tasks` checks it; a text with an error is answered with its diagnostics.
-2. The specification's parameters are evaluated, as when a worker is built; the dry run gives values for them as a
+2. The specification's parameters are read, as when a worker is built; the dry run gives values for them as a
    task does (`parameters`), and the check reads each as the type of its default.
 3. The function is given its parameters as the arguments of the dry run (`arguments`), as a call gives them: one that
    is not given, and an argument the function does not take, is refused. A feed runs one page: its paging value is the
@@ -974,7 +1004,9 @@ for that page:
    `start page = 0`, the argument `page = 3` tries page 3. A feed whose start is a request needs its paging value
    given: a dry run has one answer, the page's.
 4. The function's request is made, as a run makes it, and answered with the saved response. `accept` checks the
-   answer; an answer it refuses fails the page at once, without a second attempt.
+   answer; an answer it refuses fails the page at once, without a second attempt. The request is told with its URL
+   filled in, but each name that is secret, each setting and each call written as `****`, the source's URL too, and
+   with its secret headers masked; so is the request a call would send.
 5. The steps run on the response: the items are split and keyed, each item's steps run, and what a `store` would
    buffer is told by position. A `call` is told, with its own arguments and the request its function would send
    first, and is not followed: the called function sends nothing and stores nothing.
@@ -995,106 +1027,102 @@ What a dry run cannot do:
 - **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
 - **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
   which its requests follow in a run, does not apply.
-- On the server, **`ENV`** holds nothing, so that no configuration value reaches the answer: a variable that reads
-  `ENV` is given as a parameter of the dry run.
+- On the server, **no setting is set**, so that no configuration value reaches the answer: give a parameter whose
+  default reads a setting as a parameter of the dry run.
 - **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
   its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
   any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
 
-## Expressions
+## Values
 
-### Syntax
+A value is one of these, and nothing in it is run as code:
 
-An expression is written `${...}`. The text inside is an [Apache Commons JEXL](https://commons.apache.org/proper/commons-jexl/)
-3.7 expression, parsed and evaluated in data-collector-core (`io.descoped.dc.core.el`).
+- **A string**, `"..."`: text with names and calls in it. `${name}` is the text of the value of the name, and
+  `${provider.function(argument, ...)}` the text of what the function gives; the text around them is kept as it is.
+  A `${` holds one name, or one call, and its `}`; anything else is a mistake at the `${` (`syntax.placeholder`). A
+  `$` before `{` that is text is written `\$`.
+- **A whole number**, `true` or `false`: itself, a `Long` or a `Boolean` (`parameter pageSize = 20`).
+- **`setting 'name'`**: the value of the key `spec.name` of the worker's configuration, as text, or nothing when the
+  key is not set. No other key of the configuration can be read. In the server the configuration is the server's:
+  configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties.
+- **A call**, `provider.function(argument, ...)`: what a function a deployment gives returns for the values of its
+  arguments ([developer guide](developer-guide.md#functions)). A call is a whole value, and in a string each
+  `${...}` holds one. An argument is a name, a text in quotes (`'...'`, a `'` in it written `''`; plain text, which
+  holds no `${`), a whole number, `true`, `false` or a setting: never another call and never a query. In a string,
+  spaces stand only after a `,`.
+- **A query**, where the grammar takes one: the arguments of a call, the key and the `var` lines of an item, a
+  feed's `next` and `stop when`, and the split of `items` and `each` ([Queries](#queries)). A name alone is a query
+  that gives the value of the name, and a whole number, `true` or `false` alone one that gives itself
+  (`stop when jq '.count' = 0`).
 
-An expression starts at `${` and ends at the `}` that closes it:
+Two more rules, and nothing else reckons with a value:
 
-- braces inside it nest, so `${ {'a': 1}.a }` is one expression (a JEXL map, then its key `a`);
-- a brace inside a quoted string of the expression, `'...'`, `"..."` or a string in backticks, does not count, so
-  `${x == '}' ? 1 : 2}` is one expression; a backslash in a string escapes the next character, as in JEXL (`'it\'s'`);
-- the text after the closing brace is kept as it is written, so `"${id}}"` gives the value of `id` followed by `}`.
+- **A `next` adds a whole number.** `next name = query + n`, or `- n`, gives the query's whole number plus `n`
+  (`next page = jq '.page.number' + 1`). A text that reads as a whole number counts as one, since XPath and regex
+  give text; any other value fails the page, and so does a sum past what a `long` holds. A query that gives nothing
+  gives nothing, which ends the feed. Anything else is reckoned in a query language: `jq '.page + 1'`.
+- **Comparisons are in `stop when` only:** `=`, `!=`, `<`, `<=`, `>` and `>=` between two queries ([Feeds](#feeds)).
 
-A `${` that nothing closes, and an expression with nothing but blanks between its braces (`${}`, `${ }`), are wrong,
-as is an expression JEXL does not parse: see [A wrong expression](#a-wrong-expression).
+**How a value is written into a text.** A text is written as it is, a number in decimal, without an exponent and,
+when it is whole, without a fraction (`5`, never `5.0`), and a boolean `true` or `false`. A field that needs text and
+holds another value (`header X-Size = 20`) is written so. Nothing (`null`) is never written: a name that holds
+nothing, a setting that is not set and a call that gives nothing fail the step with an `EvaluationException` that
+names the field and the name, the setting or the function, never a value
+(`The name nextPage in url is null: a null cannot be written into a text`). So a request with a `null` in its URL, a
+header or its body is never sent, and a content key or a state value with a `null` is never published. A function
+that throws fails the step too, with a message that names the function and the class of what it threw, never its
+message.
 
-Examples from the shipped specifications:
+**When a value is filled in.** The parameters' defaults, the topic and the source's URL once, when the worker is
+built; the source's headers, a request's URL, headers and body (its `part` lines too), and the fields and claims of
+the identity that signs it, for each request, once before its attempts; a feed's `start` when the feed starts from no
+page mark; its `next` and `stop when` on each page; the key and the state of a `store` at each `store`. A parameter
+value or a header given to the worker is a value as it is: it is never filled in, and a `${` in it is text.
+
+**What a value sees.** The names of the step it is in: the parameters of the specification and of its function, a
+feed's paging value, an item's `key` and `var` lines, and what a `process` step in its function set. A read of a name
+that is not seen is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)); after a
+`process` step, a name that is not set fails the step with a message that names it, never a value. A setting is no
+name: it reads the configuration, and is never a finding.
+
+**Secret values.** A setting is how a credential reaches a specification, and a function may make a signature or a
+token, so what holds one is secret, whatever its name: a parameter whose default reads a setting, also as an argument
+of a call, makes a call, or reads a secret name; a parameter of a function that a call gives a value reading a secret
+name of the caller (a name, or a binding of a query), and a `var` of an item that reads one, in that function only,
+also through calls in `items` and `each` and calls of feeds; and a header of the source, of a function or of a
+login's request whose value reads a setting, makes a call or reads a secret name. A secret parameter of a feed does
+not count in its page mark. Their values are masked wherever a run masks a secret
+([Masking](administration.md#secrets-in-logs-messages-and-health)), and the URL a dry run shows writes each secret
+name, each setting and each call as `****`.
+
+### A call of a function no provider gives
+
+A specification that calls a provider dc does not have, or a function its provider does not give, does not run:
+`WorkerBuilder.build()` refuses it with a `PlanException`; the server answers `PUT /tasks` with the diagnostics, and
+`POST /specifications/validate` gives them without running anything
+([REST API](rest-api.md#post-specificationsvalidate)). Every call of every value a run fills in is looked up. Each
+call that is not there is one `Diagnostic`, with
+
+- the code `function.unknown`;
+- the address of the part of the model that holds the value, and the field, as for any value: the record's component
+  (`url`, `value` of a body, `key` of a store, `value` of a feed's start), or, for a value in a list or a map, an
+  address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the fields
+  of the identity of a signed body are at the body's `sign`. The topic, the source and a parameter of the
+  specification have no address, and the field `topic`, `source.url`, `source.headers[name]` or `parameters[name]`;
+- a message that names the call and the providers, or the functions of the provider, dc has.
+
+The server gives each diagnostic its place in the text through the source map, so it points at the text itself. For
+example, in a dc that has no provider of functions, the start function
 
 ```
-"/api/events?position=${position}&pageSize=10"
-${ENV.'maskinporten.clientId'}
-${cast.toLong(lastSequence) + 1}
-${currentPageNumber + 1}
-```
-
-### How a value is evaluated
-
-Each value is evaluated in one of these ways:
-
-- **template**: every `${...}` is replaced by the text of its value, and the text around it is kept: a text as it
-  is, a number in decimal, without an exponent and, when it is whole, without a fraction (`5`, never `5.0`), and a
-  boolean `true` or `false`. A string without an expression is used as written, and a number or a boolean written as
-  the value (`header X-Size = 20`) is its text. An expression whose value is `null` fails the step with an
-  `EvaluationException` that names the field and shows the expression, never a value
-  (`The expression ${nextPage} in url is null: a null cannot be written into a text`): a request with a `null` in its
-  URL, a header or its body is never sent, and a content key or a state value with a `null` is never published.
-- **value**: the first `${...}` is evaluated and its value is kept with its type; the text around it is dropped.
-
-| Part | Evaluation | When |
-|---|---|---|
-| `parameter` of the specification | value, for a value that holds an expression; a number or a boolean is itself; any other value is kept as it is; not for a parameter a task gives | once, when the worker is built, in the written order |
-| `topic`, the URL of the `source` | template, over the parameters | once, when the worker is built |
-| `header` of the source | template, over the parameters | each request, once before its attempts |
-| URL and `header` of a request | template | each request, once before its attempts |
-| `body text`, `body form` | template | each request, once before its attempts |
-| `issuer`, `ttl` of an identity | template, over the names the signing request sees, as they are | each grant |
-| other lines of an identity, `part` lines | not evaluated | |
-| `start` of a feed | value, for a value that holds an expression; a number or a boolean is itself | once, when the feed starts and resumes from no page mark |
-| `next` and `stop when` of a feed | queries: an expression in them is a value, with its type | each page, when its steps are done |
-| `store` key, values of its `with` block | template | each `store` |
-| an expression in a query (`as n \| ${...}`) | value, with its type | each evaluation of the query |
-
-Each text is compiled once per run: `WorkerBuilder.build()` compiles every expression of every text the run
-evaluates, in the functions the start function reaches, in the topic, the source and the parameters' defaults, into a
-table that the threads of the run share. No value a run reads, and no parameter value or header given to the worker,
-is ever compiled.
-
-### A wrong expression
-
-A specification with a wrong expression does not run: `WorkerBuilder.build()` refuses it with a `PlanException`; the
-server answers `PUT /tasks` with the diagnostics, and `POST /specifications/validate` gives them without running
-anything ([REST API](rest-api.md#post-specificationsvalidate)). Every `${...}` of every text a run evaluates is
-checked, also those after the first in a value that uses only the first; a parameter value or a header given to the
-worker is a value, and its text is not looked at. Each wrong expression is one `Diagnostic`, with
-
-- the code: `expression.unterminated` for a `${` that nothing closes, `expression.syntax` for an empty expression and
-  for one JEXL does not parse;
-- the address of the part of the model that holds the text, and the field: the record's component (`url`, `value` of
-  a body, `key` of a store, `expression` of an `Eval`, `value` of a feed's start), or, for a value in a list or a map, an
-  address of its own and no field (a header's value `:headers[name][i]`, a state entry `:state[name]`); the issuer
-  and the time to live of the identity of a signed body are at the body's `sign`. The topic, the source and a
-  parameter of the specification have no address, and the field `topic`, `source.url`, `source.headers[name]` or
-  `parameters[name]`;
-- the offsets in the text of the character where JEXL found the problem, of the whole expression when the expression
-  is empty, or from the `${` to the end of the text when nothing closes it;
-- a message that shows the expression and says what is wrong. An expression that nothing closes is named by its
-  offset and not shown: what follows its `${` is the rest of the text, which may be a credential.
-
-The server gives each diagnostic its place in the text through the source map, so it points at the text itself. A
-wrong text is reported once. For example, the start function
-
-```
-get start "https://api.example.test/${cast.toLong(page) +}" { ... }
+get start "https://api.example.test/${sign.hmac(page)}" { ... }
 ```
 
 is refused with
 
 ```text
-ERROR expression.syntax start (url) [45-46]: The expression ${cast.toLong(page) +} does not parse: parsing error in '+', at line 1, column 19 of the expression
+ERROR function.unknown start (url) [25-43]: The call sign.hmac names a provider of functions dc does not have: it has no provider
 ```
-
-The message shows the expression, which is the specification's text, and never a value a run gives or any part of
-a parameter value given to the worker.
 
 ### A wrong query
 
@@ -1109,7 +1137,8 @@ the query's address and the field `text` (or `bindings`, or `language`):
   the text when the text ended too soon); XPath and CSS do not say where, and their diagnostics have none, except for
   the name in `::attr( )` of a CSS query.
 - `query.not-a-split`: the split of an `items` or an `each` step that gives one value, not a list: a regular
-  expression, a CSS query that ends in `::attr(name)`, `body` or an expression, at the step and the field `split`.
+  expression, a CSS query that ends in `::attr(name)`, `body`, a name alone, or a whole number or a boolean, at the
+  step and the field `split`.
   A split that does not compile is a `query.syntax` error only.
 - `query.template`: a `${` in the text of a jq, an XPath or a CSS query, with the offsets of the `${...}`. The text is
   not compiled; a value is given to a jq or XPath query with a binding. The rule has no exception: a `${` inside a
@@ -1139,9 +1168,9 @@ ERROR query.syntax start#0:key (text) [4-5]: The jq query ".id ]" does not compi
 it sees only what it is given, whatever calls it. The check runs when the texts and queries compile. What it looks
 at:
 
-- every expression of a template (a URL, a header, a body, the key and the state of a `store`, the issuer and the time
-  to live of an identity), the expression of a query (`as n | ${...}`), a name alone in a query (`call f(id)`), the
-  topic, the source's URL and headers, and the default of a parameter of the specification;
+- every name of a value, in a string or as an argument of a call (a URL, a header, a body, the key and the state of a
+  `store`, every field and claim of an identity), a name alone in a query (`call f(id)`), the topic, the source's URL
+  and headers, and the default of a parameter of the specification;
 - every binding of a query;
 - the `start`, `next` and `stop when` of a feed, and whether its URL reads its paging value (`variable.paging-unread`);
 - each login a request reached from the start function uses, once, in its own scope (below);
@@ -1165,23 +1194,19 @@ What each part sees, as the engine does it:
   before them (see [Logins](#logins)). A finding in a login has the login's address (`auth api:requests[0]`), and its
   message says what a login sees.
 
-What an expression reads is what JEXL in strict mode fails on when the name is not set. The bound names (`ENV`,
-`cast`, `convert` and the names of the `ExpressionFunctions` providers) are never findings. A read
-JEXL protects is not one either: `${x ?? 'a'}`, the condition of `${x ? a : b}` and `${x ?: b}`, and a name a property
-or a method follows (`${x.y}`, `${x.length()}`), which gives `null`. `${empty(x)}`, `${x == null}`, `${size(x)}` and
-`${x[0]}` fail on an `x` that is not set, and are refused. A branch of `? :` and the right side of `&&` and `||` are read
-whether a run takes them or not.
+A setting is never a finding, nor the provider or the function of a call: neither is a name.
 
-The diagnostic has the address of the part that holds what reads the variable, and its field, as for a wrong
-expression (`url`, `value` of a body or of a feed's start, `key` of a store, `expression` of an `Eval`, `bindings`),
-in its function. The topic, the source and a parameter of the specification have no address, and the field `topic`,
+The diagnostic has the address of the part that holds what reads the variable, and its field, as for a call of a
+function no provider gives (`url`, `value` of a body or of a feed's start, `key` of a store, `bindings`; none for a
+name alone in a query), in its function. The topic, the source and a parameter of the specification have no address,
+and the field `topic`,
 `source.url`, `source.headers[name]` or `parameters[name]`. The message names the name and where it is read, and
 says what a function sees, never a value or a text. For example, a feed whose start reads a variable nothing sets, and whose
 URL does not read its paging value
 
 ```
 feed loop "https://source.test/items" {
-  start from = ${never}
+  start from = "${never}"
   items jq '.items[]' key jq '.id' {
     store item
   }
@@ -1195,50 +1220,6 @@ is refused with
 ERROR variable.paging-unread loop (url): The URL of the feed loop does not read its paging value from: every page would ask for the same URL; write ${from} where the page goes
 ERROR variable.unset loop:start (value): The variable never is read by the start of the feed loop: a function sees the parameters of the specification and its own, its paging value in a feed, and the key and the variables of an item; nothing of its caller
 ```
-
-### Variables
-
-An expression sees the names of the step it is in: the parameters of the specification and of its function, a
-feed's paging value, an item's `key` and `var` lines, and what a `process` step in its function set. A read of a
-name that is not seen is refused before the run ([A variable that is not set](#a-variable-that-is-not-set)). The
-JEXL engine runs in strict mode: after a `process` step, a variable that is not set fails the evaluation, and the error
-is logged with the text of the expression and the names it could see, never their values. The text is
-always one of the specification, never a parameter value given to the worker or a value the run read.
-
-### Functions
-
-Every evaluation binds three objects, and the functions of every `io.descoped.dc.api.el.ExpressionFunctions` provider
-under its name:
-
-| Name | Class | Members |
-|---|---|---|
-| `ENV` | `Map` | The keys of the worker's configuration that start with `spec.`, without that prefix: `spec.maskinporten.clientId` is read as `ENV.'maskinporten.clientId'` (keys with dots are quoted). No other configuration value is visible. In the server the configuration is the server's: configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties. |
-| `cast` | `ELCast` | `toInteger(value)`, `toLong(value)`, `toFloat(value)`, `toDouble(value)`: the text of the value, a text or a number written as a template writes it, read as a number of that type (`toLong("5")` and `toLong(5)` are `5`). A `null` argument gives `null`. |
-| `convert` | `ELConvert` | `utcDateToEpoc(String)`: the epoch second of an ISO date-time. A date with an offset or zone is read with it; one without is read as UTC. |
-
-An expression does not read the stream: where a run resumes is dc's, from its page marks ([Resuming](#resuming)).
-
-A deployment adds functions of its own, for example to sign requests for a service with a security scheme of its own,
-as a provider of `ExpressionFunctions` (`provides` in its `module-info.java` and `META-INF/services`): `name()` is the
-name expressions use, and the public methods of the object `functions()` returns can be called, as
-`${sign.hmac(body)}`. The providers are loaded once, when the first expression is compiled, and the object is shared by
-every expression of every worker, so it must be thread-safe. A name that is not an identifier, is taken, or is one of
-the three above makes every evaluation of an expression fail with an error that names it. See the
-[developer guide](developer-guide.md#expression-functions).
-
-### Security of expressions
-
-Expressions run in a sandbox. The engine (`io.descoped.dc.core.el`) builds the JEXL engine (Apache Commons JEXL 3.7)
-with `cache(512)`, `strict(true)`, `silent(false)` and closed-world permissions (`JexlPermissions.create`): an
-expression can call only
-
-- the methods of `String`, `CharSequence`, the number classes, `Boolean` and `Character` (`java.lang`), `BigInteger`
-  and `BigDecimal`, and `java.util` (the collections that variables hold);
-- `cast`, `convert` and the registered `ExpressionFunctions`.
-
-`new(...)`, imports, pragmas, annotations, loops and scripts are turned off, so an expression cannot create an object
-or reach a class. A call of anything else is not made: like navigation through `null` (JEXL's default), it gives
-`null`. `ENV` holds only the `spec.` keys, so secrets and dc's own settings are out of reach.
 
 ## Positions and the content stream
 
@@ -1271,7 +1252,7 @@ of every page before it, is published. Its position is its **page mark**, a JSON
   folder or another account is another feed. A parameter whose name is secret (it holds `key`, `token`, `secret`,
   `signature` or `password`, or is a secret header's, a header a login gives among them) is left out, so no digest of
   a secret is written to the stream, and a new key or token resumes the feed instead of starting it over. Nothing
-  else counts: not the paging value, not a parameter of the specification, not `ENV`, not a header. A run with other
+  else counts: not the paging value, not a parameter of the specification, not a setting, not a header. A run with other
   values of the specification's parameters writes to another topic when its topic reads them
   (`topic "sirius-person-${event}"`); one whose topic does not read them resumes the feed as the same;
 - `page`: the paging value of the page, with its type (a number is a number, a text a text);
@@ -1330,11 +1311,11 @@ tests of data-collector-core.
 
 | File | Shows |
 |---|---|
-| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A feed of a JSON API paged with jq, an expression for the next page |
+| [`enhetsregisteret-test-spec.dc`](../examples/specs/enhetsregisteret-test-spec.dc) | A feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
 | [`enhetsregisteret-updates-spec.dc`](../examples/specs/enhetsregisteret-updates-spec.dc) | A feed whose start is a request: the first update of a page of one |
 | [`enhetsregisteret-download-spec.dc`](../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
 | [`altinn3-test-spec.dc`](../examples/specs/altinn3-test-spec.dc) | A login of two requests: a Maskinporten JWT grant (`identity`, `body form sign`) exchanged for an Altinn token (`body`); `each`, the state of a `store` |
-| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from `ENV` values, a `stop when` that compares two numbers, a binding |
+| [`moveit-test-spec.dc`](../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-spec.dc`](../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |

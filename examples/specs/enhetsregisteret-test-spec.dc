@@ -10,6 +10,6 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
       store enhet
     }
-    next page = jq '.page.number' as currentPageNumber | ${currentPageNumber + 1}
+    next page = jq '.page.number' + 1
   }
 }

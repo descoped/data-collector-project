@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
@@ -39,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(TestServerExtension.class)
 class DryRunTest {
 
+    static final String SECRET = "s3cr3t-api-key";
     static final String JSON = "application/json";
     static final String PAGE = "page";
 
@@ -57,7 +59,7 @@ class DryRunTest {
               parameter more  = "1"
 
               feed page "https://source.test/list?from=${from}" {
-                start from = ${more}
+                start from = "${more}"
                 items jq '.items[]' key jq '.id' {
                   var name = jq '.name'
                   store item with {
@@ -286,6 +288,67 @@ class DryRunTest {
         assertNull(result.keptPage());
     }
 
+    // a secret follows a value through a call: apiKey reads a setting, so the parameter code of fetch, which a call gives
+    // it, is secret in fetch, and so is the parameter of a feed, and the argument of a call in the items, through a var.
+    // The calls show the mask in their arguments, the URL and a header that reads it; the name code of another function,
+    // whose argument reads no secret, is not secret there
+    @Test
+    @Timeout(60)
+    void thatASecretFollowsItsValueThroughACall() {
+        Specification model = TextModels.read("""
+                specification SECRET "a secret argument" {
+                  topic "secret"
+                  parameter apiKey = setting 'api.key'
+
+                  get start "https://source.test/start" {
+                    call fetch(code = apiKey)
+                    call other(code = jq '.plain')
+                    call pages(code = apiKey)
+                    items jq '.items[]' key jq '.id' {
+                      var held = apiKey
+                      call detail(code = jq '$k' with { k = held })
+                      store item
+                    }
+                  }
+
+                  get detail(code) "https://source.test/detail?code=${code}" {
+                  }
+
+                  get fetch(code) "https://source.test/fetch?code=${code}" {
+                    header X-Code = "c ${code}"
+                  }
+
+                  get other(code) "https://source.test/other?code=${code}" {
+                  }
+
+                  feed pages(code) "https://source.test/pages?code=${code}&page=${page}" {
+                    start page = 0
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                    next page = jq '.next'
+                  }
+                }
+                """);
+        DryRun.Result result = DryRun.run(model, "start", json(200, """
+                {"plain": "visible", "items": [{"id": "1"}]}"""), Map.of(), Map.of(), Map.of("spec.api.key", SECRET));
+
+        DryRun.ReportedCall fetch = result.calls().get(0);
+        assertEquals(Map.of("code", Masking.MASK), fetch.arguments());
+        assertEquals("https://source.test/fetch?code=" + Masking.MASK, fetch.request().url());
+        assertEquals(List.of(Masking.MASK), fetch.request().headers().get("X-Code"));
+        DryRun.ReportedCall other = result.calls().get(1);
+        assertEquals(Map.of("code", "visible"), other.arguments(), "code is no secret in other");
+        assertEquals("https://source.test/other?code=visible", other.request().url());
+        DryRun.ReportedCall pages = result.calls().get(2);
+        assertEquals(Map.of("code", Masking.MASK), pages.arguments());
+        assertEquals("https://source.test/pages?code=" + Masking.MASK + "&page=0", pages.request().url());
+        DryRun.ReportedCall detail = result.items().getFirst().calls().getFirst();
+        assertEquals(Map.of("code", Masking.MASK), detail.arguments());
+        assertEquals("https://source.test/detail?code=" + Masking.MASK, detail.request().url());
+        assertFalse(result.toString().contains(SECRET), result::toString);
+    }
+
     // a parameter of the function is given as an argument of the dry run, as its call gives it: without it the dry
     // run refuses and names it; given, the page runs
     @Test
@@ -320,7 +383,7 @@ class DryRunTest {
                 () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc", "other", "x"),
                         Map.of()));
         assertNull(with.failure(), with.failure());
-        assertEquals("https://source.test/list?token=abc", with.request().url());
+        assertEquals("https://source.test/list?token=" + Masking.MASK, with.request().url(), "token is a secret name");
         assertEquals(List.of("1"), with.items().stream().map(DryRun.Item::position).toList());
     }
 
@@ -337,7 +400,7 @@ class DryRunTest {
                   }
 
                   feed pages(from) "https://source.test/page?at=${at}" {
-                    start at = ${from}
+                    start at = "${from}"
                     items jq '.items[]' key jq '.id' {
                       store item
                     }
@@ -388,7 +451,7 @@ class DryRunTest {
         DryRun.SavedResponse ok = json(200, "{}");
         Map<String, String> messages = new LinkedHashMap<>();
         messages.put("no function", refusal(PAGES, "missing", ok));
-        messages.put("a feed whose start is a request", refusal(PAGES.replace("start from = ${more}",
+        messages.put("a feed whose start is a request", refusal(PAGES.replace("start from = \"${more}\"",
                 "start from = get \"https://source.test/first\" jq '.first'"), PAGE, ok));
         messages.put("the saved status the retry while sends again", refusal(retryWhile(), "list", json(404, "{}")));
         messages.put("a process step", refusal("""
@@ -464,14 +527,14 @@ class DryRunTest {
     @Test
     void thatAModelWithAnErrorIsNotTried() {
         PlanException refused = assertThrows(PlanException.class, () -> dryRun("""
-                specification WRONG "a wrong expression" {
+                specification WRONG "a wrong call" {
                   topic "wrong"
 
-                  get list "https://source.test/list?from=${}" {
+                  get list "https://source.test/list?from=${sign.hmac()}" {
                   }
                 }
                 """, "list", json(200, "{}")));
 
-        assertEquals("expression.syntax", refused.diagnostics().getFirst().code());
+        assertEquals("function.unknown", refused.diagnostics().getFirst().code());
     }
 }

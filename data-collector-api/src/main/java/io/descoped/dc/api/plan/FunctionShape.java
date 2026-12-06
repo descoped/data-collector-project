@@ -3,7 +3,6 @@ package io.descoped.dc.api.plan;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
@@ -319,7 +318,6 @@ final class FunctionShape {
         while (current != null) {
             Query input = switch (current) {
                 case LanguageQuery language -> language.input();
-                case Eval eval -> eval.input();
                 case StreamItems items -> {
                     if (!(first && streamAllowed)) {
                         findings.error(ModelCheckCodes.MISPLACED_STREAM_ITEMS, at, field, word(items.format())

@@ -154,14 +154,14 @@ class DryRunEndpointTest {
     @Test
     @Timeout(60)
     void thatASpecificationWithAnErrorIsAnsweredWithItsDiagnostics() {
-        String body = body(SpecificationAnswerTest.wrongExpression(), 200, "application/json", "{}", Map.of());
+        String body = body(SpecificationAnswerTest.wrongCall(), 200, "application/json", "{}", Map.of());
 
         ResponseHelper<String> response = client.post(DRY_RUN + "?function=list", body).expect400BadRequest();
 
         JsonNode answer = json(response.body());
         assertEquals(List.of("diagnostics"), SpecificationAnswerTest.names(answer));
         JsonNode diagnostic = answer.get("diagnostics").get(0);
-        assertEquals("expression.syntax", diagnostic.get("code").textValue());
+        assertEquals("function.unknown", diagnostic.get("code").textValue());
         assertEquals(4, diagnostic.get("line").intValue());
         assertEquals(12, diagnostic.get("column").intValue());
     }
@@ -265,7 +265,7 @@ class DryRunEndpointTest {
     void thatTheDryRunIsAuthenticated() throws IOException, InterruptedException {
         try (HttpClient http = HttpClient.newHttpClient()) {
             HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(server.testURL(DRY_RUN + "?function=list")))
-                    .POST(HttpRequest.BodyPublishers.ofString(body(SpecificationAnswerTest.wrongExpression(), 200,
+                    .POST(HttpRequest.BodyPublishers.ofString(body(SpecificationAnswerTest.wrongCall(), 200,
                             "application/json", "{}", Map.of())));
 
             HttpResponse<String> without = http.send(request.build(), HttpResponse.BodyHandlers.ofString());

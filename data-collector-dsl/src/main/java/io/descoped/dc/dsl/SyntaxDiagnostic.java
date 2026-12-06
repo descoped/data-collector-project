@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * A mistake in a text: what is wrong, where, and a message for people. Every syntax diagnostic is a mistake, so it
- * has no severity. The message never shows the text of a string, a raw literal or an expression.
+ * has no severity. The message never shows the text of a string or a raw literal.
  *
  * @param code    a short, stable text that names what is wrong, one of {@link SyntaxCodes}
  * @param file    the name of the file the text comes from, as the caller gave it

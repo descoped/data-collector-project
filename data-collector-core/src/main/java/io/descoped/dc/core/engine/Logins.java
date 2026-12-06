@@ -1,17 +1,15 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.model.Expression;
-import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.core.el.ValueText;
+import io.descoped.dc.core.value.ValueText;
+import io.descoped.dc.core.value.Values;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,7 +48,7 @@ final class Logins {
     private final Map<String, Login> logins = new LinkedHashMap<>();
     private final Map<String, Holder> holders = new LinkedHashMap<>();
     private final QueryRunner queries;
-    private final Expressions expressions;
+    private final Values values;
     private final boolean dry;
     private volatile Map<String, Object> runVariables = Map.of();
 
@@ -59,16 +57,16 @@ final class Logins {
      *
      * @param logins      the specification's logins
      * @param queries     what reads a login's {@code next} values and its {@code expires}
-     * @param expressions what fills its headers
+     * @param values      what fills its headers
      * @param dry         whether the run is a dry run, which runs no login
      */
-    Logins(List<Login> logins, QueryRunner queries, Expressions expressions, boolean dry) {
+    Logins(List<Login> logins, QueryRunner queries, Values values, boolean dry) {
         logins.forEach(login -> {
             this.logins.put(login.id(), login);
             holders.put(login.id(), new Holder());
         });
         this.queries = queries;
-        this.expressions = expressions;
+        this.values = values;
         this.dry = dry;
     }
 
@@ -94,13 +92,9 @@ final class Logins {
         return names;
     }
 
-    // a value that is filled when the request is sent: an expression, or a text with ${...} in it
+    // a value that is filled when the request is sent: a text with ${...} in it, a setting or a call
     private static boolean filled(Value value) {
-        return switch (value) {
-            case Expression _ -> true;
-            case Template template -> template.text().contains("${");
-            case Literal _ -> false;
-        };
+        return !Values.names(value).isEmpty() || Values.readsSetting(value) || !Values.calls(value).isEmpty();
     }
 
     /**
@@ -204,7 +198,8 @@ final class Logins {
             byte[] body = fetched.body();
             Doc document = Doc.of(body);
             for (Next next : request.next()) {
-                variables.put(next.name(), queries.value(next.query(), document, body, variables));
+                variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document, body,
+                        variables));
             }
             if (request.expires() != null) {
                 Instant at = at(started, seconds(queries.value(request.expires(), document, body, variables),
@@ -215,9 +210,9 @@ final class Logins {
             }
         }
         Map<String, List<String>> headers = new LinkedHashMap<>();
-        login.headers().forEach((name, values) -> values.forEach(value -> headers
+        login.headers().forEach((name, written) -> written.forEach(value -> headers
                 .computeIfAbsent(name, _ -> new ArrayList<>())
-                .add(expressions.fill(value, variables, "headers[" + name + "]"))));
+                .add(values.fill(value, variables, "headers[" + name + "]"))));
         return new Session(generation, unmodifiable(headers), expires);
     }
 

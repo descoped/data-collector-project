@@ -52,7 +52,7 @@ class RecordedSourceTest {
                 items %s key jq '.id' {
                   store item
                 }
-                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' + 1
               }
             }
             """;

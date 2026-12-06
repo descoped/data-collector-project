@@ -46,7 +46,7 @@ make stop-filesystem-dev
 | Guide | Contents |
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
-| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar, the mistakes the parser reports, and what each part does when it runs: requests, paging, items, queries, expressions, positions |
+| [Specification language](docs/specification-language.md) | The text language of specifications: its rules, its grammar, the mistakes the parser reports, and what each part does when it runs: requests, paging, items, queries, values, positions |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
@@ -66,7 +66,7 @@ Import `data-collector-bom` to align their versions.
 | [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The model of a specification, its checks, and the service interfaces |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
-| [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the expression language, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
+| [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification and the functions a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-query-css](data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |

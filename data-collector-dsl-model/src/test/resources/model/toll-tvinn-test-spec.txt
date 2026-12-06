@@ -51,6 +51,7 @@ Specification
                   text ".access_token"
                   input null
                   bindings {}
+              add 0
           expires
             LanguageQuery
               language "jq"
@@ -113,5 +114,6 @@ Specification
                   input null
                   bindings {}
               bindings {}
+          add 0
       stop null
   start "declarations"

@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 
 /**
  * A model as canonical text: for golden files, and to show an author their own specification. It shows every text as
- * written, the texts of templates, expressions and queries and the values of headers and variables among them, so it
+ * written, the texts of templates, calls and queries and the values of headers and variables among them, so it
  * is not for a log; the records' {@code toString} is.
  * <p>
  * The text has one line per record and per field, indented two spaces per level. A record's line is the simple name
@@ -18,8 +18,9 @@ import java.util.stream.Collectors;
  * is {@code name} with the record one level deeper; a list is {@code name} with its elements one level deeper, or
  * {@code name []} when it is empty; a map is {@code name} with one line per entry, in the map's order, the key quoted
  * and its value or record after it or one level deeper, or {@code name {}} when it is empty. A list of names is on one
- * line, {@code name ["a", "b"]}. A {@link Value} is one line, its kind and its text: {@code Template "..."} or
- * {@code Expression "..."}, and so is a {@link Reference}, {@code Reference "name"}. Text is quoted with
+ * line, {@code name ["a", "b"]}. A {@link Value} is one line, its kind and its text: {@code Template "..."},
+ * {@code Literal 5}, {@code Setting "name"} or {@code FunctionCall "sign.hmac(body)"}, and so is a {@link Reference},
+ * {@code Reference "name"}, and a {@link Literal} as a query. Text is quoted with
  * {@code "}, with a backslash, a {@code "}, line breaks, tabs and other control characters escaped; numbers and
  * booleans are bare, as are the names of constants ({@code GET}) and durations ({@code PT15S}); a missing part is
  * {@code null}. Every field is printed, also when it is empty or
@@ -41,7 +42,6 @@ public final class SpecificationDump {
     private static final String HEADERS = "headers";
     private static final String VARIABLES = "variables";
     private static final String PARAMETERS = "parameters";
-    private static final String EXPRESSION = "expression";
     private static final String SIGN = "sign";
     private static final String METHOD = "method";
     private static final String URL = "url";
@@ -173,6 +173,7 @@ public final class SpecificationDump {
         line(depth, "Next");
         property(depth + 1, NAME, next.name());
         node(depth + 1, QUERY, next.query(), this::query);
+        property(depth + 1, "add", next.add());
     }
 
     private void stop(Stop stop, int depth) {
@@ -283,18 +284,13 @@ public final class SpecificationDump {
                 node(field, INPUT, input, this::query);
                 names(field, "bindings", bindings);
             }
-            case Eval(Query input, String bind, Expression expression) -> {
-                line(depth, "Eval");
-                node(field, INPUT, input, this::query);
-                property(field, "bind", bind);
-                node(field, EXPRESSION, expression, this::value);
-            }
             case ResponseBody() -> line(depth, "ResponseBody");
             case StreamItems(StreamFormat format) -> {
                 line(depth, "StreamItems");
                 property(field, "format", format);
             }
             case Reference(String name) -> line(depth, "Reference " + quote(name));
+            case Literal literal -> line(depth, "Literal " + literal.text());
         }
     }
 
@@ -302,8 +298,9 @@ public final class SpecificationDump {
     private void value(Value value, int depth) {
         switch (value) {
             case Template(String template) -> line(depth, "Template " + quote(template));
-            case Expression(String expression) -> line(depth, "Expression " + quote(expression));
             case Literal literal -> line(depth, "Literal " + literal.text());
+            case Setting(String name) -> line(depth, "Setting " + quote(name));
+            case FunctionCall call -> line(depth, "FunctionCall " + quote(call.text()));
         }
     }
 

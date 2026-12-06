@@ -125,8 +125,8 @@ final class CaseText {
                 // the source links a next page from every page; the feed stops at the page whose next is past the
                 // last entry, or past the last page. The last page, which has no entries, ends the stream before
                 // the stop is asked (N3a)
-                line(2, "stop when " + next() + " as next | ${cast.toLong(next)} "
-                        + (paging.byPosition() ? "> ${" + shape.entries() + "}" : ">= ${" + shape.pages().size() + "}"));
+                line(2, "stop when " + next() + " "
+                        + (paging.byPosition() ? "> " + shape.entries() : ">= " + shape.pages().size()));
             }
         }
         line(1, BLOCK_END.trim());
@@ -250,7 +250,9 @@ final class CaseText {
         return switch (key) {
             case QUERY -> field("id", true);
             case REGEX -> field("code", true) + " | regex '[0-9]+'";
-            case EVAL -> field("prev", true) + " as prev | ${cast.toLong(prev) + 1}";
+            // XPath gives nodes only, so XML reads the key past the prefix of its code
+            case SUM -> shape.format() == Format.JSON ? "jq '(.prev | tonumber) + 1'"
+                    : "xpath '/entry/code' | regex '(?<=item-)[0-9]+'";
         };
     }
 

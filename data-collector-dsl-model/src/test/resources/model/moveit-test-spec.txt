@@ -6,6 +6,10 @@ Specification
   parameters
     "rootFolder"
       Template "/Home/moveitapi"
+    "username"
+      Setting "moveIt.server.username"
+    "password"
+      Setting "moveIt.server.password"
   source
     Source
       url
@@ -25,7 +29,7 @@ Specification
           body
             Text
               value
-                Template "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+                Template "grant_type=password&username=${username}&password=${password}"
               sign null
           retry null
           accept []
@@ -38,6 +42,7 @@ Specification
                   text ".access_token"
                   input null
                   bindings {}
+              add 0
           expires
             LanguageQuery
               language "jq"
@@ -117,16 +122,12 @@ Specification
         Next
           name "page"
           query
-            Eval
-              input
-                LanguageQuery
-                  language "jq"
-                  text ".paging.page"
-                  input null
-                  bindings {}
-              bind "lastPage"
-              expression
-                Expression "lastPage + 1"
+            LanguageQuery
+              language "jq"
+              text ".paging.page"
+              input null
+              bindings {}
+          add 1
       stop
         Stop
           left

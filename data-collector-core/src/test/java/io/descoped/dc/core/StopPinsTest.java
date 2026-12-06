@@ -246,7 +246,7 @@ class StopPinsTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 items jq '.items[]' key jq '.id' {
                   store item
                 }
@@ -357,14 +357,15 @@ class StopPinsTest {
                     specification STOP "json-items" {
                       topic "stop"
                       parameter nextPage = "0"
+                      parameter none     = setting 'none'
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items json-items key jq '.id' {
                           call doc(id = jq '.id')
                           store item
                         }
-                        next fromPage = ${null}
+                        next fromPage = none
                       }
 
                       get doc(id) "https://source.test/doc/${id}" {
@@ -402,7 +403,7 @@ class StopPinsTest {
                       }
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }

@@ -20,37 +20,37 @@ class SecretsTest {
     private static final String SECRET = "s3cr3t";
 
     @Test
-    void noMessageShowsTheTextOfAStringARawLiteralOrAnExpression() {
+    void noMessageShowsTheTextOfAStringARawLiteralOrACall() {
         String text = """
-                specification S "s3cr3t-0 ${s3cr3t.one}" {
-                  topic "s3cr3t-2 ${s3cr3t.three}"
+                specification S "s3cr3t-0 ${f.g('s3cr3t-one')}" {
+                  topic "s3cr3t-2 ${f.g('s3cr3t-three')}"
                   source "https://example.org/s3cr3t-1" {
-                    certificate "${s3cr3t.four}"
+                    certificate "${f.g('s3cr3t-four')}"
                     header Authorization = "Bearer \\${s3cr3t-5}"
                   }
                   parameter token = "s3cr3t-6"
-                  parameter token = ${s3cr3t.seven}
+                  parameter token = f.g('s3cr3t-seven')
 
                   identity grant jwt {
-                    bundle "${s3cr3t.eight}"
-                    issuer ${s3cr3t.nine}
+                    bundle "${f.g('s3cr3t-eight')}"
+                    issuer f.g('s3cr3t-nine')
                     issuer "s3cr3t-10"
                     claim c = "s3cr3t-11"
-                    claim c = ${s3cr3t.twelve}
+                    claim c = f.g('s3cr3t-twelve')
                   }
 
                   post f "https://example.org/s3cr3t-13" {
                     body text "s3cr3t-14"
-                    part p = "s3cr3t-15" charset "${s3cr3t.sixteen}"
-                    accept 200 when jq 's3cr3t-17' is "${s3cr3t.eighteen}"
-                    items jq 's3cr3t-19' | json-items key jq 's3cr3t-20' as s | regex 's3cr3t-21' {
+                    part p = "s3cr3t-15" charset "${f.g('s3cr3t-sixteen')}"
+                    accept 200 when jq 's3cr3t-17' is "${f.g('s3cr3t-eighteen')}"
+                    items jq 's3cr3t-19' | json-items key jq 's3cr3t-20' | regex 's3cr3t-21' {
                       store "s3cr3t-22" with {
                         a = "s3cr3t-23"
-                        a = ${s3cr3t.twentyfour}
+                        a = f.g('s3cr3t-twentyfour')
                       }
-                      call f(a = jq 's3cr3t-25' | ${s3cr3t.twentysix}, a = body)
+                      call f(a = jq 's3cr3t-25', a = body)
                     }
-                    process "${s3cr3t.twentyseven}"
+                    process "${f.g('s3cr3t-twentyseven')}"
                   }
                 }
                 """;
@@ -61,11 +61,11 @@ class SecretsTest {
             assertFalse(diagnostic.message().contains(SECRET), diagnostic.message());
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
         }
-        assertEquals(new TreeSet<>(List.of(ModelCodes.NOT_PLAIN_TEXT, ModelCodes.ESCAPED_EXPRESSION,
+        assertEquals(new TreeSet<>(List.of(ModelCodes.NOT_PLAIN_TEXT, ModelCodes.ESCAPED_PLACEHOLDER,
                 ModelCodes.DUPLICATE_PARAMETER, ModelCodes.REPEATED_LINE, ModelCodes.DUPLICATE_CLAIM,
                 ModelCodes.MISSING_LINE, ModelCodes.BODY_WITH_PARTS, ModelCodes.MISPLACED_TERM,
-                ModelCodes.AS_WITHOUT_EXPRESSION, ModelCodes.DUPLICATE_STATE, ModelCodes.EXPRESSION_WITHOUT_AS,
-                ModelCodes.DUPLICATE_ARGUMENT)), codes, () -> Texts.diagnostics(diagnostics));
+                ModelCodes.DUPLICATE_STATE, ModelCodes.DUPLICATE_ARGUMENT)), codes,
+                () -> Texts.diagnostics(diagnostics));
     }
 
     @Test
@@ -82,7 +82,7 @@ class SecretsTest {
                   }
                 }
                 """).diagnostics();
-        assertEquals("the certificate is plain text and cannot hold an expression", diagnostics.getFirst().message());
+        assertEquals("the certificate is plain text and cannot hold a ${...}", diagnostics.getFirst().message());
     }
 
     @Test

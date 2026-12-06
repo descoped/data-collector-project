@@ -4,9 +4,10 @@ import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.core.el.ValueText;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.value.ValueText;
+import io.descoped.dc.core.value.Values;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -72,12 +73,11 @@ final class FeedLoop implements Page.Listener {
     /**
      * Runs the feed until its paging ends.
      *
-     * @param variables   the feed's variables
-     * @param expressions the expressions of the run, which tell what the feed's secret headers read
+     * @param variables the feed's variables
      * @throws InterruptedException when the thread is interrupted while it waits for a page
      */
-    void run(Map<String, Object> variables, Expressions expressions) throws InterruptedException {
-        values = values(feed, variables, expressions, masking);
+    void run(Map<String, Object> variables) throws InterruptedException {
+        values = values(feed, variables, masking);
         PageMark mark = committed.resume(feed.id(), values);
         Object first = mark != null ? mark.resume() : functions.start(feed, variables, caller);
         if (first == null) {
@@ -101,18 +101,16 @@ final class FeedLoop implements Page.Listener {
      * specification are not the feed's, and a run with other ones resumes the feed as the same, unless its topic reads
      * them. The same feed with other parameters (another folder, another job) is another feed to a later run.
      *
-     * @param feed        the feed
-     * @param variables   the variables the feed starts with, its parameters among them
-     * @param expressions the expressions of the run, which tell what a header reads
-     * @param masking     what tells a secret name
+     * @param feed      the feed
+     * @param variables the variables the feed starts with, its parameters among them
+     * @param masking   what tells a secret name
      * @return the hash ({@link PageMark#hash})
      */
-    static String values(Feed feed, Map<String, Object> variables, Expressions expressions, Masking masking) {
+    static String values(Feed feed, Map<String, Object> variables, Masking masking) {
         Set<String> underASecret = new HashSet<>();
         feed.headers().forEach((header, headerValues) -> {
             if (masking.isSecret(header)) {
-                headerValues.forEach(value -> underASecret.addAll(
-                        expressions.template(Expressions.text(value)).variables()));
+                headerValues.forEach(value -> underASecret.addAll(Values.names(value)));
             }
         });
         Map<String, String> read = new LinkedHashMap<>();

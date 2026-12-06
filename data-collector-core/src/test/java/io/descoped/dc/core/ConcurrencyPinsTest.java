@@ -49,7 +49,7 @@ class ConcurrencyPinsTest {
     static final String JQ_ITEMS = "jq '.items[]'";
     static final String NEXT = "jq '.next'";
     // the next of a page whose body json-items reads alone: null, so the feed ends after the first page
-    static final String NO_NEXT = "${null}";
+    static final String NO_NEXT = "none";
     static final String PAGE_REQUEST = "GET /items?page=";
     static final String JSON_ITEMS = "json-items";
     static final String DOC = "GET /doc/";
@@ -80,9 +80,10 @@ class ConcurrencyPinsTest {
             specification concurrency "pages" {
               topic "concurrency"
               parameter next = "0"
+              parameter none = setting 'none'
 
               feed loop "https://source.test/items?page=${p}" {
-                start p = ${next}
+                start p = "${next}"
                 items %s key jq '.id' {
                   call doc(id = jq '.id')
                   store item

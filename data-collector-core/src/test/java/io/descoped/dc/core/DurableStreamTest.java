@@ -80,7 +80,8 @@ class DurableStreamTest {
     }
 
     // the feed, which ends at the page the source says is its last
-    static final String ENDS_AT_THE_LAST_PAGE = SPECIFICATION.formatted("1", "", "stop when xpath '/feed/last' = ${'yes'}", "");
+    static final String ENDS_AT_THE_LAST_PAGE = SPECIFICATION.formatted("1", "", "stop when xpath '/feed/last' = last",
+            "").replace("topic \"durable\"\n", "topic \"durable\"\n  parameter last = \"yes\"\n");
 
     // what the feed answers: its page size and its end, the first position it has no entry for. A feed that ends
     // gives its last page the entries before its end alone, and says of each page whether it is the last

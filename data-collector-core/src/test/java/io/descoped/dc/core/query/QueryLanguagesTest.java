@@ -113,7 +113,7 @@ class QueryLanguagesTest {
         assertFalse(failure.getMessage().contains("secret"));
     }
 
-    // a split must give a list: a query that gives one value, the body and an expression are refused before a run,
+    // a split must give a list: a query that gives one value, the body and a whole number are refused before a run,
     // at the step's field split, and a split that does not compile is reported once, as a syntax error
     @Test
     void thatASplitThatSplitsNothingIsAnErrorAtTheStep() {
@@ -129,7 +129,7 @@ class QueryLanguagesTest {
                     }
                     each body {
                     }
-                    each ${'a'} {
+                    each 7 {
                     }
                     each css 'li[' {
                     }
@@ -156,7 +156,7 @@ class QueryLanguagesTest {
         assertEquals("The CSS query \"li::attr(id)\" gives one value" + why, diagnostics.get(0).message());
         assertEquals("The regular expression \"[0-9]+\" gives one value" + why, diagnostics.get(1).message());
         assertEquals("The response body is one value" + why, diagnostics.get(2).message());
-        assertEquals("An expression gives one value" + why, diagnostics.get(3).message());
+        assertEquals("A whole number or a boolean is one value" + why, diagnostics.get(3).message());
     }
 
     // the language is named in the message, which says which languages dc has; the query's text is not

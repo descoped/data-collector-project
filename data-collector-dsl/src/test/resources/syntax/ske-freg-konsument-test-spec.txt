@@ -18,7 +18,9 @@ SpecificationFile 0-892 1:1
         trivia blankLines=1
         url StringLiteral 177-231 5:10 written="\"${base}/folkeregisteret/offentlig-med-hjemmel/api/v1\""
           parts
-            Expression 178-185 5:11 written="${base}" source="base"
+            Placeholder 178-185 5:11 written="${base}"
+              name Name 180-184 5:13 text="base" written="base"
+              call null
             TextPart 185-230 5:18 written="/folkeregisteret/offentlig-med-hjemmel/api/v1" text="/folkeregisteret/offentlig-med-hjemmel/api/v1"
         lines
           HeaderLine 238-271 6:5
@@ -38,7 +40,9 @@ SpecificationFile 0-892 1:1
         url StringLiteral 324-358 10:15 written="\"/hendelser/feed/?seq=${sequence}\""
           parts
             TextPart 325-346 10:16 written="/hendelser/feed/?seq=" text="/hendelser/feed/?seq="
-            Expression 346-357 10:37 written="${sequence}" source="sequence"
+            Placeholder 346-357 10:37 written="${sequence}"
+              name Name 348-356 10:39 text="sequence" written="sequence"
+              call null
         lines []
         paging
           Start 365-383 11:5
@@ -54,12 +58,11 @@ SpecificationFile 0-892 1:1
                   language Name 702-707 17:21 text="xpath" written="xpath"
                   text RawLiteral 708-739 17:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
-                  as null
                 LanguageTerm 742-768 17:61
                   language Name 742-747 17:61 text="regex" written="regex"
                   text RawLiteral 748-768 17:67 written="'(?<=[?&]seq=)[^&]*'" text="(?<=[?&]seq=)[^&]*"
                   bindings []
-                  as null
+            offset null
         steps
           Items 388-681 12:5
             split Query 394-413 12:11
@@ -68,14 +71,12 @@ SpecificationFile 0-892 1:1
                   language Name 394-399 12:11 text="xpath" written="xpath"
                   text RawLiteral 400-413 12:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
-                  as null
             key Query 418-469 12:35
               terms
                 LanguageTerm 418-469 12:35
                   language Name 418-423 12:35 text="xpath" written="xpath"
                   text RawLiteral 424-469 12:41 written="'/entry/content/lagretHendelse/sekvensnummer'" text="/entry/content/lagretHendelse/sekvensnummer"
                   bindings []
-                  as null
             variables []
             steps
               Store 478-489 13:7
@@ -93,7 +94,6 @@ SpecificationFile 0-892 1:1
                           language Name 512-517 14:23 text="xpath" written="xpath"
                           text RawLiteral 518-576 14:29 written="'/entry/content/lagretHendelse/hendelse/hendelsesdokument'" text="/entry/content/lagretHendelse/hendelse/hendelsesdokument"
                           bindings []
-                          as null
               Call 584-675 15:7
                 function Name 589-595 15:12 text="person" written="person"
                 arguments
@@ -105,7 +105,6 @@ SpecificationFile 0-892 1:1
                           language Name 601-606 15:24 text="xpath" written="xpath"
                           text RawLiteral 607-674 15:30 written="'/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator'" text="/entry/content/lagretHendelse/hendelse/folkeregisteridentifikator"
                           bindings []
-                          as null
       Request 776-830 20:3 method=GET
         trivia blankLines=1
         name Name 780-785 20:7 text="event" written="event"
@@ -114,7 +113,9 @@ SpecificationFile 0-892 1:1
         url StringLiteral 790-808 20:17 written="\"/hendelser/${id}\""
           parts
             TextPart 791-802 20:18 written="/hendelser/" text="/hendelser/"
-            Expression 802-807 20:29 written="${id}" source="id"
+            Placeholder 802-807 20:29 written="${id}"
+              name Name 804-806 20:31 text="id" written="id"
+              call null
         lines []
         steps
           Store 815-826 21:5
@@ -129,7 +130,9 @@ SpecificationFile 0-892 1:1
         url StringLiteral 849-866 24:18 written="\"/personer/${id}\""
           parts
             TextPart 850-860 24:19 written="/personer/" text="/personer/"
-            Expression 860-865 24:29 written="${id}" source="id"
+            Placeholder 860-865 24:29 written="${id}"
+              name Name 862-864 24:31 text="id" written="id"
+              call null
         lines []
         steps
           Store 873-885 25:5

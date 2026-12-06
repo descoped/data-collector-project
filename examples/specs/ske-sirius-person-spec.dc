@@ -17,7 +17,7 @@ specification SKE-SIRIUS-PERSON "Collect Sirius" {
         tidspunkt = xpath '/hendelse/registreringstidspunkt'
       )
     }
-    next sequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' as lastSequence | ${cast.toLong(lastSequence) + 1}
+    next sequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' + 1
   }
 
   get melding(identifikator, periode, tidspunkt) "/ssb/${periode}/${identifikator}?gjelderPaaTidspunkt=${tidspunkt}" {

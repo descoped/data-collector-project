@@ -34,8 +34,7 @@ final class Models {
                 Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
                 List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
                         List.of(store("enhet")))),
-                new Next("page", new Eval(jq(".page.number"), "currentPageNumber",
-                        new Expression("currentPageNumber + 1"))), null);
+                new Next("page", jq(".page.number"), 1L), null);
 
         return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new Template("enhetsregister"),
                 Map.of(), new Source(new Template("https://data.brreg.no/enhetsregisteret/api"),
@@ -46,12 +45,12 @@ final class Models {
     // altinn3-test-spec.dc
     static Specification altinn3Test() {
         Map<String, Value> parameters = new LinkedHashMap<>();
-        parameters.put("appId", new Expression("ENV.'ssb.altinn.appId'"));
+        parameters.put("appId", new Setting("ssb.altinn.appId"));
 
         JwtIdentity maskinporten = new JwtIdentity("maskinporten", "ssb-test-certs",
-                new Expression("ENV.'maskinporten.clientId'"), new Template("https://ver2.maskinporten.no/"),
+                new Setting("maskinporten.clientId"), new Template("https://ver2.maskinporten.no/"),
                 new Template("altinn:serviceowner/instances.read altinn:serviceowner/instances.write"),
-                new Expression("ENV.'maskinporten.jwtGrant.expiration'"),
+                new Setting("maskinporten.jwtGrant.expiration"),
                 ordered(entry("resource", new Template("https://tt02.altinn.no/maskinporten-api/"))));
 
         Login altinn = new Login(ALTINN, List.of(
@@ -75,8 +74,8 @@ final class Models {
                         ordered(entry("ownerPartyId", jq(".instanceOwner.partyId"))),
                         List.of(
                                 new Store(new Template(ENTRY), ordered(
-                                        entry("ownerPartyId", new Expression("ownerPartyId")),
-                                        entry("instanceGuid", new Expression("key")),
+                                        entry("ownerPartyId", new Template("${ownerPartyId}")),
+                                        entry("instanceGuid", new Template("${key}")),
                                         entry("ackURL", new Template("https://platform.tt02.altinn.no/storage/api/v1/sbl/"
                                                 + "instances/${ownerPartyId}/${key}")))),
                                 new Each(jq(".data[]"), List.of(new Call("download", ordered(
@@ -99,14 +98,15 @@ final class Models {
     static Specification everyKind() {
         Map<String, Value> parameters = new LinkedHashMap<>();
         parameters.put("host", new Template("localhost"));
-        parameters.put("start", new Expression("cast.toLong('1')"));
+        parameters.put("start", new Literal(1L));
+        parameters.put("clientId", new Setting("signer.clientId"));
         parameters.put("pageSize", new Literal(-25L));
         parameters.put("verbose", new Literal(true));
 
-        JwtIdentity signer = new JwtIdentity("signer", "signer-certs", new Expression("clientId"),
+        JwtIdentity signer = new JwtIdentity("signer", "signer-certs", new Template("${clientId}"),
                 new Template("https://auth.example/"), new Template("read write"), new Template("30"),
                 ordered(entry("resource", new Template("https://api.example/")),
-                        entry("tenant", new Expression("tenantId"))));
+                        entry("tenant", new Template("${tenantId}"))));
 
         Request signIn = new Request("sign-in", List.of(), Method.POST, new Template("/token"), null,
                 ordered(entry("Content-Type", List.of(new Template("text/plain")))),
@@ -133,26 +133,27 @@ final class Models {
         Request upload = new Request("upload", List.of(TOKEN, "raw"), Method.PUT, new Template("/upload"), "api", Map.of(),
                 new Multipart(List.of(
                         new Part("meta", null, new Template("{}"), null),
-                        new Part("file", new Template("${name}.csv"), new Expression("content"), "ISO-8859-1"))),
+                        new Part("file", new Template("${name}.csv"), new Template("${content}"), "ISO-8859-1"))),
                 new Retry(503, Duration.ofSeconds(2)), List.of(),
                 List.of(new Call("form-post", ordered(entry(TOKEN, new Reference(TOKEN))))));
 
-        Request formPost = new Request("form-post", List.of(TOKEN), Method.POST, new Template("/form"), null, Map.of(),
+        Request formPost = new Request("form-post", List.of(TOKEN), Method.POST, new Template("/form?sig=${sign.hmac(token, 'a''b')}"), null,
+                Map.of(),
                 new Form(new Template("a=b&token=${token}"), null), null, List.of(),
                 List.of(new Call("loop", Map.of())));
 
         Feed loop = new Feed("loop", List.of(), new Template("/page?from=${from}"), "api",
                 ordered(entry("X-Page", List.of(new Template("${from}")))), new Retry(503, Duration.ofSeconds(1)),
-                List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Expression("start")), List.of(
+                List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Template("${start}")), List.of(
                 new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name")),
-                        entry("checked", new Eval(null, null, new Expression("now()")))), List.of(
+                        entry("checked", new Literal(true))), List.of(
                         new Store(new Template("item"), ordered(
-                                entry("name", new Expression("name")),
+                                entry("name", new Template("${name}")),
                                 entry("url", new Template("/items/${key}")))),
                         new Each(jq(".children[]"), List.of(
                                 new ProcessStep("child-processor", List.of("childId", "childName")))))),
                 new Call("stream-loop", ordered(entry("folder", new Reference("from"))))),
-                new Next("from", new Eval(jq(".next"), "nextFrom", new Expression("cast.toLong(nextFrom) + 1"))),
+                new Next("from", jq(".next"), 1L),
                 new Stop(new LanguageQuery("regex", "[0-9]+",
                         new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of()), Comparison.GREATER_OR_EQUAL,
                         new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
@@ -172,7 +173,9 @@ final class Models {
         return new Specification("EVERY-KIND", "Every kind", new Template("every-kind-${host}"),
                 parameters,
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
-                        entry("X-Trace", List.of(new Expression("traceId")))), "client-certs"), List.of(signer), List.of(login),
+                        entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),
+                                new Literal(2L), new Literal(true), new Template("x"), new Setting("trace.key")))))),
+                "client-certs"), List.of(signer), List.of(login),
                 functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
     }
 

@@ -18,7 +18,7 @@ import io.descoped.dc.dsl.syntax.SyntaxNode;
  * @param broken      whether the lexer reported a mistake in it, or in rubbish right before it
  * @param leading     the comments on lines of their own and the blank lines before it
  * @param trailing    the comment after it on its line, or {@code null}
- * @param value       the leaf of the tree it is, for a number, a duration, a string, a raw literal or an expression;
+ * @param value       the leaf of the tree it is, for a number, a duration, a string or a raw literal;
  *                    {@code null} for the others
  */
 record Token(Kind kind, int start, int end, int line, int column, String text, boolean firstOnLine, boolean broken,
@@ -26,8 +26,8 @@ record Token(Kind kind, int start, int end, int line, int column, String text, b
 
     /** The kinds of token. */
     enum Kind {
-        WORD, NUMBER, DURATION, STRING, RAW, EXPRESSION,
-        OPEN_BRACE, CLOSE_BRACE, OPEN_PAREN, CLOSE_PAREN, EQUALS, COMMA, PIPE, RANGE, COMPARISON,
+        WORD, NUMBER, DURATION, STRING, RAW,
+        OPEN_BRACE, CLOSE_BRACE, OPEN_PAREN, CLOSE_PAREN, EQUALS, COMMA, PIPE, RANGE, DOT, PLUS, MINUS, COMPARISON,
         END
     }
 

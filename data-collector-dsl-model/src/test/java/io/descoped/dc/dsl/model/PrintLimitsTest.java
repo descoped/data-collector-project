@@ -1,8 +1,6 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Query;
@@ -55,8 +53,7 @@ class PrintLimitsTest {
     void aQueryOfFiveThousandTermsPrints() {
         Query query = Models.jq(".");
         for (int i = 1; i < TERMS; i++) {
-            query = i % 2 == 0 ? new LanguageQuery("jq", ".", query, Map.of())
-                    : new Eval(query, "v", new Expression("v"));
+            query = new LanguageQuery(i % 2 == 0 ? "jq" : "regex", i % 2 == 0 ? "." : "v", query, Map.of());
         }
         String text = Printed.text(Models.specification(Models.get(F, new Items(query, Models.jq("."), Map.of(),
                 List.of()))), "terms");

@@ -6,6 +6,7 @@ import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.SpecificationSource;
+import io.descoped.dc.core.compile.FunctionCodes;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import org.junit.jupiter.api.DynamicTest;
@@ -26,12 +27,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SpecificationCheckTest {
 
-    // an unreachable function, the checks' warning, and an expression that does not parse, the compile's error
+    // an unreachable function, the checks' warning, and a call of a function no provider gives, the compile's error
     static final String WARNING_AND_ERROR = """
             specification checked "a warning and an error" {
               topic "checked"
 
-              get list "http://localhost/list?from=${}" {
+              get list "http://localhost/list?from=${sign.hmac()}" {
               }
 
               get unused "http://localhost/unused" {
@@ -39,25 +40,25 @@ class SpecificationCheckTest {
             }
             """;
 
-    // a call of a function the specification does not have, the checks' error; the expression is not compiled
+    // a call of a function the specification does not have, the checks' error; the call in the URL is not compiled
     static final String CALL_OF_NOTHING = """
             specification refused "a call of nothing" {
               topic "refused"
 
-              get list "http://localhost/list?from=${}" {
+              get list "http://localhost/list?from=${sign.hmac()}" {
                 call missing()
               }
             }
             """;
 
-    // a store's key that does not parse, in a step under the items
+    // a store's key that calls a function no provider gives, in a step under the items
     static final String NESTED = """
             specification nested "a wrong key" {
               topic "nested"
 
               get list "http://localhost/list" {
                 items jq '.items[]' key jq '.id' {
-                  store "${id +}"
+                  store "${sign.hmac(id)}"
                 }
               }
             }
@@ -88,10 +89,10 @@ class SpecificationCheckTest {
 
         assertTrue(check.hasErrors());
         assertEquals(Diagnostic.Severity.WARNING, check.diagnostics().getFirst().severity());
-        assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, "expression.syntax"), codes(check.diagnostics()));
-        Diagnostic expression = check.diagnostics().getLast();
-        assertEquals("list", expression.address().toString());
-        assertEquals("url", expression.field());
+        assertEquals(List.of(ModelCheckCodes.UNREACHABLE_FUNCTION, FunctionCodes.UNKNOWN), codes(check.diagnostics()));
+        Diagnostic call = check.diagnostics().getLast();
+        assertEquals("list", call.address().toString());
+        assertEquals("url", call.field());
     }
 
     // a text in a step has the address of the part of the model that holds it: the store's key
@@ -99,7 +100,7 @@ class SpecificationCheckTest {
     void aTextOfAStepHasTheAddressOfItsPartOfTheModel() {
         SpecificationCheck check = SpecificationCheck.of(model(NESTED));
 
-        assertEquals(List.of("expression.syntax"), codes(check.diagnostics()));
+        assertEquals(List.of(FunctionCodes.UNKNOWN), codes(check.diagnostics()));
         Diagnostic key = check.diagnostics().getFirst();
         assertEquals(StepAddress.of("list").step("steps", 0).step("steps", 0), key.address());
         assertEquals("key", key.field());

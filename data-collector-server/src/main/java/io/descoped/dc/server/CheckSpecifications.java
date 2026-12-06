@@ -22,7 +22,7 @@ import java.util.function.BiFunction;
  * as one line on standard output, the file's path first, and where the diagnostic is in the file when that is known:
  *
  * <pre>
- * /spec.dc: ERROR expression.syntax start (url) [45-46] at /spec.dc:4:3: ...
+ * /spec.dc: ERROR function.unknown start (url) at /spec.dc:4:3: ...
  * /spec.dc: valid
  * </pre>
  *

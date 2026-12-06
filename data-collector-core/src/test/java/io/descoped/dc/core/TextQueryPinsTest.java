@@ -41,7 +41,7 @@ class TextQueryPinsTest {
                       parameter nextPage = "1"
 
                       feed loop "https://source.test/events?position=${from}" {
-                        start from = ${nextPage}
+                        start from = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }

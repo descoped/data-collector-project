@@ -3,7 +3,7 @@
 | Guide | Read it to |
 |---|---|
 | [Getting started](getting-started.md) | Run the server and a first specification, end to end |
-| [Specification language](specification-language.md) | Write a specification: the rules and grammar of its text, the syntax tree, the mistakes the parser reports, how a text is read into the model, and what each part does when it runs: requests, paging, items, queries, expressions and their security, positions |
+| [Specification language](specification-language.md) | Write a specification: the rules and grammar of its text, the syntax tree, the mistakes the parser reports, how a text is read into the model, and what each part does when it runs: requests, paging, items, queries, values, positions |
 | [Architecture](architecture.md) | Understand the modules, how a specification runs, content streams and the server |
 | [REST API](rest-api.md) | Call the server: tasks, integrity check, recovery, health, metrics |
 | [Administration](administration.md) | Configure and operate the server: every configuration key, the Docker image, logging, metrics |

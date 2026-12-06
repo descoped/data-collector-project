@@ -71,16 +71,12 @@ Specification
         Next
           name "id"
           query
-            Eval
-              input
-                LanguageQuery
-                  language "jq"
-                  text "._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
-                  input null
-                  bindings {}
-              bind "lastUpdateId"
-              expression
-                Expression "lastUpdateId + 1"
+            LanguageQuery
+              language "jq"
+              text "._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
+              input null
+              bindings {}
+          add 1
       stop null
     Request
       id "event"

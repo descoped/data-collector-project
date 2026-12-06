@@ -112,8 +112,6 @@ class CompiledQueriesTest {
         // a query the table does not hold is compiled each time and not kept
         assertNotSame(queries.query("jq", ".other"), queries.query("jq", ".other"));
         assertEquals(2, queries.misses());
-        assertEquals(Set.of(URL, "entry", "queries"), compiled.texts().templateTexts(),
-                "a query's text is not a template; the topic is one");
     }
 
     // a text, a number, a boolean, null and a JSON value, each as its own kind

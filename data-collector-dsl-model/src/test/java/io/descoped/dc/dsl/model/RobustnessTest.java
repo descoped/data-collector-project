@@ -56,8 +56,8 @@ class RobustnessTest {
             text.append("\n  get f").append(functions).append(" \"https://example.org/").append(functions)
                     .append("\" {\n    header Authorization = \"Bearer ${token}\"\n    accept 200, 404\n")
                     .append("    items jq '.items[]' key jq '.id' | regex '[0-9]+' {\n")
-                    .append("      store entry with {\n        id = ${position}\n      }\n")
-                    .append("      call f").append(functions + 1).append("(id = jq '.id' as id | ${id + 1})\n")
+                    .append("      store entry with {\n        id = \"${position}\"\n      }\n")
+                    .append("      call f").append(functions + 1).append("(id = jq '.id')\n")
                     .append("    }\n  }\n");
             functions++;
         }

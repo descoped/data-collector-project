@@ -5,16 +5,14 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.core.el.CompiledExpression;
-import io.descoped.dc.core.el.CompiledTexts;
-import io.descoped.dc.core.el.EvaluationException;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.value.EvaluationException;
+import io.descoped.dc.core.value.Values;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +39,8 @@ public final class ModelEngine {
      * @param contentStore    the content store
      * @param client          the HTTP client
      * @param configuration   the configuration
-     * @param texts           the specification's texts, compiled
+     * @param values          what the values of the specification are read with: the settings of the configuration
+     *                        and the functions of the providers
      * @param queries         the specification's queries, compiled
      * @param certificates    the certificate bundles, or {@code null} when none are loaded
      * @param parameters      the values of the specification's parameters, those a task gave and the defaults
@@ -58,7 +57,7 @@ public final class ModelEngine {
      * @param events          what the engine tells about the run
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
-                        ConfigurationMap configuration, CompiledTexts texts, CompiledQueries queries,
+                        ConfigurationMap configuration, Values values, CompiledQueries queries,
                         CertificateFactory certificates, Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
@@ -74,7 +73,7 @@ public final class ModelEngine {
             Objects.requireNonNull(contentStore, "contentStore");
             Objects.requireNonNull(client, "client");
             Objects.requireNonNull(configuration, "configuration");
-            Objects.requireNonNull(texts, "texts");
+            Objects.requireNonNull(values, "values");
             Objects.requireNonNull(queries, "queries");
             Objects.requireNonNull(parameters, "parameters");
             Objects.requireNonNull(workerHeaders, "workerHeaders");
@@ -94,7 +93,7 @@ public final class ModelEngine {
          */
         public Setup withoutLimit() {
             entryCount.set(-1);
-            return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
+            return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
                     parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events);
         }
 
@@ -105,7 +104,7 @@ public final class ModelEngine {
          * @return the setup
          */
         public Setup withEvents(EngineEvents other) {
-            return new Setup(model, topic, contentStore, client, configuration, texts, queries, certificates,
+            return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
                     parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other);
         }
     }
@@ -181,14 +180,15 @@ public final class ModelEngine {
 
     /**
      * What a run of a specification masks in a manifest, a log and a message: the secret headers of the configuration
-     * ({@link Masking#of(ConfigurationMap)}), and every header a login of the specification gives.
+     * ({@link Masking#of(ConfigurationMap)}) and the names the specification makes secret by what they hold
+     * ({@link Secrets}).
      *
      * @param configuration the configuration
      * @param model         the model of the specification
      * @return the masking
      */
     public static Masking masking(ConfigurationMap configuration, Specification model) {
-        return Masking.of(configuration).withSecretHeaders(Logins.headerNames(model.logins()));
+        return Secrets.of(configuration, model).masking();
     }
 
     // the run's work: the parameters, which the logins see too, then its start function
@@ -227,7 +227,7 @@ public final class ModelEngine {
                 page = new Page(variables, value, false, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    String values = FeedLoop.values(feed, variables, parts.expressions(), parts.masking());
+                    String values = FeedLoop.values(feed, variables, parts.secrets().in(feed.id()));
                     kept = FeedLoop.mark(feed, values, page).position();
                     FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
                 }
@@ -246,84 +246,74 @@ public final class ModelEngine {
     }
 
     /**
-     * The values of the parameters of a specification, as a run has them: a value given is used as it is, and wins; a
-     * default that holds an expression is the value of its first expression, with its type, read in the written order,
-     * so that it reads the parameters before it; a whole number or a boolean is itself, and any other default is its
-     * text.
+     * The values of the parameters of a specification, as a run has them: a value given is used as it is, and wins;
+     * a default is its value ({@link Values#value}), read in the written order, so that a text reads the parameters
+     * before it: a whole number or a boolean is itself, a text its text filled in, a setting its text or nothing, and
+     * a call what its function gives.
      *
-     * @param model         the model of the specification
-     * @param texts         its compiled texts
-     * @param configuration the configuration, which an expression reads as {@code ENV}
-     * @param given         the values given for the parameters, with their types
+     * @param model  the model of the specification
+     * @param values what the values are read with
+     * @param given  the values given for the parameters, with their types
      * @return the values, by name, in the order of the parameters
-     * @throws EvaluationException when a default cannot be evaluated; the message names the parameter, never a value
+     * @throws EvaluationException when a default cannot be had; the message names the parameter, never a value
      */
-    public static Map<String, Object> parameters(Specification model, CompiledTexts texts,
-                                                 ConfigurationMap configuration, Map<String, Object> given) {
-        Expressions expressions = new Expressions(texts, configuration);
-        Map<String, Object> values = new LinkedHashMap<>();
+    public static Map<String, Object> parameters(Specification model, Values values, Map<String, Object> given) {
+        Map<String, Object> parameters = new LinkedHashMap<>();
         model.parameters().forEach((name, value) -> {
             if (given.containsKey(name)) {
-                values.put(name, given.get(name));
-            } else if (value instanceof Literal literal) {
-                values.put(name, literal.value());
+                parameters.put(name, given.get(name));
             } else {
-                CompiledExpression expression = expressions.expression(Expressions.text(value));
-                values.put(name, expression.isExpression() ? evaluate(name, expression, expressions, values)
-                        : Expressions.text(value));
+                try {
+                    parameters.put(name, values.value(value, parameters, "parameters[" + name + "]"));
+                } catch (RuntimeException e) {
+                    throw new EvaluationException("The default of the specification's parameter '" + name
+                            + "' could not be had", e);
+                }
             }
         });
-        return values;
+        return parameters;
     }
 
     /**
      * The topic of a specification, its template filled with the values of its parameters.
      *
-     * @param model         the model of the specification
-     * @param texts         its compiled texts
-     * @param configuration the configuration, which an expression reads as {@code ENV}
-     * @param parameters    the values of its parameters ({@link #parameters})
+     * @param model      the model of the specification
+     * @param values     what the values are read with
+     * @param parameters the values of its parameters ({@link #parameters})
      * @return the topic
      */
-    public static String topic(Specification model, CompiledTexts texts, ConfigurationMap configuration,
-                               Map<String, Object> parameters) {
-        return new Expressions(texts, configuration).fill(model.topic(), parameters, "topic");
+    public static String topic(Specification model, Values values, Map<String, Object> parameters) {
+        return values.fill(model.topic(), parameters, "topic");
     }
 
     // what runs the functions of the run, or of a dry run
-    private record Parts(Expressions expressions, Logins logins, Functions functions, Masking masking) {
+    private record Parts(Logins logins, Functions functions, Secrets secrets) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
         EngineEvents events = setup.events();
-        Expressions expressions = new Expressions(setup.texts(), setup.configuration());
-        Settings settings = Settings.of(setup.configuration(), Logins.headerNames(setup.model().logins()));
-        QueryRunner queries = new QueryRunner(setup.queries(), expressions);
-        Logins logins = new Logins(setup.model().logins(), queries, expressions, rehearsal != null);
+        Values values = setup.values();
+        Secrets secrets = Secrets.of(setup.configuration(), setup.model());
+        Settings settings = Settings.of(setup.configuration(), secrets.masking());
+        QueryRunner queries = new QueryRunner(setup.queries());
+        Logins logins = new Logins(setup.model().logins(), queries, values, rehearsal != null);
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
-        GrantSigner signer = new GrantSigner(setup.certificates(), expressions);
+        GrantSigner signer = new GrantSigner(setup.certificates(), values);
         String source = setup.model().source() == null ? null
-                : expressions.fill(setup.model().source().url(), setup.parameters(), "source.url");
-        RequestBodies bodies = new RequestBodies(setup.model().identities(), expressions, signer);
+                : values.fill(setup.model().source().url(), setup.parameters(), "source.url");
+        RequestBodies bodies = new RequestBodies(setup.model().identities(), values, signer);
+        RequestSender.Shown shown = rehearsal == null ? null : new RequestSender.Shown(rehearsal,
+                source == null ? null : Values.masked(setup.model().source().url(), setup.parameters(),
+                        secrets.masking()::isSecret, "source.url"), secrets);
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
-                setup.parameters(), setup.workerHeaders(), expressions, bodies, queries, logins, events);
+                setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, events, shown);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
-        Functions functions = new Functions(setup.model().functions(), sender, queries, expressions, items, writer,
-                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control,
+        Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
+                setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(expressions, logins, functions, settings.masking());
-    }
-
-    private static Object evaluate(String name, CompiledExpression expression, Expressions expressions,
-                                   Map<String, Object> variables) {
-        try {
-            return expression.value(expressions.scope(variables));
-        } catch (RuntimeException e) {
-            throw new EvaluationException("The default of the specification's parameter '" + name
-                    + "' could not be evaluated", e);
-        }
+        return new Parts(logins, functions, secrets);
     }
 }

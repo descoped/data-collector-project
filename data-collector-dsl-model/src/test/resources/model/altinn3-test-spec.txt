@@ -5,7 +5,7 @@ Specification
     Template "altinn-test"
   parameters
     "appId"
-      Expression "ENV.'ssb.altinn.appId'"
+      Setting "ssb.altinn.appId"
   source
     Source
       url
@@ -17,13 +17,13 @@ Specification
       id "maskinporten"
       bundle "ssb-test-certs"
       issuer
-        Expression "ENV.'maskinporten.clientId'"
+        Setting "maskinporten.clientId"
       audience
         Template "https://ver2.maskinporten.no/"
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
       timeToLive
-        Expression "ENV.'maskinporten.jwtGrant.expiration'"
+        Setting "maskinporten.jwtGrant.expiration"
       claims
         "resource"
           Template "https://tt02.altinn.no/maskinporten-api/"
@@ -55,6 +55,7 @@ Specification
                   text ".access_token"
                   input null
                   bindings {}
+              add 0
           expires
             LanguageQuery
               language "jq"
@@ -78,6 +79,7 @@ Specification
               name "altinnToken"
               query
                 ResponseBody
+              add 0
           expires null
       headers
         "Authorization"
@@ -126,9 +128,9 @@ Specification
                 Template "entry"
               state
                 "ownerPartyId"
-                  Expression "ownerPartyId"
+                  Template "${ownerPartyId}"
                 "instanceGuid"
-                  Expression "key"
+                  Template "${key}"
                 "ackURL"
                   Template "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
             Each

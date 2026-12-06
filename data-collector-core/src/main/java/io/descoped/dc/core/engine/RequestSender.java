@@ -13,6 +13,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
+import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +46,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * that fetched it deletes it when its steps end ({@link Fetched#deleteFile()}). Each failed attempt is told
  * ({@link EngineEvents#attemptFailed}), each attempt that is tried again, and the end of the request; a {@code get}
  * that fails tells that too.
+ * <p>
+ * In a dry run each request made is told to the {@link Rehearsal} with its URL as the dry run shows it: each name that
+ * is secret, each setting and each call of a function written as the mask, in the source's URL too.
  */
 final class RequestSender {
 
@@ -59,26 +63,39 @@ final class RequestSender {
     // the specification's parameters, which the source's headers read
     private final Map<String, Object> parameters;
     private final Map<String, List<String>> workerHeaders;
-    private final Expressions expressions;
+    private final Values values;
     private final RequestBodies bodies;
     private final QueryRunner queries;
     private final Logins logins;
     private final EngineEvents events;
+    private final Shown shown;
+
+    /**
+     * What a dry run is told of each request: the rehearsal, the source's URL as it is shown, and which names are
+     * secret in each function.
+     *
+     * @param rehearsal the rehearsal
+     * @param source    the URL of the source, masked, or {@code null} when the specification has none
+     * @param secrets   the secrets
+     */
+    record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
+    }
 
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
-                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Expressions expressions,
-                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events) {
+                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
+                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events, Shown shown) {
         this.client = client;
         this.settings = settings;
         this.source = source;
         this.sourceHeaders = sourceHeaders;
         this.parameters = parameters;
         this.workerHeaders = workerHeaders;
-        this.expressions = expressions;
+        this.values = values;
         this.bodies = bodies;
         this.queries = queries;
         this.logins = logins;
         this.events = events;
+        this.shown = shown;
     }
 
     /**
@@ -140,8 +157,13 @@ final class RequestSender {
             case DELETE -> builder.DELETE();
         }
         headers(builder, variables, session, function.headers());
-        builder.url(url(expressions.fill(function.url(), variables, "url")));
-        return builder.build();
+        builder.url(url(values.fill(function.url(), variables, "url")));
+        Request request = builder.build();
+        if (shown != null) {
+            String url = Values.masked(function.url(), variables, shown.secrets().in(function.id())::isSecret, "url");
+            shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url);
+        }
+        return request;
     }
 
     // a URL that starts with '/' is relative to the source: the source's URL followed by it
@@ -201,8 +223,8 @@ final class RequestSender {
 
     private void fill(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> headers,
                       String field) {
-        headers.forEach((name, values) -> values.forEach(value ->
-                builder.header(name, expressions.fill(value, variables, field + "[" + name + "]"))));
+        headers.forEach((name, written) -> written.forEach(value ->
+                builder.header(name, values.fill(value, variables, field + "[" + name + "]"))));
     }
 
     // the attempts of one request

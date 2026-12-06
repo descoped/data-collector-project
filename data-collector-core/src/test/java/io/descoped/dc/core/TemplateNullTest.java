@@ -16,17 +16,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /*
- * An expression of a template that evaluates to null fails the step: the URL, a request header and a body text before
- * the request is sent, a content key and a state value before anything is published. The message names the field and
- * shows the expression, never a value. Before, the null became the text null (?q=null, Bearer null). Each test is the
- * text of a specification (EngineCase) against the scripted source, which answers /items with two items; ENV.absent
- * is a configuration key that is not set, and ENV.token one that is.
+ * A name of a text whose value is null fails the step: the URL, a request header and a body text before the request
+ * is sent, a content key and a state value before anything is published. The message names the field and the name,
+ * never a value. Before, the null became the text null (?q=null, Bearer null). Each test is the text of a
+ * specification (EngineCase) against the scripted source, which answers /items with two items; the parameter absent
+ * reads a setting that is not set, and token one that is.
  */
 @ExtendWith(TestServerExtension.class)
 class TemplateNullTest {
 
     static final String TOPIC = "nulls";
-    static final String ABSENT = "${ENV.absent}";
+    static final String ABSENT = "absent";
     static final String SECRET = "s3cr3t";
     static final String EVALUATION_EXCEPTION = "EvaluationException: ";
 
@@ -34,6 +34,8 @@ class TemplateNullTest {
     static final String ITEMS = """
             specification NULLS "a null in a template" {
               topic "nulls"
+              parameter token  = setting 'token'
+              parameter absent = setting 'absent'
 
               get items "https://source.test/items" {
                 items jq '.items[]' key jq '.id' {
@@ -68,8 +70,8 @@ class TemplateNullTest {
                 .orElseThrow(() -> new AssertionError("a null in a template fails the step: " + causes));
     }
 
-    static String message(String expression, String field) {
-        return "The expression " + expression + " in " + field + " is null: a null cannot be written into a text";
+    static String message(String name, String field) {
+        return "The name " + name + " in " + field + " is null: a null cannot be written into a text";
     }
 
     // the request /start?q=null is never sent
@@ -80,8 +82,10 @@ class TemplateNullTest {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       topic "nulls"
+                      parameter token  = setting 'token'
+                      parameter absent = setting 'absent'
 
-                      get start "https://source.test/start?q=${ENV.absent}" {
+                      get start "https://source.test/start?q=${absent}" {
                       }
                     }
                     """);
@@ -99,9 +103,11 @@ class TemplateNullTest {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       topic "nulls"
+                      parameter token  = setting 'token'
+                      parameter absent = setting 'absent'
 
                       get start "https://source.test/start" {
-                        header Authorization = "Bearer ${ENV.token}${ENV.absent}"
+                        header Authorization = "Bearer ${token}${absent}"
                       }
                     }
                     """);
@@ -118,9 +124,11 @@ class TemplateNullTest {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       topic "nulls"
+                      parameter token  = setting 'token'
+                      parameter absent = setting 'absent'
 
                       post start "https://source.test/start" {
-                        body form "user=${ENV.absent}"
+                        body form "user=${absent}"
                       }
                     }
                     """);
@@ -134,7 +142,7 @@ class TemplateNullTest {
     @Timeout(120)
     void thatANullInAContentKeyFailsBeforeAnythingIsPublished() throws Exception {
         try (EngineCase engineCase = nullsCase(testServer)) {
-            String failure = failure(engineCase, ITEMS.formatted("store \"key-${ENV.absent}\""));
+            String failure = failure(engineCase, ITEMS.formatted("store \"key-${absent}\""));
 
             assertEquals(message(ABSENT, "contentKey"), failure);
             assertEquals(List.of("GET /items"), engineCase.source().lines());
@@ -148,7 +156,7 @@ class TemplateNullTest {
         try (EngineCase engineCase = nullsCase(testServer)) {
             String failure = failure(engineCase, ITEMS.formatted("""
                     store entry with {
-                        note = "${ENV.absent}"
+                        note = "${absent}"
                       }"""));
 
             assertEquals(message(ABSENT, "state[note]"), failure);

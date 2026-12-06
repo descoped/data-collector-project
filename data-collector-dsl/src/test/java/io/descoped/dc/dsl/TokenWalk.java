@@ -12,12 +12,13 @@ import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
@@ -34,20 +35,27 @@ import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SettingValue;
+import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
-import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Start;
+import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Step;
 import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
@@ -57,10 +65,6 @@ import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Value;
-import io.descoped.dc.dsl.syntax.NameTerm;
-import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
 import java.util.ArrayList;
@@ -362,6 +366,9 @@ final class TokenWalk {
     private void next(Next next) {
         Own own = new Own(next.trivia()).token("next").name(next.name()).token("=");
         query(own, next.query());
+        if (next.offset() != null) {
+            own.token(next.offset().minus() ? "-" : "+").token(next.offset().amount().written());
+        }
         own.end();
     }
 
@@ -445,12 +452,32 @@ final class TokenWalk {
     }
 
     private static void value(Own own, Value value) {
-        own.token(switch (value) {
-            case StringLiteral string -> string.written();
-            case io.descoped.dc.dsl.syntax.Expression expression -> expression.written();
-            case IntegerLiteral number -> number.written();
-            case BooleanLiteral bool -> bool.written();
-        });
+        switch (value) {
+            case StringLiteral string -> own.token(string.written());
+            case IntegerLiteral number -> own.token(number.written());
+            case BooleanLiteral bool -> own.token(bool.written());
+            case SettingValue setting -> own.token("setting").token(setting.name().written());
+            case CallValue call -> {
+                own.name(call.provider()).token(".").name(call.function()).token("(");
+                for (int i = 0; i < call.arguments().size(); i++) {
+                    if (i > 0) {
+                        own.token(",");
+                    }
+                    argument(own, call.arguments().get(i));
+                }
+                own.token(")");
+            }
+        }
+    }
+
+    private static void argument(Own own, CallArgument argument) {
+        switch (argument) {
+            case Name name -> own.name(name);
+            case RawLiteral raw -> own.token(raw.written());
+            case IntegerLiteral number -> own.token(number.written());
+            case BooleanLiteral bool -> own.token(bool.written());
+            case SettingValue setting -> own.token("setting").token(setting.name().written());
+        }
     }
 
     private static void query(Own own, Query query) {
@@ -484,11 +511,8 @@ final class TokenWalk {
             case BodyTerm _ -> own.token("body");
             case JsonItemsTerm _ -> own.token("json-items");
             case XmlItemsTerm _ -> own.token("xml-items");
-            case ExpressionTerm expression -> own.token(expression.expression().written());
             case NameTerm name -> own.name(name.name());
-        }
-        if (term.as() != null) {
-            own.token("as").name(term.as());
+            case LiteralTerm literal -> value(own, literal.value());
         }
     }
 }

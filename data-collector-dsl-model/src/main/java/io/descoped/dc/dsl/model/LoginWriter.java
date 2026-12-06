@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
@@ -53,6 +54,11 @@ final class LoginWriter {
         String what = "the request " + (index + 1) + " of " + block;
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, request.url(), at, "url", "the URL of "
                 + what);
+        if (request.url() instanceof FunctionCall) {
+            // in a login, a method word that a name follows starts a function, not a request
+            printing.report(PrintCodes.NOT_WRITABLE, at, "url", "the URL of " + what + " is a call, which the text"
+                    + " writes as a string there: \"${...}\"");
+        }
         RequestLineWriter lines = new RequestLineWriter(printing, at, what);
         List<AuthStep> steps = new ArrayList<>(request.next().size() + 1);
         for (int i = 0; i < request.next().size(); i++) {
@@ -64,7 +70,8 @@ final class LoginWriter {
                         + " is given twice in " + block + "; the text reads the next values of a login by name");
             }
             steps.add(new io.descoped.dc.dsl.syntax.Next(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
-                    QueryWriter.query(printing, next.query(), field.part("query"))));
+                    QueryWriter.query(printing, next.query(), field.part("query")),
+                    ValueWriter.offset(printing, next.add(), field)));
         }
         if (request.expires() != null) {
             steps.add(new Expires(Printing.NO_SPAN, Printing.NO_TRIVIA,

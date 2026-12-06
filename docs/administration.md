@@ -53,8 +53,9 @@ services:
 ```
 
 Every key is listed in `GET /health?config`, with its value masked: configuration values never reach health output. A specification reads only the keys that start with
-`spec.`, without that prefix: `spec.maskinporten.clientId` is `${ENV.'maskinporten.clientId'}` (see [Specification
-language](specification-language.md#functions)). Values a specification needs, client ids and credentials of the services it
+`spec.`, without that prefix: `spec.maskinporten.clientId` is `setting 'maskinporten.clientId'` (see [Specification
+language](specification-language.md#values)). Values a specification needs, client ids and credentials of the services
+it
 reads included, are configured under `spec.`; nothing else is visible to it.
 
 ## Configuration reference
@@ -245,12 +246,17 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   that logger on. A token endpoint's error body can echo the credentials it was sent: turn that logger on only where
   such a log may hold them. jq's own message for a failed query, which can quote a value, goes to `DEBUG` of
   `io.descoped.dc.core.engine.QueryRunner`.
-- **Names** of a failed expression are logged by name only; the `debug` setting of a task masks the values of
+- **A value that fails** (a name that holds nothing, a setting that is not set, a call that gives nothing or
+  throws) is told by its field and its name, setting or function only, never a value, and a function's own message
+  is not kept; a parameter whose default reads a setting, and a header that reads a setting or such a parameter, is
+  secret whatever its name. The `debug` setting of a task masks the values of
   names that are secret, as for headers. A value a task gives a parameter (`PUT /tasks?name=value`) is not logged,
   and a message about it names the parameter and its type, never the value.
 - **Configuration values** are masked on `/health`.
 - **A dry run** (`POST /specifications/dry-run`) answers with the values of secret headers, and of arguments, `next`
-  values and state whose names are secret, as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the server's configuration as `ENV`, so no
+  values and state whose names are secret, as `****`, and the URL of a request with each name that is secret, each
+  setting and each call as `****`. It runs no login, and gives each header of a login as `****`. It reads none of the
+  server's configuration as a setting, so no
   configuration value reaches its answer, and it logs nothing of its body, the text, a parameter's or an argument's
   value.
 
@@ -483,7 +489,7 @@ diagnostic is one line. Several files are checked in the order given.
 ```text
 /spec.dc: valid
 /wrong.dc: WARNING check.unreachable-function unused at /wrong.dc:10:3: No call path from the start function enheter-page reaches the function unused, so it never runs
-/wrong.dc: ERROR expression.syntax enheter-page (url) [64-65] at /wrong.dc:4:3: The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression
+/wrong.dc: ERROR function.unknown enheter-page (url) [69-87] at /wrong.dc:4:20: The call sign.hmac names a provider of functions dc does not have: it has no provider
 ```
 
 | Exit status | When |
