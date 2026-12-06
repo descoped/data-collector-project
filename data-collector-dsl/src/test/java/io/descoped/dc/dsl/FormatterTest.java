@@ -195,8 +195,12 @@ class FormatterTest {
     @Test
     @Timeout(60)
     void aTwoMegabyteTextFormats() {
-        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  uses api 1, jq 1, regex 1\n"
-                + "  topic \"large\"\n\n");
+        StringBuilder text = new StringBuilder("""
+                specification LARGE "Large" {
+                  uses api 1, jq 1, regex 1
+                  topic "large"
+
+                """);
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
                     .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)
@@ -216,8 +220,13 @@ class FormatterTest {
 
     @Test
     void sixtyFourNestedBlocksFormat() {
-        StringBuilder text = new StringBuilder("specification S \"s\" {\n  uses api 1, jq 1\n  topic \"t\"\n\n"
-                + "  get f \"u\" {\n");
+        StringBuilder text = new StringBuilder("""
+                specification S "s" {
+                  uses api 1, jq 1
+                  topic "t"
+
+                  get f "u" {
+                """);
         int depth = SpecificationParser.MAX_NESTING;
         for (int i = 0; i < depth; i++) {
             text.append("  ".repeat(i + 2)).append(i % 2 == 0 ? "items body key body {\n" : "each jq '.a' {\n");

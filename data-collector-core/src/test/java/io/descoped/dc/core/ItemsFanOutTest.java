@@ -80,8 +80,8 @@ class ItemsFanOutTest {
     }
 
     // one page of five entries, each asking for its document. With a threshold of 2 the page fans out two entries and
-    // waits for them before the next two: while the source holds the document of 1, the document of 3 is not asked
-    // for (watched for a second), though 2 has asked for its own
+    // waits for them before the next two: while the source holds the document of 1, nothing asks for the document of
+    // 3 (watched for a second), though 2 has asked for its own
     @Test
     @Timeout(120)
     void thatBufferedFanOutWaitsAtEachThreshold() throws Exception {

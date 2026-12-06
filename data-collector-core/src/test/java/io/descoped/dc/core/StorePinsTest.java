@@ -77,10 +77,10 @@ class StorePinsTest {
     @Timeout(120)
     void thatAStoreUnderACallDropsItsState() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> LIST.equals(request.path())
-                    ? Answer.json("""
-                    {"items": [{"id": "1"}]}""")
-                    : Answer.json("""
+            engineCase.source().script(request -> Answer.json(LIST.equals(request.path())
+                    ? """
+                    {"items": [{"id": "1"}]}"""
+                    : """
                     {"document": 1}"""));
             Ending ending = engineCase.run("""
                     specification STORE "state" {
@@ -166,9 +166,9 @@ class StorePinsTest {
     @Timeout(120)
     void thatAStoreInAnEachAfterACallStoresTheResponseOfItsOwnFunction() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> LIST.equals(request.path())
-                    ? Answer.json(PAGE_BODY)
-                    : Answer.json("""
+            engineCase.source().script(request -> Answer.json(LIST.equals(request.path())
+                    ? PAGE_BODY
+                    : """
                     {"document": 1}"""));
             Ending ending = engineCase.run("""
                     specification STORE "each after a call" {

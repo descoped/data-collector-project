@@ -30,12 +30,16 @@ public class TestServerExtensionBeforeAllAndEachTest {
 
     @BeforeEach
     void beforeEach() {
-        assertEquals(testServer, TestServerFactory.instance().currentServer());
-        assertEquals(testClient, TestServerFactory.instance().currentClient());
+        assertInjectedAreCurrent();
     }
 
     @Test
     void testContainerScoped() {
+        assertInjectedAreCurrent();
+    }
+
+    // the server and client injected into the test are the factory's current ones
+    private void assertInjectedAreCurrent() {
         assertEquals(testServer, TestServerFactory.instance().currentServer());
         assertEquals(testClient, TestServerFactory.instance().currentClient());
     }

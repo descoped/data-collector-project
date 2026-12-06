@@ -109,7 +109,8 @@ class FeatureDocumentTest {
             assertFalse(FeatureDocument.json(feature).contains("\"queries\""), feature.name());
             assertFalse(FeatureDocument.json(feature).contains("\"functions\""), feature.name());
         }
-        assertThrows(IllegalArgumentException.class, () -> new Feature("q", Version.of(1),
+        Version first = Version.of(1);
+        assertThrows(IllegalArgumentException.class, () -> new Feature("q", first,
                 Feature.Kind.QUERY_LANGUAGE, "q", "q", null, List.of(), List.of(), List.of(), List.of(), List.of(),
                 List.of(), List.of()));
     }

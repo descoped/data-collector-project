@@ -730,8 +730,13 @@ class GrammarTest {
 
     @Test
     void value() {
-        List<Parameter> vars = specification(wrap("parameter a = \"text ${x} \\\" end\"\nparameter b = setting 'x.y'\n"
-                + "parameter c = 5\nparameter d = -1\nparameter e = true\nparameter f = false")).headers().stream()
+        List<Parameter> vars = specification(wrap("""
+                parameter a = "text ${x} \\" end"
+                parameter b = setting 'x.y'
+                parameter c = 5
+                parameter d = -1
+                parameter e = true
+                parameter f = false""")).headers().stream()
                 .filter(Parameter.class::isInstance).map(Parameter.class::cast).toList();
         StringLiteral string = assertInstanceOf(StringLiteral.class, vars.get(0).value());
         assertEquals(3, string.parts().size());
@@ -975,8 +980,10 @@ class GrammarTest {
     // the lines in a specification: its topic after their headers, unless they have one, and a function unless they
     // have one
     private static String wrap(String body) {
-        StringBuilder text = new StringBuilder("specification S \"s\" {\n"
-                + "  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1\n");
+        StringBuilder text = new StringBuilder("""
+                specification S "s" {
+                  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1
+                """);
         boolean topic = body.contains("topic ");
         for (String line : body.lines().toList()) {
             if (!topic && line.matches("(get|post|put|delete|feed) .*")) {

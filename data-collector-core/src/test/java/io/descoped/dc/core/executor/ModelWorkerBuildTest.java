@@ -39,8 +39,8 @@ class ModelWorkerBuildTest {
                 }
                 """);
 
-        UnresolvedNameException refused = assertThrows(UnresolvedNameException.class,
-                () -> Worker.newBuilder().specification(model).build());
+        Worker.WorkerBuilder builder = Worker.newBuilder().specification(model);
+        UnresolvedNameException refused = assertThrows(UnresolvedNameException.class, builder::build);
 
         assertEquals(UnresolvedNameException.UNKNOWN_PROCESSOR, refused.code());
         // the walk from the start function reaches the called function's process first

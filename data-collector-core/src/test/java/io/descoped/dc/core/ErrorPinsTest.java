@@ -315,8 +315,8 @@ class ErrorPinsTest {
     void thatACallThatPassesAMissingNameIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
-            PlanException refused = assertThrows(PlanException.class,
-                    () -> engineCase.buildOnly(PASSES_TOKEN.formatted("")));
+            String text = PASSES_TOKEN.formatted("");
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(text));
 
             assertEquals(1, refused.diagnostics().size(), refused::getMessage);
             Diagnostic diagnostic = refused.diagnostics().getFirst();
@@ -477,7 +477,7 @@ class ErrorPinsTest {
                 arrived.countDown();
                 try {
                     arrived.await(20, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
                 return Answer.json(404, NOT_FOUND);

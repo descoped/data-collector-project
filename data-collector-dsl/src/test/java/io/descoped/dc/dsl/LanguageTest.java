@@ -10,7 +10,6 @@ import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
-import io.descoped.dc.dsl.SyntaxDiagnostic;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

@@ -111,16 +111,17 @@ class QueryLanguagesTest {
 
     @Test
     void thatANameTwoProvidersGiveIsRefused() {
-        IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> QueryLanguages.of(List.of(new Named("html"), new Named("html"))));
+        List<QueryLanguage> twice = List.of(new Named("html"), new Named("html"));
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> QueryLanguages.of(twice));
         assertTrue(failure.getMessage().startsWith("Two query languages are named html: "), failure.getMessage());
     }
 
     @Test
     void thatANameTheTextCannotWriteIsRefused() {
         for (String name : List.of("", "1st", "a b", "a.b")) {
-            IllegalStateException failure = assertThrows(IllegalStateException.class,
-                    () -> QueryLanguages.of(List.of(new Named(name))), name);
+            List<QueryLanguage> named = List.of(new Named(name));
+            IllegalStateException failure = assertThrows(IllegalStateException.class, () -> QueryLanguages.of(named),
+                    name);
             assertTrue(failure.getMessage().contains(": " + name + " ("), failure.getMessage());
         }
         assertEquals(Set.of("html-5", "_x"), QueryLanguages.of(List.of(new Named("html-5"), new Named("_x"))).names());
@@ -129,8 +130,8 @@ class QueryLanguagesTest {
     // a provider that fails to give its name is reported as one that gives a wrong name, not with its message
     @Test
     void thatANameThatFailsIsRefused() {
-        IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> QueryLanguages.of(List.of(new Named(null))));
+        List<QueryLanguage> unnamed = List.of(new Named(null));
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> QueryLanguages.of(unnamed));
         assertTrue(failure.getMessage().startsWith("A query language's name cannot be read: "), failure.getMessage());
         assertTrue(failure.getMessage().endsWith(" failed with java.lang.UnsupportedOperationException"),
                 failure.getMessage());
@@ -188,8 +189,9 @@ class QueryLanguagesTest {
     void thatANameTheLanguageTakesIsRefused() {
         for (String name : List.of("items", "topic", "uses", "get", "api", "core", "fetch", "body", "json-items",
                 "xml-items")) {
-            IllegalStateException failure = assertThrows(IllegalStateException.class,
-                    () -> QueryLanguages.of(List.of(new Named(name))), name);
+            List<QueryLanguage> named = List.of(new Named(name));
+            IllegalStateException failure = assertThrows(IllegalStateException.class, () -> QueryLanguages.of(named),
+                    name);
             assertTrue(failure.getMessage().contains("is a word of the language"), failure.getMessage());
         }
     }

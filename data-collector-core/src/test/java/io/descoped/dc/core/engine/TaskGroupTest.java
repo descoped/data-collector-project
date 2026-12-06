@@ -72,14 +72,14 @@ class TaskGroupTest {
                     waiting.countDown();
                     try {
                         new CountDownLatch(1).await();
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         interrupted.set(true);
                     }
                 });
                 group.fork(() -> {
                     try {
                         waiting.await();
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                     }
                     throw failure;
@@ -108,7 +108,7 @@ class TaskGroupTest {
                         waiting.countDown();
                         try {
                             new CountDownLatch(1).await();
-                        } catch (InterruptedException e) {
+                        } catch (InterruptedException _) {
                             interrupted.set(true);
                         }
                     });

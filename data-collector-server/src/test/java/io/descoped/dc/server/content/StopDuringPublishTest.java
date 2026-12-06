@@ -108,7 +108,7 @@ class StopDuringPublishTest {
         running.set(worker);
         try {
             worker.run();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             // a stopped run throws; its status tells why it ended
         } finally {
             Thread.interrupted();

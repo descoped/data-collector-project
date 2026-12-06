@@ -30,6 +30,7 @@ import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -233,7 +234,7 @@ class RunPinsTest {
             run.thread().join(Duration.ofSeconds(3500).toMillis());
             Ending ending = run.awaitEnd();
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            assertTrue(dropping.lastPosition(TOPIC) != null, "the download holds entries");
+            assertNotNull(dropping.lastPosition(TOPIC), "the download holds entries");
         }
     }
 

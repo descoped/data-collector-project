@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import javax.inject.Inject;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -43,11 +44,13 @@ class TaskDefaultsTest {
     // defaults that are set and good, blank, or not set pass
     @Test
     void thatGoodDefaultsPass() {
-        Worker.WorkerBuilder.requireTaskDefaults(Map.of());
-        Worker.WorkerBuilder.requireTaskDefaults(Map.of(Worker.WorkerBuilder.TASK_LIMIT, "1",
-                Worker.WorkerBuilder.TASK_READ_AHEAD, "0", Worker.WorkerBuilder.TASK_DEBUG, "false"));
-        Worker.WorkerBuilder.requireTaskDefaults(Map.of(Worker.WorkerBuilder.TASK_LIMIT, " 25 ",
-                Worker.WorkerBuilder.TASK_READ_AHEAD, "", Worker.WorkerBuilder.TASK_DEBUG, "true"));
+        Map<String, String> set = Map.of(Worker.WorkerBuilder.TASK_LIMIT, "1",
+                Worker.WorkerBuilder.TASK_READ_AHEAD, "0", Worker.WorkerBuilder.TASK_DEBUG, "false");
+        Map<String, String> blank = Map.of(Worker.WorkerBuilder.TASK_LIMIT, " 25 ",
+                Worker.WorkerBuilder.TASK_READ_AHEAD, "", Worker.WorkerBuilder.TASK_DEBUG, "true");
+        assertDoesNotThrow(() -> Worker.WorkerBuilder.requireTaskDefaults(Map.of()));
+        assertDoesNotThrow(() -> Worker.WorkerBuilder.requireTaskDefaults(set));
+        assertDoesNotThrow(() -> Worker.WorkerBuilder.requireTaskDefaults(blank));
     }
 
     // a default that its key does not take is refused, the message naming the key and what it takes, with no cause
@@ -62,8 +65,9 @@ class TaskDefaultsTest {
             "data.collector.task.debug|TRUE|The configuration key data.collector.task.debug takes true or false"
     })
     void thatAWrongDefaultIsRefusedByItsKey(String key, String value, String message) {
+        Map<String, String> defaults = Map.of(key, value);
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> Worker.WorkerBuilder.requireTaskDefaults(Map.of(key, value)));
+                () -> Worker.WorkerBuilder.requireTaskDefaults(defaults));
 
         assertEquals(message, refused.getMessage());
         assertNull(refused.getCause(), "no parser's message is carried along");

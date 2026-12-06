@@ -380,14 +380,15 @@ class DryRunTest {
         String list = """
                 {"items": [{"id": "1"}]}""";
 
+        DryRun.SavedResponse response = json(200, list);
         DryRunRefusedException without = assertThrows(DryRunRefusedException.class,
-                () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of(), Map.of()));
-        DryRun.Result with = DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc"), Map.of());
+                () -> DryRun.run(model, "list", response, Map.of(), Map.of(), Map.of()));
+        DryRun.Result with = DryRun.run(model, "list", response, Map.of(), Map.of("token", "abc"), Map.of());
 
         assertEquals("The function 'list' takes the parameter token, and no argument gives it", without.getMessage());
+        Map<String, Object> tooMany = Map.of("token", "abc", "other", "x");
         assertThrows(DryRunRefusedException.class,
-                () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc", "other", "x"),
-                        Map.of()));
+                () -> DryRun.run(model, "list", response, Map.of(), tooMany, Map.of()));
         assertNull(with.failure(), with.failure());
         assertEquals("https://source.test/list?token=" + Masking.MASK, with.request().url(), "token is a secret name");
         assertEquals(List.of("1"), with.items().stream().map(DryRun.Item::position).toList());
@@ -507,9 +508,10 @@ class DryRunTest {
                 }
                 """;
         messages.put("a signed body", refusal(signing, "token", ok));
+        Specification signingModel = TextModels.read(signing);
+        Map<String, Object> accessToken = Map.of("accessToken", "t");
         messages.put("a call of a function that signs", assertThrows(DryRunRefusedException.class,
-                () -> DryRun.run(TextModels.read(signing), "list", ok, Map.of(), Map.of("accessToken", "t"), Map.of()))
-                .getMessage());
+                () -> DryRun.run(signingModel, "list", ok, Map.of(), accessToken, Map.of())).getMessage());
 
         assertEquals(List.of(
                         "The specification has no function 'missing'",
@@ -536,6 +538,7 @@ class DryRunTest {
     // a model the check finds an error in does not run: its diagnostics are those a worker gives
     @Test
     void thatAModelWithAnErrorIsNotTried() {
+        DryRun.SavedResponse response = json(200, "{}");
         PlanException refused = assertThrows(PlanException.class, () -> dryRun("""
                 specification WRONG "a wrong call" {
                   uses api 1, sign 1
@@ -544,7 +547,7 @@ class DryRunTest {
                   get list "https://source.test/list?from=${sign.hmac()}" {
                   }
                 }
-                """, "list", json(200, "{}")));
+                """, "list", response));
 
         assertEquals("spec.unknown-feature", refused.diagnostics().getFirst().code());
     }

@@ -145,8 +145,10 @@ class WorkerServiceTest {
                 .value("data.collector.task.read-ahead", "ahead-4711")
                 .build();
 
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> new WorkerService(
-                configuration, HealthResourceFactory.create(), null, ContentStoreComponent.create(configuration)));
+        HealthResourceFactory health = HealthResourceFactory.create();
+        ContentStoreComponent contentStore = ContentStoreComponent.create(configuration);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> new WorkerService(configuration, health, null, contentStore));
 
         assertEquals("The configuration key data.collector.task.read-ahead takes a whole number from 0",
                 refused.getMessage());

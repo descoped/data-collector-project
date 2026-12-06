@@ -94,7 +94,7 @@ class RawdataFileSystemServiceTest {
     private long countWorkDirFolders(Path workDir) {
         try (Stream<Path> paths = Files.list(workDir)) {
             return paths.filter(p -> p.toFile().isDirectory()).count();
-        } catch (NoSuchFileException e) {
+        } catch (NoSuchFileException _) {
             return 0;
         } catch (IOException e) {
             throw new RuntimeException(e);

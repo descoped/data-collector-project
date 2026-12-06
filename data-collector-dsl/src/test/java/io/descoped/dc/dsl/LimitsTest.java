@@ -59,8 +59,12 @@ class LimitsTest {
 
     @Test
     void fiveHundredMistakesGiveAHundredDiagnosticsAndTheLastOne() {
-        StringBuilder text = new StringBuilder("specification S \"s\" {\n  uses api 1\n  topic \"t\"\n"
-                + "  feed f \"u\" {\n");
+        StringBuilder text = new StringBuilder("""
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  feed f "u" {
+                """);
         for (int i = 0; i < 500; i++) {
             text.append("    next n =\n");
         }
@@ -79,8 +83,11 @@ class LimitsTest {
     @Test
     @Timeout(60)
     void aTwoMegabyteTextParses() {
-        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  uses api 1, jq 1, regex 1\n"
-                + "  topic \"large\"\n");
+        StringBuilder text = new StringBuilder("""
+                specification LARGE "Large" {
+                  uses api 1, jq 1, regex 1
+                  topic "large"
+                """);
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
                     .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)

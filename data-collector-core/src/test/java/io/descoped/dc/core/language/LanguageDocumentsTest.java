@@ -240,16 +240,16 @@ class LanguageDocumentsTest {
                 case Part.Option option -> all.addAll(option.parts());
                 case Part.Choice choice -> choice.choices().forEach(all::addAll);
                 case Part.Repeat repeat -> all.addAll(repeat.parts());
-                case Part.Keyword ignored -> {
+                case Part.Keyword _ -> {
                     // a word of the statement
                 }
-                case Part.Sign ignored -> {
+                case Part.Sign _ -> {
                     // a sign of the statement
                 }
-                case Part.Slot ignored -> {
+                case Part.Slot _ -> {
                     // a slot, which slots reads
                 }
-                case Part.Opens ignored -> {
+                case Part.Opens _ -> {
                     // a block, which opened reads
                 }
             }

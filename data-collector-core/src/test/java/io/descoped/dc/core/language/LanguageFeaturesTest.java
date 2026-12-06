@@ -89,8 +89,10 @@ class LanguageFeaturesTest {
 
     @Test
     void aQueryLanguageAndAProviderOfOneNameAreRefused() {
+        QueryLanguages languages = QueryLanguages.installed();
+        FunctionProviders providers = FunctionProviders.of(List.of(provider("jq")));
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> LanguageFeatures.of(QueryLanguages.installed(), FunctionProviders.of(List.of(provider("jq")))));
+                () -> LanguageFeatures.of(languages, providers));
         assertEquals("A query language and a function provider give the name 'jq': a feature has one name",
                 refused.getMessage());
     }

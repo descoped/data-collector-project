@@ -689,10 +689,10 @@ class PaginationPinsTest {
     @Timeout(120)
     void thatThePagingValueIsANumberOnEveryPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> "1".equals(request.query(PAGE))
-                    ? Answer.json("""
-                    {"items": [{"id": "1"}], "next": 1}""")
-                    : Answer.json("""
+            engineCase.source().script(request -> Answer.json("1".equals(request.query(PAGE))
+                    ? """
+                    {"items": [{"id": "1"}], "next": 1}"""
+                    : """
                     {"items": []}"""));
             Ending ending = engineCase.run("""
                     specification PAGINATION "the paging value's type" {

@@ -80,7 +80,7 @@ class EncryptionFailsClosedTest {
     }
 
     @Test
-    void thatNoEncryptionSettingMeansNoEncryption() throws Exception {
+    void thatNoEncryptionSettingMeansNoEncryption() {
         try (ContentStore store = new RawdataClientContentStoreInitializer().initialize(configuration(Map.of()))) {
             assertNotNull(store.contentStream());
         }
@@ -167,7 +167,8 @@ class EncryptionFailsClosedTest {
     void thatAProviderThatCannotStartIsRefused() {
         Map<String, String> configuration = configuration(mounted(secrets, "password", "salt"),
                 "rawdata.encryption.secrets.mounted.directory", secrets.resolve("no-such-directory").toString());
-        assertThrows(RuntimeException.class, () -> new RawdataClientContentStoreInitializer().initialize(configuration));
+        RawdataClientContentStoreInitializer initializer = new RawdataClientContentStoreInitializer();
+        assertThrows(RuntimeException.class, () -> initializer.initialize(configuration));
     }
 
     @Test

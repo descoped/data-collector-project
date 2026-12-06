@@ -11,12 +11,9 @@ import java.util.Set;
 
 public class TestController implements Controller {
 
-    private final DynamicConfiguration configuration;
-    private final TestService testService;
-
+    // the application gives a controller what its constructor takes; this one answers without either
     public TestController(DynamicConfiguration configuration, TestService testService) {
-        this.configuration = configuration;
-        this.testService = testService;
+        // nothing is kept
     }
 
     @Override

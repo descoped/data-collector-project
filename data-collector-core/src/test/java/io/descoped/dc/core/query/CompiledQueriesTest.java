@@ -144,7 +144,7 @@ class CompiledQueriesTest {
 
     // a text compares as text; a number is a position, which a text in a predicate is not
     @Test
-    void thatXPathReadsABoundVariableTyped() throws Exception {
+    void thatXPathReadsABoundVariableTyped() {
         Map<String, String> id = Map.of(ID_VARIABLE, ID_VARIABLE);
         Map<String, String> n = Map.of(N_VARIABLE, N_VARIABLE);
         assertEquals("two", xpathText(BY_ID, id, Map.of(ID_VARIABLE, TWO)));
@@ -154,13 +154,15 @@ class CompiledQueriesTest {
 
     @Test
     void thatABoundVariableTheRunHasNotSetFailsNamingItAndTheBinding() {
+        Map<String, String> rootBinding = Map.of("root", "rootFolder");
         QueryException jqFailure = assertThrows(QueryException.class,
-                () -> jqText(".items[] | select(.path == $root) | .id", Map.of("root", "rootFolder"), Map.of()));
+                () -> jqText(".items[] | select(.path == $root) | .id", rootBinding, Map.of()));
         assertEquals("The binding $root of the jq query is the variable rootFolder, which the run has not set",
                 jqFailure.getMessage());
 
+        Map<String, String> idBinding = Map.of(ID_VARIABLE, ID_VARIABLE);
         QueryException xmlFailure = assertThrows(QueryException.class,
-                () -> xpathText(BY_ID, Map.of(ID_VARIABLE, ID_VARIABLE), Map.of()));
+                () -> xpathText(BY_ID, idBinding, Map.of()));
         assertEquals("The binding $id of the XPath query is the variable id, which the run has not set",
                 xmlFailure.getMessage());
     }
@@ -170,8 +172,9 @@ class CompiledQueriesTest {
         Map<String, Object> variables = new HashMap<>();
         variables.put("secret", null);
 
+        Map<String, String> secretBinding = Map.of(ID_VARIABLE, "secret");
         QueryException failure = assertThrows(QueryException.class,
-                () -> xpathText(BY_ID, Map.of(ID_VARIABLE, "secret"), variables));
+                () -> xpathText(BY_ID, secretBinding, variables));
         assertEquals("The binding $id of the XPath query is the variable secret, which is null: XPath has no null",
                 failure.getMessage());
     }

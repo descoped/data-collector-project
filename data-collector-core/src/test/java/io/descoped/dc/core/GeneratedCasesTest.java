@@ -56,7 +56,7 @@ class GeneratedCasesTest {
     private static boolean breaks(CaseRunner runner, GeneratedCase generated) {
         try {
             return !StreamGuarantees.broken(generated, runner.run(generated)).isEmpty();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
         }

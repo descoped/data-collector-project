@@ -30,10 +30,10 @@ class TextQueryPinsTest {
     @Timeout(120)
     void thatARegexGivesTheFirstMatchOfTheTextItIsGivenOrNull() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> "1".equals(request.query("position"))
-                    ? Answer.json("""
-                    {"link": "http://example.com/events?position=42&pageSize=10&position=43", "items": [{"id": "1"}]}""")
-                    : Answer.json("""
+            engineCase.source().script(request -> Answer.json("1".equals(request.query("position"))
+                    ? """
+                    {"link": "http://example.com/events?position=42&pageSize=10&position=43", "items": [{"id": "1"}]}"""
+                    : """
                     {"link": "http://example.com/events", "items": [{"id": "42"}]}"""));
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification QUERIES "regex" {

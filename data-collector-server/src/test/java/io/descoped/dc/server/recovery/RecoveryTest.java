@@ -75,7 +75,7 @@ class RecoveryTest {
             IntegrityCheckJobSummary.Summary summary = null;
             try {
                 summary = integrityCheckService.getJobSummary(topic);
-            } catch (IllegalStateException e) {
+            } catch (IllegalStateException _) {
                 // not registered yet
             }
             if (summary != null && !"RUNNING".equals(summary.status) && !notEnded.equals(summary.ended)) {

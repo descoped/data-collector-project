@@ -88,7 +88,7 @@ class RequestPinsTest {
     @Timeout(60)
     void thatAGetSendsTheHeadersOfTheSpecificationAndTheRequestAndThoseTheClientAdds() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(ITEMS) : Answer.json(EMPTY));
+            engineCase.source().script(request -> Answer.json("/items".equals(request.path()) ? ITEMS : EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a GET" {
                       uses api 1, jq 1

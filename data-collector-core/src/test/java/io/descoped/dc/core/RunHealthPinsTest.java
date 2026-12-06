@@ -138,7 +138,8 @@ class RunHealthPinsTest {
 
         CompletableFuture<?> future = worker.runAsync();
 
-        CompletionException failure = assertThrows(CompletionException.class, () -> future.orTimeout(60, TimeUnit.SECONDS).join());
+        CompletableFuture<?> bounded = future.orTimeout(60, TimeUnit.SECONDS);
+        CompletionException failure = assertThrows(CompletionException.class, bounded::join);
         assertTrue(String.valueOf(failure.getCause()).contains("No response received"), String.valueOf(failure.getCause()));
         assertEquals("FAILED", monitor.status().name());
         assertEquals(3L, monitor.build().requestInfo.retryOnFailureCount, "each of the three attempts failed");
