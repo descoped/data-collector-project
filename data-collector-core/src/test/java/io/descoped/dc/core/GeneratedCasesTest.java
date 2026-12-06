@@ -34,19 +34,29 @@ class GeneratedCasesTest {
         CaseCoverage coverage = new CaseCoverage();
         List<Integer> broken = new ArrayList<>();
         GeneratedCase first = null;
+        String firstMessage = null;
         for (int number : CaseGenerator.numbers()) {
             GeneratedCase generated = CaseGenerator.generate(CaseGenerator.seed(), number);
             coverage.count(generated);
-            if (!StreamGuarantees.broken(generated, runner.run(generated)).isEmpty()) {
+            CaseOutcome outcome = runner.run(generated);
+            List<String> guarantees = StreamGuarantees.broken(generated, outcome);
+            if (!guarantees.isEmpty()) {
                 broken.add(number);
-                first = first == null ? generated : first;
+                if (first == null) {
+                    first = generated;
+                    firstMessage = StreamGuarantees.message(generated, guarantees, outcome);
+                }
             }
         }
         if (first != null) {
             GeneratedCase smallest = CaseShrinker.shrink(first, candidate -> breaks(runner, candidate));
             CaseOutcome outcome = runner.run(smallest);
+            List<String> guarantees = StreamGuarantees.broken(smallest, outcome);
+            // a case that breaks by timing may not break again: then what it broke the first time is all there is
             fail(broken.size() + " cases break the guarantees: " + broken + "\nthe first, made smaller:\n"
-                    + StreamGuarantees.message(smallest, StreamGuarantees.broken(smallest, outcome), outcome));
+                    + (guarantees.isEmpty()
+                    ? "it did not break again (it depends on timing); as it broke the first time:\n" + firstMessage
+                    : StreamGuarantees.message(smallest, guarantees, outcome)));
         }
         if (CaseGenerator.coversTheDefault()) {
             assertEquals(List.of(), coverage.missing(), "the cases cover every shape and every kind of fault: " + coverage.counts());
