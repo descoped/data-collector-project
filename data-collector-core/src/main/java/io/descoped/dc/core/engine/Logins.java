@@ -21,6 +21,8 @@ import io.descoped.dc.core.value.Values;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,11 +45,15 @@ import java.util.concurrent.locks.ReentrantLock;
  * {@code expires} gives how many seconds, from the start of the login, its headers hold; the earliest of several wins.
  * <p>
  * An {@code oauth} login of the JWT bearer kind reads the metadata of its issuer once for the run (RFC 8414
- * {@code /.well-known/oauth-authorization-server}, else OpenID Connect's {@code /.well-known/openid-configuration}),
- * whose {@code issuer} must be the login's exactly, and posts a grant ({@link GrantSigner}) to the
- * {@code token_endpoint} it names, as {@code grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=...};
- * the answer's {@code token_type} must be {@code Bearer}, and its {@code access_token} is the
- * {@code Authorization: Bearer} header the login gives, for {@code expires_in} seconds from the start of the login.
+ * {@code /.well-known/oauth-authorization-server}, or, when that is answered {@code 404} or {@code 410}, OpenID
+ * Connect's {@code /.well-known/openid-configuration}), whose {@code issuer} must be the login's exactly, and posts a
+ * grant ({@link GrantSigner}) to the {@code https} {@code token_endpoint} it names, which may be at another origin, as
+ * a form encoded strictly, {@code grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=...}; the
+ * answer's {@code token_type} must be {@code Bearer}, and its {@code access_token} is the {@code Authorization: Bearer}
+ * header the login gives, for {@code expires_in} seconds from the start of the login. These requests are tried again
+ * after a {@code 429}, a {@code 5xx} other than {@code 501} or a failure without an answer, at most
+ * {@value RequestSender#OAUTH_ATTEMPTS} times, each grant signed anew ({@link RequestSender#sendForOAuth}); any other
+ * refusal, a refused grant among them, fails the login at once.
  * <p>
  * Renewal: a login runs again before the next request that uses it when less of its time is left than a tenth of it or
  * {@link #MARGIN}, whichever is less, so that no request goes out with headers that end on the way.
@@ -71,6 +77,8 @@ final class Logins {
 
     private static final String AUTHORIZATION = "Authorization";
     private static final String JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+    private static final int NOT_FOUND = 404;
+    private static final int GONE = 410;
     private static final String URL = "url";
     private static final String ASSERTION = "assertion";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -289,12 +297,14 @@ final class Logins {
             holder.tokenEndpoint = tokenEndpoint(login.id(), issuer, sender);
         }
         Instant started = Instant.now();
+        // the form encoded strictly; each attempt signs a grant of its own, with a new jti and iat
         Request token = new Request(login.id(), List.of(), Method.POST, new Template("${" + URL + "}"), null, null,
-                null, Map.of(), new Form(new Template("grant_type=" + JWT_BEARER + "&" + ASSERTION + "=${" + ASSERTION
-                + "}")), null, List.of(), List.of());
-        JsonNode answer = json(sender.sendForLogin(token, Map.of(URL, holder.tokenEndpoint, ASSERTION,
-                signer.sign(login, issuer, variables)), null).body(), "The answer of the token endpoint of the login '"
-                + login.id() + "'");
+                null, Map.of(), new Form(new Template("grant_type=" + encoded(JWT_BEARER) + "&" + ASSERTION + "=${"
+                + ASSERTION + "}")), null, List.of(), List.of());
+        String endpoint = holder.tokenEndpoint;
+        JsonNode answer = json(sender.sendForOAuth(token, () -> Map.of(URL, endpoint, ASSERTION,
+                encoded(signer.sign(login, issuer, variables)))).body(), "The answer of the token endpoint of the"
+                + " login '" + login.id() + "'");
         String type = text(answer, "token_type");
         if (type == null || !type.toLowerCase(Locale.ROOT).equals("bearer")) {
             throw new ExecutionException("The token of the login '" + login.id() + "' is not a bearer token");
@@ -310,7 +320,13 @@ final class Logins {
         return Session.of(generation, Map.of(AUTHORIZATION, List.of("Bearer " + accessToken)), started, expires);
     }
 
-    // RFC 8414's metadata of the issuer, else OpenID Connect's; the issuer it names must be the login's
+    // a value of a form, encoded as application/x-www-form-urlencoded
+    private static String encoded(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    // RFC 8414's metadata of the issuer, else, only when that is not there (404 or 410), OpenID Connect's; any other
+    // failure, after the attempts a request dc makes is given, is the login's. The issuer it names must be the login's
     private static String tokenEndpoint(String id, String issuer, RequestSender sender) {
         RuntimeException failure = null;
         for (String url : metadata(issuer)) {
@@ -318,14 +334,21 @@ final class Logins {
             try {
                 Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
                         Map.of(), null, null, List.of(), List.of());
-                metadata = json(sender.sendForLogin(get, Map.of(URL, url), null).body(), "The metadata of the issuer"
+                metadata = json(sender.sendForOAuth(get, () -> Map.of(URL, url)).body(), "The metadata of the issuer"
                         + " of the login '" + id + "'");
+            } catch (RequestSender.RefusedAnswerException e) {
+                if (e.status() != NOT_FOUND && e.status() != GONE) {
+                    throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be"
+                            + " read", e);
+                }
+                failure = failure == null ? e : failure;
+                continue;
             } catch (RuntimeException e) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw e;
                 }
-                failure = failure == null ? e : failure;
-                continue;
+                throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read",
+                        e);
             }
             if (!issuer.equals(text(metadata, "issuer"))) {
                 throw new ExecutionException("The metadata of the issuer of the login '" + id + "' names another"

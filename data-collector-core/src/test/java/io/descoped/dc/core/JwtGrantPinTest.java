@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.inject.Inject;
 import java.nio.file.Path;
@@ -54,8 +55,11 @@ class JwtGrantPinTest {
     static final String ISS = "iss";
     static final String TOKEN_REQUEST = "POST /token";
     static final String METADATA = "/.well-known/oauth-authorization-server";
-    static final Pattern GRANT_BODY = Pattern.compile(
-            "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+    static final String OIDC = "/tenant/.well-known/openid-configuration";
+    static final String BACKOFF = "data.collector.http.backoff.first";
+    // the form, encoded strictly: the colons of the grant type as %3A
+    static final Pattern GRANT_BODY = Pattern.compile("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+            + "&assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
 
     static TestCertificates.Material material;
 
@@ -185,12 +189,12 @@ class JwtGrantPinTest {
     }
 
     // the metadata of the issuer, RFC 8414's, names the token endpoint; the grant is a form of grant_type and the
-    // assertion, a JWT of three parts. A grant the endpoint refuses is sent again as any failed request is (3 times by
-    // default), the same bytes each time: the body is built once, before the first attempt. The issuer here is the
-    // scripted source, with metadata of its own and a token endpoint that refuses every grant.
+    // assertion, a JWT of three parts, encoded strictly. A grant the endpoint refuses (a 400) is final: it is not sent
+    // again, and the login fails. The issuer here is the scripted source, with metadata of its own and a token endpoint
+    // that refuses every grant.
     @Test
     @Timeout(120)
-    void thatTheTokenEndpointComesFromTheMetadataAndARefusedGrantIsSentAgainAsTheSameBytes() throws Exception {
+    void thatTheTokenEndpointComesFromTheMetadataAndARefusedGrantFailsAtOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir);
             engineCase.source().script(request -> switch (request.path()) {
@@ -199,45 +203,103 @@ class JwtGrantPinTest {
                 default -> Answer.json(400, "{\"error\": \"invalid_grant\"}");
             });
 
-            assertEquals(Status.FAILED, engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/", CLIENT,
-                    "")).status());
+            Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/", CLIENT, ""));
 
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().toString().contains("The answer has the status 400, which is not tried again"),
+                    ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
-            assertEquals(List.of("GET " + METADATA, TOKEN_REQUEST, TOKEN_REQUEST, TOKEN_REQUEST),
-                    requests.stream().map(Received::line).toList());
+            assertEquals(List.of("GET " + METADATA, TOKEN_REQUEST), requests.stream().map(Received::line).toList());
             Received token = requests.get(1);
             assertEquals("application/x-www-form-urlencoded", token.header("Content-Type"));
             String body = token.bodyText();
             assertTrue(GRANT_BODY.matcher(body).matches(), body);
-            assertTrue(requests.subList(1, 4).stream().allMatch(request -> request.bodyText().equals(body)),
-                    "the same assertion each time");
         }
     }
 
-    // an issuer with a path: RFC 8414's metadata is at the host with the path after the well-known name; where there is
-    // none, OpenID Connect's is after the issuer; the token type must be bearer
+    // a token endpoint that is down for a while (503) is tried again after the back-off, with a grant signed anew: a
+    // new jti, never the same bytes twice
     @Test
     @Timeout(120)
-    void thatAnIssuerWithoutRfc8414MetadataIsReadByOpenIdConnectDiscovery() throws Exception {
+    void thatATokenEndpointThatIsDownForAWhileIsTriedAgainWithANewGrant() throws Exception {
+        Simulator.maskinporten().answerNext(503, 1);
+        try (EngineCase engineCase = grantCase()) {
+            engineCase.settings().configure(BACKOFF, "PT0.01S");
+            Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        }
+
+        grantedClaims(1);
+        List<String> ids = Simulator.maskinporten().assertionIds();
+        assertEquals(2, ids.size(), ids::toString);
+        assertEquals(2, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
+    }
+
+    // a token endpoint down for every attempt fails the login after three, each with a grant of its own
+    @Test
+    @Timeout(120)
+    void thatATokenEndpointDownForEveryAttemptFailsTheLogin() throws Exception {
+        Simulator.maskinporten().answerNext(503, 3);
+        try (EngineCase engineCase = grantCase()) {
+            engineCase.settings().configure(BACKOFF, "PT0.01S");
+            Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().toString().contains("The login 'maskinporten' failed"),
+                    ending.causes()::toString);
+            assertEquals(List.of(), engineCase.source().lines(), "the page is not sent");
+        }
+
+        assertEquals(List.of(), Simulator.maskinporten().grants());
+        List<String> ids = Simulator.maskinporten().assertionIds();
+        assertEquals(3, ids.size(), ids::toString);
+        assertEquals(3, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
+    }
+
+    // an issuer with a path: RFC 8414's metadata is at the host with the path after the well-known name; where there is
+    // none (404 or 410), OpenID Connect's is after the issuer; the token type must be bearer
+    @ParameterizedTest
+    @Timeout(120)
+    @ValueSource(ints = {404, 410})
+    void thatAnIssuerWithoutRfc8414MetadataIsReadByOpenIdConnectDiscovery(int status) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir);
             engineCase.source().script(request -> switch (request.path()) {
-                case "/tenant/.well-known/openid-configuration" -> Answer.json("{\"issuer\":"
+                case OIDC -> Answer.json("{\"issuer\":"
                         + " \"https://source.test/tenant\", \"token_endpoint\": \"https://source.test/tenant/token\"}");
                 case "/tenant/token" -> Answer.json("{\"access_token\": \"t-1\", \"token_type\": \"bearer\","
                         + " \"expires_in\": 120}");
                 case "/page" -> Answer.json("{}");
-                default -> Answer.json(404, "{}");
+                default -> Answer.json(status, "{}");
             });
 
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/tenant", CLIENT, ""));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            List<String> lines = engineCase.source().lines();
-            assertTrue(lines.contains("GET " + METADATA + "/tenant"), lines::toString);
-            assertEquals(List.of("GET /tenant/.well-known/openid-configuration", "POST /tenant/token", "GET /page"),
-                    lines.subList(lines.size() - 3, lines.size()));
+            assertEquals(List.of("GET " + METADATA + "/tenant", "GET " + OIDC, "POST /tenant/token", "GET /page"),
+                    engineCase.source().lines());
             assertEquals("Bearer t-1", engineCase.source().requests().getLast().header("Authorization"));
+        }
+    }
+
+    // RFC 8414's metadata that fails otherwise (a 500, after its attempts) is the login's failure: OpenID Connect's is
+    // not tried, since the issuer has metadata that could not be read
+    @Test
+    @Timeout(120)
+    void thatMetadataThatFailsIsNotAReasonToTryOpenIdConnect() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().certificates(scanDir).configure(BACKOFF, "PT0.01S");
+            engineCase.source().script(request -> switch (request.path()) {
+                case OIDC -> Answer.json("{\"issuer\":"
+                        + " \"https://source.test/tenant\", \"token_endpoint\": \"https://source.test/tenant/token\"}");
+                default -> Answer.json(500, "{}");
+            });
+
+            Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/tenant", CLIENT, ""));
+
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().toString().contains("could not be read"), ending.causes()::toString);
+            String rfc8414 = "GET " + METADATA + "/tenant";
+            assertEquals(List.of(rfc8414, rfc8414, rfc8414), engineCase.source().lines());
         }
     }
 
@@ -271,7 +333,7 @@ class JwtGrantPinTest {
 
         assertEquals(List.of(), Simulator.maskinporten().grants());
         List<String> refusals = Simulator.maskinporten().refusals();
-        assertEquals(3, refusals.size(), refusals::toString);
+        assertEquals(1, refusals.size(), "a refused grant is final: " + refusals);
         assertTrue(refusals.stream().allMatch(reason -> reason.contains("the claim tenant is not one Maskinporten"
                 + " takes")), refusals::toString);
     }

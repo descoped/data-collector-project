@@ -377,7 +377,10 @@ the specification matches its source. As with a recording, the specification is 
   `/token/v1/token`) get 404. It accepts any valid certificate, because it knows no client. An accepted grant gets an
   access token made from the client id and the scope; a refused one gets 400 with `error` and `error_description`.
   `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
-  `scopeOf(authorization)` tells another simulated source the scope of a bearer token. `MaskinportenSimulatorTest`
+  `scopeOf(authorization)` tells another simulated source the scope of a bearer token. `answerNext(status, times)`
+  answers the next token requests with a failure, as an endpoint that is down for a while, and `assertionIds()` gives
+  the `jti` of every assertion it received, so a test can see that each attempt signs a grant of its own.
+  `MaskinportenSimulatorTest`
   (testutils) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
   certificate bundle from `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads
   them.

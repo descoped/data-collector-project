@@ -541,7 +541,7 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 | a request's own `signed by` | that request, which goes to the origin of the source's URL |
 | a request's own `header` lines | that request, wherever it goes |
 | a login's own requests | where their URLs say, with their own lines alone and the session of the login they name, if any |
-| an `oauth` login's grant | the token endpoint its issuer's metadata names, an `https` URL; the metadata is read from the issuer's host, with nothing |
+| an `oauth` login's grant | the `https` token endpoint its issuer's own metadata names (RFC 8414), which may be at another origin; the grant's `aud` binds it to the issuer, and the login's session goes there only when the login lists it with `for`. The metadata is read from the issuer's host, with nothing |
 | the `User-Agent` | every request |
 
 So a next link to another host is sent with its own headers and the `User-Agent` only. A request that names a login

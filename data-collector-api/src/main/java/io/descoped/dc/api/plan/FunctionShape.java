@@ -27,13 +27,14 @@ import java.util.Set;
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
  * on every function, reached or not: a call of a function the specification does not have, a call that misses a
- * parameter of its function or gives one it does not take, a login the specification does not have, more than one items step in the function, an items step inside items or each, a next
- * value of a feed that has another name than its paging value, json-items or xml-items elsewhere than as the split of
- * items directly in the request or the feed, headers whose names differ only in case, a name of a parameter, a
- * paging value or an item's variable that is {@code key} or that the function already sees, a URL that starts
- * with {@code /} without a source, and a URL that goes to an origin the request's login or signer is not for
- * ({@link HostBinding}). Its addresses start at the function: they do not depend on the call path. The same checks are
- * made on every login by requests, its addresses starting at the login.
+ * parameter of its function or gives one it does not take, a login the specification does not have, more than one items
+ * step in the function, an items step inside items or each, a next value of a feed that has another name than its
+ * paging value, json-items or xml-items elsewhere than as the split of items directly in the request or the feed,
+ * headers whose names differ only in case, a name of a parameter, a paging value or an item's variable that is
+ * {@code key} or that the function already sees, a URL that starts with {@code /} without a source, and a URL that goes to an
+ * origin the request's login or signer is not for ({@link HostBinding}). Its addresses start at the function: they do
+ * not depend on the call path. The same checks are made on every login by requests, its addresses starting at the
+ * login.
  */
 final class FunctionShape {
 

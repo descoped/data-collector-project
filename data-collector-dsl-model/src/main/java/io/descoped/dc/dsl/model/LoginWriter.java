@@ -36,9 +36,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * One login, the mirror of {@link LoginReader} and {@link OAuthReader}. A login by requests has its requests in order, each with its lines
- * ({@link RequestLineWriter}), its <code>next</code> lines and its <code>expires</code> line, in that order; then
- * its headers, one line for each value; then its origins, one <code>for</code> line each. The names of the
+ * One login, the mirror of {@link LoginReader} and {@link OAuthReader}. A login by requests has its requests in order,
+ * each with its lines ({@link RequestLineWriter}), its <code>next</code> lines and its <code>expires</code> line, in
+ * that order; then its headers, one line for each value; then its origins, one <code>for</code> line each. The names of
+ * the
  * <code>next</code> lines of one login are its own, as the reader takes them. An <code>oauth</code> login has its
  * lines in the order of the fields of {@code OAuthLogin}: issuer, client id, client certificate, grant, scope, its
  * resources, its claims and its origins.

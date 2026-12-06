@@ -52,15 +52,15 @@ public record LoginRequest(Method method, Value url, String login, Map<String, L
     }
 
     /**
-     * The method, the login, the signer and the names of the headers and of the values, without the URL, a header's value, an
-     * argument of the signer or the body: each may hold a secret.
+     * The method, the login, the signer and the names of the headers and of the values, without the URL, a header's
+     * value, an argument of the signer or the body: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return "LoginRequest[method=" + method + (login == null ? "" : ", login=" + login) + (signer == null ? "" : ", signer=" + signer) + ", headers="
-                + headers.keySet() + ", next="
+        return "LoginRequest[method=" + method + (login == null ? "" : ", login=" + login)
+                + (signer == null ? "" : ", signer=" + signer) + ", headers=" + headers.keySet() + ", next="
                 + next.stream().map(Next::name).toList() + "]";
     }
 }

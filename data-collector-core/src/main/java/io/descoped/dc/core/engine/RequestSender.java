@@ -54,6 +54,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
@@ -127,6 +128,13 @@ import java.util.concurrent.atomic.AtomicReference;
  * is secret, each setting and each call of a function written as the mask, in the source's URL too. No signer is
  * called in a dry run: each header the signer adds is told as the mask. No fetcher is called in a dry run either: the
  * saved response is the answer of a request whatever it fetches through.
+ * <p>
+ * The requests dc makes itself for an {@code oauth} login, to the metadata of its issuer and to its token endpoint
+ * ({@link #sendForOAuth}), are tried {@value #OAUTH_ATTEMPTS} times at most, and again only after a {@code 429}, a
+ * {@code 5xx} other than {@code 501}, or a failure without an answer: each waits as a busy source's attempt does (its
+ * {@code Retry-After}, else the back-off) and needs the host's retry budget. Any other answer its {@code accept} does not
+ * take fails it at once ({@link RefusedAnswerException}): a refused grant is final. Each attempt is made from new
+ * values, so a grant is signed again for each, and a token endpoint never gets the same bytes twice.
  */
 final class RequestSender {
 
@@ -134,6 +142,11 @@ final class RequestSender {
     private static final int UNAUTHORIZED = 401;
     private static final int TOO_MANY_REQUESTS = 429;
     private static final int UNAVAILABLE = 503;
+    private static final int NOT_IMPLEMENTED = 501;
+    /**
+     * The most attempts of a request dc makes itself for an {@code oauth} login.
+     */
+    static final int OAUTH_ATTEMPTS = 3;
     private static final String USER_AGENT = "User-Agent";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String ACCEPT = "Accept";
@@ -229,6 +242,52 @@ final class RequestSender {
         return send(function, variables, retry, false, true);
     }
 
+    /**
+     * Sends a request dc makes itself for an {@code oauth} login: the metadata of its issuer, or a grant to its token
+     * endpoint. It has its own lines alone and no login, and its values are made new for each attempt, so that a grant
+     * is signed again for each.
+     *
+     * @param function  the request, as a function
+     * @param variables what gives its variables, for each attempt
+     * @return the answer, accepted
+     * @throws RefusedAnswerException when it is answered with a status that is not tried again
+     */
+    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables) {
+        Prepared prepared = prepare(function, variables.get(), true);
+        return fetch(prepared, first(prepared, null), null, null, null, variables);
+    }
+
+    /**
+     * The failure of a request dc makes for an {@code oauth} login that was answered with a status that is not tried
+     * again: any its {@code accept} does not take but {@code 429} and a {@code 5xx} other than {@code 501}.
+     */
+    static final class RefusedAnswerException extends ExecutionException {
+
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        private final int status;
+
+        RefusedAnswerException(int status, String message, Throwable cause) {
+            super(message, cause);
+            this.status = status;
+        }
+
+        /**
+         * The status of the answer.
+         *
+         * @return the status
+         */
+        int status() {
+            return status;
+        }
+    }
+
+    // whether an answer to a request dc makes for an oauth login is tried again: 429, and a 5xx but 501
+    private static boolean triedAgain(int status) {
+        return status == TOO_MANY_REQUESTS || status >= 500 && status <= 599 && status != NOT_IMPLEMENTED;
+    }
+
     private Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
                          boolean toFile, boolean ofALogin) {
         Prepared prepared = null;
@@ -237,7 +296,7 @@ final class RequestSender {
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, retry,
-                    toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
+                    toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null, null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
                 events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
@@ -417,16 +476,17 @@ final class RequestSender {
         return source + filled;
     }
 
-    // the attempts of the request; the file of an item stream is deleted when the request fails
+    // the attempts of the request; the file of an item stream is deleted when the request fails; fresh, for a request
+    // dc makes for an oauth login, gives its variables anew for each attempt
     private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
-                          FileBodyHandler file) {
+                          FileBodyHandler file, Supplier<Map<String, Object>> fresh) {
         io.descoped.dc.api.model.Request function = prepared.function;
         Attempts attempts = null;
         long started = System.nanoTime();
         Response response;
         try {
             Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-            attempts = new Attempts(prepared, request, session, acceptance, retry, file);
+            attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
             Fetched.delete(attempts == null ? file : attempts.file);
@@ -558,11 +618,13 @@ final class RequestSender {
 
     // the attempts of one request
     private final class Attempts {
-        private final Prepared prepared;
+        private Prepared prepared;
         private final io.descoped.dc.api.model.Request function;
         private final Acceptance acceptance;
-        private final Map<String, Object> variables;
+        private Map<String, Object> variables;
         private final Retry retry;
+        // of a request dc makes for an oauth login: its variables, made new for each attempt; else null
+        private final Supplier<Map<String, Object>> fresh;
         // the request as last sent, and the session of its login it was sent with
         private Request request;
         private Logins.Session session;
@@ -584,7 +646,7 @@ final class RequestSender {
         private RunLimits.Pass lastPass;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
-                 FileBodyHandler file) {
+                 FileBodyHandler file, Supplier<Map<String, Object>> fresh) {
             this.prepared = prepared;
             this.function = prepared.function;
             this.request = request;
@@ -593,15 +655,22 @@ final class RequestSender {
             this.variables = prepared.variables;
             this.retry = retry;
             this.file = file;
+            this.fresh = fresh;
         }
 
         // null when every attempt failed; lastFailure then holds the last failure
         Response send() {
-            int count = settings.retryCount();
+            int count = fresh == null ? settings.retryCount() : OAUTH_ATTEMPTS;
             for (attempt = 1; attempt <= count; attempt++) {
                 moreAttempts = attempt < count;
                 busy = null;
                 try {
+                    if (fresh != null && attempt > 1) {
+                        // a request dc makes for an oauth login is made anew: a grant is never sent twice
+                        prepared = prepare(function, fresh.get(), true);
+                        variables = prepared.variables;
+                        request = prepared.build(null, Map.of());
+                    }
                     return retry == null ? attempt(true) : whileTheRuleMatches();
                 } catch (RuntimeException e) {
                     // an interrupted thread (the run is stopped or failed) does not try again, nor a request its
@@ -617,6 +686,10 @@ final class RequestSender {
                                 e);
                     }
                     failed(attempt, count);
+                    if (fresh != null && busy == null && attempt < count) {
+                        // dc's own request for an oauth login backs off after a failure without an answer too
+                        busy = backoff();
+                    }
                     if (LOG.isErrorEnabled()) {
                         LOG.error("Request error occurred - retrying {} of {}: {}", attempt, count,
                                 Masking.url(request.url()));
@@ -638,7 +711,18 @@ final class RequestSender {
                 return;
             }
             int status = response.statusCode();
-            if (moreAttempts && isBusy(status) && !acceptance.takes(status)
+            if (fresh != null && !acceptance.takes(status) && !triedAgain(status)) {
+                noMoreAttempts = true;
+                RuntimeException refusal = null;
+                try {
+                    acceptance.check(request, response, variables);
+                } catch (RuntimeException e) {
+                    refusal = e;
+                }
+                throw new RefusedAnswerException(status, "The answer has the status " + status + ", which is not"
+                        + " tried again: " + Masking.url(request.url()), refusal);
+            }
+            if (moreAttempts && (isBusy(status) || fresh != null && triedAgain(status)) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
                 busy = busyWait(response, status);
             }

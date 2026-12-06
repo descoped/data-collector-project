@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -84,6 +85,8 @@ public final class MaskinportenSimulator implements SimulatedSource {
     private final List<String> refusals = new CopyOnWriteArrayList<>();
     private final Map<String, String> scopeByToken = new ConcurrentHashMap<>();
     private final Set<String> usedIds = ConcurrentHashMap.newKeySet();
+    private final List<String> assertionIds = new CopyOnWriteArrayList<>();
+    private final java.util.Queue<Integer> nextStatuses = new ConcurrentLinkedQueue<>();
 
     MaskinportenSimulator() {
     }
@@ -136,6 +139,31 @@ public final class MaskinportenSimulator implements SimulatedSource {
         refusals.clear();
         scopeByToken.clear();
         usedIds.clear();
+        assertionIds.clear();
+        nextStatuses.clear();
+    }
+
+    /**
+     * Answers the next token requests with a status of failure, as an endpoint that is down for a while does, before
+     * it reads their grants: {@code {"error": "temporarily_unavailable"}}.
+     *
+     * @param status the status, such as 503
+     * @param times  how many token requests get it
+     */
+    public void answerNext(int status, int times) {
+        for (int i = 0; i < times; i++) {
+            nextStatuses.add(status);
+        }
+    }
+
+    /**
+     * The {@code jti} of the assertion of every token request since the last {@link #reset}, in order, whatever it was
+     * answered; the text {@code null} for one that is not a JWT.
+     *
+     * @return the ids
+     */
+    public List<String> assertionIds() {
+        return List.copyOf(assertionIds);
     }
 
     // a token as if this endpoint had issued it with the scope (for tests of a source alone)
@@ -195,6 +223,12 @@ public final class MaskinportenSimulator implements SimulatedSource {
             if (assertion == null || assertion.isEmpty()) {
                 throw new Refusal("invalid_request", "assertion is missing");
             }
+            assertionIds.add(String.valueOf(assertionId(assertion)));
+            Integer down = nextStatuses.poll();
+            if (down != null) {
+                json(exchange, down, Map.of("error", "temporarily_unavailable"));
+                return;
+            }
             Grant grant = verify(assertion, System.currentTimeMillis() / 1000, issuer);
             if (!usedIds.add((String) grant.claims().get("jti"))) {
                 throw new Refusal(INVALID_GRANT, "jti has been used before");
@@ -224,6 +258,16 @@ public final class MaskinportenSimulator implements SimulatedSource {
         refusals.add(reason);
         exchange.setStatusCode(404);
         exchange.getResponseSender().send("");
+    }
+
+    // the jti of an assertion, read without a check, or null
+    private static Object assertionId(String assertion) {
+        String[] parts = assertion.split("\\.", -1);
+        try {
+            return parts.length == 3 ? decode(parts[1]).get("jti") : null;
+        } catch (Refusal _) {
+            return null;
+        }
     }
 
     static Grant verify(String assertion, long now, String issuer) throws Refusal {

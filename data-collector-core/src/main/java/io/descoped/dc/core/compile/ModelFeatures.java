@@ -22,9 +22,10 @@ import java.util.Optional;
  * {@code uses} names is one dc has, in a version dc reads ({@link SpecCodes#UNKNOWN_FEATURE},
  * {@link SpecCodes#UNKNOWN_VERSION}), the core is not named ({@link SpecCodes#CORE_NAMED}), and {@code api}, which
  * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}), and so is {@code auth} when the specification
- * has a login or a request names one. A specification that fails here is checked no further. That every query language and provider of functions the model uses is named is checked where the queries
- * and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field is
- * {@code uses[feature]}, or {@code uses}, which the server places at the text.
+ * has a login or a request that names one. A specification that fails here is checked no further. That every query
+ * language and provider of functions the model uses is named is checked where the queries and the values are
+ * ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field is {@code uses[feature]}, or
+ * {@code uses}, which the server places at the text.
  */
 final class ModelFeatures {
 

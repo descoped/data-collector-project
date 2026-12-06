@@ -26,7 +26,7 @@ standard OAuth 2.0 login whose token dc gets itself and sends as `Authorization:
 - [The rules of a text](#the-rules-of-a-text)
 - [Logins by requests](#logins-by-requests)
 - [OAuth logins](#oauth-logins): [discovery](#discovery), [the JWT bearer grant](#the-jwt-bearer-grant),
-  [the token](#the-token)
+  [attempts](#attempts), [the token](#the-token)
 - [A login that uses another](#a-login-that-uses-another)
 - [When a login runs, and renewal](#when-a-login-runs-and-renewal)
 - [What a login sees, and its secrets](#what-a-login-sees-and-its-secrets)
@@ -191,10 +191,17 @@ auth maskinporten oauth {
 
 dc reads the issuer's metadata once for the run, before the first grant: RFC 8414's
 `/.well-known/oauth-authorization-server`, which goes between the host and the path of the issuer
-(`https://example.no/tenant` has it at `https://example.no/.well-known/oauth-authorization-server/tenant`); when that
-cannot be read, OpenID Connect's `/.well-known/openid-configuration` after the issuer. The metadata's `issuer` must be
-the text's exactly, its trailing `/` too, or the login fails ("names another issuer"); its `token_endpoint`, an
-`https` URL, is where the grant goes. The text never names the token endpoint.
+(`https://example.no/tenant` has it at `https://example.no/.well-known/oauth-authorization-server/tenant`); only when
+that is not there, answered `404` or `410`, OpenID Connect's `/.well-known/openid-configuration` after the issuer. Any
+other failure of the first, after its attempts ([Attempts](#attempts)), is the login's failure: an issuer whose
+metadata could not be read is not taken for one without it. The metadata's `issuer` must be the text's exactly, its
+trailing `/` too, or the login fails ("names another issuer"); its `token_endpoint`, an `https` URL, is where the grant
+goes. The text never names the token endpoint.
+
+**The token endpoint may be at another origin than the issuer.** The grant goes to the `https` `token_endpoint` that
+the issuer's own metadata names (RFC 8414), wherever that is; the grant's `aud` binds it to the issuer, so an endpoint
+of another issuer cannot use it. The session never goes to the token endpoint's origin unless the login lists it with
+`for` ([Where its session goes](#where-its-session-goes)).
 
 ### The JWT bearer grant
 
@@ -213,9 +220,18 @@ certificates, each checked for validity) and `typ`. It holds the claims Digdir l
 | each `claim` | its value, as text |
 
 Each value is filled in over the parameters of the specification, as every value is. The grant is posted to the token
-endpoint as a form, nothing URL-encoded:
-`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<the JWT>`, with no other client authentication:
-the grant is the proof of the client.
+endpoint as a form encoded strictly, as `application/x-www-form-urlencoded` says:
+`grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<the JWT>`, with no other client
+authentication: the grant is the proof of the client.
+
+### Attempts
+
+dc's own requests of an `oauth` login, to the metadata and to the token endpoint, are tried at most 3 times. One is
+tried again only after a `429`, a `5xx` other than `501`, or a failure without an answer (a timeout, a refused
+connection); it waits as every request to a busy host does, its `Retry-After` or else the back-off
+([Limits](api.md#limits)), and needs the host's retry budget. Any other answer fails it at once: a refused grant (a
+`400`) is final. Each attempt at the token endpoint signs a grant of its own, with a new `jti` and `iat`, so a token
+endpoint never gets the same grant twice. When the attempts are spent the login has failed, for the rest of the run.
 
 ### The token
 
@@ -242,8 +258,8 @@ logins that use each other in a ring, or a login that uses itself, are refused (
   takes, runs the login again and is sent again once with the new session; that is not one of its attempts. The
   requests that got the `401` with the same session wait for one new login. A second `401` is the request's failure,
   at once, with no more attempts.
-- **A login that fails fails the run**: its requests failed (after their attempts), the metadata could not be read or
-  named another issuer, the token endpoint refused the grant, a query or a header of it failed, or a renewal failed.
+- **A login that fails fails the run**: its requests failed (after their attempts), the metadata could not be read
+  (after its attempts) or named another issuer, the token endpoint refused the grant or failed every attempt, a query or a header of it failed, or a renewal failed.
   The run's failure is "The login 'name' failed" with the cause; the request that needed it is not sent.
 
 ## What a login sees, and its secrets
@@ -264,8 +280,9 @@ logins that use each other in a ring, or a login that uses itself, are refused (
 
 A login's session goes to the origin of the source's URL and to each origin its `for` lines name, no further: a
 request that names the login and goes elsewhere fails before it is sent ([Where credentials go](api.md#where-credentials-go)).
-An `oauth` login's own requests, to the issuer's metadata and its token endpoint, go where the metadata says, with
-nothing but the grant.
+An `oauth` login's own requests go with nothing but the grant: the metadata request to the issuer's host, and the
+grant to the `https` token endpoint the metadata names, which may be at another origin; the grant's `aud` binds it to
+the issuer. The session goes to the token endpoint's origin only when the login lists it with `for`.
 
 ## Checks on the model
 

@@ -47,7 +47,8 @@ class SigningPinsTest {
     static final String DOT = "\\.";
     static final String JTI = "jti";
     static final String ASSERTION = "assertion=";
-    static final String GRANT_TYPE = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&" + ASSERTION;
+    // the form encoded strictly: the colons of the grant type as %3A
+    static final String GRANT_TYPE = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&" + ASSERTION;
     static final String CLIENT_ID = "client one";
     static final String TOKEN = "POST /token";
 
@@ -120,7 +121,7 @@ class SigningPinsTest {
         });
     }
 
-    // the token request is a form of grant_type and the assertion, nothing else and nothing URL-encoded, with its
+    // the token request is a form of grant_type and the assertion, nothing else, encoded strictly, with its
     // Content-Type, and no Authorization header: the grant is the proof of the client
     @Test
     @Tag("odd")

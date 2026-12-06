@@ -50,13 +50,14 @@ import java.util.stream.Collectors;
  * </ul>
  * An address is in the model's terms, as the source map of a text reads it: a function's id, then the index path of
  * the step through the {@code steps} of the function and of the items and each steps it is in; a part of a feed is
- * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store outside items, an items
- * step inside items through a call) has the address from the start function, through each call on the path; each
- * other finding has the address in its function alone, and is found in every function, reached or not. The field is
- * the model record's component at fault, or {@code null} for the whole step. A finding about the whole specification
- * has no address. The parts of a login are addressed from the login ({@link StepAddress#login(String)}), and the
- * requests of a login by requests are checked as a request is: their login, their headers, and where json-items and
- * xml-items stand. A message names ids and names only, never the text of a template or a query.
+ * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store
+ * outside items, an items step inside items through a call) has the address from the start function, through each call
+ * on the path; each other finding has the address in its function alone, and is found in every function, reached or
+ * not. The field is the model record's component at fault, or {@code null} for the whole step. A finding about the
+ * whole specification has no address. The parts of a login are addressed from the login
+ * ({@link StepAddress#login(String)}), and the requests of a login by requests are checked as a request is: their login, their
+ * headers, and where json-items and xml-items stand. A message names ids and names only, never the text of a template
+ * or a query.
  * <p>
  * The checks are a pure function of the model and never throw for a model the records allow. They are bounded: a
  * cycle is reported once and not followed, a step that a call path reaches wrongly is reported once, at the first

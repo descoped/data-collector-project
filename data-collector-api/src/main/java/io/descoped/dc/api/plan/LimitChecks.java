@@ -25,11 +25,12 @@ import java.util.Set;
 /**
  * The checks of {@link ModelChecks} on the limits of the source: each block of limits says what it says once, and
  * consistently (a start under its cap, no status both busy and blocked, no status of success, none dc reads itself
- * (401, 404 and 410) and none it reads as busy already); and each {@code limits for} block names, when its origin is written in full, an origin, another host than
- * the source's and than every other block's, and one a run reaches as far as the text says: the host of the source,
- * of an origin a login lists, or of a URL the text writes (by host, as the limiter keys its gates). When the origin of a URL is not known from its text (it reads a value
- * before its path), whether an origin is reached is not decided here. The findings are about the specification: no
- * address, and the field {@code source.limits} or {@code source.limitsFor[i]}.
+ * (401, 404 and 410) and none it reads as busy already); and each {@code limits for} block names, when its origin is
+ * written in full, an origin, another host than the source's and than every other block's, and one a run reaches as far
+ * as the text says: the host of the source, of an origin a login lists, or of a URL the text writes (by host, as the
+ * limiter keys its gates). When the origin of a URL is not known from its text (it reads a value before its path),
+ * whether an origin is reached is not decided here. The findings are about the specification: no address, and the field
+ * {@code source.limits} or {@code source.limitsFor[i]}.
  */
 final class LimitChecks {
 

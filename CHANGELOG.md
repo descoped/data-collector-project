@@ -15,8 +15,12 @@ may change. Every such change is listed here.
 - **Logins are a feature of their own, `auth 1`, with a standard OAuth 2.0 login.** `auth name oauth { ... }` names
   the authorization server (`issuer`), the client (`client id`, `client certificate`), the grant (`grant jwt bearer`,
   RFC 7523) and what it asks for (`scope`, `resource`, `claim`). dc reads the issuer's metadata (RFC 8414, else
-  OpenID Connect discovery), requires its `issuer` to be the text's exactly, and posts
-  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>` to its `token_endpoint`. The grant holds
+  OpenID Connect discovery when that is answered `404` or `410`), requires its `issuer` to be the text's exactly, and
+  posts `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<JWT>`, a form encoded strictly,
+  to the `https` `token_endpoint` the issuer's metadata names, which may be at another origin (`aud` binds the grant
+  to the issuer). dc's requests to the metadata and the token endpoint are tried at most 3 times, again only after a
+  `429`, a `5xx` other than `501` or a failure without an answer, with the back-off and within the host's retry
+  budget, each grant signed anew with a new `jti`; a refused grant fails the login at once. The grant holds
   only `aud` (the issuer), `iss` (the client id), `iat`, `exp` (60 seconds later), `jti`, `scope`, `resource` and the
   claim lines, signed RS256 with the bundle's key and its certificates in `x5c`; the session is
   `Authorization: Bearer <access_token>`. A request of a login by requests may name another login with `auth` (the
