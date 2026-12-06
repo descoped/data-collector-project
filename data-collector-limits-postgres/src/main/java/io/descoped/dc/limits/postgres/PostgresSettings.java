@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
  * data.collector.limits.postgres.secrets.*       the secrets client's provider and its own keys, as secrets.*
  *                                                (secrets.provider, secrets.mounted.directory, ...)
  * data.collector.limits.hosts-kept               the most hosts kept (10000)
+ * data.collector.limits.lease                    the lease period: how long the store refuses calls after it could not
+ *                                                be reached (PT10S)
  * </pre>
  * The password is never in dc's configuration: the configuration names the secret, which the secrets client reads.
  * TLS is verified ({@code verify-full}: the chain and the host name) unless the operator turns it off for a database
@@ -43,10 +45,11 @@ import java.util.regex.Pattern;
  * @param password  the name of the secret of the password, or {@code null}
  * @param secrets   the configuration of the secrets client, as {@code secrets.*}
  * @param hostsKept the most hosts kept
+ * @param pause     how long the store refuses calls at once after it could not be reached: one lease period
  */
 record PostgresSettings(String host, int port, String database, String user, String schema, String sslMode,
                         String rootCert, Duration timeout, String password, Map<String, String> secrets,
-                        int hostsKept) {
+                        int hostsKept, Duration pause) {
 
     static final String PREFIX = "data.collector.limits.postgres.";
     static final String HOST = PREFIX + "host";
@@ -60,6 +63,7 @@ record PostgresSettings(String host, int port, String database, String user, Str
     static final String PASSWORD = PREFIX + "password";
     static final String SECRETS = PREFIX + "secrets.";
     static final String HOSTS_KEPT = "data.collector.limits.hosts-kept";
+    static final String LEASE = "data.collector.limits.lease";
 
     private static final Pattern HOST_NAME = Pattern.compile("[A-Za-z0-9.-]{1,253}|\\[[0-9A-Fa-f:.]{2,45}]");
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_$-]{0,62}");
@@ -102,7 +106,8 @@ record PostgresSettings(String host, int port, String database, String user, Str
         }
         int hostsKept = number(configuration, HOSTS_KEPT, HostStateStore.HOSTS_KEPT, 1, Integer.MAX_VALUE);
         return new PostgresSettings(host, port, database, user, schema, sslMode, value(configuration, ROOT_CERT),
-                timeout, password, Map.copyOf(secrets), hostsKept);
+                timeout, password, Map.copyOf(secrets), hostsKept,
+                duration(configuration, LEASE, Duration.ofSeconds(10)));
     }
 
     /**

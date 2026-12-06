@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,10 +21,16 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -176,5 +185,145 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
         assertFalse(refused.getMessage().contains("not-the-password"));
         assertFalse(refused.getMessage().contains(HOST));
         assertEquals(null, refused.getCause(), "the driver's message names the host and the user");
+    }
+
+    // a missing required setting is named by the configurator, by its key
+    @Test
+    void thatAMissingSettingIsNamedByItsKey() {
+        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class,
+                () -> open(Map.of("data.collector.limits.postgres.host", "db.test")));
+        assertTrue(missing.getMessage().contains("data.collector.limits.postgres.database"), missing.getMessage());
+        assertTrue(missing.getMessage().contains("data.collector.limits.postgres.user"), missing.getMessage());
+        assertFalse(missing.getMessage().contains("db.test"), "a value is not repeated");
+    }
+
+    // fail fast: once the database cannot be reached, every call is refused at once for a lease period, without
+    // trying, and calls that come together wait no more than one connection's timeout, not one each; then it is tried
+    // again, and works when the database is back
+    @Test
+    void thatAStoreThatCannotBeReachedRefusesAtOnceForALeasePeriod() throws Exception {
+        try (Proxy proxy = new Proxy(HOST, Integer.parseInt(env("DC_LIMITS_POSTGRES_PORT", "5432")))) {
+            Map<String, String> configuration = configuration(10);
+            configuration.put("data.collector.limits.postgres.host", "127.0.0.1");
+            configuration.put("data.collector.limits.postgres.port", Integer.toString(proxy.port()));
+            configuration.put("data.collector.limits.postgres.timeout", "PT1S");
+            configuration.put("data.collector.limits.lease", "PT2S");
+            try (HostStateStore store = open(configuration)) {
+                store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH));
+
+                proxy.cut();
+                assertThrows(IllegalStateException.class, () -> store.load("a.test"), "the connection is lost");
+                long start = System.nanoTime();
+                IllegalStateException refused = assertThrows(IllegalStateException.class,
+                        () -> store.load("a.test"));
+                assertTrue(refused.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                        refused.getMessage());
+                assertTrue(System.nanoTime() - start < Duration.ofMillis(200).toNanos(), "refused at once");
+
+                // after the lease period, calls together: one tries (the proxy holds it without an answer until the
+                // timeout), the others are refused once it failed, not after a timeout each
+                Thread.sleep(2_100);
+                List<Thread> calls = new ArrayList<>();
+                AtomicInteger failed = new AtomicInteger();
+                long together = System.nanoTime();
+                for (int i = 0; i < 6; i++) {
+                    calls.add(Thread.ofVirtual().start(() -> {
+                        try {
+                            store.count();
+                        } catch (IllegalStateException _) {
+                            failed.incrementAndGet();
+                        }
+                    }));
+                }
+                for (Thread call : calls) {
+                    call.join();
+                }
+                long took = System.nanoTime() - together;
+                assertEquals(6, failed.get());
+                assertTrue(took < Duration.ofSeconds(4).toNanos(), "about one timeout, not six: " + took / 1_000_000
+                        + " ms");
+
+                proxy.restore();
+                Thread.sleep(2_100);
+                assertEquals(2, store.load("a.test").orElseThrow().limit(), "back once it can be reached");
+            }
+        }
+    }
+
+    // a TCP proxy to the database that can be cut: its connections closed, and new ones held without an answer
+    private static final class Proxy implements AutoCloseable {
+        private final String host;
+        private final int port;
+        private final ServerSocket server;
+        private final List<Socket> open = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean cut = new AtomicBoolean();
+        private final Thread acceptor;
+
+        Proxy(String host, int port) throws IOException {
+            this.host = host;
+            this.port = port;
+            this.server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+            this.acceptor = Thread.ofVirtual().start(this::accept);
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        void cut() {
+            cut.set(true);
+            open.forEach(Proxy::quietly);
+            open.clear();
+        }
+
+        void restore() {
+            open.forEach(Proxy::quietly);
+            open.clear();
+            cut.set(false);
+        }
+
+        private void accept() {
+            while (!server.isClosed()) {
+                try {
+                    Socket client = server.accept();
+                    open.add(client);
+                    if (cut.get()) {
+                        continue; // held open, no answer
+                    }
+                    Socket upstream = new Socket(host, port);
+                    open.add(upstream);
+                    Thread.ofVirtual().start(() -> pipe(client, upstream));
+                    Thread.ofVirtual().start(() -> pipe(upstream, client));
+                } catch (IOException _) {
+                    // closed, or the database refused: the client sees its connection end
+                }
+            }
+        }
+
+        private static void pipe(Socket from, Socket to) {
+            try {
+                from.getInputStream().transferTo(to.getOutputStream());
+            } catch (IOException _) {
+                // one side closed
+            } finally {
+                quietly(from);
+                quietly(to);
+            }
+        }
+
+        private static void quietly(Socket socket) {
+            try {
+                socket.close();
+            } catch (IOException _) {
+                // closed either way
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            server.close();
+            open.forEach(Proxy::quietly);
+            acceptor.interrupt();
+        }
     }
 }

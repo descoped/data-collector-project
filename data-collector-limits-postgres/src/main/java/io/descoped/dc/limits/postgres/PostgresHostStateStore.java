@@ -39,7 +39,10 @@ import java.util.function.UnaryOperator;
  * both make them; a database whose tables are of another version refuses the start.
  * <p>
  * <b>Connections.</b> One connection, used by one transaction at a time, opened when it is first needed and again
- * after one fails, with the timeouts of the settings. The password is read with the secrets client and kept in its
+ * after one fails, with the timeouts of the settings. A store that cannot be reached fails fast: after a connection
+ * cannot be opened, or is lost, every call is refused at once, without trying, for one lease period
+ * ({@code data.collector.limits.lease}), and then the next call tries again; so in an outage the host limiter falls
+ * to the safe share at once, and no call waits for a timeout behind another. The password is read with the secrets client and kept in its
  * guarded memory; it is a string only while a connection is opened, as the JDBC driver takes it. No setting, no
  * password and no statement's values reach a log or a message of this store.
  */
@@ -65,6 +68,9 @@ final class PostgresHostStateStore implements HostStateStore {
     private final ReentrantLock lock = new ReentrantLock();
     private Connection connection;
     private boolean closed;
+    // until when calls are refused without trying, after the database could not be reached; System.nanoTime()
+    private volatile long refusedUntil;
+    private volatile boolean refusing;
 
     /**
      * Opens the store: connects, and makes or checks the tables.
@@ -415,11 +421,14 @@ final class PostgresHostStateStore implements HostStateStore {
     // tried again; a failure of the database is an IllegalStateException that says what failed, never a value; an
     // exception the work throws itself (a change) rolls back and reaches the caller as it is
     private <T> T transaction(Work<T> work) {
+        refuseWhileUnreachable();
         lock.lock();
         try {
             if (closed) {
                 throw new IllegalStateException("The store of host state postgres is closed");
             }
+            // another call may have found it unreachable while this one waited for the connection
+            refuseWhileUnreachable();
             for (int tried = 1; ; tried++) {
                 Connection on = connection();
                 try {
@@ -433,6 +442,7 @@ final class PostgresHostStateStore implements HostStateStore {
                     if (!again || tried >= TRIES) {
                         if (state == null || state.startsWith("08")) {
                             disconnect();
+                            unreachable();
                         }
                         // the driver's message may name a setting: only its SQL state is said
                         throw new IllegalStateException("The store of host state postgres failed (SQL state "
@@ -473,11 +483,26 @@ final class PostgresHostStateStore implements HostStateStore {
             return connection;
         } catch (SQLException | Unreachable e) {
             disconnect();
+            unreachable();
             SQLException cause = e instanceof Unreachable unreachable ? unreachable.cause() : (SQLException) e;
             // the driver's message names the host and the user: only its SQL state is said
             throw new IllegalStateException("The store of host state postgres cannot connect (SQL state "
                     + cause.getSQLState() + ")");
         }
+    }
+
+    // refuses a call at once while the database could not be reached a lease period ago or less
+    private void refuseWhileUnreachable() {
+        if (refusing && System.nanoTime() - refusedUntil < 0) {
+            throw new IllegalStateException("The store of host state postgres cannot be reached: it is tried again a"
+                    + " lease period after it failed");
+        }
+    }
+
+    // the database could not be reached: calls are refused for a lease period
+    private void unreachable() {
+        refusedUntil = System.nanoTime() + settings.pause().toNanos();
+        refusing = true;
     }
 
     private void rollback(Connection on) {
