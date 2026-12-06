@@ -15,6 +15,7 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
@@ -331,6 +332,7 @@ final class TokenWalk {
             case HeaderLine header -> headerLine(header);
             case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
             case SignedBy signed -> signedBy(signed);
+            case FetchWith fetch -> fetchWith(fetch);
             case Body body -> {
                 Own own = new Own(body.trivia()).token("body").token(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {
@@ -367,6 +369,21 @@ final class TokenWalk {
             if (signed.arguments().get(i).value() != null) {
                 own.token("=");
                 argument(own, signed.arguments().get(i).value());
+            }
+        }
+        own.token(")").end();
+    }
+
+    private void fetchWith(FetchWith fetch) {
+        Own own = new Own(fetch.trivia()).token("fetch").token("with").name(fetch.fetcher()).token("(");
+        for (int i = 0; i < fetch.options().size(); i++) {
+            if (i > 0) {
+                own.token(",");
+            }
+            own.name(fetch.options().get(i).name());
+            if (fetch.options().get(i).value() != null) {
+                own.token("=");
+                argument(own, fetch.options().get(i).value());
             }
         }
         own.token(")").end();

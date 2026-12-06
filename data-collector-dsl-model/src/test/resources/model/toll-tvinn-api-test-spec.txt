@@ -32,6 +32,7 @@ Specification
         Template "/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=25&direction=forward"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []

@@ -5,7 +5,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A function that sends one HTTP request and runs its steps on the response.
+ * A function that sends one request and runs its steps on the response: through {@code http}, dc's own fetcher, or
+ * through the fetcher its {@link Fetch} names.
  *
  * @param id         the function's id
  * @param parameters the names of its parameters, in the order written
@@ -13,6 +14,7 @@ import java.util.Objects;
  * @param url     the request's URL
  * @param login   the id of the {@link Login} whose headers the request sends, or {@code null} for none
  * @param signer  the signer of the request, in place of the source's, or {@code null} for none of its own
+ * @param fetch   the fetcher the request fetches through, or {@code null} for {@code http}
  * @param headers the request's own headers, the values by header name, in the order written: a name written twice
  *                has two values
  * @param body    the request's body, or {@code null} for none
@@ -21,7 +23,7 @@ import java.util.Objects;
  * @param steps   the steps run on the response, in order
  */
 public record Request(String id, List<String> parameters, Method method, Value url, String login, Signer signer,
-                      Map<String, List<Value>> headers, RequestBody body, Retry retry, List<Accept> accept,
+                      Fetch fetch, Map<String, List<Value>> headers, RequestBody body, Retry retry, List<Accept> accept,
                       List<Step> steps) implements Function {
 
     /**
@@ -33,6 +35,7 @@ public record Request(String id, List<String> parameters, Method method, Value u
      * @param url     the URL
      * @param login   the id of the login, or {@code null}
      * @param signer  the signer of the request, or {@code null}
+     * @param fetch   the fetcher of the request, or {@code null} for {@code http}
      * @param headers the request's own headers
      * @param body    the body, or {@code null}
      * @param retry   when the request is sent again, or {@code null}
@@ -64,8 +67,8 @@ public record Request(String id, List<String> parameters, Method method, Value u
     }
 
     /**
-     * The id, the parameters, the method, the login, the signer and the names of the headers, without the URL, a
-     * header's value, an argument of the signer or the body: each may hold a secret.
+     * The id, the parameters, the method, the login, the signer, the fetcher and the names of the headers, without the
+     * URL, a header's value, an argument of the signer, an option of the fetcher or the body: each may hold a secret.
      *
      * @return the text for a log or a message
      */
@@ -73,6 +76,6 @@ public record Request(String id, List<String> parameters, Method method, Value u
     public String toString() {
         return kind() + "[id=" + id + ", parameters=" + parameters + ", method=" + method
                 + (login == null ? "" : ", login=" + login) + (signer == null ? "" : ", signer=" + signer)
-                + ", headers=" + headers.keySet() + "]";
+                + (fetch == null ? "" : ", fetch=" + fetch) + ", headers=" + headers.keySet() + "]";
     }
 }

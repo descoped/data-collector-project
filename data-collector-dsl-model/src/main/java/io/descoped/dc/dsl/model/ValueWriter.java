@@ -4,17 +4,21 @@ import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.language.ApiFeature;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.SignedBy;
+import io.descoped.dc.dsl.syntax.FetchOption;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.Offset;
 import io.descoped.dc.dsl.syntax.Placeholder;
@@ -132,6 +136,29 @@ final class ValueWriter {
                     && referenced.equals(argument) ? null : argument(printing, value, address, field, of)));
         });
         return new SignedBy(Printing.NO_SPAN, Printing.NO_TRIVIA, provider, name, arguments);
+    }
+
+    /**
+     * A fetcher, <code>fetch with fetcher(name = value, ...)</code>: an option that is a reference to its own name is
+     * written as the name alone.
+     *
+     * @param address the address of the request
+     * @param what    the request, for a message ("the function 'page'")
+     */
+    static FetchWith fetch(Printing printing, Fetch fetch, StepAddress address, String what) {
+        String field = "fetch";
+        String of = "the fetcher of " + what;
+        Name fetcher = printing.name(fetch.fetcher(), address, field, of);
+        if (!ApiFeature.HTTP.equals(fetch.fetcher())) {
+            printing.uses(fetch.fetcher(), () -> address, field);
+        }
+        List<FetchOption> options = new ArrayList<>(fetch.options().size());
+        fetch.options().forEach((option, value) -> {
+            Name written = printing.name(option, address, field, "an option of " + of);
+            options.add(new FetchOption(Printing.NO_SPAN, written, value instanceof Reference(var referenced)
+                    && referenced.equals(option) ? null : argument(printing, value, address, field, of)));
+        });
+        return new FetchWith(Printing.NO_SPAN, Printing.NO_TRIVIA, fetcher, options);
     }
 
     // a name as an argument: not true or false, which the text reads as booleans

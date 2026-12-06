@@ -74,7 +74,8 @@ final class FunctionWriter {
                 "the URL of " + Printing.named("function", request.id()));
         return new io.descoped.dc.dsl.syntax.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request.method()),
                 name, parameters, url, new RequestLineWriter(printing, at, Printing.named("function", request.id()))
-                        .lines(request.login(), request.signer(), request.headers(), request.body(), request.retry(),
+                        .lines(request.login(), request.signer(), request.fetch(), request.headers(), request.body(),
+                                request.retry(),
                                 request.accept()),
                 new StepWriter(printing).steps(request.steps(), at, 0), Leading.NONE);
     }
@@ -101,7 +102,8 @@ final class FunctionWriter {
         }
         return new io.descoped.dc.dsl.syntax.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)
-                        .lines(feed.login(), feed.signer(), feed.headers(), null, feed.retry(), feed.accept()),
+                        .lines(feed.login(), feed.signer(), feed.fetch(), feed.headers(), null, feed.retry(),
+                                feed.accept()),
                 paging, new StepWriter(printing).steps(feed.steps(), at, 0), Leading.NONE);
     }
 

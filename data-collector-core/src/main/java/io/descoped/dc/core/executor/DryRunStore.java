@@ -4,7 +4,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,7 +31,7 @@ final class DryRunStore implements ContentStore {
      * @param info     the request of the response it is from
      * @param state    the item's state, empty for a document
      */
-    record Buffered(String key, boolean entry, byte[] content, HttpRequestInfo info, Map<String, Object> state) {
+    record Buffered(String key, boolean entry, byte[] content, FetchInfo info, Map<String, Object> state) {
 
         // equal on the content's bytes, as on the other components
         @Override
@@ -100,21 +100,21 @@ final class DryRunStore implements ContentStore {
 
     @Override
     public void addPaginationDocument(String topic, String position, String contentKey, byte[] content,
-                                      HttpRequestInfo httpRequestInfo) {
+                                      FetchInfo fetchInfo) {
         // a dry run keeps no page: the engine tells where it would
     }
 
     @Override
     public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content,
-                                              HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        buffer(position, new Buffered(contentKey, true, content, httpRequestInfo,
+                                              FetchInfo fetchInfo, Map<String, Object> state) {
+        buffer(position, new Buffered(contentKey, true, content, fetchInfo,
                 state == null ? Map.of() : new LinkedHashMap<>(state)));
     }
 
     @Override
     public void bufferDocument(String topic, String position, String contentKey, byte[] content,
-                               HttpRequestInfo httpRequestInfo) {
-        buffer(position, new Buffered(contentKey, false, content, httpRequestInfo, Map.of()));
+                               FetchInfo fetchInfo) {
+        buffer(position, new Buffered(contentKey, false, content, fetchInfo, Map.of()));
     }
 
     @Override

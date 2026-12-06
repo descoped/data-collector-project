@@ -170,7 +170,7 @@ class LanguageDocumentsTest {
         List<Word> words = word.word().equals("good") ? List.of(word)
                 : List.of(word("good", "test", "line", 0, List.of(), List.of(), List.of()), word);
         return new Feature("test", Version.of(1), Feature.Kind.DOMAIN, "Test", "A test.", null, List.of(block),
-                List.of(), words, List.of(), List.of(), List.of(), List.of());
+                List.of(), words, List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     /**

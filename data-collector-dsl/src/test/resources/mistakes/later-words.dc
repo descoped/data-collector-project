@@ -41,7 +41,5 @@ specification MISTAKE "Mistakes" {
     store detail
   }
 
-  fetch other "u" {}
-
   crawl site {}
 }

@@ -3,7 +3,7 @@ package io.descoped.dc.server.content;
 import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.http.Headers;
 import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
@@ -30,11 +30,11 @@ class InterruptedThreadTest {
         Path root = Path.of("target", "interrupted-thread-test", UUID.randomUUID().toString()).toAbsolutePath();
         Path store = Files.createDirectories(root.resolve("store"));
         Map<String, String> configuration = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp")));
-        HttpRequestInfo httpRequestInfo = new HttpRequestInfo(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
 
         try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
             for (String position : List.of("1", "2", "3")) {
-                contentStore.bufferDocument("interrupted", position, "entry", position.getBytes(StandardCharsets.UTF_8), httpRequestInfo);
+                contentStore.bufferDocument("interrupted", position, "entry", position.getBytes(StandardCharsets.UTF_8), fetchInfo);
                 contentStore.publish("interrupted", position);
             }
 

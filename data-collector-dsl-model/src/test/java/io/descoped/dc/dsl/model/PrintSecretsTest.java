@@ -72,11 +72,11 @@ class PrintSecretsTest {
     private static Specification model() {
         Map<String, Function> functions = new LinkedHashMap<>();
         functions.put(F, request());
-        functions.put("loop", new Feed("loop", List.of(), new Template("${c}"), null, null, Map.of(), null, List.of(),
+        functions.put("loop", new Feed("loop", List.of(), new Template("${c}"), null, null, null, Map.of(), null, List.of(),
                 Start.get("c", new Template(BROKEN_TEMPLATE), jq(BROKEN)), List.of(new Call(F, Map.of("a", jq(BROKEN)))), new Next("c", jq(BROKEN)),
                 new Stop(jq(BROKEN), Comparison.EQUAL, jq(BROKEN))));
         functions.put("upload", new Request("upload", List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null,
-                null, Map.of(),
+                null, null, Map.of(),
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Setting(BROKEN),
                         PLAIN))), null, List.of(new Accept(List.of(new StatusRange(200, 200)),
                 new AcceptWhen(jq(BROKEN), List.of(PLAIN)))), List.of()));
@@ -93,7 +93,7 @@ class PrintSecretsTest {
                 new Store(new Template(BROKEN_TEMPLATE), Map.of("e", new Template(BROKEN_TEMPLATE))),
                 new Call("g", Map.of("a", new LanguageQuery("regex", BROKEN, jq(BROKEN), Map.of()))),
                 new ProcessStep(PLAIN, List.of())));
-        return new Request(F, List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null, null, Map.of(),
+        return new Request(F, List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null, null, null, Map.of(),
                 new Form(new Setting(BROKEN), null), null, List.of(), List.of(items));
     }
 

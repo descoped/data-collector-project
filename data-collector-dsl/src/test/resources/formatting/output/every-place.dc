@@ -3,7 +3,7 @@
 
 // After a blank line, before the specification.
 specification COMMENTS "Comments" { // after the opening brace of the specification
-  uses api 1, jq 1, hmac 1
+  uses api 1, jq 1, hmac 1, files 1
   // before the topic
   topic "comments" // at the end of the topic
   source "https://example.org/api" { // after the opening brace of the source
@@ -54,6 +54,9 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     body form sign grant as JWT
       "assertion=${JWT}"
     retry while 404 every 15s // after a retry
+    // after the opening parenthesis of a fetcher
+    // after an option of a fetcher
+    fetch with files(root = 'site', strict) // after a fetcher
     accept 200, 202..206 when jq '.status' is "ok", "done" // after an accept
     // after the opening parenthesis
     // before the first argument

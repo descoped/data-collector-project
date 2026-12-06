@@ -5,5 +5,4 @@
 24:7 [546-548] syntax.not-yet-supported: 'if' is not yet supported: the word is kept for a later version of the language
 27:7 [593-597] syntax.not-yet-supported: 'else' is not yet supported: the word is kept for a later version of the language
 40:5 [826-834] syntax.not-yet-supported: 'fragment' is not yet supported: the word is kept for a later version of the language
-44:3 [866-871] syntax.not-yet-supported: 'fetch' is not yet supported: the word is kept for a later version of the language
-46:3 [888-893] syntax.not-yet-supported: 'crawl' is not yet supported: the word is kept for a later version of the language
+44:3 [866-871] syntax.not-yet-supported: 'crawl' is not yet supported: the word is kept for a later version of the language

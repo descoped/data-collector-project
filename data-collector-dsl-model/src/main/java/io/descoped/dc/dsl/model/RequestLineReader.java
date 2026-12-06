@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.AcceptWhen;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.RequestBody;
@@ -15,6 +16,7 @@ import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Part;
@@ -34,7 +36,7 @@ import java.util.Map;
 
 /**
  * The lines of one request: <code>auth</code> once, the login the request uses; <code>signed by</code> once, its own
- * signer; the header lines of the same name
+ * signer; <code>fetch with</code> once, its fetcher; the header lines of the same name
  * collect into that name's list, in order; all
  * <code>part</code> lines make one multipart body; one <code>accept</code> line is one accept, and a single code is a
  * range of one.
@@ -66,6 +68,7 @@ final class RequestLineReader {
     private io.descoped.dc.api.model.Retry retry;
     private String login;
     private Signer signer;
+    private Fetch fetch;
 
     // at: the address of the request
     RequestLineReader(Reading reading, StepAddress at) {
@@ -82,6 +85,11 @@ final class RequestLineReader {
                     if (reading.once(seen, "signed", signed.span())) {
                         signer = SignerReader.read(reading, signed, at.part(SIGNER),
                                 name -> at.part(SIGNER).part("arguments").key(name));
+                    }
+                }
+                case FetchWith written -> {
+                    if (reading.once(seen, "fetch", written.span())) {
+                        fetch = FetchReader.read(reading, written, at.part("fetch"));
                     }
                 }
                 case Body written -> body(written);
@@ -102,6 +110,10 @@ final class RequestLineReader {
 
     Signer signer() {
         return signer;
+    }
+
+    Fetch fetch() {
+        return fetch;
     }
 
     Map<String, List<Value>> headers() {

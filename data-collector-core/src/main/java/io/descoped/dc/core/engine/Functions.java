@@ -244,7 +244,7 @@ final class Functions {
             }
         } catch (RuntimeException e) {
             if (request.method() == Method.GET) {
-                events.getFailed(Masking.url(frame.response().info().getUrl()), e);
+                events.getFailed(Masking.url(frame.response().info().url()), e);
             }
             throw e;
         }

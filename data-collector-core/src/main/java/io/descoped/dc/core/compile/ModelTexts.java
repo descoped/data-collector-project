@@ -1,8 +1,10 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -21,13 +23,17 @@ import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Text;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionProviders;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,7 +47,8 @@ import java.util.Set;
  * use, in the order of the model; then the specification's headers and parameters. What each part gives:
  * <ul>
  *   <li>a request: its URL, its headers and the value of a text or form body, and for a signed body every value of
- *       the identity; the when query of each accept; its signer, against the providers of signers;</li>
+ *       the identity; the when query of each accept; its signer, against the providers of signers; its fetcher,
+ *       against the providers of fetchers, with its options and the credentials of the request;</li>
  *   <li>a login: each request as a request function's (its URL, its headers, its body, its accepts and its
  *       signer), the query of each <code>next</code> and of its <code>expires</code>; then its headers and the
  *       origins it lists;</li>
@@ -77,11 +84,13 @@ final class ModelTexts {
     private final TextTable table;
     private final Set<String> reached = new LinkedHashSet<>();
     private final Set<String> logins = new LinkedHashSet<>();
+    // the names the specification makes secret, made when a fetch with first needs them
+    private Secrets secrets;
 
     private ModelTexts(Specification model, QueryLanguages languages, FunctionProviders functions,
-                       SignerProviders signers, LanguageFeatures features) {
+                       SignerProviders signers, FetcherProviders fetchers, LanguageFeatures features) {
         this.model = model;
-        this.table = new TextTable(languages, functions, signers, model.uses().keySet(), features);
+        this.table = new TextTable(languages, functions, signers, fetchers, model.uses().keySet(), features);
     }
 
     /**
@@ -91,12 +100,13 @@ final class ModelTexts {
      * @param languages the query languages, which have every language the model names
      * @param functions the functions of the providers, which the calls of the model's values are checked against
      * @param signers   the signers of the providers, which each signed by is checked against
+     * @param fetchers  the fetchers of the providers, which each fetch with is checked against
      * @param features  the features dc has, which say what a name of the wrong kind is
      * @return the table, with its diagnostics
      */
     static TextTable compile(Specification model, QueryLanguages languages, FunctionProviders functions,
-                             SignerProviders signers, LanguageFeatures features) {
-        ModelTexts texts = new ModelTexts(model, languages, functions, signers, features);
+                             SignerProviders signers, FetcherProviders fetchers, LanguageFeatures features) {
+        ModelTexts texts = new ModelTexts(model, languages, functions, signers, fetchers, features);
         texts.reach(model.start());
         for (Login login : model.logins()) {
             if (texts.logins.contains(login.id())) {
@@ -132,7 +142,28 @@ final class ModelTexts {
         }
         sending(request.url(), request.headers(), request.body(), request.accept(), at);
         table.signer(at, SIGNER, request.signer());
+        table.fetch(at, request.fetch(), request.login() != null || request.signer() != null,
+                toSigningSource(request.url()), secretHeaders(request.fetch(), request.id(), request.headers()));
         steps(request.steps(), at);
+    }
+
+    // the names of a function's own headers that are secret, by their names (the secret headers dc knows without a
+    // configuration) or by what they hold (a setting, a call, a secret name), when it fetches through a fetcher
+    private List<String> secretHeaders(Fetch fetch, String function, Map<String, List<Value>> headers) {
+        if (fetch == null || headers.isEmpty()) {
+            return List.of();
+        }
+        if (secrets == null) {
+            secrets = Secrets.of((ConfigurationMap) null, model);
+        }
+        Masking masking = secrets.in(function);
+        return headers.keySet().stream().filter(masking::isSecret).toList();
+    }
+
+    // whether a URL goes, as its text says, to the source's origin (it starts with /) and the source has a signer
+    private boolean toSigningSource(Value url) {
+        return model.source() != null && model.source().signer() != null && url instanceof Template(var text)
+                && text.startsWith("/");
     }
 
     // what a request sends, and the when queries of its accepts
@@ -222,6 +253,9 @@ final class ModelTexts {
         }
         sending(feed.url(), feed.headers(), null, feed.accept(), at);
         table.signer(at, SIGNER, feed.signer());
+        table.fetch(at, feed.fetch(), feed.login() != null || feed.signer() != null,
+                toSigningSource(feed.url()) || (start.isRequest() && toSigningSource(start.url())),
+                secretHeaders(feed.fetch(), feed.id(), feed.headers()));
         steps(feed.steps(), at);
         query(feed.next().query(), at.part("next").part("query"), false);
         if (feed.stop() != null) {

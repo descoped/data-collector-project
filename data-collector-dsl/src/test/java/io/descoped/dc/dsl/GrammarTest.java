@@ -43,6 +43,7 @@ import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
@@ -272,6 +273,41 @@ class GrammarTest {
         SignedBy full = assertInstanceOf(SignedBy.class, request.lines().get(1));
         assertEquals(List.of("keyId", "secret", "count", "strict", "label"), full.arguments().stream()
                 .map(argument -> argument.name().text()).toList());
+    }
+
+    @Test
+    void fetch() {
+        Request none = (Request) specification(wrap("get f \"/u\" {\n fetch with files()\n}")).functions()
+                .getFirst();
+        FetchWith smallest = assertInstanceOf(FetchWith.class, none.lines().getFirst());
+        assertEquals("files", smallest.fetcher().text());
+        assertEquals(List.of(), smallest.options());
+
+        Feed feed = (Feed) specification(wrap("""
+                feed f(root) "/u?p=${p}" {
+                 fetch with files(root, depth = 2, strict = true, label = 'x', key = setting 'k')
+                 start p = 1
+                 next p = body
+                }""")).functions().getFirst();
+        FetchWith full = assertInstanceOf(FetchWith.class, feed.lines().getFirst());
+        assertEquals(List.of("root", "depth", "strict", "label", "key"), full.options().stream()
+                .map(option -> option.name().text()).toList());
+        assertNull(full.options().getFirst().value(), "a name alone");
+        assertInstanceOf(SettingValue.class, full.options().getLast().value());
+    }
+
+    @Test
+    void fetchOption() {
+        Request request = (Request) specification(wrap("""
+                get f "/u" {
+                 fetch with files(
+                  root,
+                  key = setting 'files.key'
+                 )
+                }""")).functions().getFirst();
+        FetchWith fetch = assertInstanceOf(FetchWith.class, request.lines().getFirst());
+        assertNull(fetch.options().get(0).value(), "a name alone");
+        assertInstanceOf(SettingValue.class, fetch.options().get(1).value());
     }
 
     @Test
@@ -931,7 +967,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(41, productions.size(), productions::toString);
+        assertEquals(43, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -982,7 +1018,7 @@ class GrammarTest {
     private static String wrap(String body) {
         StringBuilder text = new StringBuilder("""
                 specification S "s" {
-                  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1
+                  uses api 1, jq 1, xpath 1, regex 1, sign 1, hmac 1, files 1
                 """);
         boolean topic = body.contains("topic ");
         for (String line : body.lines().toList()) {

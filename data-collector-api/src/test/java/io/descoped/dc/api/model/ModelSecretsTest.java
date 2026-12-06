@@ -36,6 +36,8 @@ class ModelSecretsTest {
     // a signer's arguments may each be a secret
     private static final Signer SIGNER = new Signer("hmac", "sha256", ordered(entry("secret", TEMPLATE),
             entry("key", SETTING)));
+    // a fetcher's options may each be a secret
+    private static final Fetch FETCH = new Fetch("files", ordered(entry("root", TEMPLATE), entry("key", SETTING)));
 
     @Test
     void noRecordShowsASecretInItsText() {
@@ -71,7 +73,7 @@ class ModelSecretsTest {
                 multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
                 specification.source().rate(), new Reference("argument"),
-                specification.uses().get("api"), SIGNER));
+                specification.uses().get("api"), SIGNER, FETCH));
         records.addAll(request.steps());
         return records;
     }
@@ -87,7 +89,7 @@ class ModelSecretsTest {
                 ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE, SIGN), null, List.of(),
                 List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))), List.of());
         Request request = new Request(REQUEST, List.of(), Method.POST, TEMPLATE, "login",
-                null, ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
+                null, null, ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
@@ -97,7 +99,7 @@ class ModelSecretsTest {
                         new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
                         new Store(CALL, Map.of())));
-        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", null, ordered(entry("Authorization", List.of(TEMPLATE,
+        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", null, FETCH, ordered(entry("Authorization", List.of(TEMPLATE,
                 CALL))),
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
                 List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),

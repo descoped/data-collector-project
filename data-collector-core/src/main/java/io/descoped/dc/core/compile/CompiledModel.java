@@ -7,6 +7,7 @@ import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
 
 import java.util.ArrayList;
@@ -93,7 +94,8 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        TextTable table = ModelTexts.compile(model, languages, functions, SignerProviders.installed(), features);
+        TextTable table = ModelTexts.compile(model, languages, functions, SignerProviders.installed(),
+                FetcherProviders.installed(), features);
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));

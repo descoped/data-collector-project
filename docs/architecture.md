@@ -39,7 +39,7 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), the service interface of request signers (`SignerProvider`, `io.descoped.dc.api.signing`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
+| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), the service interface of request signers (`SignerProvider`, `io.descoped.dc.api.signing`), the service interface of fetchers (`FetcherProvider`, `Fetcher`, `FetchRequest`, `Fetched`, and `FetchInfo`, what a fetch gives the content store, `io.descoped.dc.api.fetch`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed; the tables of the language, the words of the core and of `api` as data (`io.descoped.dc.dsl.language`), which the parser reads and which write the JSON document of each feature (`FeatureDocument`) and the tables of its Markdown document (`FeatureTables`). It depends on nothing but the JDK. See [Specification language](language/README.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [The language in Java](developer-guide.md#reading-a-text-into-the-model) and [Printing a model](developer-guide.md#printing-a-model). |
 | `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the values of a specification and the functions deployments give (`io.descoped.dc.core.value`, not exported), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
@@ -168,8 +168,8 @@ find; the warnings of an earlier step come first:
    feature the model's `uses` names is one dc has (`spec.unknown-feature`, whose message names the features dc has),
    in a version dc reads (`spec.unknown-version`), the core is not named (`spec.core-named`), and `api` is named
    (`spec.not-in-uses`). The features dc has are `LanguageFeatures` (`io.descoped.dc.core.language`): the core and
-   `api` of the tables of data-collector-dsl, each query language, each provider of functions and each provider of
-   signers. The field is
+   `api` of the tables of data-collector-dsl, each query language, each provider of functions, each provider of
+   signers and each fetcher (`FetcherProviders`, beside `http`, which is part of `api`). The field is
    `uses[feature]`, or `uses`, which the server places at the `uses` line. See
    [Specification language](language/README.md).
 2. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
@@ -195,11 +195,13 @@ find; the warnings of an earlier step come first:
    fields (`lower.reserved-name`). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
-4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `signer.*`, `query.*` and
+4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `signer.*`, `fetch.*`, `query.*` and
    `spec.not-in-uses`): each call of a function in a value is looked up among the functions the deployment gives
    (`FunctionProviders`), of a provider the `uses` names, with as many arguments as the function takes; each
    `signed by` among the signers the deployment gives (`SignerProviders`), of a provider the `uses` names, with the
-   arguments the signer takes, each once and none else; and each query
+   arguments the signer takes, each once and none else; each `fetch with` among the fetchers the deployment gives
+   (`FetcherProviders`), named by the `uses`, with the options the fetcher takes, of their types, and what its own
+   check finds, and with no login or signer on the request; and each query
    is compiled into the table a run reads, `CompiledQueries` (`io.descoped.dc.core.query`), by its language
    ([Query languages](#query-languages)). The functions looked at are those the start function reaches, each once,
    then the logins they use, then the topic, the source's URL, headers and signer, and the parameters' defaults. A value is
@@ -215,7 +217,8 @@ find; the warnings of an earlier step come first:
    (`variable.paging-unread`). A setting is never a finding, and nothing after a `process` step in its function is.
    Each login a reached request uses is checked once, in its own scope: the specification's parameters and the
    `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
-   read are checked as the request it signs sees them, the source's signer against the parameters. See [Specification language](language/api.md#a-variable-that-is-not-set).
+   read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
+   options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
 
 | Code | When |
 |---|---|
@@ -224,6 +227,9 @@ find; the warnings of an earlier step come first:
 | `function.arguments` | a call gives another number of arguments than its function takes, as its provider says |
 | `signer.unknown` | a `signed by` names a signer its provider does not give; the message names the signers the provider has |
 | `signer.arguments` | a `signed by` lacks an argument its signer takes, or gives one it does not take, as its provider says |
+| `fetch.unknown` | a `fetch with` names `http`, which is never named, or a name of the `uses` line that is no fetcher dc has; the message names the fetchers dc has |
+| `fetch.options` | a `fetch with` lacks an option its fetcher requires, gives one it does not take, writes a value of another type than the option's, or its fetcher's own check finds a problem with the options the text writes; one diagnostic with every problem, named by option, never by value |
+| `fetch.credentials` | a request through another fetcher than `http` names a login or a signer, goes to the origin of a source with a signer, or has a secret header of its own: a fetcher may make requests of its own, which dc cannot sign, and no secret goes to it |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
 | `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; a name alone; a whole number or a boolean); the address is the step's, the field `split` |
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
@@ -359,7 +365,7 @@ The parts of the engine, each in a class of its own:
 |---|---|
 | `ModelEngine` | the run: the start function, in the run's group, with the parameters' values; the parameters' values and the topic, which `build()` and a dry run call; the names a specification makes secret, in the run and in each function (`Secrets`) |
 | `Functions` | runs the functions and their steps: a request function fetches its response and runs its steps on it; `store`, `call`, `each` and `process` ([Specification language](language/api.md#steps)); with the task's `debug`, each response it fetches is logged |
-| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner`, `RetryAfter`, `HostLimits` | one request: its headers (the source's, filled from the parameters, then the login's, then its own, then dc's `User-Agent` when none of them sets one), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once; a `429` or `503` it does not take waits as its `Retry-After` says, or backs off, before the next attempt; each attempt to the source's host within the source's limits |
+| `RequestSender`, `RequestBodies`, `Acceptance`, `GrantSigner`, `RetryAfter`, `HostLimits` | one request: its headers (the source's, filled from the parameters, then the login's, then its own, then dc's `User-Agent` when none of them sets one), its URL (after the source's URL when it starts with `/` once filled) and body, its attempts, `accept`, `retry while` and the timeout; the fetch of each attempt, through `http`, the client, or through the fetcher of a provider that the request names (`fetch with`), on a virtual thread of its own, given the request's own headers only, cancelled at the timeout (the file of a later answer deleted), opened once a run by `RunFetchers` (a failed open fails every later request through it at once) and closed when the run ends, a fetch without a status passing `accept` and `retry while`, and what it gave recorded as a `FetchInfo`; a body made once before the first attempt; a JWT grant signed with the key of its certificate bundle ([Requests](language/api.md#requests)); a `401` to a request with a login renews the login and sends it again once; a `429` or `503` it does not take waits as its `Retry-After` says, or backs off, before the next attempt; each attempt to the source's host within the source's limits |
 | `Logins` | the logins of a run ([Logins](language/api.md#logins)): each runs before the first request that uses it, its requests sent through `RequestSender`; a session holds the headers it gave and when they expire. One lock for each login: a request that finds no session, or one that expired, takes it and runs the login unless another request ran it while it waited; a renewal on a `401` runs it only when the session is still the one the refused request was sent with (by its generation), so the requests refused at once wait for one login. A login that fails is kept as the failure of every later request that needs it. Its `next` values stay in it, and the names of its headers are added to the run's `Masking`. In a dry run it runs nothing and gives each header as `****` |
 | `FeedLoop`, `Page`, `Stops` | one run of a feed: its start, or the page mark it resumes from; its pages, each on a thread of its own, read ahead and completed in order on the thread that runs the feed; its `next` and its `stop when` ([Feeds](language/api.md#feeds)) |
 | `ItemFanOut`, `Places`, `EntryLimit` | the `items` step: it counts the items, gives each its slot in the stream in order, and starts each on a thread of its own once it has a place; the entry limit |
@@ -612,7 +618,9 @@ What differs, by design:
 
 `content-length` in a manifest entry is the length of the content as the connector was given it. With encryption on,
 the stored content is longer. An entry's manifest describes the request that fetched the page the entry was cut from
-(its URL, status and headers) with the entry's own length.
+(its URL, status and headers) with the entry's own length. A content fetched through `http` has `http-info` (its
+status and headers); one fetched through another fetcher has `fetch-info` in its place: the fetcher's name, the URL
+it ended at, its status when it had one, and what the fetcher reports ([Fetchers](language/api.md#fetchers)).
 
 The `rawdata` connector:
 

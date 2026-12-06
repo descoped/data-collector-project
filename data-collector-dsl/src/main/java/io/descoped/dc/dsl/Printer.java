@@ -46,6 +46,8 @@ import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.FetchOption;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
@@ -195,24 +197,41 @@ final class Printer {
             word("signed").word("by").name(signed.provider()).tight(".").tight(signed.signer().written()).tight("(");
             List<SignerArgument> arguments = signed.arguments();
             for (int i = 0; i < arguments.size(); i++) {
-                SignerArgument argument = arguments.get(i);
-                if (i > 0) {
-                    tight(COMMA).name(argument.name());
-                } else {
-                    tight(argument.name().written());
-                }
-                if (argument.value() != null) {
-                    word(EQUALS);
-                    switch (argument.value()) {
-                        case Name name -> name(name);
-                        case RawLiteral raw -> word(raw.written());
-                        case IntegerLiteral number -> word(number.written());
-                        case BooleanLiteral bool -> word(bool.written());
-                        case SettingValue setting -> word("setting").word(setting.name().written());
-                    }
-                }
+                named(i, arguments.get(i).name(), arguments.get(i).value());
             }
             return tight(")");
+        }
+
+        /**
+         * A fetcher, <code>fetch with files(root = 'site')</code>: no space before and in the parentheses, one around
+         * each <code>=</code>.
+         */
+        Line fetcher(FetchWith fetch) {
+            word("fetch").word("with").name(fetch.fetcher()).tight("(");
+            List<FetchOption> options = fetch.options();
+            for (int i = 0; i < options.size(); i++) {
+                named(i, options.get(i).name(), options.get(i).value());
+            }
+            return tight(")");
+        }
+
+        // the i-th of a signer's arguments or a fetcher's options: its name, and = its value when it has one
+        private void named(int i, Name name, CallArgument value) {
+            if (i > 0) {
+                tight(COMMA).name(name);
+            } else {
+                tight(name.written());
+            }
+            if (value != null) {
+                word(EQUALS);
+                switch (value) {
+                    case Name written -> name(written);
+                    case RawLiteral raw -> word(raw.written());
+                    case IntegerLiteral number -> word(number.written());
+                    case BooleanLiteral bool -> word(bool.written());
+                    case SettingValue setting -> word("setting").word(setting.name().written());
+                }
+            }
         }
 
         Line names(String keyword, List<Name> names) {
@@ -570,6 +589,7 @@ final class Printer {
             case HeaderLine header -> headerLine(header);
             case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
             case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
+            case FetchWith fetch -> line(fetch.trivia(), new Line().fetcher(fetch));
             case Body body -> {
                 Line text = new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {

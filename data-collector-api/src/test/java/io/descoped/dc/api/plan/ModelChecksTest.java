@@ -117,11 +117,11 @@ class ModelChecksTest {
     @Test
     void aRequestThatNamesALoginTheSpecificationDoesNotHave() {
         Request page = new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), "nobody",
-                null, Map.of(),
+                null, null, Map.of(),
                 null, null, List.of(), List.of(items(store())));
         assertError(ModelCheckCodes.UNKNOWN_AUTH, StepAddress.of(PAGE), "login", only(specification(page)));
         Specification withLogin = withLogins(List.of(login(GRANT, Map.of(), null, jq(".token"))),
-                new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), GRANT, null,
+                new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), GRANT, null, null,
                         Map.of(), null, null, List.of(), List.of(items(store()))), SOURCE);
         assertEquals(List.of(), ModelChecks.check(withLogin));
     }
@@ -179,7 +179,7 @@ class ModelChecksTest {
     }
 
     private static Request page(String url, String login, Signer signer) {
-        return new Request(PAGE, List.of(), Method.GET, new Template(url), login, signer, Map.of(), null, null,
+        return new Request(PAGE, List.of(), Method.GET, new Template(url), login, signer, null, Map.of(), null, null,
                 List.of(), List.of(items(store())));
     }
 
@@ -243,7 +243,7 @@ class ModelChecksTest {
     @Test
     void aNextOfAnotherNameThanTheStart() {
         Feed feed = feed(LOOP, items(store()));
-        Feed other = new Feed(LOOP, List.of(), feed.url(), null, null, Map.of(), null, List.of(), feed.start(),
+        Feed other = new Feed(LOOP, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(), feed.start(),
                 feed.steps(),
                 new Next(CheckModels.NEXT, jq(".next")), null);
         Diagnostic finding = only(specification(other));
@@ -283,7 +283,7 @@ class ModelChecksTest {
                 only(specification(get(PAGE, new Each(json, List.of())))));
         Feed feed = feed(PAGE, items(store()));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
-                only(specification(new Feed(PAGE, List.of(), feed.url(), null, null, Map.of(), null, List.of(),
+                only(specification(new Feed(PAGE, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(),
                         feed.start(),
                         feed.steps(), new Next(CheckModels.FROM, json), null))));
         Call call = new Call(PAGE, Map.of("argument", xml));
@@ -335,7 +335,7 @@ class ModelChecksTest {
                 only(specification(parameters, null, get(LIST, new Call(PAGE, Map.of(A, jq(".a")))),
                         get(PAGE, List.of(A)))));
         Feed feed = feed(LOOP, items(store()));
-        Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, null, Map.of(), null,
+        Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, null, null, Map.of(), null,
                 List.of(), feed.start(), feed.steps(), feed.next(), null);
         assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(LOOP).part("start"), "name",
                 only(specification(get(LIST, new Call(LOOP, Map.of(CheckModels.FROM, jq(".f")))),
@@ -347,13 +347,13 @@ class ModelChecksTest {
 
     @Test
     void aUrlThatStartsWithASlashNeedsASource() {
-        Request relative = new Request(PAGE, List.of(), Method.GET, new Template("/items"), null, null, Map.of(), null,
+        Request relative = new Request(PAGE, List.of(), Method.GET, new Template("/items"), null, null, null, Map.of(), null,
                 null, List.of(), List.of());
         assertError(ModelCheckCodes.NO_SOURCE, StepAddress.of(PAGE), "url",
                 only(specification(Map.of(), null, relative)));
         Source source = Source.unlimited(new Template("https://example.org"), Map.of(), null);
         assertEquals(List.of(), ModelChecks.check(specification(Map.of(), source, relative)));
-        Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, null, Map.of(), null,
+        Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, null, null, Map.of(), null,
                 null, List.of(), List.of());
         assertEquals(List.of(), ModelChecks.check(specification(Map.of("url", new Template("u")), null, filled)));
     }

@@ -147,6 +147,7 @@ Specification
         Template "/token"
       login null
       signer null
+      fetch null
       headers
         "Content-Type"
           Template "text/plain"
@@ -203,6 +204,7 @@ Specification
         Template "/upload"
       login "api"
       signer null
+      fetch null
       headers {}
       body
         Multipart
@@ -247,6 +249,7 @@ Specification
               Reference "token"
             "id"
               Literal 7
+      fetch null
       headers {}
       body
         Form
@@ -266,6 +269,7 @@ Specification
         Template "/page?from=${from}"
       login "api"
       signer null
+      fetch null
       headers
         "X-Page"
           Template "${from}"
@@ -378,6 +382,7 @@ Specification
           provider "hmac"
           name "sha256"
           arguments {}
+      fetch null
       headers {}
       retry null
       accept []
@@ -416,6 +421,18 @@ Specification
         Template "/stream"
       login null
       signer null
+      fetch
+        Fetch
+          fetcher "files"
+          options
+            "root"
+              Template "site"
+            "depth"
+              Literal 2
+            "key"
+              Setting "files.key"
+            "from"
+              Reference "token"
       headers {}
       body null
       retry null

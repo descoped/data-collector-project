@@ -1,7 +1,7 @@
 /**
  * The contracts of the Data Collector: the model of a specification and its checks, and the service interfaces of the
- * engine: HTTP, content stores, processors, health, the engine observers, the functions a deployment gives specifications
- * and the query languages.
+ * engine: HTTP, content stores, processors, health, the engine observers, the functions, the signers of requests and
+ * the fetchers a deployment gives specifications, and the query languages.
  */
 module io.descoped.dc.api {
     // Types of these modules appear in this module's exported API.
@@ -23,6 +23,7 @@ module io.descoped.dc.api {
     exports io.descoped.dc.api.plan;
     exports io.descoped.dc.api.function;
     exports io.descoped.dc.api.signing;
+    exports io.descoped.dc.api.fetch;
     exports io.descoped.dc.api.query;
     exports io.descoped.dc.api.content;
     exports io.descoped.dc.api.handler;

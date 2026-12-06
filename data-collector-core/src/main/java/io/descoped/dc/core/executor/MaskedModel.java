@@ -71,13 +71,14 @@ final class MaskedModel {
     private Function function(Function function) {
         return switch (function) {
             // every component is named, so a new one cannot pass by the masking unseen
-            case Request(var id, var parameters, var method, var url, var login, var signer, var headers, var body,
-                         var retry, var accept, var steps) ->
-                    new Request(id, parameters, method, url(url), login, signer(signer), headers(headers), body, retry,
-                            accept, steps(steps));
-            case Feed(var id, var parameters, var url, var login, var signer, var headers, var retry, var accept,
-                      var start, var steps, var next, var stop) ->
-                    new Feed(id, parameters, url(url), login, signer(signer), headers(headers), retry, accept,
+            // a fetcher's options are printed as written: one that reads a setting shows the setting's name only
+            case Request(var id, var parameters, var method, var url, var login, var signer, var fetch, var headers,
+                         var body, var retry, var accept, var steps) ->
+                    new Request(id, parameters, method, url(url), login, signer(signer), fetch, headers(headers), body,
+                            retry, accept, steps(steps));
+            case Feed(var id, var parameters, var url, var login, var signer, var fetch, var headers, var retry,
+                      var accept, var start, var steps, var next, var stop) ->
+                    new Feed(id, parameters, url(url), login, signer(signer), fetch, headers(headers), retry, accept,
                             start(start), steps(steps), next, stop);
         };
     }

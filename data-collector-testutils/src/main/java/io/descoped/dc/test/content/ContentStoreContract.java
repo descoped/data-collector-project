@@ -11,7 +11,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.http.Headers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -95,8 +95,8 @@ public abstract class ContentStoreContract {
         return store(limits);
     }
 
-    private static HttpRequestInfo request() {
-        return new HttpRequestInfo(CorrelationIds.create(), "http://localhost/contract", 200, new Headers(), new Headers(), 1);
+    private static FetchInfo request() {
+        return FetchInfo.http(CorrelationIds.create(), "http://localhost/contract", 200, new Headers(), new Headers(), 1);
     }
 
     private static byte[] bytes(String content) {
@@ -252,7 +252,7 @@ public abstract class ContentStoreContract {
     public void thatADocumentWithAPartMissingIsRefusedAndNothingIsBuffered() {
         try (ContentStore store = store()) {
             byte[] content = bytes("x");
-            HttpRequestInfo request = request();
+            FetchInfo request = request();
             refused(NullPointerException.class, "a document without a position", () -> store.bufferDocument(TOPIC, null, DOCUMENT, content, request));
             refused(NullPointerException.class, "a document without a content key", () -> store.bufferDocument(TOPIC, "1", null, content, request));
             refused(NullPointerException.class, "a document without content", () -> store.bufferDocument(TOPIC, "1", DOCUMENT, null, request));

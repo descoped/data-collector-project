@@ -55,7 +55,7 @@ class RandomModelsTest {
             "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "Login.origins",
-            "Signer.arguments");
+            "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {

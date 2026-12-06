@@ -30,6 +30,7 @@ Specification
         Template "/enheter/?page=${page}&size=20"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []

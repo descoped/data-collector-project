@@ -4,7 +4,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.Observation;
@@ -63,10 +63,10 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
+    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         Observation observation = observer.addingPage(new ContentEvent(topic));
         try {
-            delegate.addPaginationDocument(topic, position, contentKey, content, httpRequestInfo);
+            delegate.addPaginationDocument(topic, position, contentKey, content, fetchInfo);
         } catch (RuntimeException e) {
             observation.failed(e);
             throw e;
@@ -76,14 +76,14 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
-    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo, Map<String, Object> state) {
-        delegate.bufferPaginationEntryDocument(topic, position, contentKey, content, httpRequestInfo, state);
+    public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo, Map<String, Object> state) {
+        delegate.bufferPaginationEntryDocument(topic, position, contentKey, content, fetchInfo, state);
         observer.entryBuffered(new ContentEvent(topic));
     }
 
     @Override
-    public void bufferDocument(String topic, String position, String contentKey, byte[] content, HttpRequestInfo httpRequestInfo) {
-        delegate.bufferDocument(topic, position, contentKey, content, httpRequestInfo);
+    public void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
+        delegate.bufferDocument(topic, position, contentKey, content, fetchInfo);
         observer.documentBuffered(new ContentEvent(topic));
     }
 

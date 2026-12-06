@@ -1,6 +1,11 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.function.ArgumentType;
+import io.descoped.dc.api.model.Fetch;
+import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.model.FunctionCall;
@@ -22,11 +27,13 @@ import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryCodes;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,8 +46,10 @@ import java.util.Set;
  * that do not compile or name a function no provider gives. A query is kept once for its language. A query that does
  * not compile is an error at its place, {@link QueryCodes#SYNTAX} with the problem the query's language gives and its
  * range the offsets in the text; a call of a function no provider gives is an error {@link FunctionCodes#UNKNOWN} at
- * the value's place, and a signer no provider gives, or one given other arguments than it takes, an error of
- * {@link SignerCodes} at the place of its {@code signed by}. The same problem at the same place is reported once.
+ * the value's place, a signer no provider gives, or one given other arguments than it takes, an error of
+ * {@link SignerCodes} at the place of its {@code signed by}, and a fetcher dc does not have, its options wrong, or a
+ * request through it with credentials, an error of {@link FetchCodes} at the place of its {@code fetch with}. The
+ * same problem at the same place is reported once.
  */
 final class TextTable {
 
@@ -48,10 +57,13 @@ final class TextTable {
     private static final String SPLIT = "split";
     // the field of a language query that holds its text
     private static final String QUERY_TEXT = "text";
+    // the field of a request that holds its fetch with
+    private static final String FETCH = "fetch";
 
     private final QueryLanguages languages;
     private final FunctionProviders functions;
     private final SignerProviders signers;
+    private final FetcherProviders fetchers;
     private final Set<String> uses;
     private final LanguageFeatures features;
     private final Map<String, Map<String, CompiledQuery>> queries = new LinkedHashMap<>();
@@ -64,14 +76,16 @@ final class TextTable {
      * @param languages the languages
      * @param functions the functions
      * @param signers   the signers
+     * @param fetchers  the fetchers
      * @param uses      the features the specification names on its uses line
      * @param features  the features dc has, which say what a name of the wrong kind is
      */
-    TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers, Set<String> uses,
-              LanguageFeatures features) {
+    TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
+              FetcherProviders fetchers, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
         this.functions = functions;
         this.signers = signers;
+        this.fetchers = fetchers;
         this.uses = uses;
         this.features = features;
     }
@@ -155,6 +169,114 @@ final class TextTable {
             report(at, field, SignerCodes.ARGUMENTS, null, "The signer " + called + " takes the arguments " + takes
                     + (missing.isEmpty() ? "" : "; it is not given " + missing)
                     + (unknown.isEmpty() ? "" : "; it is given " + unknown + ", which it does not take"));
+        }
+    }
+
+    /**
+     * Checks a {@code fetch with}: it names a fetcher the uses line names and dc has, never {@code http}; it gives
+     * every option the fetcher requires and no other, each of its type, and the fetcher's own check finds nothing
+     * wrong with those the text writes; and the request has no login, no signer and no secret header of its own, nor
+     * goes, as its text says, to a source that signs. The problems with the options are one diagnostic.
+     *
+     * @param at            the address of the request
+     * @param fetch         the fetch, or {@code null}
+     * @param credentials   whether the request names a login or a signer of its own
+     * @param sourceSigns   whether the request goes to the source's origin, as its URL starts with {@code /}, and the
+     *                      source has a signer
+     * @param secretHeaders the names of the request's own headers that are secret, by their names or by what they hold
+     */
+    void fetch(StepAddress at, Fetch fetch, boolean credentials, boolean sourceSigns, List<String> secretHeaders) {
+        if (fetch == null) {
+            return;
+        }
+        String name = fetch.fetcher();
+        if (FetchInfo.HTTP.equals(name)) {
+            report(at, FETCH, FetchCodes.UNKNOWN, null, "The fetcher http is the fetcher of every request without a"
+                    + " fetch with line, and part of api: it is never named");
+            return;
+        }
+        if (!uses.contains(name)) {
+            report(at, FETCH, SpecCodes.NOT_IN_USES, null, "The fetcher " + name + ": "
+                    + features.whyNot(name, Feature.Kind.FETCHER));
+            return;
+        }
+        if (!fetchers.hasProvider(name)) {
+            report(at, FETCH, FetchCodes.UNKNOWN, null, "The fetcher " + name + ": "
+                    + features.whyNot(name, Feature.Kind.FETCHER));
+            return;
+        }
+        if (credentials || sourceSigns) {
+            report(at, FETCH, FetchCodes.CREDENTIALS, null, "A request through the fetcher " + name + " "
+                    + (credentials ? "names a login or a signer" : "goes to the source, whose signer would sign it")
+                    + ": a fetcher may make requests of its own, which dc cannot sign; such a request fetches"
+                    + " through http");
+        } else if (!secretHeaders.isEmpty()) {
+            report(at, FETCH, FetchCodes.CREDENTIALS, null, "A request through the fetcher " + name + " has the"
+                    + " secret header " + String.join(", ", secretHeaders) + ": no secret goes to another fetcher"
+                    + " than http, which may send it on to another origin; such a request fetches through http");
+        }
+        List<String> problems = optionProblems(name, fetch);
+        if (!problems.isEmpty()) {
+            report(at, FETCH, FetchCodes.OPTIONS, null, "The fetcher " + name + ": " + String.join("; ", problems));
+        }
+    }
+
+    // what is wrong with the options of a fetch: required ones missing, others given, a written value of another
+    // type; then what the fetcher's own check says of the options the text writes
+    private List<String> optionProblems(String name, Fetch fetch) {
+        List<FetcherOption> takes = fetchers.options(name);
+        List<String> problems = new ArrayList<>();
+        List<String> names = takes.stream().map(FetcherOption::name).toList();
+        List<String> missing = takes.stream().filter(option -> option.required()
+                && !fetch.options().containsKey(option.name())).map(FetcherOption::name).toList();
+        List<String> unknown = fetch.options().keySet().stream().filter(option -> !names.contains(option)).toList();
+        if (!missing.isEmpty()) {
+            problems.add("it requires the options " + missing + ", which are not given");
+        }
+        if (!unknown.isEmpty()) {
+            problems.add("it takes the options " + names + ", and is given " + unknown + ", which it does not take");
+        }
+        Map<String, Object> written = new LinkedHashMap<>();
+        for (FetcherOption option : takes) {
+            FunctionArgument value = fetch.options().get(option.name());
+            Object text = switch (value) {
+                case Template(var plain) -> plain;
+                case Literal(var literal) -> literal;
+                case null, default -> null;
+            };
+            if (text == null) {
+                continue;
+            }
+            if (!fits(option.type(), text)) {
+                problems.add("the option " + option.name() + " is " + option.type().written() + ", and is given"
+                        + " another type");
+            } else {
+                written.put(option.name(), text);
+            }
+        }
+        if (problems.isEmpty()) {
+            problems.addAll(checked(name, written));
+        }
+        return problems;
+    }
+
+    // a value written in the text fits the type of an option
+    private static boolean fits(ArgumentType type, Object value) {
+        return switch (type) {
+            case TEXT -> value instanceof String;
+            case WHOLE_NUMBER -> value instanceof Long;
+            case BOOLEAN -> value instanceof Boolean;
+            case ANY -> true;
+        };
+    }
+
+    // the fetcher's own check of the written options; a check that fails is a problem, by the class of what it threw
+    private List<String> checked(String name, Map<String, Object> written) {
+        try {
+            List<String> problems = fetchers.find(name).check(Collections.unmodifiableMap(written));
+            return problems == null ? List.of() : problems.stream().filter(Objects::nonNull).toList();
+        } catch (RuntimeException e) {
+            return List.of("its check of the options failed with " + e.getClass().getName());
         }
     }
 

@@ -35,6 +35,7 @@ Specification
         Template "${page}"
       login null
       signer null
+      fetch null
       headers {}
       retry null
       accept []

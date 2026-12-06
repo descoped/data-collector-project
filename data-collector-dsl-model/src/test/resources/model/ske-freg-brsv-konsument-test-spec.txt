@@ -85,6 +85,7 @@ Specification
         Template "/hendelser/feed/?seq=${sequence}"
       login "maskinporten"
       signer null
+      fetch null
       headers
         "accept"
           Template "application/xml"
@@ -150,6 +151,7 @@ Specification
         Template "/personer/${id}?part=historikk"
       login "maskinporten"
       signer null
+      fetch null
       headers
         "accept"
           Template "application/xml"

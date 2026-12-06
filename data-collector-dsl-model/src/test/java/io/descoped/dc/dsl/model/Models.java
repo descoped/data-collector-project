@@ -43,12 +43,12 @@ final class Models {
 
     /** A get request of the URL https://example.org with its steps. */
     static Request get(String id, Step... steps) {
-        return new Request(id, List.of(), Method.GET, URL, null, null, Map.of(), null, null, List.of(), List.of(steps));
+        return new Request(id, List.of(), Method.GET, URL, null, null, null, Map.of(), null, null, List.of(), List.of(steps));
     }
 
     /** A get request with one header. */
     static Request get(String id, String header, Value value) {
-        return new Request(id, List.of(), Method.GET, URL, null, null, Map.of(header, List.of(value)), null, null,
+        return new Request(id, List.of(), Method.GET, URL, null, null, null, Map.of(header, List.of(value)), null, null,
                 List.of(), List.of());
     }
 

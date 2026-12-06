@@ -84,7 +84,7 @@ final class LoginWriter {
                     QueryWriter.query(printing, request.expires(), at.part("expires"))));
         }
         return new AuthRequest(Printing.NO_SPAN, Printing.NO_TRIVIA, FunctionWriter.method(request.method()), url,
-                lines.lines(null, request.signer(), request.headers(), request.body(), request.retry(),
+                lines.lines(null, request.signer(), null, request.headers(), request.body(), request.retry(),
                         request.accept()), steps,
                 Leading.NONE);
     }

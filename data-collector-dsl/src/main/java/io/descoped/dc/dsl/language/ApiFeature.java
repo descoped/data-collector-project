@@ -102,6 +102,23 @@ public final class ApiFeature {
     public static final String SIGNER = "signer";
 
     /**
+     * The word of a fetcher: <code>fetch with name(option = value, ...)</code>, as a line of a request or a feed.
+     */
+    public static final String FETCH = "fetch";
+
+    /**
+     * The place of the name of a fetcher, after <code>fetch with</code>: the word of a feature of fetchers stands
+     * there.
+     */
+    public static final String FETCHER = "fetcher";
+
+    /**
+     * The name of dc's own fetcher, part of this feature: the fetcher of every request without a
+     * <code>fetch with</code> line, which a text never names.
+     */
+    public static final String HTTP = "http";
+
+    /**
      * The word of an origin a login lists: <code>for "https://files.example.no"</code>.
      */
     public static final String FOR = "for";
@@ -273,7 +290,7 @@ public final class ApiFeature {
                 "Collecting from an API: the source and how to reach it, the identities and logins, the requests"
                         + " and feeds, the steps that split a response into items and store them, and the"
                         + " queries that read a response.",
-                null, blocks(), slots(), words, List.of(), List.of(), List.of(), codes());
+                null, blocks(), slots(), words, List.of(), List.of(), List.of(), List.of(), codes());
     }
 
     private static Part parameters() {
@@ -315,6 +332,16 @@ public final class ApiFeature {
                 .means("The signer of the request of the login, wherever it goes: called before each attempt, it adds"
                         + " the headers that sign the request, after every other header.")
                 .codes("model.duplicate-argument").build());
+        if (withAuth) {
+            lines.add(word(FETCH, in, REQUEST_LINE, 0).once()
+                    .follows(keyword("with"), slot(NAME_SLOT, "the name of a fetcher the uses line names"),
+                            sign("("), option(repeat(slot("fetch-option", "an option of the fetcher"))), sign(")"))
+                    .means("The fetcher the request fetches through, with its options, in place of http, dc's own;"
+                            + " without the line a request fetches through http. A request through another fetcher"
+                            + " has no login, no signer and no secret header, the source's signer does not sign it,"
+                            + " and only its own headers go to the fetcher, never the source's.")
+                    .codes("fetch.unknown", "fetch.credentials", "model.duplicate-argument").build());
+        }
         lines.add(word("body", in, REQUEST_LINE, 0).once().excludes("part")
                 .follows(choice(List.of(keyword("form")), List.of(keyword("text"))), option(keyword("sign"),
                         slot(NAME_SLOT, "the name of an identity"), keyword("as"), slot(NAME_SLOT, "the name the"
@@ -331,14 +358,15 @@ public final class ApiFeature {
         lines.add(word("retry", in, REQUEST_LINE, 0).once()
                 .follows(keyword("while"), slot("number", "a status code from 100 to 599"), keyword("every"),
                         slot("duration", "the wait before the request is sent again"))
-                .means("Sends a get again after the wait while its answer has the status, with no limit.")
+                .means("Sends a get again after the wait while its answer has the status, with no limit; a fetch"
+                        + " without a status is not sent again by it.")
                 .codes("lower.retry-not-taken", "lower.out-of-range", "model.out-of-range").build());
         lines.add(word("accept", in, REQUEST_LINE, 0).byDefault("200")
                 .follows(repeat(slot("code", "a status code, or a range of them")), option(keyword("when"),
                         slot(QUERY_SLOT, "a value of the body"), keyword("is"), repeat(slot(STRING, "a value it"
                                 + " may give; plain text"))))
                 .means("The answers that pass: the status codes, whatever the body, or, with when, those whose"
-                        + " body gives one of the values.")
+                        + " body gives one of the values; a fetch without a status passes.")
                 .codes("model.out-of-range", "model.reversed-range").build());
         return lines;
     }
@@ -415,6 +443,8 @@ public final class ApiFeature {
                 new SlotKind("signer-argument", "An argument of a signer: name = a name, '...', a whole number,"
                         + " true, false or setting '...'; or a name alone, which passes the value of that name. Its"
                         + " value is secret."),
+                new SlotKind("fetch-option", "An option of a fetcher: name = a name, '...', a whole number, true,"
+                        + " false or setting '...'; or a name alone, which passes the value of that name."),
                 new SlotKind("code", "A status code from 100 to 599, or a range of them: 200, 429, 200..299; every"
                         + " code of a range counts."),
                 new SlotKind("comparison", "=, !=, <, <=, > or >=; a text that reads as a number compares as"
@@ -429,8 +459,8 @@ public final class ApiFeature {
                 new DiagnosticCode("model.duplicate-identity", "Two identities with the same id."),
                 new DiagnosticCode("model.duplicate-auth", "Two logins with the same name."),
                 new DiagnosticCode("model.duplicate-claim", "Two claims of an identity with the same name."),
-                new DiagnosticCode("model.duplicate-argument", "Two arguments of a call, or of a signer, with the"
-                        + " same name."),
+                new DiagnosticCode("model.duplicate-argument", "Two arguments of a call or of a signer, or two"
+                        + " options of a fetcher, with the same name."),
                 new DiagnosticCode("model.duplicate-state", "Two entries of the with block of a store with the"
                         + " same name."),
                 new DiagnosticCode("model.duplicate-item-variable", "Two var lines of an items block with the"
@@ -481,6 +511,11 @@ public final class ApiFeature {
                 new DiagnosticCode("check.header-case", "Two headers whose names differ only in case; a"
                         + " warning."),
                 new DiagnosticCode("check.too-large", "A model larger than the checks follow."),
+                new DiagnosticCode("fetch.unknown", "A fetch with that names http, which is never named, or a name"
+                        + " that is not a fetcher dc has."),
+                new DiagnosticCode("fetch.credentials", "A request through another fetcher than http that names a"
+                        + " login or a signer, that the source's signer would sign, or that has a secret header of its"
+                        + " own."),
                 new DiagnosticCode("lower.body-not-sent", "A get or a delete with a body."),
                 new DiagnosticCode("lower.retry-not-taken", "A retry on a request that is not a get."),
                 new DiagnosticCode("lower.unknown-charset", "A part that names a charset the JDK does not have."),

@@ -1,7 +1,7 @@
 package io.descoped.dc.samples.ske.sirius;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.content.HttpRequestInfo;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.Request;
@@ -180,7 +180,7 @@ class SimpleSiriusFeedTest {
                                         comment2.append(String.format("   Request duration: %s%n", duration2));
 
                                         LOG.trace("Write: {} - duration: {} millis", sekvensnummer, duration2);
-                                        HttpRequestInfo httpRequestInfo = new HttpRequestInfo(
+                                        FetchInfo fetchInfo = FetchInfo.http(
                                                 null, // no correlation ids: the requests are sent without a worker
                                                 response.url(),
                                                 response.statusCode(),
@@ -188,7 +188,7 @@ class SimpleSiriusFeedTest {
                                                 response.headers(),
                                                 duration2);
                                         String timestampAsString = FileWriter.getTimestampAsString();
-                                        fileWriter.writeSkattemeldingMetadata(Integer.parseInt(sekvensnummer), httpRequestInfo, response.body(), timestampAsString);
+                                        fileWriter.writeSkattemeldingMetadata(Integer.parseInt(sekvensnummer), fetchInfo, response.body(), timestampAsString);
                                         fileWriter.writeSkatteMelding(Integer.parseInt(sekvensnummer), XML.toPrettyXML(response.body(), comment2.toString()), timestampAsString);
 
                                         return response;
@@ -273,20 +273,20 @@ class SimpleSiriusFeedTest {
             }
         }
 
-        void writeSkattemeldingMetadata(Integer sequenceInclusive, HttpRequestInfo httpRequestInfo, byte[] content, String timestampAsString) {
+        void writeSkattemeldingMetadata(Integer sequenceInclusive, FetchInfo fetchInfo, byte[] content, String timestampAsString) {
             MetadataContent mc = new MetadataContent.Builder()
                     .resourceType(MetadataContent.ResourceType.DOCUMENT)
-                    .correlationId(httpRequestInfo.getCorrelationIds())
-                    .url(httpRequestInfo.getUrl())
-                    .statusCode(httpRequestInfo.getStatusCode())
+                    .correlationId(fetchInfo.correlationIds())
+                    .url(fetchInfo.url())
+                    .statusCode(fetchInfo.status().getAsInt())
                     .topic("sirius-person-fastsatt")
                     .position(sequenceInclusive.toString())
                     .contentKey("skattemelding")
-                    .contentType(httpRequestInfo.getResponseHeaders().firstValue("content-type").orElseGet(() -> "application/octet-stream"))
+                    .contentType(fetchInfo.contentType())
                     .contentLength(content.length)
-                    .requestDurationNanoTime(httpRequestInfo.getRequestDurationNanoSeconds())
-                    .requestHeaders(httpRequestInfo.getRequestHeaders())
-                    .responseHeaders(httpRequestInfo.getResponseHeaders())
+                    .requestDurationNanoTime(fetchInfo.durationNanoSeconds())
+                    .requestHeaders(fetchInfo.requestHeaders())
+                    .responseHeaders(fetchInfo.responseHeaders())
                     .build();
 
             try {

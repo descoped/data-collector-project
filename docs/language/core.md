@@ -140,7 +140,7 @@ A file holds one specification (`syntax.second-specification`), and nothing afte
 refused with "not yet supported" (`syntax.not-yet-supported`); elsewhere they are names like any other word:
 
 <!-- generated reserved -->
-`fetch`, `delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use`, `crawl`
+`delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use`, `crawl`
 <!-- end generated reserved -->
 
 ## The uses line and conformance
@@ -159,14 +159,15 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 - A text without its `uses` line first is `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, and the
   core named `spec.core-named`: every text is the core.
 - A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a query in `xpath`
-  when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is. The
+  when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is, a fetcher `fetch with files(...)` when `files` is. The
   parser reports a word of a feature the line does not name at the word (`spec.not-in-uses`, once for each feature).
 - When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose message names
   the features dc has) in a version it reads (`spec.unknown-version`), and `api` must be named. A specification that
   fails here is checked no further.
 - No feature takes a word of the core or of another feature, and one thing has one way to be said: dc refuses a query
-  language, a provider of functions or a provider of signers whose name is a word of the core or of `api`, a reserved
-  word, or the name of a feature dc builds in (`core`, `api`), and two of them that give one name.
+  language, a provider of functions, a provider of signers or a fetcher whose name is a word of the core or of `api`, a
+  reserved word, or the name of a feature dc builds in (`core`, `api`), or `http`, the fetcher of `api`, and two of
+  them that give one name.
 
 **Versions.** A version is a major and a minor: `1` is `1.0`, `1.2` is major 1, minor 2. dc reads a text written for a
 version of the same major and the same or an earlier minor: dc's `jq 1.2` reads `uses jq 1` and `uses jq 1.1`, not
@@ -261,6 +262,10 @@ A provider of **signers** is a feature in the same way, `uses api 1, hmac 1`: it
 (`signed by hmac.sha256(...)`), and [`api`'s Signers](api.md#signers) says how. Its arguments follow the rules of a
 call's arguments; `signer.unknown` and `signer.arguments` are its codes, as `function.unknown` and
 `function.arguments` are a provider of functions'.
+
+A **fetcher** is a feature too, `uses api 1, files 1`: it fetches the requests of `api` that name it
+(`fetch with files(root = 'site')`), and [`api`'s Fetchers](api.md#fetchers) says how. Its options follow the rules
+of a call's arguments; `fetch.unknown`, `fetch.options` and `fetch.credentials` are its codes.
 
 ## Mistakes
 
@@ -465,7 +470,7 @@ The codes of the diagnostics the core can give: the parser's mistakes (`syntax.*
 | `spec.missing-uses` | The first line of the specification is not its uses line. |
 | `spec.duplicate-feature` | A feature named twice on the uses line. |
 | `spec.core-named` | The core named on the uses line; every text is the core. |
-| `spec.not-in-uses` | A word, a query language, a provider of functions or a provider of signers of a feature the uses line does not name. |
+| `spec.not-in-uses` | A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the uses line does not name. |
 | `spec.unknown-feature` | A feature the server does not have; the message names those it has. |
 | `spec.unknown-version` | A version of a feature the server does not read; the message names the version it has. |
 | `model.duplicate-parameter` | Two parameters of the specification, or of a function, with the same name. |

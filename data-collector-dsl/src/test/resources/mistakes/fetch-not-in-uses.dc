@@ -1,0 +1,11 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+
+  get page "https://example.org/items" {
+    fetch with files(root = 'site')
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}
