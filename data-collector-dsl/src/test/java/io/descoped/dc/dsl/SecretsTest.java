@@ -17,32 +17,32 @@ class SecretsTest {
     private static final String SECRET = "s3cr3t";
 
     @Test
-    void noMessageShowsTheTextOfAStringARawLiteralOrAnExpression() {
+    void noMessageShowsTheTextOfAStringARawLiteralOrAPlaceholder() {
         String text = """
                 specification S "s" {
                   parameter token = "Bearer s3cr3t-1" "s3cr3t-2"
-                  parameter key = ${s3cr3t.three} ${s3cr3t.four}
+                  parameter key = "${s3cr3t.three}" "${s3cr3t-four + 1}"
                   source "u" {
                     header "s3cr3t-5 ${s3cr3t}" = "x"
-                    header ${s3cr3t.six} = "x"
+                    header "${s3cr3t-six}" = "x"
                   }
                   parameter escaped = "s3cr3t\\q-7"
                   parameter open = "Bearer s3cr3t-8
-                  parameter openExpression = ${s3cr3t.nine
+                  parameter openCall = sign.hmac('s3cr3t-9'
                   feed f "u" {
                     header Authorization = "Bearer s3cr3t-10" 's3cr3t-11'
-                    start n = ${s3cr3t} ${s3cr3t}
+                    start n = "${s3cr3t}" "${s3cr3t}"
                     items jq 's3cr3t-12' 's3cr3t-13' key body {}
                     store 's3cr3t-15'
                     call g(a = jq '.a' with { s3cr3t } 's3cr3t-16')
-                    accept 200 when jq '.a' is ${s3cr3t}
+                    accept 200 when jq '.a' is 's3cr3t-x'
                     next n = jq 's3cr3t-14
-                    stop when jq '.a' ${s3cr3t} jq 's3cr3t-17'
+                    stop when jq '.a' "${s3cr3t}" jq 's3cr3t-17'
                   }
                 }
                 """;
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc", text).diagnostics();
-        assertEquals(16, diagnostics.size(), () -> Texts.diagnostics(new ParseResult(null, diagnostics)));
+        assertEquals(17, diagnostics.size(), () -> Texts.diagnostics(new ParseResult(null, diagnostics)));
         for (SyntaxDiagnostic diagnostic : diagnostics) {
             assertFalse(diagnostic.message().contains(SECRET), diagnostic.message());
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());

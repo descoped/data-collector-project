@@ -3,11 +3,9 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
@@ -16,9 +14,9 @@ import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamItems;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,7 +58,7 @@ final class Functions {
     private final Map<String, Request> starts = new LinkedHashMap<>();
     private final RequestSender sender;
     private final QueryRunner queries;
-    private final Expressions expressions;
+    private final Values values;
     private final ItemFanOut items;
     private final StreamWriter writer;
     private final CommittedPositions committed;
@@ -73,14 +71,14 @@ final class Functions {
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
 
-    Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Expressions expressions,
+    Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
               Masking masking, EngineEvents events, RunControl control, int readAhead, boolean debug,
               Rehearsal rehearsal) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
-        this.expressions = expressions;
+        this.values = values;
         this.items = items;
         this.writer = writer;
         this.committed = committed;
@@ -138,8 +136,7 @@ final class Functions {
 
     /**
      * The paging value of the first page of a feed that does not resume: its start's value, or what its start's query
-     * reads from the answer to the start's request. A literal is its number or boolean, an expression its value with
-     * its type, and a template its text.
+     * reads from the answer to the start's request: the start's value as {@link Values#value} gives it.
      *
      * @param feed      the feed
      * @param variables the feed's variables
@@ -149,12 +146,7 @@ final class Functions {
     Object start(Feed feed, Map<String, Object> variables, Frame caller) {
         Start start = feed.start();
         if (!start.isRequest()) {
-            return switch (start.value()) {
-                case Literal literal -> literal.value();
-                case Expression expression -> expressions.expression(Expressions.text(expression))
-                        .value(expressions.scope(variables));
-                case Template template -> expressions.fill(template, variables, "start");
-            };
+            return values.value(start.value(), variables, "start");
         }
         control.check();
         Request request = starts.get(feed.id());
@@ -179,7 +171,7 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking).run(variables, expressions);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking).run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -273,7 +265,8 @@ final class Functions {
         public void run() {
             if (feed != null && !read) {
                 read = true;
-                value = queries.value(feed.next().query(), Doc.of(frame.body()), frame.body(), frame.variables());
+                value = queries.next(feed.next(), "the feed '" + feed.id() + "'", Doc.of(frame.body()), frame.body(),
+                        frame.variables());
             }
         }
     }
@@ -338,11 +331,11 @@ final class Functions {
         if (frame.isItem()) {
             Map<String, Object> state = new LinkedHashMap<>();
             store.state().forEach((name, value) ->
-                    state.put(name, expressions.fill(value, frame.variables(), "state[" + name + "]")));
-            String key = expressions.fill(store.key(), frame.variables(), "contentKey");
+                    state.put(name, values.fill(value, frame.variables(), "state[" + name + "]")));
+            String key = values.fill(store.key(), frame.variables(), "contentKey");
             writer.entry(slot, key, frame.document().bytes(), frame.response().info(), state);
         } else {
-            String key = expressions.fill(store.key(), frame.variables(), "contentKey");
+            String key = values.fill(store.key(), frame.variables(), "contentKey");
             writer.document(slot, key, frame.body(), frame.response().info());
         }
     }

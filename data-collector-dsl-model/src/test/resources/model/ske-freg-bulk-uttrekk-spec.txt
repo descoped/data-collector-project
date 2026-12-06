@@ -84,11 +84,8 @@ Specification
         Next
           name "batch"
           query
-            Eval
-              input null
-              bind null
-              expression
-                Expression "batch + 1"
+            Reference "batch"
+          add 1
       stop null
     Request
       id "person"

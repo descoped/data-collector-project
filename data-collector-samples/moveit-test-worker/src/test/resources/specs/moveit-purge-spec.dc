@@ -1,14 +1,16 @@
 specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
   topic "moveit-test-delete"
-  parameter base       = ${ENV.'moveIt.server.url'}
+  parameter base       = setting 'moveIt.server.url'
   parameter rootFolder = "/Home/moveitapi"
   parameter pageSize   = 5
+  parameter username   = setting 'moveIt.server.username'
+  parameter password   = setting 'moveIt.server.password'
 
   source "${base}"
 
   auth moveit {
     post "/api/v1/token" {
-      body text "grant_type=password&username=${ENV.'moveIt.server.username'}&password=${ENV.'moveIt.server.password'}"
+      body text "grant_type=password&username=${username}&password=${password}"
       next token = jq '.access_token'
       expires after jq '.expires_in' seconds
     }
@@ -27,8 +29,8 @@ specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
       store entry
       call delete-file(file = key)
     }
-    next page = ${page}
-    stop when jq '.paging.totalPages' = ${0}
+    next page = page
+    stop when jq '.paging.totalPages' = 0
   }
 
   delete delete-file(file) "/api/v1/files/${file}" {

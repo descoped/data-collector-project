@@ -10,9 +10,8 @@ import java.util.List;
  * @param language the name of the language
  * @param text     the query
  * @param bindings the variables bound into the query, in order; empty without <code>with</code>
- * @param as       the name after <code>as</code>, or {@code null}
  */
-public record LanguageTerm(Span span, Name language, RawLiteral text, List<Binding> bindings, Name as) implements Term {
+public record LanguageTerm(Span span, Name language, RawLiteral text, List<Binding> bindings) implements Term {
 
     /**
      * Creates the node; the lists are copied.
@@ -21,7 +20,6 @@ public record LanguageTerm(Span span, Name language, RawLiteral text, List<Bindi
      * @param language the name of the language
      * @param text     the query
      * @param bindings the variables bound into the query, in order; empty without <code>with</code>
-     * @param as       the name after <code>as</code>, or {@code null}
      */
     public LanguageTerm {
         bindings = List.copyOf(bindings);

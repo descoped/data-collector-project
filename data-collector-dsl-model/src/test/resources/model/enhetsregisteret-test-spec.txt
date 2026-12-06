@@ -55,15 +55,11 @@ Specification
         Next
           name "page"
           query
-            Eval
-              input
-                LanguageQuery
-                  language "jq"
-                  text ".page.number"
-                  input null
-                  bindings {}
-              bind "currentPageNumber"
-              expression
-                Expression "currentPageNumber + 1"
+            LanguageQuery
+              language "jq"
+              text ".page.number"
+              input null
+              bindings {}
+          add 1
       stop null
   start "enheter"

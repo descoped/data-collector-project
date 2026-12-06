@@ -12,6 +12,6 @@ specification CALLS "Calls" {
     )
     call mixed(a, b = body)
     call three(a = jq '.a',
-      b = body, c = ${c})
+      b = body, c = c)
   }
 }

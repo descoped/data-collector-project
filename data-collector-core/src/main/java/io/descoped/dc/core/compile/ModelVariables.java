@@ -2,7 +2,6 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
@@ -11,7 +10,9 @@ import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
@@ -26,9 +27,7 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.core.el.CompiledExpression;
-import io.descoped.dc.core.el.CompiledTemplate;
-import io.descoped.dc.core.el.ExpressionScope;
+import io.descoped.dc.core.value.Values;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -63,8 +62,8 @@ import java.util.Set;
  *       those of its request before it too, and the login's headers all of them. Each login a reached function uses
  *       is checked once.</li>
  * </ul>
- * What a text reads is its JEXL variables ({@link CompiledTemplate#variables()}), less the bound names
- * ({@link ExpressionScope#boundNames(boolean)}); a binding and a {@link Reference} read their name.
+ * What a value reads is its names ({@link Values#names}): each <code>${name}</code> of a template, and each name that
+ * is an argument of a call; a binding and a {@link Reference} read their name. A setting reads no name.
  * <p>
  * A finding is reported once for its place and its name, at the address of the part that holds what reads it, with
  * its field, as the compile of the texts gives them, in its function or its login. A finding about the topic, the
@@ -84,10 +83,8 @@ final class ModelVariables {
             + " of its requests before it";
 
     private final Specification model;
-    private final TextTable table;
     // the values given for the parameters, as text
     private final Map<String, String> given;
-    private final Set<String> bound = ExpressionScope.boundNames(true);
     // the first finding of each place and variable
     private final Map<List<Object>, Diagnostic> findings = new LinkedHashMap<>();
     // the logins the functions reached use
@@ -95,22 +92,20 @@ final class ModelVariables {
     // why a variable a text reads is not seen: in a function, or in a login
     private String notSeen = IN_A_FUNCTION;
 
-    private ModelVariables(Specification model, TextTable table, Map<String, String> given) {
+    private ModelVariables(Specification model, Map<String, String> given) {
         this.model = model;
-        this.table = table;
         this.given = given;
     }
 
     /**
      * Checks the variables a run of a model reads.
      *
-     * @param model the model, which the checks, the limits and the compile of its texts found no error in
-     * @param table its compiled texts
+     * @param model the model, which the checks, the limits and the compile of its queries found no error in
      * @param given the values given for the parameters, as text
      * @return the diagnostics, each an error
      */
-    static List<Diagnostic> check(Specification model, TextTable table, Map<String, String> given) {
-        ModelVariables variables = new ModelVariables(model, table, given);
+    static List<Diagnostic> check(Specification model, Map<String, String> given) {
+        ModelVariables variables = new ModelVariables(model, given);
         List<Diagnostic> diagnostics = new ArrayList<>(variables.unknown());
         diagnostics.addAll(variables.paging());
         variables.specification();
@@ -163,9 +158,8 @@ final class ModelVariables {
         List<Diagnostic> diagnostics = new ArrayList<>();
         for (Function function : model.functions().values()) {
             if (function instanceof Feed feed) {
-                CompiledTemplate url = table.compiledTemplate(TextTable.text(feed.url()));
                 String name = feed.start().name();
-                if (url != null && !url.variables().contains(name)) {
+                if (!Values.names(feed.url()).contains(name)) {
                     diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, VariableCodes.PAGING_UNREAD,
                             StepAddress.of(feed.id()), "url", null, "The URL of the feed " + feed.id() + " does not"
                             + " read its paging value " + name + ": every page would ask for the same URL; write"
@@ -230,10 +224,9 @@ final class ModelVariables {
         });
         Set<String> before = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
-            CompiledExpression expression = table.compiledExpression(TextTable.text(value));
-            if (!given.containsKey(name) && expression != null && expression.isExpression()) {
-                for (String variable : expression.variables()) {
-                    if (!bound.contains(variable) && !before.contains(variable)) {
+            if (!given.containsKey(name)) {
+                for (String variable : Values.names(value)) {
+                    if (!before.contains(variable)) {
                         unset(null, "parameters[" + name + "]", variable, "The variable " + variable + " is read by"
                                 + " the default of the parameter " + name + ", and it is not a parameter written"
                                 + " before it");
@@ -267,8 +260,16 @@ final class ModelVariables {
         switch (body) {
             case Text text -> body(text.value(), text.sign(), at.part("body"), scope);
             case Form form -> body(form.value(), form.sign(), at.part("body"), scope);
-            case null, default -> {
-                // no body, or parts sent as written
+            case Multipart multipart -> {
+                for (int i = 0; i < multipart.parts().size(); i++) {
+                    Part part = multipart.parts().get(i);
+                    StepAddress partAt = at.part("body").part("parts").index(i);
+                    template(part.value(), partAt.part("value"), null, scope, "a part of the body");
+                    template(part.file(), partAt.part("file"), null, scope, "the file name of a part");
+                }
+            }
+            case null -> {
+                // no body
             }
         }
         for (int i = 0; i < accept.size(); i++) {
@@ -309,8 +310,7 @@ final class ModelVariables {
         });
     }
 
-    // a signed body: the identity's issuer and time to live over the request's names, then the value with the grant
-    // under its name
+    // a signed body: the identity's values over the request's names, then the value with the grant under its name
     private void body(Value value, Sign sign, StepAddress at, Scope scope) {
         Scope filled = scope;
         if (sign != null) {
@@ -318,8 +318,13 @@ final class ModelVariables {
                     .findFirst().orElse(null);
             if (identity != null) {
                 String of = " of the identity " + identity.id();
-                template(identity.issuer(), at.part("sign"), "issuer", scope, "the issuer" + of);
-                template(identity.timeToLive(), at.part("sign"), "timeToLive", scope, "the time to live" + of);
+                StepAddress signAt = at.part("sign");
+                template(identity.issuer(), signAt, "issuer", scope, "the issuer" + of);
+                template(identity.audience(), signAt, "audience", scope, "the audience" + of);
+                template(identity.scope(), signAt, "scope", scope, "the scope" + of);
+                template(identity.timeToLive(), signAt, "timeToLive", scope, "the time to live" + of);
+                identity.claims().forEach((claim, claimed) -> template(claimed, signAt, "claims[" + claim + "]", scope,
+                        "the claim " + claim + of));
             }
             filled = scope.with(List.of(sign.bind()));
         }
@@ -409,14 +414,6 @@ final class ModelVariables {
                     });
                     input = language.input();
                 }
-                case Eval eval -> {
-                    Scope evaluated = eval.input() == null ? scope : scope.with(List.of(eval.bind()));
-                    CompiledExpression expression = table.compiledExpression(TextTable.text(eval.expression()));
-                    if (expression != null) {
-                        reads(expression.variables(), level, "expression", evaluated, where);
-                    }
-                    input = eval.input();
-                }
                 case Reference reference -> {
                     if (!scope.has(reference.name())) {
                         unset(level, null, reference.name(), "The value " + reference.name() + " is read by "
@@ -424,7 +421,7 @@ final class ModelVariables {
                     }
                 }
                 default -> {
-                    // the response body and an item stream read no variable
+                    // the response body, an item stream and a literal read no name
                 }
             }
             current = input;
@@ -433,15 +430,12 @@ final class ModelVariables {
     }
 
     private void template(Value value, StepAddress at, String field, Scope scope, String where) {
-        CompiledTemplate template = table.compiledTemplate(TextTable.text(value));
-        if (template != null) {
-            reads(template.variables(), at, field, scope, where);
-        }
+        reads(Values.names(value), at, field, scope, where);
     }
 
     private void reads(Collection<String> variables, StepAddress at, String field, Scope scope, String where) {
         for (String variable : variables) {
-            if (!bound.contains(variable) && !scope.has(variable)) {
+            if (!scope.has(variable)) {
                 unset(at, field, variable, "The variable " + variable + " is read by " + where + notSeen);
             }
         }

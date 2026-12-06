@@ -14,7 +14,7 @@ specification MISTAKE "Mistakes" {
     items jq '.items[]' key jq '.id' {
       var name = jq '.name'
       store entry with {
-        name = ${name}
+        name = "${name}"
       }
       call detail(id = jq '.id')
     }

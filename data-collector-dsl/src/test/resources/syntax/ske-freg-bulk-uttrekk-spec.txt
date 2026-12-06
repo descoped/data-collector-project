@@ -1,5 +1,5 @@
-SpecificationFile 0-968 1:1
-  specification Specification 0-967 1:1
+SpecificationFile 0-965 1:1
+  specification Specification 0-964 1:1
     id Name 14-36 1:15 text="SKE-FREG-UTTREKK-BATCH" written="SKE-FREG-UTTREKK-BATCH"
     name StringLiteral 37-64 1:38 written="\"Collect FREG Bulk Uttrekk\""
       parts
@@ -30,7 +30,9 @@ SpecificationFile 0-968 1:1
         url StringLiteral 289-342 9:18 written="\"/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}\""
           parts
             TextPart 290-322 9:19 written="/uttrekk/komplett?feedsekvensnr=" text="/uttrekk/komplett?feedsekvensnr="
-            Expression 322-341 9:51 written="${fromFeedSequence}" source="fromFeedSequence"
+            Placeholder 322-341 9:51 written="${fromFeedSequence}"
+              name Name 324-340 9:53 text="fromFeedSequence" written="fromFeedSequence"
+              call null
         lines []
         steps
           Call 349-383 10:5
@@ -44,8 +46,7 @@ SpecificationFile 0-968 1:1
                       language Name 370-372 10:26 text="jq" written="jq"
                       text RawLiteral 373-382 10:29 written="'.jobbId'" text=".jobbId"
                       bindings []
-                      as null
-      Feed 391-636 13:3
+      Feed 391-633 13:3
         trivia blankLines=1
         name Name 396-403 13:8 text="batches" written="batches"
         parameters
@@ -53,9 +54,13 @@ SpecificationFile 0-968 1:1
         url StringLiteral 411-445 13:23 written="\"/uttrekk/${jobId}/batch/${batch}\""
           parts
             TextPart 412-421 13:24 written="/uttrekk/" text="/uttrekk/"
-            Expression 421-429 13:33 written="${jobId}" source="jobId"
+            Placeholder 421-429 13:33 written="${jobId}"
+              name Name 423-428 13:35 text="jobId" written="jobId"
+              call null
             TextPart 429-436 13:41 written="/batch/" text="/batch/"
-            Expression 436-444 13:48 written="${batch}" source="batch"
+            Placeholder 436-444 13:48 written="${batch}"
+              name Name 438-443 13:50 text="batch" written="batch"
+              call null
         lines
           Retry 452-477 14:5
             status IntegerLiteral 464-467 14:17 written="404" value=404
@@ -66,13 +71,14 @@ SpecificationFile 0-968 1:1
             value IntegerLiteral 496-497 15:19 written="0" value=0
             url null
             query null
-          Next 607-632 20:5
+          Next 607-629 20:5
             name Name 612-617 20:10 text="batch" written="batch"
-            query Query 620-632 20:18
+            query Query 620-625 20:18
               terms
-                ExpressionTerm 620-632 20:18
-                  expression Expression 620-632 20:18 written="${batch + 1}" source="batch + 1"
-                  as null
+                NameTerm 620-625 20:18
+                  name Name 620-625 20:18 text="batch" written="batch"
+            offset Offset 626-629 20:24 minus=false
+              amount IntegerLiteral 628-629 20:26 written="1" value=1
         steps
           Items 502-602 16:5
             split Query 508-537 16:11
@@ -81,14 +87,12 @@ SpecificationFile 0-968 1:1
                   language Name 508-510 16:11 text="jq" written="jq"
                   text RawLiteral 511-537 16:14 written="'.dokumentidentifikator[]'" text=".dokumentidentifikator[]"
                   bindings []
-                  as null
             key Query 542-548 16:45
               terms
                 LanguageTerm 542-548 16:45
                   language Name 542-544 16:45 text="jq" written="jq"
                   text RawLiteral 545-548 16:48 written="'.'" text="."
                   bindings []
-                  as null
             variables []
             steps
               Store 557-568 17:7
@@ -104,25 +108,26 @@ SpecificationFile 0-968 1:1
                       terms
                         NameTerm 592-595 18:24
                           name Name 592-595 18:24 text="key" written="key"
-                          as null
-      Request 640-965 23:3 method=GET
+      Request 637-962 23:3 method=GET
         trivia blankLines=1
-        name Name 644-650 23:7 text="person" written="person"
+        name Name 641-647 23:7 text="person" written="person"
         parameters
-          Name 651-653 23:14 text="id" written="id"
-        url StringLiteral 655-904 23:18 written="\"/personer/arkiv/${id}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall\""
+          Name 648-650 23:14 text="id" written="id"
+        url StringLiteral 652-901 23:18 written="\"/personer/arkiv/${id}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall\""
           parts
-            TextPart 656-672 23:19 written="/personer/arkiv/" text="/personer/arkiv/"
-            Expression 672-677 23:35 written="${id}" source="id"
-            TextPart 677-903 23:40 written="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" text="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
+            TextPart 653-669 23:19 written="/personer/arkiv/" text="/personer/arkiv/"
+            Placeholder 669-674 23:35 written="${id}"
+              name Name 671-673 23:37 text="id" written="id"
+              call null
+            TextPart 674-900 23:40 written="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" text="?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall"
         lines
-          HeaderLine 911-944 24:5
-            name Name 918-924 24:12 text="Accept" written="Accept"
-            value StringLiteral 927-944 24:21 written="\"application/xml\""
+          HeaderLine 908-941 24:5
+            name Name 915-921 24:12 text="Accept" written="Accept"
+            value StringLiteral 924-941 24:21 written="\"application/xml\""
               parts
-                TextPart 928-943 24:22 written="application/xml" text="application/xml"
+                TextPart 925-940 24:22 written="application/xml" text="application/xml"
         steps
-          Store 949-961 25:5
-            name Name 955-961 25:11 text="person" written="person"
+          Store 946-958 25:5
+            name Name 952-958 25:11 text="person" written="person"
             value null
             state null

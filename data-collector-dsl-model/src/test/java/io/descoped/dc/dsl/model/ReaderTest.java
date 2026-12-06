@@ -3,10 +3,9 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
@@ -18,6 +17,7 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -101,16 +101,13 @@ class ReaderTest {
         assertNull(jq.input());
     }
 
+    // a whole number and true or false are a query of themselves, and a name alone reads the value of the name
     @Test
-    void anExpressionTermIsAnEval() {
-        Eval eval = assertInstanceOf(Eval.class, argument("jq '.page' as page | ${page + 1}"));
-        assertEquals(new LanguageQuery("jq", ".page", null, Map.of()), eval.input());
-        assertEquals("page", eval.bind());
-        assertEquals("page + 1", eval.expression().text());
-        assertEquals(new Eval(null, null, new Expression("x")), argument("${x}"));
-        Eval twice = assertInstanceOf(Eval.class, argument("${a} as b | ${b} as c | ${c}"));
-        assertEquals(C, twice.bind());
-        assertEquals(new Eval(new Eval(null, null, new Expression(A)), B, new Expression(B)), twice.input());
+    void aLiteralTermIsALiteralAndANameIsAReference() {
+        assertEquals(new Literal(0L), argument("0"));
+        assertEquals(new Literal(-3L), argument("-3"));
+        assertEquals(new Literal(true), argument("true"));
+        assertEquals(new Reference("x"), argument("x"));
     }
 
     @Test
@@ -126,24 +123,29 @@ class ReaderTest {
     }
 
     @Test
-    void aStringIsATemplateAndAnExpressionAloneIsAnExpression() {
+    void aStringIsATemplateASettingIsASettingAndACallIsACall() {
         Specification specification = read("""
                 specification S "s" {
                   topic "t"
                   parameter plain = "a \\"quoted\\" \\\\ and \\$5"
-                  parameter template = "${base}/x?y=${'}'}"
-                  parameter expression = ${cast.toLong(1) + 1}
+                  parameter template = "${base}/x?y=${sign.hmac('}', base, 2, false, setting 'k')}"
+                  parameter setting = setting 'a.b'
+                  parameter call = sign.hmac(base)
 
-                  get f ${url} {
+                  get f "${url}" {
                     store a
                   }
                 }
                 """);
         Map<String, Value> parameters = specification.parameters();
         assertEquals(new Template("a \"quoted\" \\ and $5"), parameters.get("plain"));
-        assertEquals(new Template("${base}/x?y=${'}'}"), parameters.get("template"));
-        assertEquals(new Expression("cast.toLong(1) + 1"), parameters.get("expression"));
-        assertEquals(new Expression("url"), ((Request) specification.functions().get("f")).url());
+        Template template = new Template("${base}/x?y=${sign.hmac('}', base, 2, false, setting 'k')}");
+        assertEquals(template, parameters.get("template"));
+        assertEquals(new FunctionCall("sign", "hmac", List.of(new Template("}"), new Reference("base"),
+                new Literal(2L), new Literal(false), new Setting("k"))), ((Template.Call) template.parts().get(2)).call());
+        assertEquals(new Setting("a.b"), parameters.get("setting"));
+        assertEquals(new FunctionCall("sign", "hmac", List.of(new Reference("base"))), parameters.get("call"));
+        assertEquals(new Template("${url}"), ((Request) specification.functions().get("f")).url());
     }
 
     // a whole number and true or false are a Literal, wherever a value is taken
@@ -182,17 +184,17 @@ class ReaderTest {
                     items jq '.[]' key jq '.id' {
                       store entry
                       store "file-${id}" with {
-                        a = ${a}
+                        a = "${a}"
                         b = "b"
                       }
-                      store ${key}
+                      store "${key}"
                     }""").steps().getFirst();
         assertEquals(new Store(new Template("entry"), Map.of()), items.steps().get(0));
         Store withState = (Store) items.steps().get(1);
         assertEquals(new Template("file-${id}"), withState.key());
         assertEquals(List.of(A, B), List.copyOf(withState.state().keySet()));
-        assertEquals(new Expression(A), withState.state().get(A));
-        assertEquals(new Store(new Expression("key"), Map.of()), items.steps().get(2));
+        assertEquals(new Template("${a}"), withState.state().get(A));
+        assertEquals(new Store(new Template("${key}"), Map.of()), items.steps().get(2));
     }
 
     @Test
@@ -201,11 +203,11 @@ class ReaderTest {
                     header X = "1"
                     part name = "a"
                     header X = "2"
-                    part file file "f.txt" = ${content} charset "ISO-8859-1"
+                    part file file "f.txt" = "${content}" charset "ISO-8859-1"
                     store a""");
         Multipart body = assertInstanceOf(Multipart.class, request.body());
         assertEquals(List.of(new Part("name", null, new Template(A), null),
-                new Part("file", new Template("f.txt"), new Expression("content"), "ISO-8859-1")), body.parts());
+                new Part("file", new Template("f.txt"), new Template("${content}"), "ISO-8859-1")), body.parts());
         assertEquals(Map.of("X", List.of(new Template("1"), new Template("2"))), request.headers());
     }
 
@@ -259,7 +261,7 @@ class ReaderTest {
                     start from = get "/first" jq '.first'
                     call page(a = jq '.a', b)
                     next from = jq '.next'
-                    stop when jq '.page' >= ${10}
+                    stop when jq '.page' >= 10
                   }
 
                   feed values "https://example.org?page=${page}" {
@@ -276,8 +278,7 @@ class ReaderTest {
         assertEquals(Start.get("from", new Template("/first"), jq(".first")), loop.start());
         assertEquals(new Call("page", Map.of(A, jq(".a"), B, new Reference(B))), loop.steps().getFirst());
         assertEquals(new Next("from", jq(".next")), loop.next());
-        assertEquals(new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, new Eval(null, null, new Expression("10"))),
-                loop.stop());
+        assertEquals(new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, new Literal(10L)), loop.stop());
         assertEquals(List.of(new Template("a")), loop.headers().get("Accept"));
         Feed values = (Feed) specification.functions().get("values");
         assertEquals(Start.of("page", new Literal(1L)), values.start());

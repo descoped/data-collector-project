@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 /**
  * Checks whether the records of a model of a specification ({@link io.descoped.dc.api.model}) fit together, as far as
- * the model's structure alone decides it: no expression is parsed and no query is compiled.
+ * the model's structure alone decides it: no query is compiled and no call of a function is looked up.
  * <p>
  * Each finding is a {@link Diagnostic} with a code of {@link ModelCheckCodes}. It is an error when a specification
  * that has it cannot do what it says, and a warning when it is legal and probably a mistake:
@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
  * the model record's component at fault, or {@code null} for the whole step. A finding about the whole specification
  * has no address. The parts of a login are addressed from the login ({@link StepAddress#login(String)}), and its
  * requests are checked as a request is: their headers, the identity of a signed body, and where json-items and
- * xml-items stand. A message names ids and names only, never the text of a template, an expression or a query.
+ * xml-items stand. A message names ids and names only, never the text of a template or a query.
  * <p>
  * The checks are a pure function of the model and never throw for a model the records allow. They are bounded: a
  * cycle is reported once and not followed, a step that a call path reaches wrongly is reported once, at the first

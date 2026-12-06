@@ -4,7 +4,7 @@ specification S "s" {
   get page "https://example.org/a" {
     items jq '.items[]' key jq '.id' {
       store entry with {
-        name = ${name}
+        name = "${name}"
         name = "other"
       }
     }

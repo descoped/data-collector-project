@@ -9,8 +9,7 @@ import java.util.List;
 public final class SyntaxCodes {
 
     /**
-     * A character that starts no token, such as <code>#</code>, or a <code>$</code> that is not before <code>{</code>
-     * outside a string.
+     * A character that starts no token, such as <code>#</code>, or a <code>$</code> outside a string.
      */
     public static final String UNEXPECTED_CHARACTER = "syntax.unexpected-character";
 
@@ -18,11 +17,6 @@ public final class SyntaxCodes {
      * A string whose closing <code>"</code> is missing before the end of its line.
      */
     public static final String UNCLOSED_STRING = "syntax.unclosed-string";
-
-    /**
-     * An expression whose closing <code>}</code> is missing before the end of its line.
-     */
-    public static final String UNCLOSED_EXPRESSION = "syntax.unclosed-expression";
 
     /**
      * A raw literal (a query) whose closing <code>'</code> is missing before the end of its line.
@@ -51,10 +45,18 @@ public final class SyntaxCodes {
     public static final String EXPECTED = "syntax.expected";
 
     /**
-     * A name written as a string that holds an expression: such a name (of a header, a claim, a part or an entry of
+     * A <code>${</code> in a string that does not hold one name, or one call of a function, and its <code>}</code>:
+     * <code>${name}</code> or <code>${provider.function(argument, ...)}</code>, whose arguments are names, raw
+     * literals, whole numbers, <code>true</code>, <code>false</code> and settings, each after a <code>,</code> and
+     * spaces.
+     */
+    public static final String PLACEHOLDER = "syntax.placeholder";
+
+    /**
+     * A name written as a string that holds a placeholder: such a name (of a header, a claim, a part or an entry of
      * a store's state) is plain text, and a <code>$</code> before <code>{</code> in it is written <code>\$</code>.
      */
-    public static final String EXPRESSION_IN_NAME = "syntax.expression-in-name";
+    public static final String PLACEHOLDER_IN_NAME = "syntax.placeholder-in-name";
 
     /**
      * A name written as a string that is empty or holds a control character, also one written as an escape.
@@ -102,8 +104,8 @@ public final class SyntaxCodes {
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(UNEXPECTED_CHARACTER, UNCLOSED_STRING, UNCLOSED_EXPRESSION,
-            UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, EXPRESSION_IN_NAME,
+    public static final List<String> ALL = List.of(UNEXPECTED_CHARACTER, UNCLOSED_STRING,
+            UNCLOSED_LITERAL, UNKNOWN_ESCAPE, UNKNOWN_UNIT, NUMBER_TOO_LARGE, EXPECTED, PLACEHOLDER, PLACEHOLDER_IN_NAME,
             INVALID_NAME, UNCLOSED_BLOCK, OUT_OF_ORDER, NOT_YET_SUPPORTED, SECOND_SPECIFICATION, AFTER_END, TOO_DEEP,
             TOO_MANY_MISTAKES);
 

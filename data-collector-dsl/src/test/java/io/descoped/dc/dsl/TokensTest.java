@@ -1,10 +1,10 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Expression;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.TextPart;
 import org.junit.jupiter.api.Test;
@@ -49,12 +49,12 @@ class TokensTest {
     }
 
     @Test
-    void aTemplateKeepsItsExpressionsAndEscapesTheTextBetweenThem() {
+    void aTemplateKeepsItsPlaceholdersAndEscapesTheTextBetweenThem() {
         assertEquals("\"Bearer ${token}\"", written(Tokens.template("Bearer ${token}")));
-        assertEquals("\"\\\"${a + \"}\"}\\\\\"", written(Tokens.template("\"${a + \"}\"}\\")));
+        assertEquals("\"\\\"${f.g('\"}')}\\\\\"", written(Tokens.template("\"${f.g('\"}')}\\")));
         assertEquals("\"$${a}$\"", written(Tokens.template("$${a}$")));
-        assertEquals("\"${{'}': 1}}\"", written(Tokens.template("${{'}': 1}}")));
-        assertEquals("\"${}\"", written(Tokens.template("${}")));
+        assertEquals("\"${f.g(a, 'x''y', -1, true, setting 'k')}\"",
+                written(Tokens.template("${f.g(a, 'x''y', -1, true, setting 'k')}")));
     }
 
     @Test
@@ -62,17 +62,8 @@ class TokensTest {
         StringLiteral string = Tokens.template("a ${b} c").orElseThrow();
         assertEquals(3, string.parts().size());
         assertInstanceOf(TextPart.class, string.parts().get(0));
-        assertEquals("b", ((Expression) string.parts().get(1)).source());
+        assertEquals("b", ((Placeholder) string.parts().get(1)).name().text());
         assertEquals(" c", ((TextPart) string.parts().get(2)).text());
-    }
-
-    @Test
-    void anExpressionIsWrittenBetweenItsBraces() {
-        Expression expression = Tokens.expression("a + '}' + {b: `{`}").orElseThrow();
-        assertEquals("${a + '}' + {b: `{`}}", expression.written());
-        assertEquals("a + '}' + {b: `{`}", expression.source());
-        assertEquals("${}", Tokens.expression(EMPTY).orElseThrow().written());
-        assertEquals("${\"\\\"\"}", Tokens.expression("\"\\\"\"").orElseThrow().written());
     }
 
     @Test
@@ -94,10 +85,9 @@ class TokensTest {
     }
 
     @Test
-    void noRawLiteralOrExpressionHoldsALineEnd() {
+    void noRawLiteralOrPlaceholderHoldsALineEnd() {
         assertEquals(Optional.empty(), Tokens.template("${a\nb}"));
-        assertEquals(Optional.empty(), Tokens.template("x\n${a\r\nb}"));
-        assertEquals(Optional.empty(), Tokens.expression(LINE_END));
+        assertEquals(Optional.empty(), Tokens.template("x\n${f.g('a\r\nb')}"));
         assertEquals(Optional.empty(), Tokens.raw(LINE_END));
         assertEquals(Optional.empty(), Tokens.raw("a\r\nb"));
     }
@@ -105,7 +95,6 @@ class TokensTest {
     @Test
     void aCarriageReturnAloneIsNoLineEnd() {
         assertEquals("'a\r'", Tokens.raw("a\r").orElseThrow().written());
-        assertEquals("${a\r}", Tokens.expression("a\r").orElseThrow().written());
     }
 
     @Test
@@ -132,14 +121,13 @@ class TokensTest {
     }
 
     @Test
-    void anExpressionThatDoesNotCloseWhereItEndsGivesNothing() {
-        assertEquals(Optional.empty(), Tokens.expression("a}b"));
-        assertEquals(Optional.empty(), Tokens.expression("{a"));
-        assertEquals(Optional.empty(), Tokens.expression("'a"));
-        assertEquals(Optional.empty(), Tokens.expression("'a\\'"));
+    void aPlaceholderThatIsNotANameOrACallGivesNothing() {
         assertEquals(Optional.empty(), Tokens.template("${a"));
         assertEquals(Optional.empty(), Tokens.template("x ${'a} y"));
         assertEquals(Optional.empty(), Tokens.template("${"));
+        assertEquals(Optional.empty(), Tokens.template("${}"));
+        assertEquals(Optional.empty(), Tokens.template("${a + 1}"));
+        assertEquals(Optional.empty(), Tokens.template("${f.g(h.i())}"));
     }
 
     @Test
@@ -158,8 +146,8 @@ class TokensTest {
                 }
                 """.formatted(written(Tokens.string("\"${s}\" \\\n\t")),
                 Tokens.name("X-\"${a}\".\\b c").orElseThrow().written(),
-                written(Tokens.template("\"${a + \"}\"}\\ $\r\n")),
-                Tokens.expression("'}' + {}").orElseThrow().written(), Tokens.raw("'x'").orElseThrow().written());
+                written(Tokens.template("\"${f.g('}')}\\ $\r\n")),
+                written(Tokens.template("${a}")), Tokens.raw("'x'").orElseThrow().written());
         ParseResult result = SpecificationParser.parse("tokens.dc", text);
         assertEquals(List.of(), result.diagnostics());
         assertEquals(text, SpecificationFormatter.format(result.tree()));
@@ -173,7 +161,6 @@ class TokensTest {
         assertThrows(NullPointerException.class, () -> Tokens.isName(null));
         assertThrows(NullPointerException.class, () -> Tokens.string(null));
         assertThrows(NullPointerException.class, () -> Tokens.template(null));
-        assertThrows(NullPointerException.class, () -> Tokens.expression(null));
         assertThrows(NullPointerException.class, () -> Tokens.raw(null));
         assertThrows(NullPointerException.class, () -> Tokens.name(null));
     }

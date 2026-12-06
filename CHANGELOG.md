@@ -184,6 +184,30 @@ may change. Every such change is listed here.
   that name (`call person(id)`, `id = key`). The start function takes none (`check.start-parameters`). A name is one
   value where a function sees it: a function's parameter, a paging value or an item's variable named as another
   value it sees is refused (`check.name-taken`), and so is `key` as any of them (`check.reserved-name`).
+- **Values without code.** A value of a specification is a string with names and calls in it, `${name}` and
+  `${provider.function(argument, ...)}`; a whole number, `true` or `false`; `setting 'name'`, which reads the key
+  `spec.name` of the worker's configuration as text, or nothing when it is not set; or a call,
+  `provider.function(argument, ...)`, whose arguments are names, texts in quotes, whole numbers, `true`, `false` and
+  settings. Nothing in a value is run as code. A `${` that does not hold one name or one call is a mistake at its
+  place (`syntax.placeholder`), and one in a name written as a string is `syntax.placeholder-in-name`. A `next` adds a
+  whole number to its query, `next page = jq '.page.number' + 1` (or `- 1`): a query that gives nothing gives nothing,
+  which ends the feed, and a value that is not a whole number fails the page. A whole number, `true` or `false` alone
+  is a query that gives itself, `stop when jq '.count' = 0`. Comparisons are in `stop when` only. The model has
+  `Setting`, `FunctionCall` with its `FunctionArgument`s, `Literal` as a query, and `Next.add`; the syntax tree has
+  `Placeholder`, `SettingValue`, `CallValue`, `CallArgument`, `LiteralTerm` and `Offset`. See
+  [Specification language](docs/specification-language.md#values).
+- **Functions a deployment gives.** A provider of `io.descoped.dc.api.function.FunctionProvider` gives a name and its
+  functions by name, each a `ValueFunction` from the values of its arguments to a value; it is registered with
+  `provides` and `META-INF/services` and loaded once with the `ServiceLoader`. A specification calls one as a value or
+  in a string. A call of a provider or a function dc does not have refuses the specification at its place
+  (`function.unknown`), and a function that throws fails the step with a message that names the call and the class of
+  what was thrown, never its message or a value. See [Developer guide](docs/developer-guide.md#functions).
+- **What holds a setting or a call is secret.** A parameter whose default reads a setting, also as an argument of a
+  call, makes a call, or reads such a parameter, is secret whatever its name, and so is a header of the source, a
+  function or a login's request whose value does one of these: their values are masked wherever a run masks a secret.
+- **A dry run masks the URL of a request.** The `url` of a request a dry run tells, the function's own and the one a
+  call would send, is filled in with each name that is secret, each setting and each call written as `****`, the
+  source's URL too. The engine tells it, through the `Rehearsal`, as it makes the request.
 
 ### Changed
 
@@ -476,6 +500,21 @@ may change. Every such change is listed here.
 - **The two Sirius examples are one**, `ske-sirius-person-spec.dc`, with `parameter event = "utkast"`; its golden
   runs run it as it is and with `event=fastsatt`. Every example is written with a source, parameters and functions
   that say what they take.
+- **The examples read settings and add with `next`.** Every `${ENV.'...'}` is a `setting '...'`: the issuer and the
+  time to live of the identities of `altinn3-test-spec.dc`, `ske-freg-brsv-bulk-uttrekk-spec.dc` and
+  `ske-freg-brsv-konsument-test-spec.dc`, and `appId` of `altinn3-test-spec.dc`; `moveit-test-spec.dc` reads its
+  credentials as two parameters whose defaults are settings, `${username}` and `${password}` in the body of its login.
+  Every next page that was `q as n | ${n + 1}`, or `${cast.toLong(n) + 1}`, is `q + 1`
+  (`enhetsregisteret-test-spec.dc`, `enhetsregisteret-updates-spec.dc`, `moveit-test-spec.dc`,
+  `ske-sirius-person-spec.dc`), and `${batch + 1}` is `batch + 1` (the two bulk extracts). A state value that was
+  `${name}` is the string `"${name}"` (`altinn3-test-spec.dc`, `html-list-spec.dc`). The golden streams are unchanged.
+- **A parameter's default is its value.** A string default is its text, filled in with the parameters written before
+  it; before, a default that held an expression was the typed value of its first `${...}`. A default of a whole
+  number, `true` or `false` is a `Long` or a `Boolean`, a setting its text, and a call what its function gives. A
+  default that cannot be had (a name in it that holds nothing, a function that fails) fails the build as before.
+- **A null names what is null.** A value that cannot be written into a text fails the step with
+  `The name x in url is null`, `The setting 'x' in url is not set` or `The call p.f in url gives nothing`, then
+  `: a null cannot be written into a text`; before, the message showed the expression.
 
 ### Removed
 
@@ -532,6 +571,22 @@ may change. Every such change is listed here.
 - **Two odd behaviours of the engine.** A failure of the expression of an `until`, and an `until` that was not a
   boolean, which failed the run (there is no `until`); and the call of a page after the first reading its arguments
   from the response of the page before it (a feed's variables are those of the call of it, the same on every page).
+- **JEXL, and every expression with it.** `${...}` outside a string, the expression language in its sandbox (core's
+  `io.descoped.dc.core.el`: the compiler, the sandbox, `CompiledTexts`, `VariableReads`, `ExpressionScope`), `ENV` (a
+  setting reads the configuration), `cast` (the types do what it did), `convert` with `convert.utcDateToEpoc`, which
+  no example used, and `as n | ${...}` in a query are gone, with the model's `Expression` and `Eval`, the syntax
+  tree's `Expression` and `ExpressionTerm`, `Tokens.expression`, `io.descoped.dc.api.el.ExpressionFunctions` (a
+  `FunctionProvider` replaces it) and the dependency on Apache Commons JEXL. So are the codes `expression.syntax`,
+  `expression.unterminated`, `syntax.unclosed-expression`, `syntax.expression-in-name`, `model.as-without-expression`,
+  `model.expression-without-as`, `model.escaped-expression` (now `model.escaped-placeholder`) and
+  `print.unbalanced-expression`. A value no longer reckons, compares, branches or calls a method: a query language
+  reckons (`jq '.page + 1'`), a `next` adds a whole number, and `stop when` compares. This replaces what the entries
+  above say of expressions, of their compile and of their sandbox.
+- **Two odd behaviours of the engine.** The fields of an identity other than the issuer and the time to live, and its
+  claims, were sent in a JWT grant as written (finding N10): every field and claim is filled in now, as every value is
+  (`JwtGrantPinTest`, `SigningPinsTest`). And a multipart body sent its parts as written: a part's value and file name
+  are filled in now, and checked as every value is (`RequestPinsTest`, `EngineNodeKindPinsTest`,
+  `ModelVariablesTest`).
 
 ### Fixed
 

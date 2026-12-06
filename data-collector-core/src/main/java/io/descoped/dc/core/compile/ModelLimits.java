@@ -5,7 +5,6 @@ import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Eval;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
@@ -52,7 +51,7 @@ import java.util.Set;
  * request function is. The order of the findings: the identities first, then each login, its requests in order,
  * each with its accepts, its next lines, its expires, its body and its retry; then each function in the order of the
  * model; in a request its accepts, its next steps, its steps in order, its body and its retry. An address is in the model's terms, as {@link io.descoped.dc.api.plan.ModelChecks} gives
- * it; a finding about an identity has none. No message shows the text of a template, an expression or a query.
+ * it; a finding about an identity has none. No message shows the text of a template, a call or a query.
  * <p>
  * The limits rely on a checked model: every next step is directly in its function. They are a pure function of the
  * model and the query languages, and visit each record of the model once.
@@ -209,13 +208,8 @@ final class ModelLimits {
     private void query(Query query, StepAddress address) {
         switch (query) {
             case LanguageQuery language -> language(language, address);
-            case Eval eval -> {
-                if (eval.input() != null) {
-                    query(eval.input(), address.part(INPUT));
-                }
-            }
             default -> {
-                // the response body and the items of a stream have nothing to go past
+                // the response body, the items of a stream, a name and a literal have nothing to go past
             }
         }
     }

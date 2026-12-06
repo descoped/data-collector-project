@@ -5,7 +5,6 @@ package io.descoped.dc.dsl.syntax;
  *
  * @param span where it is in the text
  * @param name the name
- * @param as   the name after <code>as</code>, or {@code null}
  */
-public record NameTerm(Span span, Name name, Name as) implements Term {
+public record NameTerm(Span span, Name name) implements Term {
 }

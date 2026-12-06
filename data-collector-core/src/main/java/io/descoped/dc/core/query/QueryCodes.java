@@ -1,7 +1,6 @@
 package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.core.el.ExpressionCompiler;
 
 import java.util.regex.Pattern;
 
@@ -23,7 +22,7 @@ public final class QueryCodes {
     public static final String SYNTAX = "query.syntax";
     /**
      * The code of the split of an {@code items} or an {@code each} step that splits nothing: a query that gives one
-     * value (a regular expression, a CSS query that gives an attribute), the response body or an expression.
+     * value (a regular expression, a CSS query that gives an attribute), the response body, a name or a literal.
      */
     public static final String NOT_A_SPLIT = "query.not-a-split";
     /**
@@ -47,8 +46,8 @@ public final class QueryCodes {
     }
 
     /**
-     * Where a query text holds a <code>${</code>, as a template would: from it to the brace that closes it, as the
-     * expression scanner reads it ({@link ExpressionCompiler}), or the <code>${</code> alone when no brace does.
+     * Where a query text holds a <code>${</code>, as a template would: from it to the first <code>}</code> after it,
+     * or the <code>${</code> alone when none follows.
      *
      * @param text the query text
      * @return the range of the first one, or {@code null} when the text holds none
@@ -58,8 +57,8 @@ public final class QueryCodes {
         if (start < 0) {
             return null;
         }
-        int end = ExpressionCompiler.expressionEnd(text, start);
-        return new Diagnostic.Range(start, end < 0 ? start + TEMPLATE_START.length() : end);
+        int close = text.indexOf('}', start + TEMPLATE_START.length());
+        return new Diagnostic.Range(start, close < 0 ? start + TEMPLATE_START.length() : close + 1);
     }
 
     /**

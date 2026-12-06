@@ -1,1 +1,1 @@
-26:5 [611-616] syntax.expected: expected a request line (header, auth, body, part, retry, accept), a step (call, items, each, store, process) or '}', found 'sotre'
+26:5 [588-593] syntax.expected: expected a request line (header, auth, body, part, retry, accept), a step (call, items, each, store, process) or '}', found 'sotre'

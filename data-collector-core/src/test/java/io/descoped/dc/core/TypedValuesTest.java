@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Values with types: a literal of the text, a jq result, an XPath result, a regex match and an expression in a query
- * each keep the type they have, in a call argument and an item's {@code var} line, and a value
+ * Values with types: a literal of the text, a jq result, an XPath result, a regex match and a name each keep the type
+ * they have, in a call argument and an item's {@code var} line, and a value
  * that is not text is written into a text as its decimal text, {@code true} or {@code false}. Each kind is tried on a
  * page with a dry run, which tells the values with their types, as the engine reads them in a run.
  */
@@ -38,7 +38,7 @@ class TypedValuesTest {
                 items jq '.items[]' key jq '.id' {
                   var count = jq '.count'
                   store item
-                  call doc(count = ${count}, plus = jq '.count' as c | ${c + 1}, id = jq '.id')
+                  call doc(count = count, plus = jq '.count + 1', id = jq '.id')
                 }
                 call values(
                   whole = jq '.whole',
@@ -49,10 +49,10 @@ class TypedValuesTest {
                   nothing = jq '.nothing',
                   object = jq '.object',
                   array = jq '.array',
-                  plus = jq '.whole' as n | ${n + 1},
-                  sum = ${perPage + below},
-                  sizeValue = ${perPage},
-                  flagValue = ${flag},
+                  plus = jq '.whole + 1',
+                  sum = jq '$p + $b' with { p = perPage, b = below },
+                  sizeValue = perPage,
+                  flagValue = flag,
                   found = jq '.items[] | select(.count == $limit) | .id' with { limit = wanted },
                   digits = jq '.whole' | regex '[0-9]+'
                 )
@@ -77,13 +77,11 @@ class TypedValuesTest {
                 }
                 call values(
                   sequence = xpath '/feed/sequence',
-                  plus = xpath '/feed/sequence' as s | ${cast.toLong(s) + 1},
-                  joined = xpath '/feed/sequence' as s | ${s + 1},
                   digits = xpath '/feed/sequence' | regex '[0-9]+'
                 )
               }
 
-              get values(sequence, plus, joined, digits) "https://source.test/values" {
+              get values(sequence, digits) "https://source.test/values" {
               }
             }
             """;
@@ -98,8 +96,8 @@ class TypedValuesTest {
                 Map.of("Content-Type", List.of(contentType)), body.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
     }
 
-    // a whole number and a boolean of the text are a Long and a Boolean, written into the URL as 5, -1 and true; an
-    // expression of them keeps the type it gives
+    // a whole number and a boolean of the text are a Long and a Boolean, written into the URL as 5, -1 and true; a
+    // name of them keeps their type, and jq given them as bindings gives a Long
     @Test
     @Timeout(60)
     void thatALiteralIsANumberOrABoolean() {
@@ -128,10 +126,10 @@ class TypedValuesTest {
         assertNull(next.get("array"));
     }
 
-    // an expression after as reads the input with its type and gives its value with its type: 5 + 1 is 6
+    // jq reckons with the numbers of the document and gives the result with its type: 5 + 1 is 6
     @Test
     @Timeout(60)
-    void thatAnExpressionInAQueryKeepsItsType() {
+    void thatJqReckoningKeepsItsType() {
         assertEquals(6L, values(dryRun(JQ_PAGE, "page", "application/json", JSON)).get("plus"));
     }
 
@@ -164,7 +162,7 @@ class TypedValuesTest {
         assertEquals("https://source.test/doc?count=2", call.request().url());
     }
 
-    // XPath and a regex give text; an expression reads it as text, so cast reads it as a number and + joins two texts
+    // XPath and a regex give text
     @Test
     @Timeout(60)
     void thatXPathGivesText() {
@@ -172,8 +170,6 @@ class TypedValuesTest {
                 <feed><sequence>5</sequence><entry><id>1</id></entry></feed>"""));
 
         assertEquals("5", next.get("sequence"));
-        assertEquals(6L, next.get("plus"));
-        assertEquals("51", next.get("joined"));
         assertEquals("5", next.get("digits"));
     }
 }

@@ -1,14 +1,16 @@
 package io.descoped.dc.api.model;
 
 /**
- * A value of a specification, and how it is evaluated: a {@link Template} gives text, an {@link Expression} gives a
- * value with its type, and a {@link Literal} is a whole number or a boolean as written. Which of them a field holds is
- * what the author wrote. A field that needs text writes a value that is not text as its text.
+ * A value of a specification: a {@link Template} gives text, with its names and calls filled in; a {@link Literal} is
+ * a whole number or a boolean as written; a {@link Setting} is a value of the worker's configuration; a
+ * {@link FunctionCall} is the value a function of a provider gives. Which of them a field holds is what the author
+ * wrote. A field that needs text writes a value that is not text as its text.
  */
-public sealed interface Value permits Template, Expression, Literal {
+public sealed interface Value permits Template, Literal, Setting, FunctionCall {
 
     /**
-     * The text as the author wrote it.
+     * The value as the text language writes it outside a string: a template's text, a number in decimal,
+     * {@code true} or {@code false}, {@code setting 'name'} and {@code provider.function(...)}.
      *
      * @return the text
      */

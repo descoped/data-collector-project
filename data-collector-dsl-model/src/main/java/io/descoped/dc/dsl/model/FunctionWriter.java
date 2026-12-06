@@ -89,7 +89,8 @@ final class FunctionWriter {
         StepAddress next = at.part("next");
         paging.add(new Next(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 printing.name(feed.next().name(), next, "name", "the next value"),
-                QueryWriter.query(printing, feed.next().query(), next.part(QUERY))));
+                QueryWriter.query(printing, feed.next().query(), next.part(QUERY)),
+                ValueWriter.offset(printing, feed.next().add(), next)));
         if (feed.stop() != null) {
             StepAddress stop = at.part("stop");
             paging.add(new Stop(Printing.NO_SPAN, Printing.NO_TRIVIA,

@@ -11,7 +11,7 @@ specification CALLS "Calls" {
     call three(
       a = jq '.a',
       b = body,
-      c = ${c}
+      c = c
     )
   }
 }

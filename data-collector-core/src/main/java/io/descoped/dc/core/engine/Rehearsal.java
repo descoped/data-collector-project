@@ -5,15 +5,16 @@ import io.descoped.dc.api.model.Call;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
- * items, in the page's order, and each call a step makes, which is told here in place of running the called function.
- * The function's own request, and what its items store, are what the setup's client and content store get. A run has
- * none.
+ * items, in the page's order, each call a step makes, which is told here in place of running the called function, and
+ * the URL of each request made, as a dry run shows it. The function's own request, and what its items store, are what
+ * the setup's client and content store get. A run has none.
  */
 public final class Rehearsal implements Page.Listener {
 
@@ -43,13 +44,17 @@ public final class Rehearsal implements Page.Listener {
      * @param keptPage    the position the page document would be kept at, its {@code PageMark}, or {@code null} when
      *                    it is not kept
      * @param failure     the failure that ended the steps, or {@code null}
+     * @param urls        the URL of each request made, by the request (the same object), as a dry run shows it: the
+     *                    URL filled in, with each name that is secret, each setting and each call of a function
+     *                    written as the mask
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
-                          Boolean ends, String keptPage, RuntimeException failure) {
+                          Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
     private final List<Called> calls = Collections.synchronizedList(new ArrayList<>());
+    private final Map<Request, String> urls = Collections.synchronizedMap(new IdentityHashMap<>());
 
     Rehearsal() {
         // filled as the steps run
@@ -62,14 +67,23 @@ public final class Rehearsal implements Page.Listener {
         calls.add(new Called(slot == null ? null : slot.position(), call.target(), arguments, request));
     }
 
+    // the URL of a request made, as a dry run shows it
+    void shown(Request request, String url) {
+        urls.put(request, url);
+    }
+
     // what the steps did, once they have ended
     Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
         Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
+        Map<Request, String> shown;
+        synchronized (urls) {
+            shown = Collections.unmodifiableMap(new IdentityHashMap<>(urls));
+        }
         synchronized (positions) {
             synchronized (calls) {
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
-                        failure == null ? ends : null, failure == null ? keptPage : null, failure);
+                        failure == null ? ends : null, failure == null ? keptPage : null, failure, shown);
             }
         }
     }

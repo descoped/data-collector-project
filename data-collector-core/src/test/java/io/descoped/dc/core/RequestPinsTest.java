@@ -172,13 +172,13 @@ class RequestPinsTest {
         }
     }
 
-    // X7, X33: a multipart body, byte for byte. The parts are sent as written: a value and a file name are not
-    // filled in, the charset a part names is not used (its text is sent in UTF-8), and a file part has no
-    // Content-Type. The boundary is a random UUID, given in the Content-Type
+    // X7, X33: a multipart body, byte for byte. A value and a file name are filled in, as every value is (before,
+    // they were sent as written), the charset a part names is not used (its text is sent in UTF-8), and a file part
+    // has no Content-Type. The boundary is a random UUID, given in the Content-Type
     @Test
     @Tag("odd")
     @Timeout(60)
-    void thatAMultipartBodySendsItsPartsAsWrittenAndDropsTheirCharset() throws Exception {
+    void thatAMultipartBodyFillsItsPartsAndDropsTheirCharset() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
@@ -200,10 +200,10 @@ class RequestPinsTest {
             String boundary = contentType.substring(contentType.indexOf('=') + 1);
             byte[] body = (DASHES + boundary + "\r\n"
                     + "Content-Disposition: form-data; name=\"name\"\r\n\r\n"
-                    + "v ${a} æ\r\n"
+                    + "v A æ\r\n"
                     + DASHES + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"doc\"; filename=\"f ${a}.txt\"\r\n\r\n"
-                    + "content ${a}\r\n"
+                    + "Content-Disposition: form-data; name=\"doc\"; filename=\"f A.txt\"\r\n\r\n"
+                    + "content A\r\n"
                     + DASHES + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
             assertEquals(new String(body, StandardCharsets.UTF_8), request.bodyText());
             assertArrayEquals(body, request.body(), "the text of the part is UTF-8, not ISO-8859-1");

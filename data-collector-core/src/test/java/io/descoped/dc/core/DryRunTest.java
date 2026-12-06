@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
@@ -57,7 +58,7 @@ class DryRunTest {
               parameter more  = "1"
 
               feed page "https://source.test/list?from=${from}" {
-                start from = ${more}
+                start from = "${more}"
                 items jq '.items[]' key jq '.id' {
                   var name = jq '.name'
                   store item with {
@@ -320,7 +321,7 @@ class DryRunTest {
                 () -> DryRun.run(model, "list", json(200, list), Map.of(), Map.of("token", "abc", "other", "x"),
                         Map.of()));
         assertNull(with.failure(), with.failure());
-        assertEquals("https://source.test/list?token=abc", with.request().url());
+        assertEquals("https://source.test/list?token=" + Masking.MASK, with.request().url(), "token is a secret name");
         assertEquals(List.of("1"), with.items().stream().map(DryRun.Item::position).toList());
     }
 
@@ -337,7 +338,7 @@ class DryRunTest {
                   }
 
                   feed pages(from) "https://source.test/page?at=${at}" {
-                    start at = ${from}
+                    start at = "${from}"
                     items jq '.items[]' key jq '.id' {
                       store item
                     }
@@ -388,7 +389,7 @@ class DryRunTest {
         DryRun.SavedResponse ok = json(200, "{}");
         Map<String, String> messages = new LinkedHashMap<>();
         messages.put("no function", refusal(PAGES, "missing", ok));
-        messages.put("a feed whose start is a request", refusal(PAGES.replace("start from = ${more}",
+        messages.put("a feed whose start is a request", refusal(PAGES.replace("start from = \"${more}\"",
                 "start from = get \"https://source.test/first\" jq '.first'"), PAGE, ok));
         messages.put("the saved status the retry while sends again", refusal(retryWhile(), "list", json(404, "{}")));
         messages.put("a process step", refusal("""
@@ -464,14 +465,14 @@ class DryRunTest {
     @Test
     void thatAModelWithAnErrorIsNotTried() {
         PlanException refused = assertThrows(PlanException.class, () -> dryRun("""
-                specification WRONG "a wrong expression" {
+                specification WRONG "a wrong call" {
                   topic "wrong"
 
-                  get list "https://source.test/list?from=${}" {
+                  get list "https://source.test/list?from=${sign.hmac()}" {
                   }
                 }
                 """, "list", json(200, "{}")));
 
-        assertEquals("expression.syntax", refused.diagnostics().getFirst().code());
+        assertEquals("function.unknown", refused.diagnostics().getFirst().code());
     }
 }

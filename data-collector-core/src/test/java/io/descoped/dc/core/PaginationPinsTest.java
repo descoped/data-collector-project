@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,7 +64,7 @@ class PaginationPinsTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 items jq '.items[]' key jq '.id' {
                   call doc(id = jq '.id')
                   store item
@@ -206,7 +207,7 @@ class PaginationPinsTest {
                       parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
@@ -281,7 +282,7 @@ class PaginationPinsTest {
                       }
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
@@ -306,7 +307,7 @@ class PaginationPinsTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 next fromPage = jq '.next'
               }
             }
@@ -333,7 +334,7 @@ class PaginationPinsTest {
             engineCase.source().script(request -> Answer.json("""
                     {"last": true, "next": "1"}"""));
             assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_ITEMS.replace("next fromPage = jq '.next'",
-                    "next fromPage = jq '.next'\n    stop when jq '.last' = ${true}")).status());
+                    "next fromPage = jq '.next'\n    stop when jq '.last' = true")).status());
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
         }
     }
@@ -357,7 +358,7 @@ class PaginationPinsTest {
                       parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           call doc(id = jq '.id')
                           store item
@@ -398,7 +399,7 @@ class PaginationPinsTest {
               parameter nextPage = "0"
 
               feed loop "https://source.test/items?page=${fromPage}" {
-                start fromPage = ${nextPage}
+                start fromPage = "${nextPage}"
                 items jq '.items[]' key jq '.id' {
                   each jq '.parts[]' {
                     store part
@@ -487,11 +488,11 @@ class PaginationPinsTest {
     @Timeout(120)
     void thatAStopThatReadsAVariableNoPageHasIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            Diagnostic diagnostic = refused(engineCase, STOP.formatted("${max} = ${true}"));
+            Diagnostic diagnostic = refused(engineCase, STOP.formatted("max = true"));
 
             assertEquals("variable.unset", diagnostic.code());
             assertEquals("loop:stop:left", diagnostic.address().toString());
-            assertEquals("expression", diagnostic.field());
+            assertNull(diagnostic.field());
             assertTrue(diagnostic.message().contains("max"), diagnostic::message);
         }
     }
@@ -502,7 +503,7 @@ class PaginationPinsTest {
     void thatAStopEndsTheFeedAtThePageItHoldsOn() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(STOP.formatted("jq '.last' = ${true}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.last' = true"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
@@ -514,7 +515,7 @@ class PaginationPinsTest {
     // C8: <, <=, > and >= order numbers only: a stop that orders a value that is not a number (a boolean, a text that
     // does not read as a number) fails the page, with a message that names the feed and the side, never the value
     @ParameterizedTest
-    @ValueSource(strings = {"jq '.page' > ${true}", "jq '.page' > jq '.word'", "jq '.word' <= jq '.word'"})
+    @ValueSource(strings = {"jq '.page' > true", "jq '.page' > jq '.word'", "jq '.word' <= jq '.word'"})
     @Timeout(120)
     void thatAStopThatOrdersAValueThatIsNotANumberFails(String stop) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
@@ -544,7 +545,7 @@ class PaginationPinsTest {
                 return Answer.json("""
                         {"items": [{"id": "%d"}], "next": "%d", "page": "%d.0"}""".formatted(page + 1, page + 1, page));
             });
-            Ending ending = engineCase.run(STOP.formatted("jq '.page' = ${2}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.page' = 2"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
@@ -575,7 +576,7 @@ class PaginationPinsTest {
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next fromPage = jq '.paging.page' as lastPage | ${lastPage + 1}
+                        next fromPage = jq '.paging.page' + 1
                         stop when jq '.paging.page' >= jq '.paging.totalPages'
                       }
                     }
@@ -613,7 +614,7 @@ class PaginationPinsTest {
                         items xpath '/page/item' key xpath '/item/id' {
                           store item
                         }
-                        next fromPage = xpath '/page/number' as lastPage | ${cast.toLong(lastPage) + 1}
+                        next fromPage = xpath '/page/number' + 1
                         stop when xpath '/page/number' >= xpath '/page/total'
                       }
                     }
@@ -635,7 +636,7 @@ class PaginationPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": []}"""));
-            Ending ending = engineCase.run(STOP.formatted("jq '.page' > ${5}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.page' > 5"));
 
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
@@ -649,7 +650,7 @@ class PaginationPinsTest {
     @Timeout(120)
     void thatAFeedWhoseUrlDoesNotReadItsPagingValueIsRefused() {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            Diagnostic diagnostic = refused(engineCase, STOP.formatted("jq '.last' = ${true}")
+            Diagnostic diagnostic = refused(engineCase, STOP.formatted("jq '.last' = true")
                     .replace("items?page=${fromPage}", "items"));
 
             assertEquals("variable.paging-unread", diagnostic.code());
@@ -664,8 +665,8 @@ class PaginationPinsTest {
     void thatAStartOfNullAsksForNoPage() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(PaginationPinsTest::onePerPage);
-            Ending ending = engineCase.run(STOP.formatted("jq '.last' = ${true}").replace("start fromPage = 0",
-                    "start fromPage = ${null}"));
+            Ending ending = engineCase.run(STOP.formatted("jq '.last' = true").replace("start fromPage = 0",
+                    "start fromPage = setting 'none'"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().lines());
@@ -674,8 +675,7 @@ class PaginationPinsTest {
     }
 
     // C3, question 2: the paging value is a number on every page: on the first page the start value, on the next the
-    // next value, a number read by jq. The URL adds one to it: 0 + 1 is 1, and 1 + 1 is 2; the page mark keeps it as a
-    // number
+    // next value, a number read by jq that the next adds one to: 1 + 1 is 2; the page mark keeps both as numbers
     @Test
     @Timeout(120)
     void thatThePagingValueIsANumberOnEveryPage() throws Exception {
@@ -689,20 +689,20 @@ class PaginationPinsTest {
                     specification PAGINATION "the paging value's type" {
                       topic "pagination"
 
-                      feed loop "https://source.test/items?page=${fromPage + 1}" {
-                        start fromPage = 0
+                      feed loop "https://source.test/items?page=${fromPage}" {
+                        start fromPage = 1
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
-                        next fromPage = jq '.next'
+                        next fromPage = jq '.next' + 1
                       }
                     }
                     """);
 
             assertEquals(Status.COMPLETED, ending.status());
             assertEquals(get(PAGE_1, "/items?page=2"), engineCase.source().lines());
-            assertEquals(List.of("{\"feed\":\"loop\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}"),
-                    engineCase.positions(TOPIC + "-pages"), "the page with items, under its paging value 0");
+            assertEquals(List.of("{\"feed\":\"loop\",\"values\":\"e3b0c44298fc1c14\",\"page\":1,\"next\":2}"),
+                    engineCase.positions(TOPIC + "-pages"), "the page with items, under its paging value 1");
         }
     }
 
@@ -716,7 +716,7 @@ class PaginationPinsTest {
                       topic "pagination"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${never}
+                        start fromPage = "${never}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
@@ -756,7 +756,7 @@ class PaginationPinsTest {
                       }
 
                       feed loop(x) "https://source.test/items?page=${fromPage}&x=${x}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
@@ -782,7 +782,7 @@ class PaginationPinsTest {
                       parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}&x=${x}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }

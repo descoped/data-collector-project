@@ -23,14 +23,12 @@ SpecificationFile 0-254 1:1
             split Query 181-191 5:11
               terms
                 JsonItemsTerm 181-191 5:11
-                  as null
             key Query 196-221 5:26
               terms
                 LanguageTerm 196-221 5:26
                   language Name 196-198 5:26 text="jq" written="jq"
                   text RawLiteral 199-221 5:29 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
-                  as null
             variables []
             steps
               Store 230-241 6:7

@@ -18,7 +18,9 @@ SpecificationFile 0-555 1:1
         trivia blankLines=1
         url StringLiteral 97-106 5:10 written="\"${base}\""
           parts
-            Expression 98-105 5:11 written="${base}" source="base"
+            Placeholder 98-105 5:11 written="${base}"
+              name Name 100-104 5:13 text="base" written="base"
+              call null
         lines
           HeaderLine 113-146 6:5
             name Name 120-126 6:12 text="accept" written="accept"
@@ -33,7 +35,9 @@ SpecificationFile 0-555 1:1
         url StringLiteral 166-212 9:15 written="\"/api/events?position=${position}&pageSize=10\""
           parts
             TextPart 167-188 9:16 written="/api/events?position=" text="/api/events?position="
-            Expression 188-199 9:37 written="${position}" source="position"
+            Placeholder 188-199 9:37 written="${position}"
+              name Name 190-198 9:39 text="position" written="position"
+              call null
             TextPart 199-211 9:48 written="&pageSize=10" text="&pageSize=10"
         lines
           Accept 219-234 10:5
@@ -57,12 +61,11 @@ SpecificationFile 0-555 1:1
                   language Name 403-408 16:21 text="xpath" written="xpath"
                   text RawLiteral 409-440 16:27 written="'/feed/link[@rel=\"next\"]/@href'" text="/feed/link[@rel=\"next\"]/@href"
                   bindings []
-                  as null
                 LanguageTerm 443-474 16:61
                   language Name 443-448 16:61 text="regex" written="regex"
                   text RawLiteral 449-474 16:67 written="'(?<=[?&]position=)[^&]*'" text="(?<=[?&]position=)[^&]*"
                   bindings []
-                  as null
+            offset null
         steps
           Items 262-382 12:5
             split Query 268-287 12:11
@@ -71,14 +74,12 @@ SpecificationFile 0-555 1:1
                   language Name 268-273 12:11 text="xpath" written="xpath"
                   text RawLiteral 274-287 12:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
-                  as null
             key Query 292-309 12:35
               terms
                 LanguageTerm 292-309 12:35
                   language Name 292-297 12:35 text="xpath" written="xpath"
                   text RawLiteral 298-309 12:41 written="'/entry/id'" text="/entry/id"
                   bindings []
-                  as null
             variables []
             steps
               Store 318-329 13:7
@@ -96,7 +97,6 @@ SpecificationFile 0-555 1:1
                           language Name 352-357 14:23 text="xpath" written="xpath"
                           text RawLiteral 358-375 14:29 written="'/entry/event-id'" text="/entry/event-id"
                           bindings []
-                          as null
       Request 482-552 19:3 method=GET
         trivia blankLines=1
         name Name 486-491 19:7 text="event" written="event"
@@ -105,7 +105,9 @@ SpecificationFile 0-555 1:1
         url StringLiteral 496-526 19:17 written="\"/api/events/${id}?type=event\""
           parts
             TextPart 497-509 19:18 written="/api/events/" text="/api/events/"
-            Expression 509-514 19:30 written="${id}" source="id"
+            Placeholder 509-514 19:30 written="${id}"
+              name Name 511-513 19:32 text="id" written="id"
+              call null
             TextPart 514-525 19:35 written="?type=event" text="?type=event"
         lines []
         steps

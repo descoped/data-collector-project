@@ -5,10 +5,9 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Method;
@@ -46,7 +45,7 @@ class ModelChecksSecretsTest {
 
     private static final String MARKER = "s3cr3t-marker";
     private static final Template TEMPLATE = new Template(MARKER);
-    private static final Expression EXPRESSION = new Expression(MARKER);
+    private static final FunctionCall CALL = new FunctionCall("sign", "hmac", List.of(TEMPLATE));
     private static final LanguageQuery QUERY = new LanguageQuery("jq", MARKER, null, Map.of());
     private static final String LIST = "list";
     private static final String DOCUMENT = "document";
@@ -54,7 +53,7 @@ class ModelChecksSecretsTest {
     private static final String ARGUMENT = "argument";
 
     @Test
-    void noMessageShowsTheTextOfATemplateAnExpressionOrAQuery() {
+    void noMessageShowsTheTextOfATemplateACallOrAQuery() {
         List<Diagnostic> diagnostics = ModelChecks.check(faulty(LIST));
         diagnostics.forEach(diagnostic -> assertFalse(diagnostic.message().contains(MARKER), diagnostic::toString));
         List<Diagnostic> withoutStart = ModelChecks.check(faulty("missing"));
@@ -75,30 +74,30 @@ class ModelChecksSecretsTest {
     private static Specification faulty(String start) {
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         headers.put("Authorization", List.of(TEMPLATE));
-        headers.put("authorization", List.of(EXPRESSION));
-        Eval eval = new Eval(QUERY, "bound", EXPRESSION);
-        Call call = new Call(DOCUMENT, Map.of(ARGUMENT, eval));
+        headers.put("authorization", List.of(CALL));
+        LanguageQuery nested = new LanguageQuery("regex", MARKER, QUERY, Map.of());
+        Call call = new Call(DOCUMENT, Map.of(ARGUMENT, nested));
         Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
         Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, null, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
-                        new Store(TEMPLATE, Map.of("state", EXPRESSION)),
-                        new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", eval), List.of(
+                        new Store(TEMPLATE, Map.of("state", CALL)),
+                        new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", nested), List.of(
                                 new Items(QUERY, QUERY, Map.of(), List.of()),
                                 call)),
                         new Items(QUERY, QUERY, Map.of(), List.of()),
                         new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY)))),
                         new Call(LOOP, Map.of())));
-        Request document = new Request(DOCUMENT, List.of("needed"), Method.GET, EXPRESSION, null, Map.of(), null, null, List.of(),
+        Request document = new Request(DOCUMENT, List.of("needed"), Method.GET, CALL, null, Map.of(), null, null, List.of(),
                 List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of())))));
-        Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, eval),
-                List.of(new Call(LIST, Map.of(ARGUMENT, QUERY))), new Next("next", eval),
-                new Stop(QUERY, Comparison.EQUAL, eval));
+        Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, nested),
+                List.of(new Call(LIST, Map.of(ARGUMENT, QUERY))), new Next("next", nested),
+                new Stop(QUERY, Comparison.EQUAL, nested));
         Request unused = new Request("unused", List.of("key"), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);
         }
-        return new Specification("test", "test", new Template("topic"), Map.of("variable", EXPRESSION), new Source(new Template("https://example.org"), headers, null),
+        return new Specification("test", "test", new Template("topic"), Map.of("variable", CALL), new Source(new Template("https://example.org"), headers, null),
                 List.of(), List.of(), functions, start);
     }
 }

@@ -4,11 +4,12 @@ import java.util.Objects;
 
 /**
  * A value written as itself: a whole number, a {@link Long}, or a boolean, a {@link Boolean}. It gives that value with
- * its type; where a field needs text, it gives its text: the number in decimal, {@code true} or {@code false}.
+ * its type; where a field needs text, it gives its text: the number in decimal, {@code true} or {@code false}. As a
+ * query, which it is when it is the whole query ({@code stop when jq '.total' = 0}), it gives itself.
  *
  * @param value the value, a {@code Long} or a {@code Boolean}
  */
-public record Literal(Object value) implements Value {
+public record Literal(Object value) implements Value, Query, FunctionArgument {
 
     /**
      * Creates the literal.

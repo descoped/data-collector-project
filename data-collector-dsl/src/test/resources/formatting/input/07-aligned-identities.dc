@@ -1,7 +1,7 @@
 specification IDENTITIES "Aligned identity lines" {
   identity grant jwt {
     bundle "b"
-    issuer ${clientId}
+    issuer "${clientId}"
     audience "a"
     scope "s"
     ttl "30"

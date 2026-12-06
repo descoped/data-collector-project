@@ -3,21 +3,22 @@ package io.descoped.dc.api.plan;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -128,7 +129,7 @@ class ModelChecksRandomTest {
         private Request request(String id) {
             RequestBody body = switch (random.nextInt(4)) {
                 case 0 -> new Text(new Template("t"), sign());
-                case 1 -> new Form(new Expression("f"), sign());
+                case 1 -> new Form(new Setting("f"), sign());
                 default -> null;
             };
             return new Request(id, List.of(), Method.POST, new Template("u"), null, headers(), body, null, List.of(), steps(0));
@@ -177,7 +178,7 @@ class ModelChecksRandomTest {
             Query input = depth < 2 && random.nextBoolean() ? query(depth + 1) : null;
             return switch (random.nextInt(5)) {
                 case 0 -> new LanguageQuery("jq", ".q", input, Map.of());
-                case 1 -> new Eval(input, input == null ? null : "n", new Expression("n"));
+                case 1 -> input == null ? new Literal(1L) : new Reference("n");
                 case 2 -> new ResponseBody();
                 case 3 -> new StreamItems(random.nextBoolean() ? StreamFormat.JSON : StreamFormat.XML);
                 default -> new LanguageQuery("regex", "[0-9]+", input, Map.of("b", VALUE));

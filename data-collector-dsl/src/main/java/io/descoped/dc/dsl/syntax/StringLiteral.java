@@ -3,11 +3,11 @@ package io.descoped.dc.dsl.syntax;
 import java.util.List;
 
 /**
- * A string, <code>"..."</code>: text with expressions in it.
+ * A string, <code>"..."</code>: text with names and calls in it, each <code>${...}</code>.
  *
  * @param span    where it is in the text
  * @param written the string as written, with its quotes and its escapes
- * @param parts   its text and its expressions, in order
+ * @param parts   its text and its placeholders, in order
  */
 public record StringLiteral(Span span, String written, List<StringPart> parts) implements Value {
 
@@ -16,7 +16,7 @@ public record StringLiteral(Span span, String written, List<StringPart> parts) i
      *
      * @param span    where it is in the text
      * @param written the string as written, with its quotes and its escapes
-     * @param parts   its text and its expressions, in order
+     * @param parts   its text and its placeholders, in order
      */
     public StringLiteral {
         parts = List.copyOf(parts);

@@ -126,7 +126,7 @@ class EngineObserverMetricsTest {
                       parameter nextPosition = "1"
 
                       feed page-loop "https://source.test/observer/events?position=${fromPosition}&pageSize=10&stopAt=30" {
-                        start fromPosition = ${nextPosition}
+                        start fromPosition = "${nextPosition}"
                         items jq '.items[]' key jq '.id' {
                           store entry
                         }

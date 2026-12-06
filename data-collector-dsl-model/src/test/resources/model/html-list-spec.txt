@@ -69,9 +69,9 @@ Specification
                 Template "book"
               state
                 "title"
-                  Expression "title"
+                  Template "${title}"
                 "year"
-                  Expression "year"
+                  Template "${year}"
       next
         Next
           name "page"
@@ -81,5 +81,6 @@ Specification
               text "a[rel=next]::attr(href)"
               input null
               bindings {}
+          add 0
       stop null
   start "books"

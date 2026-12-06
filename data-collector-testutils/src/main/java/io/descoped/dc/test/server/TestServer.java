@@ -107,7 +107,7 @@ public class TestServer implements TestUriResolver {
     @Override
     public String testURL(String uri) {
         // as URL(protocol, host, port, file).toExternalForm() wrote it: the path is not parsed, since it may hold
-        // ${..} expressions
+        // ${...} placeholders
         String host = application.getHost();
         if (host.indexOf(':') >= 0 && !host.startsWith("[")) {
             host = "[" + host + "]";

@@ -1,5 +1,5 @@
-SpecificationFile 0-496 1:1
-  specification Specification 0-495 1:1
+SpecificationFile 0-500 1:1
+  specification Specification 0-499 1:1
     id Name 14-23 1:15 text="HTML-LIST" written="HTML-LIST"
     name StringLiteral 24-59 1:25 written="\"Collect the books of an HTML list\""
       parts
@@ -21,13 +21,15 @@ SpecificationFile 0-496 1:1
               parts
                 TextPart 140-149 5:22 written="text/html" text="text/html"
     functions
-      Feed 158-493 8:3
+      Feed 158-497 8:3
         trivia blankLines=1
         name Name 163-168 8:8 text="books" written="books"
         parameters []
         url StringLiteral 169-178 8:14 written="\"${page}\""
           parts
-            Expression 170-177 8:15 written="${page}" source="page"
+            Placeholder 170-177 8:15 written="${page}"
+              name Name 172-176 8:17 text="page" written="page"
+              call null
         lines []
         paging
           Start 185-213 9:5
@@ -37,31 +39,29 @@ SpecificationFile 0-496 1:1
                 TextPart 199-212 9:19 written="/books?page=1" text="/books?page=1"
             url null
             query null
-          Next 448-489 18:5
-            name Name 453-457 18:10 text="page" written="page"
-            query Query 460-489 18:17
+          Next 452-493 18:5
+            name Name 457-461 18:10 text="page" written="page"
+            query Query 464-493 18:17
               terms
-                LanguageTerm 460-489 18:17
-                  language Name 460-463 18:17 text="css" written="css"
-                  text RawLiteral 464-489 18:21 written="'a[rel=next]::attr(href)'" text="a[rel=next]::attr(href)"
+                LanguageTerm 464-493 18:17
+                  language Name 464-467 18:17 text="css" written="css"
+                  text RawLiteral 468-493 18:21 written="'a[rel=next]::attr(href)'" text="a[rel=next]::attr(href)"
                   bindings []
-                  as null
+            offset null
         steps
-          Items 218-443 10:5
+          Items 218-447 10:5
             split Query 224-248 10:11
               terms
                 LanguageTerm 224-248 10:11
                   language Name 224-227 10:11 text="css" written="css"
                   text RawLiteral 228-248 10:15 written="'ul.books > li.book'" text="ul.books > li.book"
                   bindings []
-                  as null
             key Query 253-276 10:40
               terms
                 LanguageTerm 253-276 10:40
                   language Name 253-256 10:40 text="css" written="css"
                   text RawLiteral 257-276 10:44 written="'li::attr(data-id)'" text="li::attr(data-id)"
                   bindings []
-                  as null
             variables
               ItemVariable 285-305 11:7
                 name Name 289-294 11:11 text="title" written="title"
@@ -71,7 +71,6 @@ SpecificationFile 0-496 1:1
                       language Name 297-300 11:19 text="css" written="css"
                       text RawLiteral 301-305 11:23 written="'h2'" text="h2"
                       bindings []
-                      as null
               ItemVariable 312-357 12:7
                 name Name 316-320 12:11 text="year" written="year"
                 query Query 323-357 12:18
@@ -80,21 +79,27 @@ SpecificationFile 0-496 1:1
                       language Name 323-326 12:18 text="css" written="css"
                       text RawLiteral 327-338 12:22 written="'span.year'" text="span.year"
                       bindings []
-                      as null
                     LanguageTerm 341-357 12:36
                       language Name 341-346 12:36 text="regex" written="regex"
                       text RawLiteral 347-357 12:42 written="'[0-9]{4}'" text="[0-9]{4}"
                       bindings []
-                      as null
             steps
-              Store 364-437 13:7
+              Store 364-441 13:7
                 name Name 370-374 13:13 text="book" written="book"
                 value null
-                state State 375-437 13:18
+                state State 375-441 13:18
                   entries
-                    StateEntry 390-406 14:9
+                    StateEntry 390-408 14:9
                       name Name 390-395 14:9 text="title" written="title"
-                      value Expression 398-406 14:17 written="${title}" source="title"
-                    StateEntry 415-429 15:9
-                      name Name 415-419 15:9 text="year" written="year"
-                      value Expression 422-429 15:16 written="${year}" source="year"
+                      value StringLiteral 398-408 14:17 written="\"${title}\""
+                        parts
+                          Placeholder 399-407 14:18 written="${title}"
+                            name Name 401-406 14:20 text="title" written="title"
+                            call null
+                    StateEntry 417-433 15:9
+                      name Name 417-421 15:9 text="year" written="year"
+                      value StringLiteral 424-433 15:16 written="\"${year}\""
+                        parts
+                          Placeholder 425-432 15:17 written="${year}"
+                            name Name 427-431 15:19 text="year" written="year"
+                            call null

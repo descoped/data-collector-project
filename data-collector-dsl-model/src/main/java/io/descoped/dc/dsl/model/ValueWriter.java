@@ -1,29 +1,38 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Expression;
+import io.descoped.dc.api.model.FunctionArgument;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
+import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Offset;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Values, the mirror of {@link ValueReader}: a {@link Template} is a string, its text escaped where the lexer needs
- * it and each of its expressions as written; an {@link Expression} is <code>${...}</code>; a {@link Literal} is its
- * whole number, or <code>true</code> or <code>false</code>; plain text is a string
- * with each <code>${</code> escaped, so that it holds no expression. A string holds a line break as an escape, an
- * expression cannot hold one. A message names the field, never its text.
+ * it and each of its placeholders as written; a {@link Literal} is its whole number, or <code>true</code> or
+ * <code>false</code>; a {@link Setting} is <code>setting 'name'</code>; a {@link FunctionCall} is
+ * <code>provider.function(...)</code>; plain text is a string with each <code>${</code> escaped, so that it holds no
+ * placeholder. A string holds a line break as an escape, a raw literal cannot hold one. A message names the field,
+ * never its text.
  */
 final class ValueWriter {
 
-    private static final String WHICH_NO_TOKEN = ", which no raw literal or expression of the language can hold";
-    private static final String LINE_BREAK = " holds a line break" + WHICH_NO_TOKEN;
-    private static final String LINE_BREAK_IN_EXPRESSION = " holds a line break in an expression" + WHICH_NO_TOKEN;
-    private static final String UNBALANCED = ": its braces do not balance, or a quote in it is not closed";
+    private static final String LINE_BREAK = " holds a line break, which no raw literal of the language can hold";
 
     private ValueWriter() {
     }
@@ -37,13 +46,14 @@ final class ValueWriter {
                                                  String what) {
         return switch (value) {
             case Template template -> template(printing, template, address, field, what);
-            case Expression expression -> expression(printing, expression, address, field, what);
             case Literal literal -> literal(literal);
+            case Setting setting -> setting(printing, setting, address, field, what);
+            case FunctionCall call -> call(printing, call, address, field, what);
         };
     }
 
     // a whole number as an integer of the text, a boolean as true or false
-    private static io.descoped.dc.dsl.syntax.Value literal(Literal literal) {
+    static io.descoped.dc.dsl.syntax.Value literal(Literal literal) {
         return switch (literal.value()) {
             case Long number -> Printing.integer(number);
             case Boolean bool -> new BooleanLiteral(Printing.NO_SPAN, bool);
@@ -57,32 +67,76 @@ final class ValueWriter {
         if (string.isPresent()) {
             return string.get();
         }
-        // a line break in the text of a template is an escape; one in an expression ends the expression there
-        String text = template.text();
-        if (text.indexOf('\n') >= 0 && Tokens.template(text.replace('\n', ' ')).isPresent()) {
-            printing.report(PrintCodes.LINE_BREAK, address, field, what + LINE_BREAK_IN_EXPRESSION);
-        } else {
-            printing.report(PrintCodes.UNBALANCED_EXPRESSION, address, field, what + " holds a '${' whose expression"
-                    + " does not close" + UNBALANCED);
+        // a line break in the text of a template is an escape; one in a text argument of a call in it is not
+        if (!lineBreak(printing, template.text(), address, field, what)) {
+            printing.report(PrintCodes.NOT_WRITABLE, address, field, what + " cannot be written as a string");
         }
         return Printing.STAND_IN_STRING;
     }
 
-    static io.descoped.dc.dsl.syntax.Expression expression(Printing printing, Expression expression,
-                                                           StepAddress address, String field, String what) {
-        Optional<io.descoped.dc.dsl.syntax.Expression> written = Tokens.expression(expression.text());
-        if (written.isPresent()) {
-            return written.get();
+    private static SettingValue setting(Printing printing, Setting setting, StepAddress address, String field,
+                                        String what) {
+        return new SettingValue(Printing.NO_SPAN, raw(printing, setting.name(), address, field, what));
+    }
+
+    private static CallValue call(Printing printing, FunctionCall call, StepAddress address, String field,
+                                  String what) {
+        Name provider = printing.name(call.provider(), address, field, "the provider of the call in " + what);
+        Name function = printing.name(call.function(), address, field, "the function of the call in " + what);
+        List<CallArgument> arguments = new ArrayList<>(call.arguments().size());
+        for (FunctionArgument argument : call.arguments()) {
+            arguments.add(switch (argument) {
+                case Reference reference -> argumentName(printing, reference, address, field, what);
+                case Literal literal -> (CallArgument) literal(literal);
+                case Setting setting -> setting(printing, setting, address, field, what);
+                case Template text -> raw(printing, text.text(), address, field, what);
+            });
         }
-        if (!lineBreak(printing, expression.text(), address, field, what)) {
-            printing.report(PrintCodes.UNBALANCED_EXPRESSION, address, field, what + " cannot be written as ${...}"
-                    + UNBALANCED);
+        return new CallValue(Printing.NO_SPAN, provider, function, arguments);
+    }
+
+    // a name as an argument: not true or false, which the text reads as booleans
+    private static Name argumentName(Printing printing, Reference reference, StepAddress address, String field,
+                                     String what) {
+        if (reference.name().equals("true") || reference.name().equals("false")) {
+            printing.report(PrintCodes.NOT_A_NAME, address, field, "the name '" + reference.name() + "' of an"
+                    + " argument of the call in " + what + " is a boolean in the text");
+            return Printing.STAND_IN_NAME;
         }
-        return Printing.STAND_IN_EXPRESSION;
+        return printing.name(reference.name(), address, field, "an argument of the call in " + what);
+    }
+
+    private static RawLiteral raw(Printing printing, String text, StepAddress address, String field, String what) {
+        Optional<RawLiteral> raw = Tokens.raw(text);
+        if (raw.isPresent()) {
+            return raw.get();
+        }
+        if (!lineBreak(printing, text, address, field, what)) {
+            printing.report(PrintCodes.NOT_WRITABLE, address, field, what + " cannot be written as a raw literal");
+        }
+        return Printing.STAND_IN_RAW;
     }
 
     /**
-     * Plain text, which the reader reads without an expression.
+     * The <code>+ n</code> or <code>- n</code> of a next, or {@code null} for none; a whole number the text cannot
+     * write after <code>-</code>, the smallest {@code long}, is reported.
+     *
+     * @param at the address of the next
+     */
+    static Offset offset(Printing printing, long add, StepAddress at) {
+        if (add == 0) {
+            return null;
+        }
+        if (add == Long.MIN_VALUE) {
+            printing.report(PrintCodes.OUT_OF_RANGE, at, "add", "the whole number the next adds is smaller than the"
+                    + " text writes after '-'");
+            return null;
+        }
+        return new Offset(Printing.NO_SPAN, add < 0, Printing.integer(Math.abs(add)));
+    }
+
+    /**
+     * Plain text, which the reader reads without a placeholder.
      *
      * @param what what the text is, for the message ("the topic")
      */
@@ -103,7 +157,7 @@ final class ValueWriter {
         return Printing.STAND_IN_STRING;
     }
 
-    /** Whether the text holds a line break, which no raw literal or expression holds; reports it. */
+    /** Whether the text holds a line break, which no raw literal holds; reports it. */
     static boolean lineBreak(Printing printing, String text, StepAddress address, String field, String what) {
         if (text.indexOf('\n') < 0) {
             return false;

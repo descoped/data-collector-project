@@ -121,7 +121,7 @@ class VariablePinsTest {
                       parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         call other()
                         items jq '.items[]' key jq '.id' {
                           store item

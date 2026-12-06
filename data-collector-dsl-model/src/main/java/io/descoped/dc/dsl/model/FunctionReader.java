@@ -133,7 +133,21 @@ final class FunctionReader {
     private Next next(io.descoped.dc.dsl.syntax.Next next, StepAddress at) {
         reading.put(at, next.span());
         reading.put(at.part("name"), next.name().span());
-        return new Next(next.name().text(), QueryReader.query(reading, next.query(), at.part(QUERY)));
+        return new Next(next.name().text(), QueryReader.query(reading, next.query(), at.part(QUERY)),
+                add(reading, next, at));
+    }
+
+    /**
+     * The whole number a next adds to its query's value: {@code + n} is {@code n}, {@code - n} is {@code -n}, none is
+     * {@code 0}. Its place is the next's {@code add}.
+     */
+    static long add(Reading reading, io.descoped.dc.dsl.syntax.Next next, StepAddress at) {
+        if (next.offset() == null) {
+            return 0;
+        }
+        reading.put(at.part("add"), next.offset().span());
+        long amount = next.offset().amount().value();
+        return next.offset().minus() ? -amount : amount;
     }
 
     private Stop stop(io.descoped.dc.dsl.syntax.Stop stop, StepAddress at) {

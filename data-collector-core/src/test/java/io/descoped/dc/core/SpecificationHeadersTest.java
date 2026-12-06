@@ -49,14 +49,16 @@ class SpecificationHeadersTest {
     static final String TWO_ITEMS = """
             specification HEADERS "the specification's headers" {
               topic "headers"
-              parameter kind = "spec"
+              parameter kind   = "spec"
+              parameter token  = setting 'token'
+              parameter absent = setting 'absent'
               source "https://source.test" {
                 %s
               }
 
               get start "/start" {
-                call item(v = ${'one'})
-                call item(v = ${'two'})
+                call item(v = jq '"one"')
+                call item(v = jq '"two"')
               }
 
               get item(v) "/item/${v}" {
@@ -117,7 +119,7 @@ class SpecificationHeadersTest {
                     header accept = "application/json"
                         header x-v = "v-${kind}"
                         header x-both = "spec-${kind}"
-                        header Authorization = "Bearer ${ENV.token}\"""")).status());
+                        header Authorization = "Bearer ${token}\"""")).status());
 
             assertEquals(REQUESTS, engineCase.source().lines());
             for (String value : List.of("one", "two")) {
@@ -147,11 +149,11 @@ class SpecificationHeadersTest {
     void thatANullInASpecificationHeaderFailsBeforeTheRequest() throws Exception {
         try (EngineCase engineCase = headersCase()) {
             Ending ending = engineCase.run(TWO_ITEMS.formatted("""
-                    header Authorization = "Bearer ${ENV.token}${ENV.absent}\""""));
+                    header Authorization = "Bearer ${token}${absent}\""""));
 
             assertEquals(Status.FAILED, ending.status());
             List<String> chain = ending.causes();
-            assertEquals("EvaluationException: The expression ${ENV.absent} in the source's headers[Authorization]"
+            assertEquals("EvaluationException: The name absent in the source's headers[Authorization]"
                     + " is null: a null cannot be written into a text", chain.getLast(), chain::toString);
             assertTrue(chain.stream().noneMatch(message -> message.contains(SECRET)), chain::toString);
             assertEquals(List.of(), engineCase.source().lines());
@@ -166,8 +168,9 @@ class SpecificationHeadersTest {
             Ending ending = engineCase.run("""
                     specification HEADERS "the specification's headers" {
                       topic "headers"
+                      parameter token = setting 'token'
                       source "https://source.test" {
-                        header Authorization = "Bearer ${ENV.token}"
+                        header Authorization = "Bearer ${token}"
                       }
 
                       get start "/refused" {

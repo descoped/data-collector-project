@@ -67,7 +67,7 @@ class ModelVariablesTest {
     }
 
     @Test
-    void anExpressionInAUrl() {
+    void aNameInAUrl() {
         assertAt(START, URL, only(specification("", """
                 get start "https://source.test/%s/${missing}" {
                 }
@@ -75,7 +75,7 @@ class ModelVariablesTest {
     }
 
     @Test
-    void anExpressionInAHeader() {
+    void aNameInAHeader() {
         assertAt(START.part("headers").key("Accept").index(0), null, only(specification("", """
                 get start "https://source.test/" {
                   header Accept = "%s ${missing}"
@@ -84,7 +84,7 @@ class ModelVariablesTest {
     }
 
     @Test
-    void anExpressionInABody() {
+    void aNameInABody() {
         assertAt(START.part("body"), "value", only(specification("", """
                 post start "https://source.test/" {
                   body text "a=%s&b=${missing}"
@@ -92,8 +92,24 @@ class ModelVariablesTest {
                 """.formatted(SECRET)), "missing"));
     }
 
+    // a part of a multipart body is filled in as every value is: its value and its file name
     @Test
-    void anExpressionInTheKeyOfAStore() {
+    void aNameInAPartOfAMultipartBody() {
+        StepAddress part = START.part("body").part("parts").index(0);
+        assertAt(part.part("value"), null, only(specification("", """
+                post start "https://source.test/" {
+                  part a = "x ${missing}"
+                }
+                """), "missing"));
+        assertAt(part.part("file"), null, only(specification("", """
+                post start "https://source.test/" {
+                  part a file "${missing}.txt" = "x"
+                }
+                """), "missing"));
+    }
+
+    @Test
+    void aNameInTheKeyOfAStore() {
         assertAt(START.step("steps", 0).step("steps", 0), "key", only(specification("", """
                 get start "https://source.test/" {
                   items jq '.items[]' key jq '.id' {
@@ -104,7 +120,7 @@ class ModelVariablesTest {
     }
 
     @Test
-    void anExpressionInTheStateOfAStore() {
+    void aNameInTheStateOfAStore() {
         assertAt(START.step("steps", 0).step("steps", 0).part("state").key("kind"), null,
                 only(specification("", """
                         get start "https://source.test/" {
@@ -129,10 +145,10 @@ class ModelVariablesTest {
     }
 
     @Test
-    void anExpressionOfAnArgument() {
-        assertAt(START.step("steps", 0).part("arguments").key("id"), "expression", only(specification("", """
+    void aBindingOfAnArgument() {
+        assertAt(START.step("steps", 0).part("arguments").key("id"), "bindings", only(specification("", """
                 get start "https://source.test/" {
-                  call doc(id = jq '.id' as id | ${id + missing})
+                  call doc(id = jq '.id + $m' with { m = missing })
                 }
 
                 get doc(id) "https://source.test/${id}" {
@@ -158,7 +174,7 @@ class ModelVariablesTest {
     void theStartOfAFeed() {
         assertAt(LOOP.part("start"), "value", only(specification("", """
                 feed loop "https://source.test/items?page=${fromPage}" {
-                  start fromPage = ${never}
+                  start fromPage = "${never}"
                   items jq '.items[]' key jq '.id' {
                     store item
                   }
@@ -196,20 +212,20 @@ class ModelVariablesTest {
     // a next and a stop read the page: a name no page has is a finding
     @Test
     void aNextThatReadsAValueNoPageHas() {
-        assertAt(LOOP.part("next").part("query"), "expression", only(paged("${other}", ""), "other"));
+        assertAt(LOOP.part("next").part("query"), null, only(paged("other", ""), "other"));
     }
 
     @Test
     void aStopThatReadsAValueNoPageHas() {
-        assertAt(LOOP.part("stop").part("right"), "expression", only(paged("jq '.next'",
-                "stop when jq '.page' >= ${pages}"), "pages"));
+        assertAt(LOOP.part("stop").part("right"), null, only(paged("jq '.next'",
+                "stop when jq '.page' >= pages"), "pages"));
     }
 
     // what a page has: its paging value, the parameters, and its document
     @Test
     void aNextAndAStopOfThePagePass() {
-        assertEquals(List.of(), check(paged("jq '.next' as next | ${cast.toLong(next) + pageSize}",
-                "stop when ${fromPage} >= jq '.pages'")));
+        assertEquals(List.of(), check(paged("jq '.next + $s' with { s = pageSize } + 1",
+                "stop when fromPage >= jq '.pages'")));
     }
 
     // a feed as the start function, its next and its stop as the blanks say
@@ -321,9 +337,9 @@ class ModelVariablesTest {
     // is the function it calls
     @Test
     void aProcessStepOpensOnlyItsOwnFunction() {
-        assertAt(START.step("steps", 0).part("arguments").key("id"), "expression", only(specification("", """
+        assertAt(START.step("steps", 0).part("arguments").key("id"), null, only(specification("", """
                 get start "https://source.test/" {
-                  call doc(id = ${missing})
+                  call doc(id = missing)
                   process "made"
                 }
 
@@ -409,7 +425,7 @@ class ModelVariablesTest {
     void aParameterOfTheSpecification() {
         Diagnostic diagnostic = only(specification("""
                 parameter later = "1"
-                parameter first = ${later + nowhere}
+                parameter first = "${later}${nowhere}"
                 """, """
                 get start "https://source.test/${first}" {
                 }
@@ -417,7 +433,7 @@ class ModelVariablesTest {
         assertNull(diagnostic.address());
         assertEquals("parameters[first]", diagnostic.field());
         Diagnostic after = only(specification("""
-                parameter early = ${late}
+                parameter early = "${late}"
                 parameter late = "1"
                 """, """
                 get start "https://source.test/${early}" {
@@ -429,7 +445,7 @@ class ModelVariablesTest {
     // a parameter a task gives is a value: its default is not read
     @Test
     void aParameterATaskGivesIsNotRead() {
-        String text = specification("parameter replaced = ${nowhere}", """
+        String text = specification("parameter replaced = \"${nowhere}\"", """
                 get start "https://source.test/${replaced}" {
                 }
                 """);
@@ -461,30 +477,13 @@ class ModelVariablesTest {
                 typed.stream().map(Diagnostic::field).collect(Collectors.toSet()));
     }
 
-    // a null-guarded read: what the engine evaluates without failing is not a finding, what it fails on is
+    // a setting is read from the configuration, not a name: a parameter whose default is one is set
     @Test
-    void aNullGuardedRead() {
-        assertEquals(List.of(), check(specification("", """
-                get start "https://source.test/${missing ?? 'none'}/${other ? 1 : 2}" {
-                }
-                """)));
-        assertAt(START, URL, only(specification("", """
-                get start "https://source.test/${empty(missing) ? 'none' : missing}" {
-                }
-                """), "missing"));
-        assertAt(START, URL, only(specification("", """
-                get start "https://source.test/${missing == null ? 'none' : missing}" {
-                }
-                """), "missing"));
-    }
-
-    // ENV and the functions are bound, not variables
-    @Test
-    void theBoundNamesAreNotVariables() {
+    void aSettingIsNotAVariable() {
         assertEquals(List.of(), check(specification("""
-                parameter start = ${cast.toLong('0') + 1}
+                parameter start = setting 'a.b'
                 """, """
-                get start "https://source.test/${ENV.'a.b'}/${convert.utcDateToEpoc('2020-01-01T00:00:00Z')}/${start}" {
+                get start "https://source.test/${start}" {
                 }
                 """)));
     }
@@ -496,10 +495,10 @@ class ModelVariablesTest {
                 parameter clientId = "client"
                 identity grant jwt {
                   bundle   "bundle"
-                  issuer   ${clientId}
+                  issuer   "${clientId}"
                   audience "https://audience.test/"
                   scope    "scope"
-                  ttl      ${ttl}
+                  ttl      "${ttl}"
                 }
                 """, """
                 post start "https://source.test/token" {

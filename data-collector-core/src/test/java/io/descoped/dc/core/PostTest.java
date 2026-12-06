@@ -39,9 +39,11 @@ public class PostTest {
                     specification AUTHORIZE "Authorize" {
                       topic "topic"
                       parameter nextPosition = "1"
+                      parameter username     = setting 'ns_username'
+                      parameter password     = setting 'ns_password'
 
                       post authorize "https://source.test/api/authorize" {
-                        body form "grant_type=password&user=${ENV.ns_username}&password=${ENV.ns_password}"
+                        body form "grant_type=password&user=${username}&password=${password}"
                         accept 200..299
                         call loop(accessToken = jq '.access_token')
                       }
@@ -49,7 +51,7 @@ public class PostTest {
                       feed loop(accessToken) "https://source.test/api/events?position=${fromPosition}&pageSize=0" {
                         header Accept = "application/xml"
                         header Authorization = "Bearer ${accessToken}"
-                        start fromPosition = ${nextPosition}
+                        start fromPosition = "${nextPosition}"
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry
                         }

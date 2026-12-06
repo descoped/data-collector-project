@@ -100,7 +100,7 @@ class RunHealthPinsTest {
 
                       feed loop "https://source.test/events?position=${position}&pageSize=1" {
                         accept 200..299
-                        start position = ${first}
+                        start position = "${first}"
                         next position = jq '.next'
                       }
                     }

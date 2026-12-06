@@ -32,7 +32,9 @@ SpecificationFile 0-505 1:1
         url StringLiteral 206-300 9:21 written="\"/api/declaration/declaration-clearance-feed/atom?marker=${marker}&limit=25&direction=forward\""
           parts
             TextPart 207-263 9:22 written="/api/declaration/declaration-clearance-feed/atom?marker=" text="/api/declaration/declaration-clearance-feed/atom?marker="
-            Expression 263-272 9:78 written="${marker}" source="marker"
+            Placeholder 263-272 9:78 written="${marker}"
+              name Name 265-271 9:80 text="marker" written="marker"
+              call null
             TextPart 272-299 9:87 written="&limit=25&direction=forward" text="&limit=25&direction=forward"
         lines []
         paging
@@ -51,12 +53,11 @@ SpecificationFile 0-505 1:1
                   language Name 425-430 14:19 text="xpath" written="xpath"
                   text RawLiteral 431-466 14:25 written="'/feed/link[@rel=\"previous\"]/@href'" text="/feed/link[@rel=\"previous\"]/@href"
                   bindings []
-                  as null
                 LanguageTerm 469-498 14:63
                   language Name 469-474 14:63 text="regex" written="regex"
                   text RawLiteral 475-498 14:69 written="'(?<=[?&]marker=)[^&]*'" text="(?<=[?&]marker=)[^&]*"
                   bindings []
-                  as null
+            offset null
         steps
           Items 333-406 11:5
             split Query 339-358 11:11
@@ -65,14 +66,12 @@ SpecificationFile 0-505 1:1
                   language Name 339-344 11:11 text="xpath" written="xpath"
                   text RawLiteral 345-358 11:17 written="'/feed/entry'" text="/feed/entry"
                   bindings []
-                  as null
             key Query 363-380 11:35
               terms
                 LanguageTerm 363-380 11:35
                   language Name 363-368 11:35 text="xpath" written="xpath"
                   text RawLiteral 369-380 11:41 written="'/entry/id'" text="/entry/id"
                   bindings []
-                  as null
             variables []
             steps
               Store 389-400 12:7

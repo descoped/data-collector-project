@@ -14,15 +14,15 @@ import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
-import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.Expression;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
@@ -39,12 +39,15 @@ import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.Offset;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
@@ -53,6 +56,7 @@ import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Sign;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.SourceLine;
@@ -144,7 +148,7 @@ final class Parser {
 
     private static final String A_FUNCTION = "a function (get, post, put, delete, feed)";
     private static final String A_STEP = "a step (call, items, each, store, process)";
-    private static final String A_VALUE = "a value (a string, ${...}, a whole number, true or false)";
+    private static final String A_VALUE = "a value (a string, a whole number, true, false, setting '...' or a call)";
     private static final String TRUE = "true";
     private static final String FALSE = "false";
     private static final String OR_CLOSE = " or '}'";
@@ -155,7 +159,8 @@ final class Parser {
     private static final String A_VARIABLE_AFTER = "a variable after '";
     private static final String THE_SPECIFICATION = "the specification";
     private static final String THE_LOGIN_REQUEST = "the request of the login";
-    private static final String A_URL = "the URL (a string, ${...}, a whole number, true or false)";
+    private static final String A_URL = "the URL (a string, a whole number, true, false, setting '...' or a call)";
+    private static final String SETTING = "setting";
     // the stages of the lines of a feed, in the order the grammar gives them
     private static final int REQUEST_LINES_STAGE = 0;
     private static final int START_STAGE = 1;
@@ -333,7 +338,6 @@ final class Parser {
             case DURATION -> "the duration " + Reporter.shown(token.text());
             case STRING -> "a string";
             case RAW -> "a query literal";
-            case EXPRESSION -> "an expression";
             case END -> "the end of the file";
             default -> "'" + token.text() + "'";
         };
@@ -494,8 +498,8 @@ final class Parser {
             return false;
         }
         Token second = peekSecond();
-        return second.is(Kind.STRING) || second.is(Kind.EXPRESSION) || second.is(Kind.NUMBER)
-                || second.isWord(TRUE) || second.isWord(FALSE);
+        return second.is(Kind.STRING) || second.is(Kind.NUMBER) || second.isWord(TRUE) || second.isWord(FALSE)
+                || second.isWord(SETTING);
     }
 
     private static String named(String kind, Name name) {
@@ -736,7 +740,7 @@ final class Parser {
             Value url = null;
             Token open;
             try {
-                url = value("the URL (a string, ${...}, a whole number, true or false) after '" + first.text() + "'");
+                url = value(A_URL + " after '" + first.text() + "'");
                 open = openBlock(TO_OPEN + "request");
             } catch (Failure failure) {
                 open = skipToOpen(failure);
@@ -858,7 +862,8 @@ final class Parser {
             }
             BodyEncoding encoding = advance().text().equals("form") ? BodyEncoding.FORM : BodyEncoding.TEXT;
             Sign sign = null;
-            if (isWord("sign")) {
+            // 'sign' and a '.' is a call of a function of the provider sign, not the signing of the body
+            if (isWord("sign") && !peekSecond().is(Kind.DOT)) {
                 Token signWord = advance();
                 Name identity = name("the name of an identity after 'sign'");
                 expectWord("as", "after the name of the identity");
@@ -876,7 +881,7 @@ final class Parser {
             Value file = null;
             if (isWord("file")) {
                 advance();
-                file = value("the name of the file (a string, ${...}, a whole number, true or false) after 'file'");
+                file = value("the name of the file (" + A_VALUE.substring("a value (".length()) + " after 'file'");
             }
             expect(Kind.EQUALS, file == null ? EQUALS_AFTER + "part" : "'=' after the name of the file");
             Value value = value(A_VALUE + AFTER_EQUALS);
@@ -1006,13 +1011,14 @@ final class Parser {
         return statement((sink, first) -> {
             Name name = name("the name of the paging value after 'start'");
             expect(Kind.EQUALS, EQUALS_AFTER + "paging value");
-            if (isWord("get")) {
+            // 'get' and a '.' is a call of a function of the provider get, not a request
+            if (isWord("get") && !peekSecond().is(Kind.DOT)) {
                 advance();
                 Value url = value(A_URL + " after 'get'");
                 Query query = query("the URL of the start");
                 return new Start(span(first), sink.trivia(), name, null, url, query);
             }
-            Value value = value("a value (a string, ${...}, a whole number, true or false) or get after '='");
+            Value value = value(A_VALUE + " or get after '='");
             return new Start(span(first), sink.trivia(), name, value, null, null);
         });
     }
@@ -1161,10 +1167,12 @@ final class Parser {
         return statement((sink, first) -> {
             Name name = null;
             Value value = null;
-            if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE)) {
+            if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE) && !(isWord(SETTING) && peekSecond().is(Kind.RAW))
+                    && !peekSecond().is(Kind.DOT)) {
                 name = name("a content key");
             } else {
-                value = value("a content key (a name, a string, ${...} or a whole number) after 'store'");
+                value = value("a content key (a name, a string, a whole number, setting '...' or a call) after"
+                        + " 'store'");
             }
             State state = isWord("with") ? state(sink) : null;
             return new Store(span(first), sink.trivia(), name, value, state);
@@ -1203,7 +1211,18 @@ final class Parser {
             Name name = name("the name of the value after 'next'");
             expect(Kind.EQUALS, EQUALS_AFTER + "value");
             Query query = query(EQUALS_SIGN);
-            return new Next(span(first), sink.trivia(), name, query);
+            Offset offset = null;
+            if (is(Kind.PLUS) || is(Kind.MINUS)) {
+                Token sign = advance();
+                if (is(Kind.NUMBER) && peek().text().startsWith("-")) {
+                    throw fail("a whole number of 0 or more after '" + sign.text() + "'");
+                }
+                IntegerLiteral amount = number("a whole number after '" + sign.text() + "'");
+                offset = new Offset(span(sign), sign.is(Kind.MINUS), amount);
+            } else if (is(Kind.NUMBER) && peek().text().startsWith("-")) {
+                throw fail("'+' or '-', a space and a whole number after the query");
+            }
+            return new Next(span(first), sink.trivia(), name, query, offset);
         });
     }
 
@@ -1227,6 +1246,11 @@ final class Parser {
 
     private Query query(String after) {
         Token first = peek();
+        if (first.is(Kind.NUMBER) || first.isWord(TRUE) || first.isWord(FALSE)) {
+            // a whole number or a boolean is a query of its own, which gives itself
+            Value literal = value(after);
+            return new Query(span(first), List.of(new LiteralTerm(span(first), literal)));
+        }
         List<Term> terms = new ArrayList<>();
         terms.add(term(after));
         while (is(Kind.PIPE)) {
@@ -1240,33 +1264,27 @@ final class Parser {
         Token first = peek();
         if (isWordIn(KEYWORD_TERMS)) {
             advance();
-            Name as = as();
             return switch (first.text()) {
-                case "body" -> new BodyTerm(span(first), as);
-                case "json-items" -> new JsonItemsTerm(span(first), as);
-                default -> new XmlItemsTerm(span(first), as);
+                case "body" -> new BodyTerm(span(first));
+                case "json-items" -> new JsonItemsTerm(span(first));
+                default -> new XmlItemsTerm(span(first));
             };
-        }
-        if (first.is(Kind.EXPRESSION)) {
-            advance();
-            Name as = as();
-            return new ExpressionTerm(span(first), (Expression) first.value(), as);
         }
         if (first.is(Kind.WORD) && peekSecond().is(Kind.RAW)) {
             return languageTerm(first);
         }
-        if (first.is(Kind.WORD) && !NOT_A_NAME_TERM.contains(first.text())) {
-            Name name = nameOf(advance());
-            Name as = as();
-            return new NameTerm(span(first), name, as);
+        if (first.is(Kind.WORD) && !NOT_A_NAME_TERM.contains(first.text()) && !first.isWord(TRUE)
+                && !first.isWord(FALSE)) {
+            return new NameTerm(span(first), nameOf(advance()));
         }
         throw fail("a query after " + after + " (jq '...', xpath '...', regex '...', body, json-items, xml-items,"
-                + " ${...} or a name)");
+                + " a name, a whole number, true or false)");
     }
 
     // whether a word is read alone in a query as a name: not a keyword term, and not a word that starts a statement
     static boolean isNameTerm(String word) {
-        return !KEYWORD_TERMS.contains(word) && !NOT_A_NAME_TERM.contains(word);
+        return !KEYWORD_TERMS.contains(word) && !NOT_A_NAME_TERM.contains(word) && !TRUE.equals(word)
+                && !FALSE.equals(word);
     }
 
     private LanguageTerm languageTerm(Token first) {
@@ -1283,8 +1301,7 @@ final class Parser {
             }
             expect(Kind.CLOSE_BRACE, "',' or '}' after a binding");
         }
-        Name as = as();
-        return new LanguageTerm(span(first), language, text, bindings, as);
+        return new LanguageTerm(span(first), language, text, bindings);
     }
 
     private Binding binding(String expected) {
@@ -1296,14 +1313,6 @@ final class Parser {
             variable = name("a variable after '='");
         }
         return new Binding(span(first), name, variable);
-    }
-
-    private Name as() {
-        if (!isWord("as")) {
-            return null;
-        }
-        advance();
-        return name("a name after 'as'");
     }
 
     // ---- leaves
@@ -1322,25 +1331,25 @@ final class Parser {
     }
 
     /**
-     * A name written as a string: plain text, which holds no expression, is not empty and holds no control character.
-     * Its text is the text of the string, each expression in it as written.
+     * A name written as a string: plain text, which holds no placeholder, is not empty and holds no control character.
+     * Its text is the text of the string, each placeholder in it as written.
      */
     private Name stringName(Token token) {
         StringLiteral string = (StringLiteral) token.value();
         StringBuilder text = new StringBuilder();
-        boolean expression = false;
+        boolean placeholder = false;
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> text.append(textPart.text());
-                case Expression written -> {
-                    expression = true;
+                case Placeholder written -> {
+                    placeholder = true;
                     text.append(written.written());
                 }
             }
         }
-        if (expression) {
-            report(SyntaxCodes.EXPRESSION_IN_NAME, token, "a name written as a string is plain text and cannot hold"
-                    + " an expression: write a $ before { as \\$");
+        if (placeholder) {
+            report(SyntaxCodes.PLACEHOLDER_IN_NAME, token, "a name written as a string is plain text and cannot hold"
+                    + " a ${name}: write a $ before { as \\$");
         } else if (!Tokens.isStringName(text.toString())) {
             report(SyntaxCodes.INVALID_NAME, token, text.isEmpty() ? "a name written as a string cannot be empty"
                     : "a name written as a string cannot hold a control character, also not as an escape");
@@ -1356,16 +1365,67 @@ final class Parser {
         return (StringLiteral) expect(Kind.STRING, expected).value();
     }
 
-    // a string, an expression, a whole number, or true or false
+    // a string, a whole number, true or false, a setting, or a call of a function
     private Value value(String expected) {
-        if (is(Kind.STRING) || is(Kind.EXPRESSION) || is(Kind.NUMBER)) {
+        if (is(Kind.STRING) || is(Kind.NUMBER)) {
             return (Value) advance().value();
         }
         if (isWord(TRUE) || isWord(FALSE)) {
             Token word = advance();
             return new BooleanLiteral(word.span(), TRUE.equals(word.text()));
         }
+        if (isWord(SETTING) && peekSecond().is(Kind.RAW)) {
+            return setting();
+        }
+        if (is(Kind.WORD) && peekSecond().is(Kind.DOT)) {
+            return callValue();
+        }
         throw fail(expected);
+    }
+
+    private SettingValue setting() {
+        Token word = advance();
+        RawLiteral name = (RawLiteral) advance().value();
+        return new SettingValue(span(word), name);
+    }
+
+    // provider.function(argument, ...): each argument a name, a raw literal, a whole number, true, false or a setting
+    private CallValue callValue() {
+        Token first = peek();
+        Name provider = nameOf(advance());
+        advance();
+        Name function = name("the name of the function after '" + provider.text() + ".'");
+        expect(Kind.OPEN_PAREN, "'(' after the name of the function");
+        List<CallArgument> arguments = new ArrayList<>();
+        if (!is(Kind.CLOSE_PAREN)) {
+            arguments.add(callArgument());
+            while (is(Kind.COMMA)) {
+                advance();
+                arguments.add(callArgument());
+            }
+        }
+        expect(Kind.CLOSE_PAREN, "',' or ')' after an argument of the call");
+        return new CallValue(span(first), provider, function, arguments);
+    }
+
+    private CallArgument callArgument() {
+        if (is(Kind.RAW)) {
+            return (RawLiteral) advance().value();
+        }
+        if (is(Kind.NUMBER)) {
+            return (IntegerLiteral) advance().value();
+        }
+        if (isWord(TRUE) || isWord(FALSE)) {
+            Token word = advance();
+            return new BooleanLiteral(word.span(), TRUE.equals(word.text()));
+        }
+        if (isWord(SETTING) && peekSecond().is(Kind.RAW)) {
+            return setting();
+        }
+        if (is(Kind.WORD)) {
+            return nameOf(advance());
+        }
+        throw fail("an argument of the call (a name, '...', a whole number, true, false or setting '...')");
     }
 
     private static Set<String> union(Set<String> first, Set<String> second) {

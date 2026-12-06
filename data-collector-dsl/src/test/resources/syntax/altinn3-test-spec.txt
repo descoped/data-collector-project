@@ -1,5 +1,5 @@
-SpecificationFile 0-1889 1:1
-  specification Specification 0-1888 1:1
+SpecificationFile 0-1896 1:1
+  specification Specification 0-1895 1:1
     id Name 14-25 1:15 text="ALTINN-TEST" written="ALTINN-TEST"
     name StringLiteral 26-36 1:27 written="\"Altinn 3\""
       parts
@@ -9,243 +9,266 @@ SpecificationFile 0-1889 1:1
         topic StringLiteral 47-60 2:9 written="\"altinn-test\""
           parts
             TextPart 48-59 2:10 written="altinn-test" text="altinn-test"
-      Parameter 63-106 3:3
+      Parameter 63-107 3:3
         name Name 73-78 3:13 text="appId" written="appId"
-        value Expression 81-106 3:21 written="${ENV.'ssb.altinn.appId'}" source="ENV.'ssb.altinn.appId'"
-      Source 110-150 5:3
+        value SettingValue 81-107 3:21
+          name RawLiteral 89-107 3:29 written="'ssb.altinn.appId'" text="ssb.altinn.appId"
+      Source 111-151 5:3
         trivia blankLines=1
-        url StringLiteral 117-150 5:10 written="\"https://platform.tt02.altinn.no\""
+        url StringLiteral 118-151 5:10 written="\"https://platform.tt02.altinn.no\""
           parts
-            TextPart 118-149 5:11 written="https://platform.tt02.altinn.no" text="https://platform.tt02.altinn.no"
+            TextPart 119-150 5:11 written="https://platform.tt02.altinn.no" text="https://platform.tt02.altinn.no"
         lines []
         close null
-      Identity 154-509 7:3
+      Identity 155-512 7:3
         trivia blankLines=1
-        name Name 163-175 7:12 text="maskinporten" written="maskinporten"
+        name Name 164-176 7:12 text="maskinporten" written="maskinporten"
         lines
-          Bundle 186-211 8:5
-            bundle StringLiteral 195-211 8:14 written="\"ssb-test-certs\""
+          Bundle 187-212 8:5
+            bundle StringLiteral 196-212 8:14 written="\"ssb-test-certs\""
               parts
-                TextPart 196-210 8:15 written="ssb-test-certs" text="ssb-test-certs"
-          Issuer 216-255 9:5
-            value Expression 225-255 9:14 written="${ENV.'maskinporten.clientId'}" source="ENV.'maskinporten.clientId'"
-          Audience 260-300 10:5
-            value StringLiteral 269-300 10:14 written="\"https://ver2.maskinporten.no/\""
+                TextPart 197-211 8:15 written="ssb-test-certs" text="ssb-test-certs"
+          Issuer 217-257 9:5
+            value SettingValue 226-257 9:14
+              name RawLiteral 234-257 9:22 written="'maskinporten.clientId'" text="maskinporten.clientId"
+          Audience 262-302 10:5
+            value StringLiteral 271-302 10:14 written="\"https://ver2.maskinporten.no/\""
               parts
-                TextPart 270-299 10:15 written="https://ver2.maskinporten.no/" text="https://ver2.maskinporten.no/"
-          Scope 305-386 11:5
-            value StringLiteral 314-386 11:14 written="\"altinn:serviceowner/instances.read altinn:serviceowner/instances.write\""
+                TextPart 272-301 10:15 written="https://ver2.maskinporten.no/" text="https://ver2.maskinporten.no/"
+          Scope 307-388 11:5
+            value StringLiteral 316-388 11:14 written="\"altinn:serviceowner/instances.read altinn:serviceowner/instances.write\""
               parts
-                TextPart 315-385 11:15 written="altinn:serviceowner/instances.read altinn:serviceowner/instances.write" text="altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-          TimeToLive 391-441 12:5
-            value Expression 400-441 12:14 written="${ENV.'maskinporten.jwtGrant.expiration'}" source="ENV.'maskinporten.jwtGrant.expiration'"
-          Claim 446-505 13:5
-            name Name 452-460 13:11 text="resource" written="resource"
-            value StringLiteral 463-505 13:22 written="\"https://tt02.altinn.no/maskinporten-api/\""
+                TextPart 317-387 11:15 written="altinn:serviceowner/instances.read altinn:serviceowner/instances.write" text="altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+          TimeToLive 393-444 12:5
+            value SettingValue 402-444 12:14
+              name RawLiteral 410-444 12:22 written="'maskinporten.jwtGrant.expiration'" text="maskinporten.jwtGrant.expiration"
+          Claim 449-508 13:5
+            name Name 455-463 13:11 text="resource" written="resource"
+            value StringLiteral 466-508 13:22 written="\"https://tt02.altinn.no/maskinporten-api/\""
               parts
-                TextPart 464-504 13:23 written="https://tt02.altinn.no/maskinporten-api/" text="https://tt02.altinn.no/maskinporten-api/"
-      Auth 513-1071 16:3
+                TextPart 467-507 13:23 written="https://tt02.altinn.no/maskinporten-api/" text="https://tt02.altinn.no/maskinporten-api/"
+      Auth 516-1074 16:3
         trivia blankLines=1
-        name Name 518-524 16:8 text="altinn" written="altinn"
+        name Name 521-527 16:8 text="altinn" written="altinn"
         requests
-          AuthRequest 531-823 17:5 method=POST
-            url StringLiteral 536-585 17:10 written="\"https://ver2.maskinporten.no/token/api/v1/token\""
+          AuthRequest 534-826 17:5 method=POST
+            url StringLiteral 539-588 17:10 written="\"https://ver2.maskinporten.no/token/api/v1/token\""
               parts
-                TextPart 537-584 17:11 written="https://ver2.maskinporten.no/token/api/v1/token" text="https://ver2.maskinporten.no/token/api/v1/token"
+                TextPart 540-587 17:11 written="https://ver2.maskinporten.no/token/api/v1/token" text="https://ver2.maskinporten.no/token/api/v1/token"
             lines
-              Body 594-722 18:7 encoding=FORM
-                sign Sign 604-634 18:17
-                  identity Name 609-621 18:22 text="maskinporten" written="maskinporten"
-                  variable Name 625-634 18:38 text="JWT_GRANT" written="JWT_GRANT"
-                value StringLiteral 643-722 19:9 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
+              Body 597-725 18:7 encoding=FORM
+                sign Sign 607-637 18:17
+                  identity Name 612-624 18:22 text="maskinporten" written="maskinporten"
+                  variable Name 628-637 18:38 text="JWT_GRANT" written="JWT_GRANT"
+                value StringLiteral 646-725 19:9 written="\"grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}\""
                   parts
-                    TextPart 644-709 19:10 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
-                    Expression 709-721 19:75 written="${JWT_GRANT}" source="JWT_GRANT"
+                    TextPart 647-712 19:10 written="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" text="grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion="
+                    Placeholder 712-724 19:75 written="${JWT_GRANT}"
+                      name Name 714-723 19:77 text="JWT_GRANT" written="JWT_GRANT"
+                      call null
             steps
-              Next 729-772 20:7
-                name Name 734-751 20:12 text="maskinportenToken" written="maskinportenToken"
-                query Query 754-772 20:32
+              Next 732-775 20:7
+                name Name 737-754 20:12 text="maskinportenToken" written="maskinportenToken"
+                query Query 757-775 20:32
                   terms
-                    LanguageTerm 754-772 20:32
-                      language Name 754-756 20:32 text="jq" written="jq"
-                      text RawLiteral 757-772 20:35 written="'.access_token'" text=".access_token"
+                    LanguageTerm 757-775 20:32
+                      language Name 757-759 20:32 text="jq" written="jq"
+                      text RawLiteral 760-775 20:35 written="'.access_token'" text=".access_token"
                       bindings []
-                      as null
-              Expires 779-817 21:7
-                seconds Query 793-809 21:21
+                offset null
+              Expires 782-820 21:7
+                seconds Query 796-812 21:21
                   terms
-                    LanguageTerm 793-809 21:21
-                      language Name 793-795 21:21 text="jq" written="jq"
-                      text RawLiteral 796-809 21:24 written="'.expires_in'" text=".expires_in"
+                    LanguageTerm 796-812 21:21
+                      language Name 796-798 21:21 text="jq" written="jq"
+                      text RawLiteral 799-812 21:24 written="'.expires_in'" text=".expires_in"
                       bindings []
-                      as null
-          AuthRequest 828-1016 23:5 method=GET
-            url StringLiteral 832-878 23:9 written="\"/authentication/api/v1/exchange/maskinporten\""
+          AuthRequest 831-1019 23:5 method=GET
+            url StringLiteral 835-881 23:9 written="\"/authentication/api/v1/exchange/maskinporten\""
               parts
-                TextPart 833-877 23:10 written="/authentication/api/v1/exchange/maskinporten" text="/authentication/api/v1/exchange/maskinporten"
+                TextPart 836-880 23:10 written="/authentication/api/v1/exchange/maskinporten" text="/authentication/api/v1/exchange/maskinporten"
             lines
-              HeaderLine 887-921 24:7
-                name Name 894-906 24:14 text="Content-Type" written="Content-Type"
-                value StringLiteral 909-921 24:29 written="\"plain/text\""
+              HeaderLine 890-924 24:7
+                name Name 897-909 24:14 text="Content-Type" written="Content-Type"
+                value StringLiteral 912-924 24:29 written="\"plain/text\""
                   parts
-                    TextPart 910-920 24:30 written="plain/text" text="plain/text"
-              HeaderLine 928-980 25:7
-                name Name 935-948 25:14 text="Authorization" written="Authorization"
-                value StringLiteral 951-980 25:30 written="\"Bearer ${maskinportenToken}\""
+                    TextPart 913-923 24:30 written="plain/text" text="plain/text"
+              HeaderLine 931-983 25:7
+                name Name 938-951 25:14 text="Authorization" written="Authorization"
+                value StringLiteral 954-983 25:30 written="\"Bearer ${maskinportenToken}\""
                   parts
-                    TextPart 952-959 25:31 written="Bearer " text="Bearer "
-                    Expression 959-979 25:38 written="${maskinportenToken}" source="maskinportenToken"
+                    TextPart 955-962 25:31 written="Bearer " text="Bearer "
+                    Placeholder 962-982 25:38 written="${maskinportenToken}"
+                      name Name 964-981 25:40 text="maskinportenToken" written="maskinportenToken"
+                      call null
             steps
-              Next 987-1010 26:7
-                name Name 992-1003 26:12 text="altinnToken" written="altinnToken"
-                query Query 1006-1010 26:26
+              Next 990-1013 26:7
+                name Name 995-1006 26:12 text="altinnToken" written="altinnToken"
+                query Query 1009-1013 26:26
                   terms
-                    BodyTerm 1006-1010 26:26
-                      as null
+                    BodyTerm 1009-1013 26:26
+                offset null
         headers
-          HeaderLine 1021-1067 28:5
-            name Name 1028-1041 28:12 text="Authorization" written="Authorization"
-            value StringLiteral 1044-1067 28:28 written="\"Bearer ${altinnToken}\""
+          HeaderLine 1024-1070 28:5
+            name Name 1031-1044 28:12 text="Authorization" written="Authorization"
+            value StringLiteral 1047-1070 28:28 written="\"Bearer ${altinnToken}\""
               parts
-                TextPart 1045-1052 28:29 written="Bearer " text="Bearer "
-                Expression 1052-1066 28:36 written="${altinnToken}" source="altinnToken"
+                TextPart 1048-1055 28:29 written="Bearer " text="Bearer "
+                Placeholder 1055-1069 28:36 written="${altinnToken}"
+                  name Name 1057-1068 28:38 text="altinnToken" written="altinnToken"
+                  call null
     functions
-      Request 1075-1647 31:3 method=GET
+      Request 1078-1654 31:3 method=GET
         trivia blankLines=1
-        name Name 1079-1083 31:7 text="page" written="page"
+        name Name 1082-1086 31:7 text="page" written="page"
         parameters []
-        url StringLiteral 1084-1134 31:12 written="\"/storage/api/v1/instances?org=ssb&appId=${appId}\""
+        url StringLiteral 1087-1137 31:12 written="\"/storage/api/v1/instances?org=ssb&appId=${appId}\""
           parts
-            TextPart 1085-1125 31:13 written="/storage/api/v1/instances?org=ssb&appId=" text="/storage/api/v1/instances?org=ssb&appId="
-            Expression 1125-1133 31:53 written="${appId}" source="appId"
+            TextPart 1088-1128 31:13 written="/storage/api/v1/instances?org=ssb&appId=" text="/storage/api/v1/instances?org=ssb&appId="
+            Placeholder 1128-1136 31:53 written="${appId}"
+              name Name 1130-1135 31:55 text="appId" written="appId"
+              call null
         lines
-          RequestAuth 1141-1152 32:5
-            name Name 1146-1152 32:10 text="altinn" written="altinn"
+          RequestAuth 1144-1155 32:5
+            name Name 1149-1155 32:10 text="altinn" written="altinn"
         steps
-          Items 1157-1643 33:5
-            split Query 1163-1180 33:11
+          Items 1160-1650 33:5
+            split Query 1166-1183 33:11
               terms
-                LanguageTerm 1163-1180 33:11
-                  language Name 1163-1165 33:11 text="jq" written="jq"
-                  text RawLiteral 1166-1180 33:14 written="'.instances[]'" text=".instances[]"
+                LanguageTerm 1166-1183 33:11
+                  language Name 1166-1168 33:11 text="jq" written="jq"
+                  text RawLiteral 1169-1183 33:14 written="'.instances[]'" text=".instances[]"
                   bindings []
-                  as null
-            key Query 1185-1213 33:33
+            key Query 1188-1216 33:33
               terms
-                LanguageTerm 1185-1193 33:33
-                  language Name 1185-1187 33:33 text="jq" written="jq"
-                  text RawLiteral 1188-1193 33:36 written="'.id'" text=".id"
+                LanguageTerm 1188-1196 33:33
+                  language Name 1188-1190 33:33 text="jq" written="jq"
+                  text RawLiteral 1191-1196 33:36 written="'.id'" text=".id"
                   bindings []
-                  as null
-                LanguageTerm 1196-1213 33:44
-                  language Name 1196-1201 33:44 text="regex" written="regex"
-                  text RawLiteral 1202-1213 33:50 written="'([^\\/]+$)'" text="([^\\/]+$)"
+                LanguageTerm 1199-1216 33:44
+                  language Name 1199-1204 33:44 text="regex" written="regex"
+                  text RawLiteral 1205-1216 33:50 written="'([^\\/]+$)'" text="([^\\/]+$)"
                   bindings []
-                  as null
             variables
-              ItemVariable 1222-1268 34:7
-                name Name 1226-1238 34:11 text="ownerPartyId" written="ownerPartyId"
-                query Query 1241-1268 34:26
+              ItemVariable 1225-1271 34:7
+                name Name 1229-1241 34:11 text="ownerPartyId" written="ownerPartyId"
+                query Query 1244-1271 34:26
                   terms
-                    LanguageTerm 1241-1268 34:26
-                      language Name 1241-1243 34:26 text="jq" written="jq"
-                      text RawLiteral 1244-1268 34:29 written="'.instanceOwner.partyId'" text=".instanceOwner.partyId"
+                    LanguageTerm 1244-1271 34:26
+                      language Name 1244-1246 34:26 text="jq" written="jq"
+                      text RawLiteral 1247-1271 34:29 written="'.instanceOwner.partyId'" text=".instanceOwner.partyId"
                       bindings []
-                      as null
             steps
-              Store 1275-1473 35:7
-                name Name 1281-1286 35:13 text="entry" written="entry"
+              Store 1278-1480 35:7
+                name Name 1284-1289 35:13 text="entry" written="entry"
                 value null
-                state State 1287-1473 35:19
+                state State 1290-1480 35:19
                   entries
-                    StateEntry 1302-1332 36:9
-                      name Name 1302-1314 36:9 text="ownerPartyId" written="ownerPartyId"
-                      value Expression 1317-1332 36:24 written="${ownerPartyId}" source="ownerPartyId"
-                    StateEntry 1341-1362 37:9
-                      name Name 1341-1353 37:9 text="instanceGuid" written="instanceGuid"
-                      value Expression 1356-1362 37:24 written="${key}" source="key"
-                    StateEntry 1371-1465 38:9
-                      name Name 1371-1377 38:9 text="ackURL" written="ackURL"
-                      value StringLiteral 1380-1465 38:18 written="\"https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}\""
+                    StateEntry 1305-1337 36:9
+                      name Name 1305-1317 36:9 text="ownerPartyId" written="ownerPartyId"
+                      value StringLiteral 1320-1337 36:24 written="\"${ownerPartyId}\""
                         parts
-                          TextPart 1381-1442 38:19 written="https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/" text="https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/"
-                          Expression 1442-1457 38:80 written="${ownerPartyId}" source="ownerPartyId"
-                          TextPart 1457-1458 38:95 written="/" text="/"
-                          Expression 1458-1464 38:96 written="${key}" source="key"
-              Each 1480-1637 40:7
-                query Query 1485-1497 40:12
+                          Placeholder 1321-1336 36:25 written="${ownerPartyId}"
+                            name Name 1323-1335 36:27 text="ownerPartyId" written="ownerPartyId"
+                            call null
+                    StateEntry 1346-1369 37:9
+                      name Name 1346-1358 37:9 text="instanceGuid" written="instanceGuid"
+                      value StringLiteral 1361-1369 37:24 written="\"${key}\""
+                        parts
+                          Placeholder 1362-1368 37:25 written="${key}"
+                            name Name 1364-1367 37:27 text="key" written="key"
+                            call null
+                    StateEntry 1378-1472 38:9
+                      name Name 1378-1384 38:9 text="ackURL" written="ackURL"
+                      value StringLiteral 1387-1472 38:18 written="\"https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}\""
+                        parts
+                          TextPart 1388-1449 38:19 written="https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/" text="https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/"
+                          Placeholder 1449-1464 38:80 written="${ownerPartyId}"
+                            name Name 1451-1463 38:82 text="ownerPartyId" written="ownerPartyId"
+                            call null
+                          TextPart 1464-1465 38:95 written="/" text="/"
+                          Placeholder 1465-1471 38:96 written="${key}"
+                            name Name 1467-1470 38:98 text="key" written="key"
+                            call null
+              Each 1487-1644 40:7
+                query Query 1492-1504 40:12
                   terms
-                    LanguageTerm 1485-1497 40:12
-                      language Name 1485-1487 40:12 text="jq" written="jq"
-                      text RawLiteral 1488-1497 40:15 written="'.data[]'" text=".data[]"
+                    LanguageTerm 1492-1504 40:12
+                      language Name 1492-1494 40:12 text="jq" written="jq"
+                      text RawLiteral 1495-1504 40:15 written="'.data[]'" text=".data[]"
                       bindings []
-                      as null
                 steps
-                  Call 1508-1629 41:9
-                    function Name 1513-1521 41:14 text="download" written="download"
+                  Call 1515-1636 41:9
+                    function Name 1520-1528 41:14 text="download" written="download"
                     arguments
-                      Argument 1533-1545 42:11
-                        name Name 1533-1545 42:11 text="ownerPartyId" written="ownerPartyId"
+                      Argument 1540-1552 42:11
+                        name Name 1540-1552 42:11 text="ownerPartyId" written="ownerPartyId"
                         query null
-                      Argument 1557-1590 43:11
-                        name Name 1557-1569 43:11 text="instanceGuid" written="instanceGuid"
-                        query Query 1572-1590 43:26
+                      Argument 1564-1597 43:11
+                        name Name 1564-1576 43:11 text="instanceGuid" written="instanceGuid"
+                        query Query 1579-1597 43:26
                           terms
-                            LanguageTerm 1572-1590 43:26
-                              language Name 1572-1574 43:26 text="jq" written="jq"
-                              text RawLiteral 1575-1590 43:29 written="'.instanceGuid'" text=".instanceGuid"
+                            LanguageTerm 1579-1597 43:26
+                              language Name 1579-1581 43:26 text="jq" written="jq"
+                              text RawLiteral 1582-1597 43:29 written="'.instanceGuid'" text=".instanceGuid"
                               bindings []
-                              as null
-                      Argument 1602-1619 44:11
-                        name Name 1602-1608 44:11 text="dataId" written="dataId"
-                        query Query 1611-1619 44:20
+                      Argument 1609-1626 44:11
+                        name Name 1609-1615 44:11 text="dataId" written="dataId"
+                        query Query 1618-1626 44:20
                           terms
-                            LanguageTerm 1611-1619 44:20
-                              language Name 1611-1613 44:20 text="jq" written="jq"
-                              text RawLiteral 1614-1619 44:23 written="'.id'" text=".id"
+                            LanguageTerm 1618-1626 44:20
+                              language Name 1618-1620 44:20 text="jq" written="jq"
+                              text RawLiteral 1621-1626 44:23 written="'.id'" text=".id"
                               bindings []
-                              as null
-      Request 1651-1886 50:3 method=GET
+      Request 1658-1893 50:3 method=GET
         trivia blankLines=1
-        name Name 1655-1663 50:7 text="download" written="download"
+        name Name 1662-1670 50:7 text="download" written="download"
         parameters
-          Name 1664-1676 50:16 text="ownerPartyId" written="ownerPartyId"
-          Name 1678-1690 50:30 text="instanceGuid" written="instanceGuid"
-          Name 1692-1698 50:44 text="dataId" written="dataId"
-        url StringLiteral 1700-1774 50:52 written="\"/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}\""
+          Name 1671-1683 50:16 text="ownerPartyId" written="ownerPartyId"
+          Name 1685-1697 50:30 text="instanceGuid" written="instanceGuid"
+          Name 1699-1705 50:44 text="dataId" written="dataId"
+        url StringLiteral 1707-1781 50:52 written="\"/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}\""
           parts
-            TextPart 1701-1727 50:53 written="/storage/api/v1/instances/" text="/storage/api/v1/instances/"
-            Expression 1727-1742 50:79 written="${ownerPartyId}" source="ownerPartyId"
-            TextPart 1742-1743 50:94 written="/" text="/"
-            Expression 1743-1758 50:95 written="${instanceGuid}" source="instanceGuid"
-            TextPart 1758-1764 50:110 written="/data/" text="/data/"
-            Expression 1764-1773 50:116 written="${dataId}" source="dataId"
+            TextPart 1708-1734 50:53 written="/storage/api/v1/instances/" text="/storage/api/v1/instances/"
+            Placeholder 1734-1749 50:79 written="${ownerPartyId}"
+              name Name 1736-1748 50:81 text="ownerPartyId" written="ownerPartyId"
+              call null
+            TextPart 1749-1750 50:94 written="/" text="/"
+            Placeholder 1750-1765 50:95 written="${instanceGuid}"
+              name Name 1752-1764 50:97 text="instanceGuid" written="instanceGuid"
+              call null
+            TextPart 1765-1771 50:110 written="/data/" text="/data/"
+            Placeholder 1771-1780 50:116 written="${dataId}"
+              name Name 1773-1779 50:118 text="dataId" written="dataId"
+              call null
         lines
-          RequestAuth 1781-1792 51:5
-            name Name 1786-1792 51:10 text="altinn" written="altinn"
-          HeaderLine 1797-1830 52:5
-            name Name 1804-1810 52:12 text="Accept" written="Accept"
-            value StringLiteral 1813-1830 52:21 written="\"application/xml\""
+          RequestAuth 1788-1799 51:5
+            name Name 1793-1799 51:10 text="altinn" written="altinn"
+          HeaderLine 1804-1837 52:5
+            name Name 1811-1817 52:12 text="Accept" written="Accept"
+            value StringLiteral 1820-1837 52:21 written="\"application/xml\""
               parts
-                TextPart 1814-1829 52:22 written="application/xml" text="application/xml"
-          Accept 1835-1855 53:5
+                TextPart 1821-1836 52:22 written="application/xml" text="application/xml"
+          Accept 1842-1862 53:5
             codes
-              Code 1842-1845 53:12
-                from IntegerLiteral 1842-1845 53:12 written="200" value=200
+              Code 1849-1852 53:12
+                from IntegerLiteral 1849-1852 53:12 written="200" value=200
                 to null
-              Code 1847-1850 53:17
-                from IntegerLiteral 1847-1850 53:17 written="404" value=404
+              Code 1854-1857 53:17
+                from IntegerLiteral 1854-1857 53:17 written="404" value=404
                 to null
-              Code 1852-1855 53:22
-                from IntegerLiteral 1852-1855 53:22 written="500" value=500
+              Code 1859-1862 53:22
+                from IntegerLiteral 1859-1862 53:22 written="500" value=500
                 to null
             when null
             values []
         steps
-          Store 1860-1882 54:5
+          Store 1867-1889 54:5
             name null
-            value StringLiteral 1866-1882 54:11 written="\"file-${dataId}\""
+            value StringLiteral 1873-1889 54:11 written="\"file-${dataId}\""
               parts
-                TextPart 1867-1872 54:12 written="file-" text="file-"
-                Expression 1872-1881 54:17 written="${dataId}" source="dataId"
+                TextPart 1874-1879 54:12 written="file-" text="file-"
+                Placeholder 1879-1888 54:17 written="${dataId}"
+                  name Name 1881-1887 54:19 text="dataId" written="dataId"
+                  call null
             state null

@@ -46,7 +46,7 @@ class SpecificationAnswerTest {
     static final String TASKS = "/tasks";
     static final String VALIDATE = "/specifications/validate";
     static final String DIAGNOSTICS = "diagnostics";
-    static final String EXPRESSION_SYNTAX = "expression.syntax";
+    static final String FUNCTION_UNKNOWN = "function.unknown";
     static final String LINE = "line";
     static final String COLUMN = "column";
     static final String CODE = "code";
@@ -70,16 +70,17 @@ class SpecificationAnswerTest {
                 """.formatted(id, id, functions.indent(2));
     }
 
-    static String wrongExpression() {
-        return specification("wrong-expression", """
-                get list "http://localhost/list?from=${}" {
+    // a call of a function no provider gives, in the URL
+    static String wrongCall() {
+        return specification("wrong-call", """
+                get list "http://localhost/list?from=${sign.hmac()}" {
                 }
                 """);
     }
 
-    // the wrong expression is in a step inside the items block of a feed that the start function calls
-    static String wrongExpressionInANestedStep() {
-        return specification("wrong-nested-expression", """
+    // the wrong call is in a step inside the items block of a feed that the start function calls
+    static String wrongCallInANestedStep() {
+        return specification("wrong-nested-call", """
                 get start "http://localhost/start" {
                   call page()
                 }
@@ -87,7 +88,7 @@ class SpecificationAnswerTest {
                 feed page "http://localhost/list?from=${from}" {
                   start from = 0
                   items jq '.items[]' key jq '.id' {
-                    store "${id +}"
+                    store "${sign.hmac(id)}"
                   }
                   next from = jq '.next'
                 }
@@ -112,19 +113,19 @@ class SpecificationAnswerTest {
                 """);
     }
 
-    // a wrong expression in the URL, and one in a header, of the same step: the URL comes first
+    // a wrong call in the URL, and one in a header, of the same step: the URL comes first
     static String twoErrors() {
         return specification("two-errors", """
-                get list "http://localhost/list?from=${}" {
-                  header Accept = "${a +}"
+                get list "http://localhost/list?from=${sign.hmac()}" {
+                  header Accept = "${sign.hmac()}"
                 }
                 """);
     }
 
-    // a function no call reaches, the checks' warning, and a wrong expression, the compile's error
+    // a function no call reaches, the checks' warning, and a wrong call, the compile's error
     static String warningAndError() {
         return specification("warning-and-error", """
-                get list "http://localhost/list?from=${}" {
+                get list "http://localhost/list?from=${sign.hmac()}" {
                 }
 
                 get unused "http://localhost/unused" {
@@ -213,30 +214,30 @@ class SpecificationAnswerTest {
 
     // a diagnostic of a text has the place of the text: the compile names the part of the model that holds it (B1)
     @Test
-    void thatAWrongExpressionIsAnsweredWithItsDiagnosticAtItsText() {
-        JsonNode answer = refused(wrongExpression());
+    void thatAWrongCallIsAnsweredWithItsDiagnosticAtItsText() {
+        JsonNode answer = refused(wrongCall());
 
         assertEquals(1, answer.get(DIAGNOSTICS).size(), answer::toString);
         JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
         assertEquals(List.of("severity", CODE, ADDRESS, FIELD, RANGE, LINE, COLUMN, "message"), names(diagnostic),
                 "every property, in order");
         assertEquals("ERROR", diagnostic.get("severity").textValue());
-        assertEquals(EXPRESSION_SYNTAX, diagnostic.get(CODE).textValue());
+        assertEquals(FUNCTION_UNKNOWN, diagnostic.get(CODE).textValue());
         assertEquals("list", diagnostic.get(ADDRESS).textValue());
         assertEquals("url", diagnostic.get(FIELD).textValue());
         assertTrue(diagnostic.get(RANGE).get("start").isInt() && diagnostic.get(RANGE).get("end").isInt(), diagnostic::toString);
         assertEquals(List.of(4, 12), place(diagnostic), "the URL");
         assertFalse(diagnostic.get("message").textValue().isBlank());
 
-        assertNoTask("wrong-expression");
+        assertNoTask("wrong-call");
     }
 
     // a diagnostic of a nested step has the place of the text it is about, in the function it is written in
     @Test
-    void thatAWrongExpressionInANestedStepIsAnsweredAtItsText() {
-        JsonNode answer = refused(wrongExpressionInANestedStep());
+    void thatAWrongCallInANestedStepIsAnsweredAtItsText() {
+        JsonNode answer = refused(wrongCallInANestedStep());
 
-        assertEquals(List.of(EXPRESSION_SYNTAX), codes(answer), answer::toString);
+        assertEquals(List.of(FUNCTION_UNKNOWN), codes(answer), answer::toString);
         JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
         assertTrue(diagnostic.get(ADDRESS).textValue().contains("page"), diagnostic::toString);
         assertEquals(List.of(11, 13), place(diagnostic), "the store's key in the feed page, not the function that"
@@ -271,7 +272,7 @@ class SpecificationAnswerTest {
     void thatTwoErrorsAreTwoDiagnosticsInOrder() {
         JsonNode answer = refused(twoErrors());
 
-        assertEquals(List.of(EXPRESSION_SYNTAX, EXPRESSION_SYNTAX), codes(answer));
+        assertEquals(List.of(FUNCTION_UNKNOWN, FUNCTION_UNKNOWN), codes(answer));
         assertEquals("url", answer.get(DIAGNOSTICS).get(0).get(FIELD).textValue());
         // the header's value has an address of its own
         assertTrue(answer.get(DIAGNOSTICS).get(1).get(FIELD).isNull());
@@ -284,7 +285,7 @@ class SpecificationAnswerTest {
     void thatTheWarningsOfTheChecksComeFirstAndWithTheirPlace() {
         JsonNode answer = refused(warningAndError());
 
-        assertEquals(List.of("check.unreachable-function", EXPRESSION_SYNTAX), codes(answer));
+        assertEquals(List.of("check.unreachable-function", FUNCTION_UNKNOWN), codes(answer));
         JsonNode warning = answer.get(DIAGNOSTICS).get(0);
         assertEquals("WARNING", warning.get("severity").textValue());
         assertEquals(List.of(7, 3), place(warning), "the function unused");
@@ -452,12 +453,12 @@ class SpecificationAnswerTest {
 
     @Test
     void thatValidateGivesTheDiagnosticsPutGives() {
-        for (String specification : List.of(wrongExpression(), wrongQuery(), callOfNothing(), twoErrors(), broken())) {
+        for (String specification : List.of(wrongCall(), wrongQuery(), callOfNothing(), twoErrors(), broken())) {
             JsonNode validation = validated(specification);
             assertFalse(validation.get("valid").booleanValue(), validation::toString);
             assertEquals(refused(specification).get(DIAGNOSTICS), validation.get(DIAGNOSTICS));
         }
-        assertNoTask("wrong-expression", "wrong-query", "call-of-nothing", "two-errors", "broken");
+        assertNoTask("wrong-call", "wrong-query", "call-of-nothing", "two-errors", "broken");
     }
 
     // a variable no call path sets: validate gives its diagnostic at the text that reads it, with its line and column,
@@ -493,7 +494,7 @@ class SpecificationAnswerTest {
     void thatValidateIsAuthenticated() throws IOException, InterruptedException {
         try (HttpClient http = HttpClient.newHttpClient()) {
             HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(server.testURL(VALIDATE)))
-                    .POST(HttpRequest.BodyPublishers.ofString(wrongExpression()));
+                    .POST(HttpRequest.BodyPublishers.ofString(wrongCall()));
 
             HttpResponse<String> without = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> wrong = http.send(request.header("Authorization", "Bearer wrong-token").build(),
@@ -509,7 +510,7 @@ class SpecificationAnswerTest {
     @Test
     void thatValidateAnswersOnlyAPostOfItsPath() {
         client.get(VALIDATE).expect400BadRequest();
-        client.post("/specifications", wrongExpression()).expect400BadRequest();
+        client.post("/specifications", wrongCall()).expect400BadRequest();
     }
 
     // what is written to standard out and standard error while the action runs, where the test log goes, is added

@@ -1,15 +1,15 @@
 specification ALTINN-TEST "Altinn 3" {
   topic "altinn-test"
-  parameter appId = ${ENV.'ssb.altinn.appId'}
+  parameter appId = setting 'ssb.altinn.appId'
 
   source "https://platform.tt02.altinn.no"
 
   identity maskinporten jwt {
     bundle   "ssb-test-certs"
-    issuer   ${ENV.'maskinporten.clientId'}
+    issuer   setting 'maskinporten.clientId'
     audience "https://ver2.maskinporten.no/"
     scope    "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-    ttl      ${ENV.'maskinporten.jwtGrant.expiration'}
+    ttl      setting 'maskinporten.jwtGrant.expiration'
     claim resource = "https://tt02.altinn.no/maskinporten-api/"
   }
 
@@ -33,8 +33,8 @@ specification ALTINN-TEST "Altinn 3" {
     items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
       var ownerPartyId = jq '.instanceOwner.partyId'
       store entry with {
-        ownerPartyId = ${ownerPartyId}
-        instanceGuid = ${key}
+        ownerPartyId = "${ownerPartyId}"
+        instanceGuid = "${key}"
         ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
       }
       each jq '.data[]' {

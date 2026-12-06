@@ -11,13 +11,13 @@ import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.syntax.CallArgument;
+import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.Expression;
-import io.descoped.dc.dsl.syntax.ExpressionTerm;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
@@ -34,6 +34,7 @@ import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Next;
@@ -41,16 +42,18 @@ import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
-import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
+import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.Step;
@@ -136,12 +139,46 @@ final class Printer {
         }
 
         Line value(Value value) {
-            return word(switch (value) {
-                case StringLiteral string -> string.written();
-                case Expression expression -> expression.written();
-                case IntegerLiteral number -> number.written();
-                case BooleanLiteral bool -> bool.written();
-            });
+            return switch (value) {
+                case StringLiteral string -> word(string.written());
+                case IntegerLiteral number -> word(number.written());
+                case BooleanLiteral bool -> word(bool.written());
+                case SettingValue setting -> word("setting").word(setting.name().written());
+                case CallValue call -> call(call);
+            };
+        }
+
+        /** A call, <code>provider.function(a, b)</code>: no space around the dot and in the parentheses. */
+        private Line call(CallValue call) {
+            name(call.provider()).tight(".").tight(call.function().written()).tight("(");
+            List<CallArgument> arguments = call.arguments();
+            for (int i = 0; i < arguments.size(); i++) {
+                String argument = switch (arguments.get(i)) {
+                    case Name name -> name.written();
+                    case RawLiteral raw -> raw.written();
+                    case IntegerLiteral number -> number.written();
+                    case BooleanLiteral bool -> bool.written();
+                    case SettingValue setting -> null;
+                };
+                if (i > 0) {
+                    tight(COMMA);
+                }
+                boolean tight = i == 0;
+                if (argument == null) {
+                    SettingValue setting = (SettingValue) arguments.get(i);
+                    if (tight) {
+                        tight("setting");
+                    } else {
+                        word("setting");
+                    }
+                    word(setting.name().written());
+                } else if (tight) {
+                    tight(argument);
+                } else {
+                    word(argument);
+                }
+            }
+            return tight(")");
         }
 
         Line names(String keyword, List<Name> names) {
@@ -175,11 +212,8 @@ final class Printer {
                 case BodyTerm _ -> word("body");
                 case JsonItemsTerm _ -> word("json-items");
                 case XmlItemsTerm _ -> word("xml-items");
-                case ExpressionTerm expression -> word(expression.expression().written());
                 case NameTerm name -> name(name.name());
-            }
-            if (term.as() != null) {
-                word("as").name(term.as());
+                case LiteralTerm literal -> value(literal.value());
             }
         }
 
@@ -534,11 +568,19 @@ final class Printer {
                 }
                 line(start.trivia(), text);
             }
-            case Next next -> line(next.trivia(), new Line().word("next").name(next.name()).word(EQUALS)
-                    .query(next.query()));
+            case Next next -> line(next.trivia(), next(next));
             case Stop stop -> line(stop.trivia(), new Line().word("stop").word("when").query(stop.left())
                     .word(stop.comparison().sign()).query(stop.right()));
         }
+    }
+
+    // next name = query, and + n or - n
+    private static Line next(Next next) {
+        Line line = new Line().word("next").name(next.name()).word(EQUALS).query(next.query());
+        if (next.offset() != null) {
+            line.word(next.offset().minus() ? "-" : "+").word(next.offset().amount().written());
+        }
+        return line;
     }
 
     private void step(Step step) {

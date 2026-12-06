@@ -70,7 +70,7 @@ final class CaseCoverage {
                 "task limit",
                 "several items fail at once on one thread", "several items fail at once on more threads"));
         Stream.of(0, 1, 2, 3, 4, 5).forEach(readAhead -> required.add("read-ahead " + readAhead));
-        Stream.of("query", "regex", "eval").forEach(key -> {
+        Stream.of("query", "regex", "sum").forEach(key -> {
             required.add("key " + key + " json");
             required.add("key " + key + " xml");
         });

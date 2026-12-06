@@ -8,8 +8,8 @@ import java.util.Objects;
  * It never throws for a mistake in the text, whatever the text is: it reports it, goes on, and gives as much of the
  * tree as it could read. It reads the text once, in time linear in its length, with no recursion that the text can
  * make deeper than {@value #MAX_NESTING} nested blocks, and reports at most {@value #MAX_DIAGNOSTICS} mistakes and
- * then one that says the rest are not reported. A message never shows the text of a string, a raw literal or an
- * expression, since a specification may hold a secret there: such a token is named by its kind. A word, a name, a
+ * then one that says the rest are not reported. A message never shows the text of a string or a raw literal,
+ * since a specification may hold a secret there: such a token is named by its kind. A word, a name, a
  * number or a sign is shown, at most 40 characters of it.
  */
 public final class SpecificationParser {

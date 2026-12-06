@@ -260,7 +260,7 @@ A specification is refused for:
 | `model.*` | The text parses, but the model cannot hold it, for example a specification without a `topic` or a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
-| `expression.*`, `query.*` | A text or a query a run evaluates does not compile: a wrong expression, a query in a language the server does not have (`query.unknown-language`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
+| `function.unknown`, `query.*` | A value or a query a run evaluates is wrong: a call of a provider or a function of functions the server does not have, a query in a language the server does not have (`query.unknown-language`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
 | `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](specification-language.md#a-variable-that-is-not-set)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.secrets.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
@@ -268,9 +268,9 @@ A specification is refused for:
 `specification.empty`, `process.unknown-processor` and `security.unknown-bundle` have no address, no field and no
 place. The log of a refusal names the codes only. The answer goes to the caller who sent the text, and a message
 can show a little of it: a mistake of the text shows the word, the number or the duration where the mistake is (at
-most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a
-wrong expression or a query that does not compile, as the specification has it. So a credential does not belong in
-the text of a specification: it comes from the server's configuration.
+most 40 characters), never the text of a string or a raw literal; a diagnostic of the compile shows a query that
+does not compile, as the specification has it. So a credential does not belong in the text of a specification: it
+comes from the server's configuration, which a specification reads as a setting (`setting 'name'`).
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks \
@@ -345,9 +345,9 @@ have. The place is the name after `call`, on line 7:
 ```
 
 A diagnostic of the compile, with a warning of the checks: the function `unused` on line 10 is never called, and the
-URL of `enheter-page`, the function on line 4, holds a wrong expression. The compile names the part of the model that
-holds the text (the function's `url`), and its range is the offsets in the URL's text; the place is that of the
-URL:
+URL of `enheter-page`, the function on line 4, `"https://data.brreg.no/enhetsregisteret/api/enheter/?page=${page}&sig=${sign.hmac(page)}"`,
+calls a function no provider on the server gives. The compile names the part of the model that holds the value (the
+function's `url`); the place is that of the URL, and the range that of the call's `${...}` in the URL's text:
 
 ```http
 HTTP/1.1 400 Bad Request
@@ -367,16 +367,16 @@ Content-Type: application/json
     "message" : "No call path from the start function enheter-page reaches the function unused, so it never runs"
   }, {
     "severity" : "ERROR",
-    "code" : "expression.syntax",
+    "code" : "function.unknown",
     "address" : "enheter-page",
     "field" : "url",
     "range" : {
-      "start" : 64,
-      "end" : 65
+      "start" : 69,
+      "end" : 87
     },
     "line" : 4,
     "column" : 20,
-    "message" : "The expression ${page + } does not parse: parsing error in '+', at line 1, column 6 of the expression"
+    "message" : "The call sign.hmac names a provider of functions dc does not have: it has no provider"
   } ]
 }
 ```
@@ -523,16 +523,16 @@ parser and no temporary file. Its fields:
 
 The server reads the body in steps, each only when the ones before it found no error: the JSON object; the text of
 the specification, read and checked as `PUT /tasks` reads and checks it (steps 1 to 3 of
-[PUT /tasks](#put-tasks)); then the dry run. A dry run sees none of the server's configuration as `ENV`, so that no
-configuration value reaches its answer: an expression that reads `ENV` gets `null`, and a parameter whose default
-reads it is given as a parameter of the dry run. The server's `data.collector.secret-headers` are masked as in a
+[PUT /tasks](#put-tasks)); then the dry run. A dry run sees none of the server's configuration as a setting, so that
+no configuration value reaches its answer: a setting is not set, and a parameter whose default reads one is given as
+a parameter of the dry run. The server's `data.collector.secret-headers` are masked as in a
 run. Nothing is logged of the body, the text, a parameter's or an argument's value.
 
 | Status | When |
 |---|---|
 | `200 OK` | The function ran on the saved response: the answer is what the page would do (below), also when a step of the page failed. |
 | `400 Bad Request` | The text of the specification is refused: `{"diagnostics":[...]}`, the [diagnostics](#the-diagnostic-object) as `PUT /tasks` gives them, each with its line and column in the text of `specification`. |
-| `400 Bad Request` | `{"message":"..."}`: the query parameter `function` is missing or given twice, the body is not the JSON object above, or the dry run cannot try the function (it is not a function of the specification, it takes a parameter no argument gives, or an argument it does not take is given, it is a feed whose start is a request and whose paging value the arguments do not give, a parameter's default cannot be evaluated, it has a `process` step, it signs its body or calls a function that does, or the saved status is the one its `retry while` sends the request again for). The message names fields and ids only, never a part of the body. |
+| `400 Bad Request` | `{"message":"..."}`: the query parameter `function` is missing or given twice, the body is not the JSON object above, or the dry run cannot try the function (it is not a function of the specification, it takes a parameter no argument gives, or an argument it does not take is given, it is a feed whose start is a request and whose paging value the arguments do not give, a parameter's default cannot be had, it has a `process` step, it signs its body or calls a function that does, or the saved status is the one its `retry while` sends the request again for). The message names fields and ids only, never a part of the body. |
 | `400 Bad Request` | Another method, or another path under `/specifications`. Empty body. |
 
 The answer of a page:
@@ -540,7 +540,7 @@ The answer of a page:
 | Field | Meaning |
 |---|---|
 | `function` | the id of the function tried |
-| `request` | the function's request, which the saved response answered: `method`, `url` (filled in), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
+| `request` | the function's request, which the saved response answered: `method`, `url` (filled in, with each name that is secret, each setting and each call written as `****`), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a feed's first page) |
 | `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
@@ -603,12 +603,12 @@ always present:
 | Property | Value |
 |---|---|
 | `severity` | `ERROR` (the specification does not run) or `WARNING` (it runs, but probably not as its author meant) |
-| `code` | a short, stable text that names the kind of problem, such as `expression.syntax` |
+| `code` | a short, stable text that names the kind of problem, such as `query.syntax` |
 | `address` | the address of the step, as text, or `null` when the diagnostic is about the whole specification, its topic, its source or one of its parameters, or a text with a mistake. Every address is in the model's terms: the function's id, `#` and the index path of the step through the steps of its function and of the `items` and `each` blocks it is in and the parts down to what is wrong, as in `list#1.0:split:input`; a finding that depends on the call path from the start function names the calls on it, as in `list#1/document#0`. |
 | `field` | the field the diagnostic is about, or `null`: the component of the model's record (`target`, `key`, `url`, `text`); for the topic, the source or a parameter of the specification, `topic`, `source.url`, its name in a map (`source.headers[Accept]`, `parameters[from]`) |
-| `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of a text or a query (`expression.*`, `query.*`), the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the limits has none |
+| `range` | `{"start": ..., "end": ...}`, the end after the last character, or `null`. For a mistake of the text (`syntax.*`, `model.*`), the offsets in the body; for a diagnostic of a query (`query.*`), the offsets in the field's text, or `null` when it is about the whole field; a diagnostic of the checks or the limits has none |
 | `line`, `column` | where in the body the diagnostic is, both from 1 (the column counts UTF-16 units), or both `null` when that is not known. A mistake of the text is at its own place. A diagnostic of the model is at the part its address and field name in the text, or else at the step or the function its address names; a diagnostic of a text or a query is at that text (a wrong URL at the URL, a wrong key of a store at the key); one with a call path in its address is at its place in the last function of the path. `specification.empty`, a diagnostic without an address, and the server's own `process.unknown-processor` and `security.unknown-bundle` have none |
-| `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string, a raw literal or an expression; a diagnostic of the compile shows a wrong expression or a query that does not compile, as the specification has it, never a value. |
+| `message` | the message, for people. A mistake of the text shows the word, the number or the duration where the mistake is (at most 40 characters), never the text of a string or a raw literal; a diagnostic of the compile shows a query that does not compile, as the specification has it, never a value. |
 
 ## Health
 

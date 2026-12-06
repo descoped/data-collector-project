@@ -9,7 +9,7 @@ specification MISTAKE "Mistakes" {
     items jq '.items[]' key jq '.id' {
       store entry
     }
-    nxet fromPage = jq '.page' as p | ${cast.toLong(p) + 1}
+    nxet fromPage = jq '.page' + 1
   }
 
   get detail "${baseURL}/items/${key}" {

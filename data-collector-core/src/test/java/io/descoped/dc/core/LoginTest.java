@@ -313,7 +313,7 @@ class LoginTest {
 
                       identity grant jwt {
                         bundle   "test-certs"
-                        issuer   ${clientId}
+                        issuer   "${clientId}"
                         audience "https://audience.example/"
                         scope    "read"
                         ttl      "30"

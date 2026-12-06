@@ -45,11 +45,12 @@ record CaseShape(Format format, Split split, Key key, Paging paging, List<Intege
     }
 
     /**
-     * How the key of an item is read: the query of its id, a regular expression over the query of its code, or an
-     * {@code eval} that adds one to the position before it.
+     * How the key of an item is read: the query of its id, a regular expression over the query of its code, or a
+     * query that reckons it: in JSON, jq adds one to the position before it; in XML, where XPath gives nodes only, a
+     * regular expression reads it past the prefix of the code.
      */
     enum Key {
-        QUERY, REGEX, EVAL
+        QUERY, REGEX, SUM
     }
 
     /**

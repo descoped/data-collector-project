@@ -5,16 +5,13 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RunEvent;
@@ -138,11 +135,7 @@ final class ModelEngineRun {
     }
 
     private static String text(Value value) {
-        return switch (value) {
-            case Template template -> template.text();
-            case Expression expression -> "${" + expression.text() + "}";
-            case Literal literal -> literal.text();
-        };
+        return value.text();
     }
 
     /**

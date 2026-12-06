@@ -129,7 +129,7 @@ final class CaseGenerator {
         Format format = chance(60) ? Format.JSON : Format.XML;
         Paging paging = chance(70) ? paging() : null;
         Split split = paging == null && chance(35) ? Split.STREAM : Split.QUERY;
-        Key key = chance(50) ? Key.QUERY : chance(50) ? Key.REGEX : Key.EVAL;
+        Key key = chance(50) ? Key.QUERY : chance(50) ? Key.REGEX : Key.SUM;
         List<Integer> pages = pages(paging);
         int bare = -1;
         if (paging != null && !paging.byPosition() && format == Format.JSON && split == Split.QUERY && chance(20)) {

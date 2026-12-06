@@ -7,7 +7,9 @@ Specification
     "host"
       Template "localhost"
     "start"
-      Expression "cast.toLong('1')"
+      Literal 1
+    "clientId"
+      Setting "signer.clientId"
     "pageSize"
       Literal -25
     "verbose"
@@ -21,14 +23,14 @@ Specification
           Template "application/json"
           Template "application/xml"
         "X-Trace"
-          Expression "traceId"
+          FunctionCall "trace.id(host, 2, true, 'x', setting 'trace.key')"
       certificate "client-certs"
   identities
     JwtIdentity
       id "signer"
       bundle "signer-certs"
       issuer
-        Expression "clientId"
+        Template "${clientId}"
       audience
         Template "https://auth.example/"
       scope
@@ -39,7 +41,7 @@ Specification
         "resource"
           Template "https://api.example/"
         "tenant"
-          Expression "tenantId"
+          Template "${tenantId}"
   logins
     Login
       id "api"
@@ -76,6 +78,7 @@ Specification
                   text ".access_token"
                   input null
                   bindings {}
+              add 0
           expires
             LanguageQuery
               language "jq"
@@ -100,6 +103,7 @@ Specification
               name "token"
               query
                 ResponseBody
+              add 0
           expires null
       headers
         "Authorization"
@@ -182,7 +186,7 @@ Specification
               file
                 Template "${name}.csv"
               value
-                Expression "content"
+                Template "${content}"
               charset "ISO-8859-1"
       retry
         Retry
@@ -200,7 +204,7 @@ Specification
       parameters ["token"]
       method POST
       url
-        Template "/form"
+        Template "/form?sig=${sign.hmac(token, 'a''b')}"
       login null
       headers {}
       body
@@ -238,7 +242,7 @@ Specification
         Start
           name "from"
           value
-            Expression "start"
+            Template "${start}"
           url null
           query null
       steps
@@ -263,18 +267,14 @@ Specification
                 input null
                 bindings {}
             "checked"
-              Eval
-                input null
-                bind null
-                expression
-                  Expression "now()"
+              Literal true
           steps
             Store
               key
                 Template "item"
               state
                 "name"
-                  Expression "name"
+                  Template "${name}"
                 "url"
                   Template "/items/${key}"
             Each
@@ -297,16 +297,12 @@ Specification
         Next
           name "from"
           query
-            Eval
-              input
-                LanguageQuery
-                  language "jq"
-                  text ".next"
-                  input null
-                  bindings {}
-              bind "nextFrom"
-              expression
-                Expression "cast.toLong(nextFrom) + 1"
+            LanguageQuery
+              language "jq"
+              text ".next"
+              input null
+              bindings {}
+          add 1
       stop
         Stop
           left
@@ -363,6 +359,7 @@ Specification
               text ".next"
               input null
               bindings {}
+          add 0
       stop null
     Request
       id "stream"

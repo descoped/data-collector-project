@@ -78,16 +78,12 @@ Specification
         Next
           name "sequence"
           query
-            Eval
-              input
-                LanguageQuery
-                  language "xpath"
-                  text "/hendelser/hendelse[last()]/sekvensnummer"
-                  input null
-                  bindings {}
-              bind "lastSequence"
-              expression
-                Expression "cast.toLong(lastSequence) + 1"
+            LanguageQuery
+              language "xpath"
+              text "/hendelser/hendelse[last()]/sekvensnummer"
+              input null
+              bindings {}
+          add 1
       stop null
     Request
       id "melding"

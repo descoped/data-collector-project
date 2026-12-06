@@ -11,7 +11,7 @@
  * {@link io.descoped.dc.api.plan.ModelChecks} checks what the structure of a model decides of it.
  * <p>
  * The lists and maps of a record are unmodifiable copies and keep the order they were given in. The
- * {@code toString} of a record never shows text that may be a secret: the text of a template, an expression or a
- * query, the value of a literal, and what holds such text. {@link io.descoped.dc.api.model.SpecificationDump} prints a model with its texts.
+ * {@code toString} of a record never shows text that may be a secret: the text of a template or a query, the
+ * arguments of a call, the value of a literal, and what holds such text. {@link io.descoped.dc.api.model.SpecificationDump} prints a model with its texts.
  */
 package io.descoped.dc.api.model;

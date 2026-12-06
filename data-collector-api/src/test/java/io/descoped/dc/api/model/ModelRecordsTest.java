@@ -27,7 +27,7 @@ class ModelRecordsTest {
     private static final String NAME = "name";
     private static final String OTHER = "other";
     private static final Template TEMPLATE = new Template("text");
-    private static final Expression EXPRESSION = new Expression("expression");
+    private static final Setting SETTING = new Setting("setting");
     private static final LanguageQuery QUERY = jq(".");
     private static final Call CALL = call("target");
     private static final Start START = Start.of("page", new Literal(1L));
@@ -114,7 +114,9 @@ class ModelRecordsTest {
     @Test
     void theValuesAnswersAndBodiesRefuseAMissingPart() {
         assertThrows(NullPointerException.class, () -> new Template(null));
-        assertThrows(NullPointerException.class, () -> new Expression(null));
+        assertThrows(NullPointerException.class, () -> new Setting(null));
+        assertThrows(NullPointerException.class, () -> new FunctionCall("p", "f", null));
+        assertThrows(NullPointerException.class, () -> new FunctionCall("p", "f", listOfNull()));
         assertThrows(NullPointerException.class, () -> new Literal(null));
         assertThrows(NullPointerException.class, () -> new Accept(null, null));
         assertThrows(NullPointerException.class, () -> new Accept(listOfNull(), null));
@@ -137,7 +139,6 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new LanguageQuery(Models.JQ, null, null, Map.of()));
         assertThrows(NullPointerException.class, () -> new LanguageQuery(Models.JQ, ".", null, null));
         assertThrows(NullPointerException.class, () -> new LanguageQuery(Models.JQ, ".", null, mapOfNull()));
-        assertThrows(NullPointerException.class, () -> new Eval(null, null, null));
         assertThrows(NullPointerException.class, () -> new StreamItems(null));
     }
 
@@ -161,7 +162,8 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new ProcessStep("p", List.of("")));
         assertThrows(IllegalArgumentException.class, () -> new Sign("i", " "));
         assertThrows(IllegalArgumentException.class, () -> new Part(NAME, null, TEMPLATE, " "));
-        assertThrows(IllegalArgumentException.class, () -> new Eval(QUERY, " ", EXPRESSION));
+        assertThrows(IllegalArgumentException.class, () -> new Setting(" "));
+        assertThrows(IllegalArgumentException.class, () -> new FunctionCall(" ", "f", List.of()));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(" ", ".", null, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(Models.JQ, ".", null, ordered(entry("a", " "))));
         assertThrows(IllegalArgumentException.class, () -> new JwtIdentity(ID, " ", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
@@ -194,11 +196,20 @@ class ModelRecordsTest {
         assertEquals(new Literal(5L), new Literal(5L));
     }
 
+    // a ${ in a text holds a name or a call and its }; a call names its provider and function with names, and a
+    // text it is given is plain
     @Test
-    void anInputAndItsNameGoTogether() {
-        assertThrows(IllegalArgumentException.class, () -> new Eval(QUERY, null, EXPRESSION));
-        assertThrows(IllegalArgumentException.class, () -> new Eval(null, NAME, EXPRESSION));
-        assertEquals(NAME, new Eval(QUERY, NAME, EXPRESSION).bind());
+    void aTextAndACallHoldWhatTheTextCanSay() {
+        assertThrows(IllegalArgumentException.class, () -> new Template("${}"));
+        assertThrows(IllegalArgumentException.class, () -> new Template("${a + 1}"));
+        assertThrows(IllegalArgumentException.class, () -> new Template("${a"));
+        assertThrows(IllegalArgumentException.class, () -> new FunctionCall("a.b", "f", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new FunctionCall("p", "f", List.of(new Template("${a}"))));
+        assertEquals("sign.hmac(a, 'it''s', 2, true, setting 'k')", new FunctionCall("sign", "hmac", List.of(
+                new Reference("a"), new Template("it's"), new Literal(2L), new Literal(true), new Setting("k"))).text());
+        assertEquals("setting 'it''s'", new Setting("it's").text());
+        assertEquals(List.of(new Template.Plain("/"), new Template.Name("a"), new Template.Call(
+                new FunctionCall("s", "f", List.of(new Reference("b"))))), new Template("/${a}${s.f(b)}").parts());
     }
 
     @Test
@@ -216,8 +227,8 @@ class ModelRecordsTest {
 
     @Test
     void theRootHoldsCopiesInTheOrderGiven() {
-        Map<String, List<Value>> headers = ordered(entry("zeta", new ArrayList<>(List.of(TEMPLATE, EXPRESSION))), entry("alpha", new ArrayList<>(List.of(TEMPLATE))));
-        Map<String, Value> parameters = valuesByKey(EXPRESSION);
+        Map<String, List<Value>> headers = ordered(entry("zeta", new ArrayList<>(List.of(TEMPLATE, SETTING))), entry("alpha", new ArrayList<>(List.of(TEMPLATE))));
+        Map<String, Value> parameters = valuesByKey(SETTING);
         List<JwtIdentity> identities = new ArrayList<>(List.of(identity("b"), identity("a")));
         Map<String, Function> functions = Models.functions(feed("zeta"), feed("alpha"));
         Specification specification = new Specification(ID, NAME, new Template("t"), parameters, new Source(new Template("https://example.org"), headers, null), identities, List.of(), functions, "zeta");
@@ -226,18 +237,18 @@ class ModelRecordsTest {
         assertMapCopied(headers, specification::sourceHeaders, List.of());
         // each list of values is copied too
         headers.get("zeta").add(TEMPLATE);
-        assertEquals(List.of(TEMPLATE, EXPRESSION), specification.sourceHeaders().get("zeta"));
+        assertEquals(List.of(TEMPLATE, SETTING), specification.sourceHeaders().get("zeta"));
         assertThrows(UnsupportedOperationException.class, () -> specification.sourceHeaders().get("zeta").add(TEMPLATE));
         assertMapCopied(parameters, specification::parameters, TEMPLATE);
         assertListCopied(identities, specification::identities, identity("c"));
         assertMapCopied(functions, specification::functions, feed("added"));
         JwtIdentity identity = new JwtIdentity(ID, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, valuesByKey(TEMPLATE));
-        assertMapCopied(valuesByKey(TEMPLATE), identity::claims, EXPRESSION);
+        assertMapCopied(valuesByKey(TEMPLATE), identity::claims, SETTING);
     }
 
     @Test
     void theFunctionsAndStepsHoldCopiesInTheOrderGiven() {
-        Map<String, List<Value>> headers = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(EXPRESSION)));
+        Map<String, List<Value>> headers = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(SETTING)));
         List<Accept> accept = new ArrayList<>(List.of(new Accept(List.of(code(404)), null), new Accept(List.of(code(200)), null)));
         List<Step> steps = new ArrayList<>(List.of(new ProcessStep("p", List.of()), store("a")));
         Request request = new Request(ID, List.of(), Method.GET, TEMPLATE, null, headers, null, null, accept, steps);
@@ -262,7 +273,7 @@ class ModelRecordsTest {
 
         Map<String, Value> state = valuesByKey(TEMPLATE);
         Store store = new Store(TEMPLATE, state);
-        assertMapCopied(state, store::state, EXPRESSION);
+        assertMapCopied(state, store::state, SETTING);
 
         List<Step> eachSteps = new ArrayList<>(List.of(new ProcessStep("p", List.of()), CALL));
         Each each = new Each(QUERY, eachSteps);
@@ -272,7 +283,7 @@ class ModelRecordsTest {
         ProcessStep process = new ProcessStep("p", yields);
         assertListCopied(yields, process::yields, OTHER);
 
-        Map<String, List<Value>> feedHeaders = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(EXPRESSION)));
+        Map<String, List<Value>> feedHeaders = ordered(entry("zeta", List.of(TEMPLATE)), entry("alpha", List.of(SETTING)));
         List<Accept> feedAccept = new ArrayList<>(List.of(new Accept(List.of(code(404)), null)));
         List<Step> feedSteps = new ArrayList<>(List.of(store("d"), CALL));
         Feed feed = new Feed(ID, List.of(), TEMPLATE, null, feedHeaders, null, feedAccept, START, feedSteps, NEXT, null);
@@ -293,7 +304,7 @@ class ModelRecordsTest {
         AcceptWhen when = new AcceptWhen(QUERY, values);
         assertListCopied(values, when::values, OTHER);
 
-        List<Part> parts = new ArrayList<>(List.of(new Part("b", null, TEMPLATE, null), new Part("a", TEMPLATE, EXPRESSION, "UTF-8")));
+        List<Part> parts = new ArrayList<>(List.of(new Part("b", null, TEMPLATE, null), new Part("a", TEMPLATE, SETTING, "UTF-8")));
         Multipart multipart = new Multipart(parts);
         assertListCopied(parts, multipart::parts, new Part("c", null, TEMPLATE, null));
 
@@ -315,9 +326,6 @@ class ModelRecordsTest {
         Part part = new Part(NAME, null, TEMPLATE, null);
         assertNull(part.file());
         assertNull(part.charset());
-        Eval eval = new Eval(null, null, EXPRESSION);
-        assertNull(eval.input());
-        assertNull(eval.bind());
         assertNull(new LanguageQuery(Models.JQ, ".", null, Map.of()).input());
         Feed feed = new Feed(ID, List.of(), TEMPLATE, null, Map.of(), null, List.of(), START, List.of(), NEXT, null);
         assertNull(feed.login());

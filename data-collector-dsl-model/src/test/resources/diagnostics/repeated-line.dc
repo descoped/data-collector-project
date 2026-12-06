@@ -19,8 +19,8 @@ specification S "s" {
     call page()
     next fromPage = jq '.next'
     next fromPage = jq '.following'
-    stop when jq '.last' = ${true}
-    stop when jq '.end' = ${true}
+    stop when jq '.last' = true
+    stop when jq '.end' = true
   }
 
   post page "https://example.org/items" {

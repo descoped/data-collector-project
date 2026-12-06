@@ -81,7 +81,7 @@ final class LoginReader {
                     reading.put(field.part("name"), line.name().span());
                     reading.unique(nextNames, line.name(), ModelCodes.DUPLICATE_NEXT, "the next value");
                     next.add(new Next(line.name().text(), QueryReader.query(reading, line.query(),
-                            field.part("query"))));
+                            field.part("query")), FunctionReader.add(reading, line, field)));
                 }
                 case Expires line -> {
                     if (reading.once(seen, "expires", line.span(), block)) {

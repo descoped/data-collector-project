@@ -34,7 +34,7 @@ class QueryPinsTest {
     static final String TOPIC = "queries";
     static final String PAGE = "GET /items";
     static final String SEND = "POST /send";
-    static final String NULL_IN_TEXT = "EvaluationException: The expression ${v} in text is null: a null cannot be written into a text";
+    static final String NULL_IN_TEXT = "EvaluationException: The name v in text is null: a null cannot be written into a text";
     static final String JQ_KEY = "jq '.id'";
 
     // a page of one JSON item; each item sends the value of the query to the source as the body of a POST
@@ -42,7 +42,7 @@ class QueryPinsTest {
             specification queries "queries" {
               topic "queries"
               parameter want = "b"
-              parameter none = ${null}
+              parameter none = setting 'none'
 
               get list "https://source.test/items" {
                 items jq '.items[]' key %s {
@@ -66,7 +66,7 @@ class QueryPinsTest {
             specification queries "queries" {
               topic "queries"
               parameter want = "b"
-              parameter none = ${null}
+              parameter none = setting 'none'
 
               get list "https://source.test/items" {
                 items xpath '/feed/entry' key xpath '/entry/id' {
@@ -109,9 +109,9 @@ class QueryPinsTest {
 
     // G8, G10, G11, G13: jq as a value is a number, a string or a boolean, with its type, the first of several
     // results, written into the text as its text (a number in decimal, 1.50 as 1.5, a boolean true); nothing, null, an
-    // object or an array is null, which fails the text. regex gives group 0 of its first match, or null. `q as n |
-    // ${e}` gives n the value of q with its type: n + 1 adds, and 1.5 * 2 is written 3. A binding gives the query the
-    // run's value
+    // object or an array is null, which fails the text. regex gives group 0 of its first match, or null. jq reckons
+    // with the values of the document: .num + 1 adds, and 1.5 * 2 is written 3. A binding gives the query the run's
+    // value
     static Stream<Arguments> jqValues() {
         return Stream.of(
                 Arguments.of("jq '.num'", "42", null),
@@ -127,10 +127,9 @@ class QueryPinsTest {
                 Arguments.of("jq '.s' | regex 'a(b)c'", "abc", null),
                 Arguments.of("jq '.s' | regex '[0-9]'", "1", null),
                 Arguments.of("jq '.s' | regex '(?<=id=)[0-9]+'", "34", null),
-                Arguments.of("jq '.num' as n | ${n + 1}", "43", null),
-                Arguments.of("jq '.f' as n | ${n * 2}", "3", null),
-                Arguments.of("jq '.b' as b | ${b ? 'yes' : 'no'}", "yes", null),
-                Arguments.of("jq '.num' as n | ${cast.toLong(n) + 1}", "43", null),
+                Arguments.of("jq '.num + 1'", "43", null),
+                Arguments.of("jq '.f * 2'", "3", null),
+                Arguments.of("jq 'if .b then \"yes\" else \"no\" end'", "yes", null),
                 Arguments.of("jq '.v[] | select(.k == $w) | .x' with { w = want }", "B", null),
                 Arguments.of("jq '$w' with { w = none }", null, NULL_IN_TEXT));
     }

@@ -34,8 +34,8 @@ import java.util.Set;
  *       its own fields under it ({@code .part("start").part("url")});</li>
  *   <li>the parts of a query are found under the query's own address: {@code .part("input")} for its input (the text
  *       from its first term to the input's last term), {@code .part("text")} for the raw literal of a language query,
- *       {@code .part("bindings").key(name)}, {@code .part("expression")} and {@code .part("bind")} for the name after
- *       {@code as} that an expression reads;</li>
+ *       and {@code .part("bindings").key(name)}; the {@code + n} or {@code - n} of a next is its
+ *       {@code .part("add")};</li>
  *   <li>a login is {@code StepAddress.login(id)}, its whole text; its requests {@code .part("requests").index(i)},
  *       each the text of the request, with its fields as a request's are, its <code>next</code> lines
  *       {@code .part("next").index(j)} (their {@code name} and {@code query} under them) and the query of its

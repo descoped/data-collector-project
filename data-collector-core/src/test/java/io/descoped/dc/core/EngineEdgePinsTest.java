@@ -74,7 +74,7 @@ class EngineEdgePinsTest {
                   call doc(id = jq '.id')
                   store item
                 }
-                next fromPage = jq '.page.number' as currentPage | ${cast.toLong(currentPage) + 1}
+                next fromPage = jq '.page.number' + 1
               }
 
               get doc(id) "https://source.test/doc/${id}" {

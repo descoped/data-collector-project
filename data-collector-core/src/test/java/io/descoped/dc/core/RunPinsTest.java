@@ -89,7 +89,7 @@ class RunPinsTest {
                         items xpath '/feed/entry' key xpath '/entry/id' {
                           store entry with {
                             key      = "key-${key}"
-                            constant = ${10}
+                            constant = 10
                           }
                         }
                       }

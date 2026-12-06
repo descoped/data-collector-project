@@ -48,7 +48,7 @@ class MoveItGoldenRunTest {
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://moveitapitest.ssb.no", MoveItSimulator.NAME),
-                // the ENV values the specification reads
+                // the settings the specification reads
                 "spec.moveIt.server.username", MoveItSimulator.USERNAME,
                 "spec.moveIt.server.password", MoveItSimulator.PASSWORD);
     }

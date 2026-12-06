@@ -17,11 +17,11 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
 
   parameter plain = "" // a parameter
   parameter url   = "https://example.org/api" // a string with // inside is not a comment
-  parameter first = ${cast.toLong("1") + "//no comment".length()} // after an expression
+  parameter first = "//no comment" // after a value
 
   identity grant jwt { // after the opening brace of an identity
     bundle   "bundle" // after the bundle
-    issuer   ${clientId}
+    issuer   "${clientId}"
     // before the audience
     audience "https://example.org/"
     scope    "read"
@@ -58,7 +58,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     // a name alone
     call page(
       accessToken = jq '.access_token',
-      other = body as text | ${text},
+      other = body,
       url
     ) // after the call
     // before the closing brace of a request
@@ -77,7 +77,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
       store entry with { // after the opening brace of with
         // before an entry
         a = "1" // after an entry
-        b = ${name}
+        b = "${name}"
         // before the closing brace of with
       } // after the closing brace of with
       each jq '.parts[]' { // after the opening brace of each
@@ -87,7 +87,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
       store "file-${name}"
       // before the closing brace of items
     } // after the closing brace of items
-    next fromPage = jq '.next' as n | ${n + 1} // after next
+    next fromPage = jq '.next' + 1 // after next
     // after the left side of a stop
     stop when jq '.page' >= jq '.pages' // after a stop
     // before the closing brace of a feed

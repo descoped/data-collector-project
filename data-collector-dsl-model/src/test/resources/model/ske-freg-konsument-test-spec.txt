@@ -85,6 +85,7 @@ Specification
                   input null
                   bindings {}
               bindings {}
+          add 0
       stop null
     Request
       id "event"

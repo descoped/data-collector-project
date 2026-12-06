@@ -38,7 +38,7 @@ public final class SpecificationFormatter {
     /**
      * Prints a syntax tree in the layout. The tree must be one that {@link SpecificationParser} gave for a text
      * without mistakes, or one built to the same rules: every part the grammar requires is there, names, strings, raw
-     * literals, expressions, numbers and durations are written as the parser keeps them, and items and each blocks
+     * literals, numbers and durations are written as the parser keeps them, and items and each blocks
      * are nested at most {@value SpecificationParser#MAX_NESTING} deep. Its spans are not read. The text it gives
      * reads back to the same tree, but for the spans, and for the blank lines and the places of comments that the
      * layout decides.

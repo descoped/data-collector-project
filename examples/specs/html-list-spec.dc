@@ -11,8 +11,8 @@ specification HTML-LIST "Collect the books of an HTML list" {
       var title = css 'h2'
       var year = css 'span.year' | regex '[0-9]{4}'
       store book with {
-        title = ${title}
-        year = ${year}
+        title = "${title}"
+        year = "${year}"
       }
     }
     next page = css 'a[rel=next]::attr(href)'

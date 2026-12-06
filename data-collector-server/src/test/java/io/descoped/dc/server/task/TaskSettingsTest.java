@@ -132,7 +132,7 @@ class TaskSettingsTest {
                 specification topics "topics" {
                   topic "topics-${event}"
                   parameter event = "utkast"
-                  parameter none  = ${null}
+                  parameter none  = setting 'none'
 
                   get list "%s" {
                   }
@@ -146,7 +146,7 @@ class TaskSettingsTest {
 
         JsonNode nothing = JSON.readTree(client.put("/tasks",
                 specification.replace("${event}", "${none}")).expect400BadRequest().body());
-        assertEquals("The expression ${none} in topic is null: a null cannot be written into a text",
+        assertEquals("The name none in topic is null: a null cannot be written into a text",
                 nothing.get("message").textValue());
     }
 }

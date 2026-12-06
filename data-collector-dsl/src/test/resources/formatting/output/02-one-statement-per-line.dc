@@ -14,7 +14,7 @@ specification LINES "One statement per line" {
     items jq '.items[]' key jq '.id' {
       store entry with {
         a = "1"
-        b = ${x}
+        b = "${x}"
       }
       process "p"
     }

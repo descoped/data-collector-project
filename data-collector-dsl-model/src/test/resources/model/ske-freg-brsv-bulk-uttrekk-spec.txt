@@ -17,13 +17,13 @@ Specification
       id "maskinporten"
       bundle "ske-p12-certs"
       issuer
-        Expression "ENV.'ssb.ske.freg.prod.clientId'"
+        Setting "ssb.ske.freg.prod.clientId"
       audience
         Template "https://maskinporten.no/"
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
       timeToLive
-        Expression "ENV.'ssb.jwtGrant.expiration'"
+        Setting "ssb.jwtGrant.expiration"
       claims {}
   logins
     Login
@@ -53,6 +53,7 @@ Specification
                   text ".access_token"
                   input null
                   bindings {}
+              add 0
           expires
             LanguageQuery
               language "jq"
@@ -132,11 +133,8 @@ Specification
         Next
           name "batch"
           query
-            Eval
-              input null
-              bind null
-              expression
-                Expression "batch + 1"
+            Reference "batch"
+          add 1
       stop null
     Request
       id "person"

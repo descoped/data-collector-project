@@ -6,10 +6,10 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
 
   identity maskinporten jwt {
     bundle   "ssb-test-certs"
-    issuer   ${ENV.'ssb.ske.freg.clientId'}
+    issuer   setting 'ssb.ske.freg.clientId'
     audience "https://ver2.maskinporten.no/"
     scope    "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-    ttl      ${ENV.'ssb.jwtGrant.expiration'}
+    ttl      setting 'ssb.jwtGrant.expiration'
   }
 
   auth maskinporten {

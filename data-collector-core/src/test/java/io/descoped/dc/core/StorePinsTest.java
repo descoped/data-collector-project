@@ -211,7 +211,7 @@ class StorePinsTest {
                       parameter nextPage = "0"
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items jq '.items[]' key jq '.id' {
                           store item
                         }
@@ -298,13 +298,14 @@ class StorePinsTest {
                     specification STORE "json-items" {
                       topic "store"
                       parameter nextPage = "0"
+                      parameter none     = setting 'none'
 
                       feed loop "https://source.test/items?page=${fromPage}" {
-                        start fromPage = ${nextPage}
+                        start fromPage = "${nextPage}"
                         items json-items key jq '.id' {
                           store item
                         }
-                        next fromPage = ${null}
+                        next fromPage = none
                       }
                     }
                     """);

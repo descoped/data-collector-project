@@ -105,12 +105,12 @@ class EngineNodeKindPinsTest {
     }
 
     // a form body is sent as it is written, filled in, with its Content-Type; the value filled in is not encoded, so a
-    // space (or an & or =) in a variable is sent raw and breaks the form (X6). A multipart body sends its parts as
-    // written: a part's value is not filled in, and a file part has no Content-Type (X7)
+    // space (or an & or =) in a variable is sent raw and breaks the form (X6). A multipart body sends its parts filled
+    // in, as every value is, and a file part has no Content-Type (X7; before, a part's value was not filled in)
     @Test
     @Tag("odd")
     @Timeout(120)
-    void thatAFormBodyIsFilledInAndAMultipartBodyIsSentAsWritten() throws Exception {
+    void thatAFormBodyAndAMultipartBodyAreFilledIn() throws Exception {
         try (EngineCase engineCase = captureCase()) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification KINDS "form and multipart" {
@@ -132,7 +132,7 @@ class EngineNodeKindPinsTest {
             assertEquals(List.of(
                     "POST /form | content-type: application/x-www-form-urlencoded | x-pin: null | body: a=1&name=first second",
                     "POST /parts | content-type: multipart/form-data;boundary=BOUNDARY | x-pin: null | body: "
-                            + "--BOUNDARY\\r\\nContent-Disposition: form-data; name=\"text\"\\r\\n\\r\\n${name}\\r\\n"
+                            + "--BOUNDARY\\r\\nContent-Disposition: form-data; name=\"text\"\\r\\n\\r\\nfirst second\\r\\n"
                             + "--BOUNDARY\\r\\nContent-Disposition: form-data; name=\"file\"; filename=\"file.txt\"\\r\\n\\r\\nfile content\\r\\n"
                             + "--BOUNDARY--\\r\\n"),
                     captured(engineCase));

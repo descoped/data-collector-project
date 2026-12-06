@@ -5,11 +5,10 @@ import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Eval;
-import io.descoped.dc.api.model.Expression;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -24,6 +23,7 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -74,7 +74,7 @@ class PrintedGoldenTest {
     private static Specification model() {
         Map<String, Value> parameters = new LinkedHashMap<>();
         parameters.put("host", new Template("example.org"));
-        parameters.put(FIRST_PAGE, new Expression("1 + 0"));
+        parameters.put(FIRST_PAGE, new Literal(1L));
         parameters.put("pageSize", new Literal(20L));
         parameters.put("below", new Literal(Long.MIN_VALUE));
         parameters.put("verbose", new Literal(true));
@@ -83,11 +83,18 @@ class PrintedGoldenTest {
             functions.put(function.id(), function);
         }
         return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", new Template("every-kind-${host}"),
-                parameters, new Source(new Template("https://${host}/api"), Map.of("Accept",
-                List.of(new Template("application/json"), new Expression("accept"))), "client-certs"),
-                List.of(new JwtIdentity(GRANT, "jwt-certs", new Expression("clientId"),
+                parameters, new Source(new Template("https://${host}/api"), headers(), "client-certs"),
+                List.of(new JwtIdentity(GRANT, "jwt-certs", new Setting("grant.clientId"),
                 new Template("https://example.org/"), new Template("read write"), new Literal(30L),
                 Map.of("resource", new Template("https://example.org/resource")))), List.of(), functions, GRANT);
+    }
+
+    private static Map<String, List<Value>> headers() {
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        headers.put("Accept", List.of(new Template("application/json"), new Template("${accept}")));
+        headers.put("X-Sign", List.of(new FunctionCall("sign", "hmac", List.of(new Reference("host"),
+                new Template("x'y"), new Literal(-2L), new Literal(true), new Setting("sign.key")))));
+        return headers;
     }
 
     private static Request grant() {
@@ -105,15 +112,15 @@ class PrintedGoldenTest {
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 200), new StatusRange(404, 404)), null)),
-                Start.of(FROM_PAGE, new Expression(FIRST_PAGE)),
+                Start.of(FROM_PAGE, new Template("${firstPage}")),
                 List.of(new Call(PAGE, arguments)),
-                new Next(FROM_PAGE, new Eval(jq(".page"), PAGE, new Expression("page + 1"))),
+                new Next(FROM_PAGE, jq(".page"), 1L),
                 new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, jq(".pages")));
     }
 
     // a feed whose start is a request and whose pages end only when next gives nothing
     private static Feed links() {
-        return new Feed("links", List.of(), new Expression("nextURL"), null, Map.of(), null, List.of(),
+        return new Feed("links", List.of(), new Template("${nextURL}"), null, Map.of(), null, List.of(),
                 Start.get("nextURL", new Template("/first"), jq(".next")),
                 List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
                         Map.of())))), new Next("nextURL", jq(".next")), null);
@@ -122,15 +129,14 @@ class PrintedGoldenTest {
     private static Request page() {
         Map<String, Query> arguments = new LinkedHashMap<>();
         arguments.put("body", new ResponseBody());
-        arguments.put("sum", new Eval(new LanguageQuery("jq", ".x | $v + $w", null, bindings()), "x",
-                new Expression("x + 1")));
-        arguments.put("one", new Eval(null, null, new Expression("1")));
+        arguments.put("sum", new LanguageQuery("jq", ".x | $v + $w + 1", null, bindings()));
+        arguments.put("one", new Literal(1L));
         arguments.put("name", new Reference("name"));
         arguments.put(TOKEN, new Reference(TOKEN));
         arguments.put(ID, new Reference("key"));
         Items items = new Items(jq(".items[]"), new LanguageQuery("regex", "[0-9]+", jq(".id"), Map.of()),
                 Map.of("name", jq(".name")), List.of(
-                new Store(new Template("entry"), Map.of(ID, new Expression("key"))),
+                new Store(new Template("entry"), Map.of(ID, new Template("${key}"))),
                 new Store(new Template("file-${id}"), Map.of()),
                 new Store(new Template("true"), Map.of("count", new Literal(-7L))),
                 new Store(new Literal(false), Map.of()),
@@ -153,10 +159,11 @@ class PrintedGoldenTest {
     }
 
     private static Request download() {
-        return new Request("download", List.of(), Method.GET, new Expression("downloadURL"), null, Map.of(), null,
+        return new Request("download", List.of(), Method.GET,
+                new Template("${downloadURL}?sig=${sign.hmac(downloadURL)}"), null, Map.of(), null,
                 new Retry(503, Duration.ofSeconds(15)), List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(
-                        new Store(new Expression("'file-' + key"), Map.of()))),
+                        new Store(new Template("file-${key}"), Map.of()))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery("xpath", "/entry/@id", null,
                         Map.of()), Map.of(), List.of(new Store(new Template("entry"), Map.of())))));
     }
@@ -164,7 +171,7 @@ class PrintedGoldenTest {
     private static Request upload() {
         return new Request("upload", List.of(), Method.PUT, new Template("/upload"), null, Map.of(),
                 new Multipart(List.of(new Part("file", new Template("a.txt"), new Template("content"), "UTF-8"),
-                        new Part("note", null, new Expression("note"), null))),
+                        new Part("note", null, new Template("${note}"), null))),
                 new Retry(429, Duration.ofMillis(1500)), List.of(), List.of());
     }
 

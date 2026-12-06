@@ -1,1 +1,0 @@
-12:39 [329-349] syntax.unclosed-expression: unclosed ${: the } that ends the expression started here is missing before the end of the line

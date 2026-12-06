@@ -4,7 +4,6 @@ import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.security.Masking;
 
 import java.time.Duration;
-import java.util.Collection;
 
 /**
  * What the configuration sets for a run, with its defaults.
@@ -18,8 +17,7 @@ import java.util.Collection;
  *                       plus two)
  * @param batch          how many items of a response split by a query start before they are waited for
  *                       ({@code data.collector.parallel.queueBuffer.threshold}, 0 for no wait, the default)
- * @param masking        what is masked in a manifest, a log and a message: the configured secret headers, and the
- *                       headers the logins give
+ * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, int places, int batch, Masking masking) {
 
@@ -33,17 +31,17 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, int place
      * The settings of a configuration.
      *
      * @param configuration the configuration
-     * @param loginHeaders  the names of the headers the logins give, which are secret
+     * @param masking       what the run masks
      * @return the settings
      */
-    static Settings of(ConfigurationMap configuration, Collection<String> loginHeaders) {
+    static Settings of(ConfigurationMap configuration, Masking masking) {
         return new Settings(
                 Duration.ofSeconds(number(configuration, REQUEST_TIMEOUT, 15)),
                 number(configuration, RETRY_COUNT, 3),
                 Duration.ofMillis(number(configuration, NAP, 150)),
                 places(number(configuration, THREADS, -1)),
                 Math.max(0, number(configuration, BATCH, 0)),
-                Masking.of(configuration).withSecretHeaders(loginHeaders));
+                masking);
     }
 
     // -1, or no setting: the processors plus two

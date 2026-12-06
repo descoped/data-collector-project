@@ -67,7 +67,7 @@ class AltinnGoldenRunTest {
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME)
                         + ";" + Simulator.hostMapping(testServer, "https://platform.tt02.altinn.no", AltinnSimulator.NAME),
-                // the ENV values the specification reads
+                // the settings the specification reads
                 "spec.ssb.altinn.appId", "ssb/simulert-skjema",
                 "spec.maskinporten.clientId", "00000000-0000-0000-0000-0000000a1717",
                 "spec.maskinporten.jwtGrant.expiration", "30");

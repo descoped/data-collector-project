@@ -87,8 +87,8 @@ jobs:
       # (libssl.so.3), which the Google and AWS secret stores need. Every endpoint requires the bearer token, which the
       # run makes for itself.
       # Before it is started, each image checks two specification files with its second command (/opt/dc/check.args):
-      # a valid example, which must print its valid line and end with 0, and one with a wrong expression, which must
-      # print the expression's diagnostic and end with 1. Each prints one line, standard error included.
+      # a valid example, which must print its valid line and end with 0, and one with a call of a function no provider
+      # gives, which must print the call's diagnostic and end with 1. Each prints one line, standard error included.
       - name: Images
         run: |
           token="$(openssl rand -hex 32)"
@@ -116,8 +116,8 @@ jobs:
               || { echo "::error::The $target image has no libssl.so.3"; exit 1; }
             docker rm "$container" > /dev/null
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
-            check "$target" data-collector-server/src/test/resources/check/wrong-expression.dc 1 \
-              '/spec.dc: ERROR expression.syntax list (url) \[*\] at /spec.dc:4:12: *'
+            check "$target" data-collector-server/src/test/resources/check/wrong-function.dc 1 \
+              '/spec.dc: ERROR function.unknown list (url) \[27-41\] at /spec.dc:4:12: *'
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 \
               --env "DC_http.authentication.bearer.token=$token" --ulimit memlock=8388608 \

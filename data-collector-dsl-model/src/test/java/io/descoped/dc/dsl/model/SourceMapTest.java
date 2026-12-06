@@ -79,7 +79,7 @@ class SourceMapTest {
                 header X-Feed = "f"
                 start fromPage = get "${baseURL}/first" jq '.first'
                 call page(token = body, fromPage)
-                next fromPage = jq '.next'
+                next fromPage = jq '.next' + 1
                 stop when jq '.page' >= jq '.pages'
               }
 
@@ -90,9 +90,9 @@ class SourceMapTest {
                 retry while 404 every 15s
                 accept 200, 404 when jq '.code' is "A"
                 items jq '.items[]' key jq '.id' | regex '[0-9]+' {
-                  var name = jq '.name' as n | ${n + 1}
+                  var name = jq '.name' | regex '[a-z]+'
                   store entry with {
-                    name = ${name}
+                    name = "${name}"
                   }
                   each jq '.files[]' {
                     call detail(id = jq '$x' with { x = name })
@@ -237,9 +237,10 @@ class SourceMapTest {
         assertEquals("jq '.first'", find(start.part("query")));
         assertEquals("call page(token = body, fromPage)", find(LOOP.step(STEPS, 0)));
         StepAddress next = LOOP.part("next");
-        assertEquals("next fromPage = jq '.next'", find(next));
+        assertEquals("next fromPage = jq '.next' + 1", find(next));
         assertEquals("fromPage", find(next.part(NAME)));
         assertEquals("jq '.next'", find(next.part("query")));
+        assertEquals("+ 1", find(next.part("add")));
         StepAddress stop = LOOP.part("stop");
         assertEquals("stop when jq '.page' >= jq '.pages'", find(stop));
         assertEquals("jq '.page'", find(stop.part("left")));
@@ -259,10 +260,10 @@ class SourceMapTest {
     void theFieldsOfItemsStoreAndProcess() {
         assertEquals("jq '.items[]'", find(ITEMS.part(SPLIT)));
         assertEquals("jq '.id' | regex '[0-9]+'", find(ITEMS.part(KEY)));
-        assertEquals("jq '.name' as n | ${n + 1}", find(ITEMS.part("variables").key(NAME)));
+        assertEquals("jq '.name' | regex '[a-z]+'", find(ITEMS.part("variables").key(NAME)));
         StepAddress store = ITEMS.step(STEPS, 0);
         assertEquals("entry", find(store.part(KEY)));
-        assertEquals("${name}", find(store.part("state").key(NAME)));
+        assertEquals("\"${name}\"", find(store.part("state").key(NAME)));
         assertEquals("jq '.files[]'", find(ITEMS.step(STEPS, 1).part(SPLIT)));
         StepAddress process = PAGE.step(STEPS, 1);
         assertEquals("\"p\"", find(process.part("processor")));
@@ -276,8 +277,7 @@ class SourceMapTest {
         assertEquals("jq '.id'", find(key.part(INPUT)));
         assertEquals("'.id'", find(key.part(INPUT).part(TEXT_FIELD)));
         StepAddress variable = ITEMS.part("variables").key(NAME);
-        assertEquals("${n + 1}", find(variable.part("expression")));
-        assertEquals("n", find(variable.part("bind")));
+        assertEquals("'[a-z]+'", find(variable.part(TEXT_FIELD)));
         assertEquals("'.name'", find(variable.part(INPUT).part(TEXT_FIELD)));
         StepAddress argument = ITEMS.step(STEPS, 1).step(STEPS, 0).part(ARGUMENTS).key("id");
         assertEquals("x = name", find(argument.part("bindings").key("x")));

@@ -46,7 +46,7 @@ class WorkerPageTopicTest {
               }
 
               feed loop "https://source.test/events?position=${fromPosition}&pageSize=1" {
-                start fromPosition = ${first}
+                start fromPosition = "${first}"
                 next fromPosition = jq '.next'
               }
 

@@ -18,21 +18,15 @@ public final class PrintCodes {
     public static final String NOT_A_NAME = "print.not-a-name";
 
     /**
-     * A line break in a text written as a raw literal (the text of a query) or as an expression, also an expression
-     * of a template: neither can hold one. A string holds a line break as the escape <code>\n</code>.
+     * A line break in a text written as a raw literal: the text of a query, a setting's name, or a text argument of a
+     * call, also of a call in a template. A string holds a line break as the escape <code>\n</code>.
      */
     public static final String LINE_BREAK = "print.line-break";
 
     /**
-     * An expression that the lexer would not read back as itself: its braces do not balance, or a quote in it is not
-     * closed. In a template, a <code>${</code> whose expression does not close.
-     */
-    public static final String UNBALANCED_EXPRESSION = "print.unbalanced-expression";
-
-    /**
      * A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other
-     * than a line break. No text has such a reason today; the code keeps the printer from giving a wrong text should
-     * the lexer change.
+     * than a line break; and a call as the URL of a request of a login, where the text reads a method word and a name
+     * as a function: the URL is written as a string there, <code>"${provider.function(...)}"</code>.
      */
     public static final String NOT_WRITABLE = "print.not-writable";
 
@@ -86,7 +80,7 @@ public final class PrintCodes {
     /**
      * Every code, in the order above.
      */
-    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, UNBALANCED_EXPRESSION, NOT_WRITABLE,
+    public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE,
             INEXACT_DURATION, OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT, DUPLICATE_AUTH,
             TOO_DEEP);
 

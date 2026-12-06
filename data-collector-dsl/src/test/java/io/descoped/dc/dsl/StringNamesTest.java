@@ -41,7 +41,7 @@ class StringNamesTest {
                 part "\u00e6\u00f8\u00e5" = "y"
                 store entry with {
                   "get" = "1"
-                  "a b" = ${b}
+                  "a b" = "${b}"
                   c = "c"
                 }
               }
@@ -114,9 +114,9 @@ class StringNamesTest {
     }
 
     @Test
-    void aStringNameWithAnExpressionIsAMistakeThatDoesNotShowTheString() {
-        assertEquals("5:12 syntax.expression-in-name: a name written as a string is plain text and cannot hold an"
-                + " expression: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
+    void aStringNameWithAPlaceholderIsAMistakeThatDoesNotShowTheString() {
+        assertEquals("5:12 syntax.placeholder-in-name: a name written as a string is plain text and cannot hold a"
+                + " ${name}: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
     }
 
     @Test

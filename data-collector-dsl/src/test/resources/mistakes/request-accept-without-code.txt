@@ -1,1 +1,1 @@
-25:12 [598-600] syntax.expected: expected a status code after 'accept', found 'ok'
+25:12 [575-577] syntax.expected: expected a status code after 'accept', found 'ok'

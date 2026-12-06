@@ -60,7 +60,7 @@ class PageMarkPinsTest {
     static final String CONFIGURED = """
             specification MARKS "configured" {
               topic "marks"
-              parameter folder = ${ENV.'folder'}
+              parameter folder = setting 'folder'
 
               feed files "https://source.test/${folder}/files?page=${page}" {
                 start page = 0
@@ -81,7 +81,7 @@ class PageMarkPinsTest {
               parameter givenCredential = ""
 
               get folders "https://source.test/folders" {
-                call files(apiKey = ${givenKey}, credential = ${givenCredential})
+                call files(apiKey = givenKey, credential = givenCredential)
               }
 
               feed files(apiKey, credential) "https://source.test/a/files?page=${page}&key=${apiKey}" {

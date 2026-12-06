@@ -17,7 +17,7 @@ specification SKE-FREG-UTTREKK-BATCH "Collect FREG Bulk Uttrekk" {
       store entry
       call person(id = key)
     }
-    next batch = ${batch + 1}
+    next batch = batch + 1
   }
 
   get person(id) "/personer/arkiv/${id}?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall" {

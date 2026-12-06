@@ -95,32 +95,21 @@ public final class ModelCodes {
     public static final String REVERSED_RANGE = "model.reversed-range";
 
     /**
-     * <code>as</code> on a term of a query that no expression term follows after <code>|</code>: only an expression
-     * reads the name.
-     */
-    public static final String AS_WITHOUT_EXPRESSION = "model.as-without-expression";
-
-    /**
-     * An expression term after <code>|</code> whose term before has no <code>as</code>: the expression reads its input
-     * by that name.
-     */
-    public static final String EXPRESSION_WITHOUT_AS = "model.expression-without-as";
-
-    /**
-     * <code>body</code>, <code>json-items</code> or <code>xml-items</code> after a <code>|</code>: each reads the
-     * response and takes no input.
+     * A term that takes no input after a <code>|</code>: <code>body</code>, <code>json-items</code> or
+     * <code>xml-items</code>, each of which reads the response, a name alone, and a whole number or a boolean.
      */
     public static final String MISPLACED_TERM = "model.misplaced-term";
 
     /**
      * A string whose text holds a <code>${</code> that the author escaped: a template cannot hold it yet.
      */
-    public static final String ESCAPED_EXPRESSION = "model.escaped-expression";
+    public static final String ESCAPED_PLACEHOLDER = "model.escaped-placeholder";
 
     /**
-     * An expression in a string where the model holds plain text: the name of the specification, the topic, the
-     * certificate, the bundle of an identity, the charset of a part, the processor of a <code>process</code> and the
-     * values of an <code>accept ... when</code>.
+     * A placeholder (<code>${...}</code>) in a string where the model holds plain text: the name of the
+     * specification, the certificate, the bundle of an identity, the charset of a part, the processor of a
+     * <code>process</code> and the values of an <code>accept ... when</code>; and a <code>${</code> in a text in
+     * quotes that is an argument of a call, which is plain text.
      */
     public static final String NOT_PLAIN_TEXT = "model.not-plain-text";
 
@@ -136,7 +125,7 @@ public final class ModelCodes {
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
             DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE, DUPLICATE_BINDING,
             DUPLICATE_NEXT, REPEATED_LINE, BODY_WITH_PARTS, MISSING_TOPIC, MISSING_LINE, OUT_OF_RANGE, REVERSED_RANGE,
-            AS_WITHOUT_EXPRESSION, EXPRESSION_WITHOUT_AS, MISPLACED_TERM, ESCAPED_EXPRESSION, NOT_PLAIN_TEXT,
+            MISPLACED_TERM, ESCAPED_PLACEHOLDER, NOT_PLAIN_TEXT,
             BLANK_TEXT);
 
     private ModelCodes() {
