@@ -75,9 +75,9 @@ class PrintedDocumentsTest {
         while (!values.isEmpty()) {
             switch (values.pop()) {
                 case Comment comment -> comments.add(comment);
-                case Record record -> {
-                    for (RecordComponent component : record.getClass().getRecordComponents()) {
-                        Object field = read(record, component);
+                case Record node -> {
+                    for (RecordComponent component : node.getClass().getRecordComponents()) {
+                        Object field = read(node, component);
                         if (field != null) {
                             values.push(field);
                         }
@@ -92,9 +92,9 @@ class PrintedDocumentsTest {
         return comments;
     }
 
-    private static Object read(Record record, RecordComponent component) {
+    private static Object read(Record node, RecordComponent component) {
         try {
-            return component.getAccessor().invoke(record);
+            return component.getAccessor().invoke(node);
         } catch (IllegalAccessException | InvocationTargetException e) {
             throw new IllegalStateException(e);
         }

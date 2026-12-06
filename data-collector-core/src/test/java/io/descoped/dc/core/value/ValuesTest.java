@@ -101,8 +101,10 @@ class ValuesTest {
         Map<String, Object> names = new HashMap<>();
         names.put("token", SECRET);
         names.put("nothing", null);
-        EvaluationException failure = assertThrows(EvaluationException.class, () -> values()
-                .fill(new Template("Bearer ${token} ${nothing}"), names, "headers[Authorization]"));
+        Values values = values();
+        Template header = new Template("Bearer ${token} ${nothing}");
+        EvaluationException failure = assertThrows(EvaluationException.class,
+                () -> values.fill(header, names, "headers[Authorization]"));
 
         assertEquals("The name nothing in headers[Authorization] is null: a null cannot be written into a text",
                 failure.getMessage());
@@ -130,8 +132,9 @@ class ValuesTest {
         assertEquals("bar", values.value(new Setting("foo"), Map.of(), FIELD));
         assertNull(values.value(new Setting("other"), Map.of(), FIELD), "a key outside spec. is not a setting");
         assertNull(values.value(new Setting("missing"), Map.of(), FIELD));
+        Setting missing = new Setting("missing");
         EvaluationException failure = assertThrows(EvaluationException.class,
-                () -> values.fill(new Setting("missing"), Map.of(), "parameters[base]"));
+                () -> values.fill(missing, Map.of(), "parameters[base]"));
         assertEquals("The setting 'missing' in parameters[base] is not set: a null cannot be written into a text",
                 failure.getMessage());
         assertEquals(Map.of(), Values.settings(null));
@@ -153,13 +156,16 @@ class ValuesTest {
     // message, and does not keep it as the cause; a call that gives nothing cannot be written into a text
     @Test
     void thatAFunctionThatThrowsFailsWithoutItsMessage() {
-        EvaluationException failure = assertThrows(EvaluationException.class, () -> values()
-                .fill(new Template("/${sign.fail(token)}"), Map.of("token", SECRET), FIELD));
+        Values values = values();
+        Template fails = new Template("/${sign.fail(token)}");
+        Map<String, Object> token = Map.of("token", SECRET);
+        EvaluationException failure = assertThrows(EvaluationException.class, () -> values.fill(fails, token, FIELD));
         assertEquals("The call sign.fail in url failed with java.lang.IllegalStateException", failure.getMessage());
         assertNull(failure.getCause());
 
-        EvaluationException nothing = assertThrows(EvaluationException.class, () -> values()
-                .fill(new Template("/${sign.nothing()}"), Map.of(), FIELD));
+        Template givesNothing = new Template("/${sign.nothing()}");
+        EvaluationException nothing = assertThrows(EvaluationException.class,
+                () -> values.fill(givesNothing, Map.of(), FIELD));
         assertEquals("The call sign.nothing in url gives nothing: a null cannot be written into a text",
                 nothing.getMessage());
     }
@@ -187,8 +193,9 @@ class ValuesTest {
                 name -> name.equals("token"), "url"));
         assertEquals(Masking.MASK, Values.masked(new Setting("token"), names, name -> false, "url"));
         assertEquals("2", Values.masked(new Literal(2L), names, name -> false, "url"));
-        EvaluationException unset = assertThrows(EvaluationException.class, () -> Values.masked(
-                new Template("https://${host}"), Map.of(), name -> false, "source.url"));
+        Template host = new Template("https://${host}");
+        EvaluationException unset = assertThrows(EvaluationException.class,
+                () -> Values.masked(host, Map.of(), name -> false, "source.url"));
         assertEquals("The name host in source.url is not set", unset.getMessage());
     }
 
@@ -227,15 +234,18 @@ class ValuesTest {
     @Test
     void thatTheProvidersAreChecked() {
         FunctionProvider sign = provider("sign", Map.of("hmac", arguments -> "x"));
+        List<FunctionProvider> twice = List.of(sign, sign);
         assertEquals("Two function providers give the name 'sign'", assertThrows(IllegalStateException.class,
-                () -> FunctionProviders.of(List.of(sign, sign))).getMessage());
-        assertThrows(IllegalStateException.class, () -> FunctionProviders.of(List.of(provider("a.b", Map.of()))));
-        assertThrows(IllegalStateException.class,
-                () -> FunctionProviders.of(List.of(provider("a", Map.of("x y", arguments -> "x")))));
+                () -> FunctionProviders.of(twice)).getMessage());
+        List<FunctionProvider> notAName = List.of(provider("a.b", Map.of()));
+        assertThrows(IllegalStateException.class, () -> FunctionProviders.of(notAName));
+        List<FunctionProvider> functionNotAName = List.of(provider("a", Map.of("x y", arguments -> "x")));
+        assertThrows(IllegalStateException.class, () -> FunctionProviders.of(functionNotAName));
         // no feature takes a word of the core or of another feature, or the name of one dc builds in
         for (String taken : List.of("items", "topic", "uses", "body", "api", "core", "fetch")) {
+            List<FunctionProvider> named = List.of(provider(taken, Map.of()));
             IllegalStateException refused = assertThrows(IllegalStateException.class,
-                    () -> FunctionProviders.of(List.of(provider(taken, Map.of()))), taken);
+                    () -> FunctionProviders.of(named), taken);
             assertTrue(refused.getMessage().contains("is a word of the language"), refused.getMessage());
         }
 

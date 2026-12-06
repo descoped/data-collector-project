@@ -1,5 +1,6 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.util.CommonUtils;
@@ -48,10 +49,10 @@ class RunStartVariablesTest {
     }
 
     static Answer answer(Received request) {
-        return "/items-w".equals(request.path()) || "/first".equals(request.path())
-                ? Answer.json("""
-                {"items": [{"id": "1001"}, {"id": "1002"}]}""")
-                : Answer.json("""
+        return Answer.json("/items-w".equals(request.path()) || "/first".equals(request.path())
+                ? """
+                {"items": [{"id": "1001"}, {"id": "1002"}]}"""
+                : """
                 {"items": []}""");
     }
 
@@ -188,14 +189,17 @@ class RunStartVariablesTest {
         assertEquals("events-utkast", Worker.topic(EngineCase.read(text), Map.of(), Map.of()));
         assertEquals("events-fastsatt", Worker.topic(EngineCase.read(text), Map.of("event", "fastsatt"), Map.of()));
 
+        Specification model = EngineCase.read(text);
+        Map<String, String> notATopic = Map.of("event", "a/b");
         ParameterException invalid = assertThrows(ParameterException.class,
-                () -> Worker.topic(EngineCase.read(text), Map.of("event", "a/b"), Map.of()));
+                () -> Worker.topic(model, notATopic, Map.of()));
         assertTrue(invalid.getMessage().startsWith("The topic, filled in with the values of the parameters, is not a"
                 + " topic name"), invalid.getMessage());
         assertFalse(invalid.getMessage().contains("a/b"), invalid.getMessage());
 
+        Specification unset = EngineCase.read(text.replace("${event}", "${none}"));
         ParameterException nothing = assertThrows(ParameterException.class,
-                () -> Worker.topic(EngineCase.read(text.replace("${event}", "${none}")), Map.of(), Map.of()));
+                () -> Worker.topic(unset, Map.of(), Map.of()));
         assertEquals("The name none in topic is null: a null cannot be written into a text",
                 nothing.getMessage());
     }

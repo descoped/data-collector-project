@@ -83,7 +83,9 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
             throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEY + " and " + ENCRYPTION_SALT
                     + " are not both set");
         }
-        LOG.info("Rawdata encryption: key and salt from the secrets provider {}", secretsConfiguration.get("secrets.provider"));
+        if (LOG.isInfoEnabled()) {
+            LOG.info("Rawdata encryption: key and salt from the secrets provider {}", secretsConfiguration.get("secrets.provider"));
+        }
 
         // the rawdata client is opened before the secrets are read, so the callbacks below only derive the key; it is
         // closed when the store is not made

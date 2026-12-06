@@ -201,7 +201,7 @@ class CertificateScanner {
 
     // whether secret.properties has the key; the value stays in guarded memory and is wiped when it is closed
     private static boolean hasSecret(SecretManagerClient secretsClient, String name) {
-        try (Secret _ = secretsClient.read(name)) {
+        try (var _ = secretsClient.read(name)) {
             return true;
         } catch (SecretNotFoundException _) {
             return false;

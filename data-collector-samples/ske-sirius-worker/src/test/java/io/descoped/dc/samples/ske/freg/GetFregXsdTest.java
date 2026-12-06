@@ -53,7 +53,6 @@ public class GetFregXsdTest {
                 .GET()
                 .build();
 
-//        Path targetFile = CommonUtils.currentPath().resolve("target").resolve("personer-brsv.xsd");
         Path targetFile = CommonUtils.currentPath().resolve("target").resolve("hendleser-feed.xsd");
         Files.createFile(targetFile);
         Response response = client.send(request);

@@ -88,7 +88,7 @@ class RunEndPinsTest {
         for (Thread thread : Stream.concat(pool.stream(), client.stream()).toList()) {
             try {
                 thread.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
             if (thread.isAlive()) {

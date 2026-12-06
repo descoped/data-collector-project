@@ -220,10 +220,12 @@ final class Logins {
     // a number of seconds, whole or not, that is not negative, or null when it is too many to count (the headers
     // then hold for the run); the value itself is never in the message
     private static Duration seconds(Object value, String id) {
+        String text = ValueText.of(value);
         BigDecimal seconds;
         try {
-            seconds = new BigDecimal(ValueText.of(value).trim());
-        } catch (RuntimeException e) {
+            // an expires that found nothing is no number either
+            seconds = new BigDecimal(text == null ? "" : text.trim());
+        } catch (RuntimeException _) {
             throw new ExecutionException("The expires of the login '" + id + "' is not a number of seconds");
         }
         if (seconds.signum() < 0) {
@@ -231,7 +233,7 @@ final class Logins {
         }
         try {
             return Duration.ofMillis(seconds.movePointRight(3).setScale(0, RoundingMode.CEILING).longValueExact());
-        } catch (ArithmeticException e) {
+        } catch (ArithmeticException _) {
             return null;
         }
     }
@@ -243,7 +245,7 @@ final class Logins {
         }
         try {
             return started.plus(holds);
-        } catch (DateTimeException | ArithmeticException e) {
+        } catch (DateTimeException | ArithmeticException _) {
             return null;
         }
     }

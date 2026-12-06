@@ -12,7 +12,7 @@ class CertificateBundle {
     final char[] publicCert;  // base64 pem certificate
     final byte[] archiveCert; // binary certificate archive
     final char[] trustCertificates; // the bundle's trust anchors, PEM CA certificates, or null
-    final String protocol = "TLSv1.2";
+    static final String PROTOCOL = "TLSv1.2";
 
     private CertificateBundle(Path secretPropertiesPath, char[] passphrase, char[] privateKey, char[] publicCert, char[] trustCertificates) {
         this.secretPropertiesPath = secretPropertiesPath;
@@ -71,13 +71,12 @@ class CertificateBundle {
                 Arrays.equals(privateKey, that.privateKey) &&
                 Arrays.equals(publicCert, that.publicCert) &&
                 Arrays.equals(archiveCert, that.archiveCert) &&
-                Arrays.equals(trustCertificates, that.trustCertificates) &&
-                protocol.equals(that.protocol);
+                Arrays.equals(trustCertificates, that.trustCertificates);
     }
 
     @Override
     public int hashCode() {
-        int result = Objects.hash(protocol);
+        int result = Objects.hash(PROTOCOL);
         result = 31 * result + Arrays.hashCode(passphrase);
         result = 31 * result + Arrays.hashCode(privateKey);
         result = 31 * result + Arrays.hashCode(publicCert);

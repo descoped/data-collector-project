@@ -19,6 +19,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -173,10 +174,10 @@ class RandomModelsTest {
             while (!values.isEmpty()) {
                 Object value = values.pop();
                 switch (value) {
-                    case Record record -> record(record, values);
-                    case Collection<?> collection -> collection.stream().filter(element -> element != null)
+                    case Record part -> visit(part, values);
+                    case Collection<?> collection -> collection.stream().filter(Objects::nonNull)
                             .forEach(values::push);
-                    case Map<?, ?> map -> map.values().stream().filter(element -> element != null)
+                    case Map<?, ?> map -> map.values().stream().filter(Objects::nonNull)
                             .forEach(values::push);
                     case Enum<?> constant -> constants.add(constant);
                     default -> {
@@ -186,13 +187,13 @@ class RandomModelsTest {
             }
         }
 
-        private void record(Record record, Deque<Object> values) {
-            types.add(record.getClass());
-            for (RecordComponent component : record.getClass().getRecordComponents()) {
-                Object field = read(record, component);
-                String name = record.getClass().getSimpleName() + "." + component.getName();
+        private void visit(Record part, Deque<Object> values) {
+            types.add(part.getClass());
+            for (RecordComponent component : part.getClass().getRecordComponents()) {
+                Object field = read(part, component);
+                String name = part.getClass().getSimpleName() + "." + component.getName();
                 // the value of a literal is always there, also when it is false or 0
-                (record instanceof Literal || filled(field) ? present : absent).add(name);
+                (part instanceof Literal || filled(field) ? present : absent).add(name);
                 if (field != null) {
                     values.push(field);
                 }
@@ -210,9 +211,9 @@ class RandomModelsTest {
             };
         }
 
-        private static Object read(Record record, RecordComponent component) {
+        private static Object read(Record part, RecordComponent component) {
             try {
-                return component.getAccessor().invoke(record);
+                return component.getAccessor().invoke(part);
             } catch (IllegalAccessException | InvocationTargetException e) {
                 throw new IllegalStateException(e);
             }

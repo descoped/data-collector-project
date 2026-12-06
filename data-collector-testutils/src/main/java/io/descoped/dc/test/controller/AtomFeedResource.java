@@ -62,7 +62,8 @@ class AtomFeedResource extends AbstractResource {
     String renderAtomFeedAsXml(String fromMarker, int pageSize, String stopAt) {
         Map<String, Object> listDataModel = getListDataModel(fromMarker, pageSize, stopAt);
 
-        String linkPreviousURL = ""; // TODO fix prev
+        // the feed has no previous link: the template leaves it out when it is empty
+        String linkPreviousURL = "";
         String stopAtMarker = Integer.parseInt(stopAt) == -1 ? "" : "&stopAt=" + stopAt;
         String linkSelfURL = String.format("http://%s:%s/api%s?position=%s&pageSize=%s%s", "0.0.0.0", "9999", "/feed", fromMarker, pageSize, stopAtMarker);
         String linkNextURL = String.format("http://%s:%s/api%s?position=%s&pageSize=%s%s", "0.0.0.0", "9999", "/feed", Integer.parseInt(fromMarker) + pageSize, pageSize, stopAtMarker);

@@ -106,15 +106,12 @@ final class CallPaths {
             }
             // an items step under an each step of the same function is reported where it is written
             case Each each -> pushAll(each.steps(), at, context == Context.OUTSIDE ? Context.EACH : context, false);
-            case Store _ -> {
-                if (context != Context.ITEMS) {
+            case Store _ when context != Context.ITEMS ->
                     findings.errorOnce(once(ModelCheckCodes.STORE_OUTSIDE_ITEMS, at),
                             ModelCheckCodes.STORE_OUTSIDE_ITEMS, at, null, "A store step is reached outside any"
                                     + " items step on this call path, so it has no item to store for");
-                }
-            }
             default -> {
-                // a process does not depend on the call path
+                // a store in an items step and a process do not depend on the call path
             }
         }
     }

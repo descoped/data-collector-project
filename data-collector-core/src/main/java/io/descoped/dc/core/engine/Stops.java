@@ -63,10 +63,16 @@ final class Stops {
             case EQUAL -> Objects.equals(left, right);
             case NOT_EQUAL -> !Objects.equals(left, right);
             default -> throw new ExecutionException("The stop of the feed '" + feed + "' orders "
-                    + (a == null && b == null ? "two values that are not numbers"
-                    : "a " + (a == null ? "left" : "right") + " value that is not a number")
-                    + ": " + comparison.sign() + " compares numbers only");
+                    + notNumbers(a, b) + ": " + comparison.sign() + " compares numbers only");
         };
+    }
+
+    // which of the values is not a number, for the message
+    private static String notNumbers(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) {
+            return "two values that are not numbers";
+        }
+        return "a " + (a == null ? "left" : "right") + " value that is not a number";
     }
 
     private static boolean holds(Comparison comparison, int order) {

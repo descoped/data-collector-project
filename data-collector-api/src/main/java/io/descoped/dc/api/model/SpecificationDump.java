@@ -75,7 +75,7 @@ public final class SpecificationDump {
         property(1, NAME, specification.name());
         map(1, "uses", specification.uses(), this::version);
         node(1, "topic", specification.topic(), this::value);
-        map(1, "parameters", specification.parameters(), this::value);
+        map(1, PARAMETERS, specification.parameters(), this::value);
         node(1, "source", specification.source(), this::source);
         list(1, "identities", specification.identities(), this::identity);
         list(1, "logins", specification.logins(), this::login);

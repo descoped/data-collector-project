@@ -26,7 +26,7 @@ class EventItemResource extends AbstractResource {
         int generateEventItemRecordKeySize = getQueryParam(exchange.getQueryParameters(), "generateEventItemRecordKeySize", 0);
         int generateEventItemRecordElementSize = getQueryParam(exchange.getQueryParameters(), "generateEventItemRecordElementSize", 0);
 
-        if (checkFailForStatusCodeAndFailAt(exchange, contentType, position)) {
+        if (checkFailForStatusCodeAndFailAt(exchange, position)) {
             return;
         }
 
@@ -99,7 +99,7 @@ class EventItemResource extends AbstractResource {
         return false;
     }
 
-    boolean checkFailForStatusCodeAndFailAt(HttpServerExchange exchange, String contentType, int position) {
+    boolean checkFailForStatusCodeAndFailAt(HttpServerExchange exchange, int position) {
         int failWithStatusCode = getQueryParam(exchange.getQueryParameters(), "failWithStatusCode", -1);
         int failAt = getQueryParam(exchange.getQueryParameters(), "failAt", -1);
 

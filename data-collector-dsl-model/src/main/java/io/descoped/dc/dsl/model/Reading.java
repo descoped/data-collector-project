@@ -93,11 +93,12 @@ final class Reading {
     /**
      * Whether a line is the first of its kind in its block; reports it as repeated otherwise.
      *
-     * @param seen  the words of the lines of the block so far, with their places
-     * @param word  the line's first word
-     * @param block the block, for the message ("the feed 'events'")
+     * @param seen the words of the lines of the block so far, with their places
+     * @param word the line's first word
+     * @param span the line's place
+     * @return whether it is the first
      */
-    boolean once(Map<String, Span> seen, String word, Span span, String block) {
+    boolean once(Map<String, Span> seen, String word, Span span) {
         // the parser refuses a second line of a word that stands once, so this keeps the first
         return seen.putIfAbsent(word, span) == null;
     }

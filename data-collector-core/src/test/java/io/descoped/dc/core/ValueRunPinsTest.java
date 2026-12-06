@@ -51,9 +51,9 @@ class ValueRunPinsTest {
 
     EngineCase engineCase() {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.source().script(request -> "/items".equals(request.path())
-                ? Answer.json("""
-                {"items": [{"id": "1", "n": 2.50}]}""") : Answer.json("{}"));
+        engineCase.source().script(request -> Answer.json("/items".equals(request.path())
+                ? """
+                {"items": [{"id": "1", "n": 2.50}]}""" : "{}"));
         return engineCase;
     }
 

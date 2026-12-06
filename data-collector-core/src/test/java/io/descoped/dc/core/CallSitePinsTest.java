@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - how each call site fills its text (ValuesTest pins the rules themselves): the URL, a function's header and a
  *   content key replace every ${} and keep the text around it; a null value in a template fails the step
  *   (TemplateNullTest); a query's text is no longer a template (CompiledQueriesTest); a header of the
- *   specification is a template too (SpecificationHeadersTest); the manifest records the headers as sent;
+ *   specification is a template too, as SpecificationHeadersTest shows; the manifest records the headers as sent;
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
  *   start function, and a value a step sets wins over them in the steps after it, also at the start of a feed.
  */

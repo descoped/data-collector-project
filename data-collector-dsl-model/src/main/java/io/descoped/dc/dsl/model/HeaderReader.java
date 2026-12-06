@@ -36,8 +36,6 @@ import java.util.Map;
  */
 final class HeaderReader {
 
-    private static final String SPECIFICATION = "the specification";
-
     private final Reading reading;
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, Span> parameterNames = new HashMap<>();
@@ -129,13 +127,13 @@ final class HeaderReader {
                     values.add(ValueReader.value(reading, header.value()));
                 }
                 case SignedBy signed -> {
-                    if (reading.once(lines, "signed", signed.span(), "the source")) {
+                    if (reading.once(lines, "signed", signed.span())) {
                         signer = SignerReader.read(reading, signed, SourceMap.Key.of(SourceMap.Key.SIGNER),
                                 name -> new SourceMap.Key(SourceMap.Key.SIGNER, name, null, 0));
                     }
                 }
                 case Certificate bundle -> {
-                    if (reading.once(lines, "certificate", bundle.span(), "the source")) {
+                    if (reading.once(lines, "certificate", bundle.span())) {
                         reading.put(SourceMap.Key.of(SourceMap.Key.CERTIFICATE), bundle.span());
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
@@ -193,7 +191,7 @@ final class HeaderReader {
 
     // whether the line is the first of its kind in the specification; its place is under its kind
     private boolean first(String word, Span span, String kind) {
-        if (!reading.once(seen, word, span, SPECIFICATION)) {
+        if (!reading.once(seen, word, span)) {
             return false;
         }
         reading.put(SourceMap.Key.of(kind), span);

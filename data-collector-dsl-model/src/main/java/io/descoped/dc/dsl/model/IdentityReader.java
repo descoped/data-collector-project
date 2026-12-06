@@ -89,7 +89,7 @@ final class IdentityReader {
 
     // whether the line is the first of its kind; its place is under the model's field
     private boolean first(String word, String field, Span span) {
-        if (!reading.once(seen, word, span, block)) {
+        if (!reading.once(seen, word, span)) {
             return false;
         }
         reading.put(new SourceMap.Key(SourceMap.Key.IDENTITY, id, field, 0), span);

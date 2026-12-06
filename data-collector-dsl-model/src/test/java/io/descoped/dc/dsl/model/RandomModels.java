@@ -391,7 +391,7 @@ final class RandomModels {
         });
     }
 
-    // text with names and calls in it, each written ${...}
+    // text with names and calls in it, each in a placeholder
     private Template template() {
         StringBuilder text = new StringBuilder();
         boolean placeholder = random.nextBoolean();

@@ -570,7 +570,7 @@ final class RequestSender {
         // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
         // wait's. A signer signs each attempt once it has its place, so that a signature made with the time is fresh
         private Response answer() {
-            try (HostLimits.Pass _ = limits.enter(request.url())) {
+            try (var _ = limits.enter(request.url())) {
                 if (prepared.signer != null && shown == null) {
                     signed();
                 }
@@ -636,7 +636,7 @@ final class RequestSender {
         private void nap() {
             try {
                 Thread.sleep(settings.nap());
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
         }

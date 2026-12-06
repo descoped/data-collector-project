@@ -53,10 +53,10 @@ public record FunctionCall(String provider, String function, List<FunctionArgume
 
     private static String argument(FunctionArgument argument) {
         return switch (argument) {
-            case Reference reference -> reference.name();
+            case Reference(String name) -> name;
             case Literal literal -> literal.text();
             case Setting setting -> setting.text();
-            case Template template -> TemplateText.quote(template.text());
+            case Template(String text) -> TemplateText.quote(text);
         };
     }
 

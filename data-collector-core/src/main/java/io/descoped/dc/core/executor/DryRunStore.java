@@ -7,10 +7,12 @@ import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.content.HttpRequestInfo;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -30,6 +32,25 @@ final class DryRunStore implements ContentStore {
      * @param state    the item's state, empty for a document
      */
     record Buffered(String key, boolean entry, byte[] content, HttpRequestInfo info, Map<String, Object> state) {
+
+        // equal on the content's bytes, as on the other components
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Buffered(var otherKey, boolean otherEntry, var otherContent, var otherInfo, var otherState)
+                    && Objects.equals(key, otherKey) && entry == otherEntry && Arrays.equals(content, otherContent)
+                    && Objects.equals(info, otherInfo) && Objects.equals(state, otherState);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(key, entry, info, state) + Arrays.hashCode(content);
+        }
+
+        // the content's size, not the content, and not the state, which may hold secret values
+        @Override
+        public String toString() {
+            return "Buffered[key=" + key + ", entry=" + entry + ", content=" + content.length + " bytes]";
+        }
     }
 
     private final Map<String, List<Buffered>> buffered = new LinkedHashMap<>();

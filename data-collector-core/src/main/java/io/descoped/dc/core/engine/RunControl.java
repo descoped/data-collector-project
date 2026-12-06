@@ -47,8 +47,8 @@ final class RunControl {
      * @return whether the run was stopped
      */
     boolean isStopped() {
-        Outcome decided = outcome.get();
-        return decided == Outcome.STOPPED || decided == Outcome.STOPPED_IN_A_FEED;
+        Outcome now = outcome.get();
+        return now == Outcome.STOPPED || now == Outcome.STOPPED_IN_A_FEED;
     }
 
     /**
@@ -105,7 +105,7 @@ final class RunControl {
     void awaitStop() {
         try {
             decided.await();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return;
         }

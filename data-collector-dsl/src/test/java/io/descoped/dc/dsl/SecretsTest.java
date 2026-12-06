@@ -54,8 +54,13 @@ class SecretsTest {
     @Test
     void aTokenIsNamedByItsKind() {
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
-                "specification S \"s\" {\n  uses api 1\n  topic \"t\"\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n"
-                        + "  get f \"u\" {}\n}").diagnostics();
+                """
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  "s3cr3t" 's3cr3t' ${s3cr3t}
+                  get f "u" {}
+                }""").diagnostics();
         assertEquals("expected a header (parameter, source, identity, auth), a function (get, post, put,"
                 + " delete, feed) or '}', found a string", diagnostics.getFirst().message());
     }

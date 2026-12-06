@@ -81,7 +81,7 @@ public class LanguageController implements Controller {
         Version asked;
         try {
             asked = Version.parse(segments[1]);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return Optional.empty();
         }
         return features.reading(segments[0], asked);

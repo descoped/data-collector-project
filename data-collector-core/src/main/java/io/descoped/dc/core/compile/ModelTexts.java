@@ -141,11 +141,11 @@ final class ModelTexts {
         table.value(at, "url", url);
         headers(headers, at.part(HEADERS));
         switch (body) {
-            case Text text -> body(text.value(), text.sign(), at.part(BODY));
-            case Form form -> body(form.value(), form.sign(), at.part(BODY));
-            case Multipart multipart -> {
-                for (int i = 0; i < multipart.parts().size(); i++) {
-                    Part part = multipart.parts().get(i);
+            case Text(var value, var sign) -> body(value, sign, at.part(BODY));
+            case Form(var value, var sign) -> body(value, sign, at.part(BODY));
+            case Multipart(var parts) -> {
+                for (int i = 0; i < parts.size(); i++) {
+                    Part part = parts.get(i);
                     StepAddress partAt = at.part(BODY).part("parts").index(i);
                     table.value(partAt.part("value"), null, part.value());
                     table.value(partAt.part("file"), null, part.file());
@@ -237,10 +237,10 @@ final class ModelTexts {
                 case Items items -> items(items, at);
                 case Call call -> call(call, at);
                 case Store store -> store(store, at);
-                case Each each -> {
-                    query(each.split(), at.part(SPLIT), true);
-                    table.split(at, each.split());
-                    steps(each.steps(), at);
+                case Each(var split, var inner) -> {
+                    query(split, at.part(SPLIT), true);
+                    table.split(at, split);
+                    steps(inner, at);
                 }
                 default -> {
                     // a process holds no text

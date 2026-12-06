@@ -21,9 +21,7 @@ final class Models {
     static final String XPATH = "xpath";
     private static final String AUTHORIZATION = "Authorization";
     private static final String ALTINN = "altinn";
-    private static final String POSITION = "position";
     private static final String TOKEN = "token";
-    private static final String BASE_URL = "baseURL";
     private static final String ENTRY = "entry";
 
     private Models() {

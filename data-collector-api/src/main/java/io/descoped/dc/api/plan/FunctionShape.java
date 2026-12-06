@@ -172,7 +172,7 @@ final class FunctionShape {
     // a name for a message: at most 40 characters, and every character that is not visible ASCII as a question mark
     private static String shown(String name) {
         StringBuilder shown = new StringBuilder();
-        name.chars().limit(MAX_SHOWN).forEach(c -> shown.append(c > ' ' && c < 0x7f ? (char) c : c == ' ' ? ' ' : '?'));
+        name.chars().limit(MAX_SHOWN).forEach(c -> shown.append(c >= ' ' && c < 0x7f ? (char) c : '?'));
         return name.length() > MAX_SHOWN ? shown + "..." : shown.toString();
     }
 
@@ -268,24 +268,24 @@ final class FunctionShape {
     private void step(Placed placed, Deque<Placed> pending, Set<String> seen) {
         StepAddress at = placed.at();
         switch (placed.step()) {
-            case Items items -> {
+            case Items(var split, var key, var variables, var steps) -> {
                 if (placed.nested()) {
                     findings.error(ModelCheckCodes.NESTED_ITEMS, at, null,
                             "An items step is inside another items step or an each step");
                 }
-                query(items.split(), !placed.nested(), at, "split");
-                query(items.key(), false, at, "key");
+                query(split, !placed.nested(), at, "split");
+                query(key, false, at, "key");
                 Set<String> item = new LinkedHashSet<>(seen);
-                items.variables().forEach((name, query) -> {
+                variables.forEach((name, query) -> {
                     query(query, false, at, "variables");
                     name(name, "the variable " + name + " of the items", item, at.part("variables").key(name), null);
                     item.add(name);
                 });
-                pushAll(items.steps(), at, true, pending);
+                pushAll(steps, at, true, pending);
             }
-            case Each each -> {
-                query(each.split(), false, at, "split");
-                pushAll(each.steps(), at, true, pending);
+            case Each(var split, var steps) -> {
+                query(split, false, at, "split");
+                pushAll(steps, at, true, pending);
             }
             case Call call -> call(call, at);
             default -> {
@@ -325,9 +325,9 @@ final class FunctionShape {
         while (current != null) {
             Query input = switch (current) {
                 case LanguageQuery language -> language.input();
-                case StreamItems items -> {
+                case StreamItems(var format) -> {
                     if (!(first && streamAllowed)) {
-                        findings.error(ModelCheckCodes.MISPLACED_STREAM_ITEMS, at, field, word(items.format())
+                        findings.error(ModelCheckCodes.MISPLACED_STREAM_ITEMS, at, field, word(format)
                                 + " is only the split of an items step directly in a request or a feed");
                     }
                     yield null;

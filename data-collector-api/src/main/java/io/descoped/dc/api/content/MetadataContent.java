@@ -228,20 +228,12 @@ public class MetadataContent {
                 return this;
             }
             stateMap.entrySet().forEach(entry -> {
-                Object value = entry.getValue();
-                ValueNode valueNode;
-                if (value instanceof String string) {
-                    valueNode = new TextNode(string);
-
-                } else if (value instanceof Integer integer) {
-                    valueNode = new IntNode(integer);
-
-                } else if (value instanceof Boolean bool) {
-                    valueNode = BooleanNode.valueOf(bool);
-
-                } else {
-                    throw new IllegalStateException("Unsupported state type!");
-                }
+                ValueNode valueNode = switch (entry.getValue()) {
+                    case String string -> new TextNode(string);
+                    case Integer integer -> new IntNode(integer);
+                    case Boolean bool -> BooleanNode.valueOf(bool);
+                    case null, default -> throw new IllegalStateException("Unsupported state type!");
+                };
                 stateNode.set(entry.getKey(), valueNode);
             });
             return this;

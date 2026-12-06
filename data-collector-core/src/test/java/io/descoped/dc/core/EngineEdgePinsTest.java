@@ -248,10 +248,10 @@ class EngineEdgePinsTest {
     @Timeout(120)
     void thatAPositionTwiceInAPageIsPublishedTwice() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> "/duplicates".equals(request.path())
-                    ? Answer.json("""
-                    {"items": [{"id": "1001", "name": "a"}, {"id": "1002", "name": "b"}, {"id": "1001", "name": "c"}]}""")
-                    : Answer.json(DOC));
+            engineCase.source().script(request -> Answer.json("/duplicates".equals(request.path())
+                    ? """
+                    {"items": [{"id": "1001", "name": "a"}, {"id": "1002", "name": "b"}, {"id": "1001", "name": "c"}]}"""
+                    : DOC));
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/c");
             EngineCase.Run run = engineCase.start("""
                     specification EDGES "a position twice" {

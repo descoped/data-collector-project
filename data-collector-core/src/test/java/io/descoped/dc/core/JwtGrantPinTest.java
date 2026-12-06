@@ -287,8 +287,8 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatACallsArgumentCannotHideAParameterOfTheSpecification() {
-        PlanException refused = assertThrows(PlanException.class,
-                () -> run(grantThenGrant(CLIENT_ID_NAME, "jq '\"other\"'")));
+        String text = grantThenGrant(CLIENT_ID_NAME, "jq '\"other\"'");
+        PlanException refused = assertThrows(PlanException.class, () -> run(text));
 
         assertEquals(List.of(ModelCheckCodes.NAME_TAKEN),
                 refused.diagnostics().stream().map(Diagnostic::code).toList());

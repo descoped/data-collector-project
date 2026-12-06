@@ -92,12 +92,10 @@ public class RawdataFileSystemService implements Service {
         consumerFuture = createFuture(topic, workDir)
                 .exceptionally(throwable -> {
                     LOG.error("Ended exceptionally with error: {}", CommonUtils.captureStackTrace(throwable));
-                    if (throwable instanceof RuntimeException runtimeException) {
-                        throw runtimeException;
-                    } else if (throwable instanceof Error error) {
-                        throw error;
-                    } else {
-                        throw new RuntimeException(throwable);
+                    switch (throwable) {
+                        case RuntimeException runtimeException -> throw runtimeException;
+                        case Error error -> throw error;
+                        default -> throw new RuntimeException(throwable);
                     }
                 });
     }
@@ -197,7 +195,7 @@ public class RawdataFileSystemService implements Service {
     void nap(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }

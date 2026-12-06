@@ -29,7 +29,7 @@ public class InjectionParameters implements Services {
     public <R> R get(Class<R> clazz) {
         try {
             return (R) instanceMap.get(clazz).get();
-        } catch (NullPointerException npe) {
+        } catch (NullPointerException _) {
             return null;
         }
     }

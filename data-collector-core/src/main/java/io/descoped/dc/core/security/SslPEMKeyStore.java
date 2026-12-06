@@ -58,31 +58,25 @@ class SslPEMKeyStore implements SslKeyStore {
     private PrivateKey loadPrivateKey() throws IOException {
         try (PEMParser pemParser = new PEMParser(new CharArrayReader(certificateBundle.privateKey))) {
             final Object pemObject = pemParser.readObject();
-            final KeyPair kp;
-            if (pemObject instanceof PEMEncryptedKeyPair encryptedKeyPair) {
-                // Encrypted key - we will use provided password
-                final PEMDecryptorProvider decProv = new JcePEMDecryptorProviderBuilder().build(certificateBundle.passphrase);
-                kp = privateKeyConverter.getKeyPair(encryptedKeyPair.decryptKeyPair(decProv));
-
-            } else if (pemObject instanceof PKCS8EncryptedPrivateKeyInfo encryptedInfo) {
-                // Encrypted key - we will use provided password
-                try {
-                    final InputDecryptorProvider provider = new JceOpenSSLPKCS8DecryptorProviderBuilder().build(certificateBundle.passphrase);
-                    final PrivateKeyInfo privateKeyInfo = encryptedInfo.decryptPrivateKeyInfo(provider);
-                    return privateKeyConverter.getPrivateKey(privateKeyInfo);
-                } catch (PKCSException | OperatorCreationException e) {
-                    throw new IOException("Unable to decrypt private key!", e);
+            return switch (pemObject) {
+                case PEMEncryptedKeyPair encryptedKeyPair -> {
+                    // Encrypted key - we will use provided password
+                    final PEMDecryptorProvider decProv = new JcePEMDecryptorProviderBuilder().build(certificateBundle.passphrase);
+                    yield privateKeyConverter.getKeyPair(encryptedKeyPair.decryptKeyPair(decProv)).getPrivate();
                 }
-
-            } else if (pemObject instanceof PrivateKeyInfo privateKeyInfo) {
-                return privateKeyConverter.getPrivateKey(privateKeyInfo);
-
-            } else {
+                case PKCS8EncryptedPrivateKeyInfo encryptedInfo -> {
+                    // Encrypted key - we will use provided password
+                    try {
+                        final InputDecryptorProvider provider = new JceOpenSSLPKCS8DecryptorProviderBuilder().build(certificateBundle.passphrase);
+                        yield privateKeyConverter.getPrivateKey(encryptedInfo.decryptPrivateKeyInfo(provider));
+                    } catch (PKCSException | OperatorCreationException e) {
+                        throw new IOException("Unable to decrypt private key!", e);
+                    }
+                }
+                case PrivateKeyInfo privateKeyInfo -> privateKeyConverter.getPrivateKey(privateKeyInfo);
                 // Unencrypted key - no password needed
-                kp = privateKeyConverter.getKeyPair((PEMKeyPair) pemObject);
-            }
-
-            return kp.getPrivate();
+                case null, default -> privateKeyConverter.getKeyPair((PEMKeyPair) pemObject).getPrivate();
+            };
         }
     }
 
@@ -105,7 +99,7 @@ class SslPEMKeyStore implements SslKeyStore {
             keyManagerFactory.init(clientKeyStore, certificateBundle.passphrase);
 
             // Create SSL socket factory
-            SSLContext context = SSLContext.getInstance(certificateBundle.protocol);
+            SSLContext context = SSLContext.getInstance(CertificateBundle.PROTOCOL);
             TrustManager[] trustManagers = {TrustManagers.create(certificateBundle.trustCertificates)};
             context.init(keyManagerFactory.getKeyManagers(), trustManagers, new SecureRandom());
 

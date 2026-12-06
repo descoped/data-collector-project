@@ -112,7 +112,7 @@ final class HostLimits {
         try {
             String host = URI.create(url).getHost();
             return host == null ? null : host.toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

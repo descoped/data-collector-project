@@ -58,20 +58,15 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
         return TestConfigurationBinding.method(methodSource);
     }
 
-    boolean compareAndIfInjectionPointExistsSetFieldValue(Object expect, Field field, Object instance, Object value) {
+    boolean setFieldValueIfInjectionPoint(Field field, Object instance, Object value) {
         if (field.isAnnotationPresent(Inject.class) && value.getClass().isAssignableFrom(field.getType())) {
             try {
                 if (Modifier.isFinal(field.getModifiers())) {
                     throw new IllegalAccessException("Illegal access to final field: " + instance.getClass().getName() + "." + field.getName());
                 }
                 field.setAccessible(true);
-                // TODO validate TestServerExceptionRegisterTest.thatInjectFieldIsIllegalWhenExpectedFieldStateIfAlreadySet()
-//                if (field.get(instance) == expect) {
                 field.set(instance, value);
                 return true;
-//                } else {
-//                    throw new IllegalArgumentException(String.format("Value not equal to expected value! Actual: %s, Expected: %s, Field.name: %s, Value: %s", field.get(instance), expect, field.getName(), value));
-//                }
             } catch (IllegalArgumentException e) {
                 throw e;
             } catch (IllegalAccessException e) {
@@ -106,10 +101,7 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
     private TestServerResource createOrGetTestServerResource(TestConfigurationBinding fallbackTestConfigurationBinding, ExtensionContext.Store store) {
         TestServerResource testServerResource = store.computeIfAbsent(
                 fallbackTestConfigurationBinding,
-                produce -> {
-                    // TODO print console message for server binding
-                    return new TestServerResource(testServerFactory.getSupplier(fallbackTestConfigurationBinding).get());
-                },
+                produce -> new TestServerResource(testServerFactory.getSupplier(fallbackTestConfigurationBinding).get()),
                 TestServerResource.class
         );
         testServerFactory.setCurrentTestServerResource(testServerResource);
@@ -134,10 +126,10 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
 
         for (Field field : injectFields) {
             // test server
-            compareAndIfInjectionPointExistsSetFieldValue(null, field, testInstance, testServerResource.getServer());
+            setFieldValueIfInjectionPoint(field, testInstance, testServerResource.getServer());
 
             // test client
-            compareAndIfInjectionPointExistsSetFieldValue(null, field, testInstance, testServerResource.getClient());
+            setFieldValueIfInjectionPoint(field, testInstance, testServerResource.getClient());
         }
 
     }
@@ -225,7 +217,6 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
             return testClient;
         }
 
-        // TODO move this to UndertowApplication
         public void startIfInactive() {
             synchronized (lock) {
                 if (started.get()) {
@@ -236,7 +227,6 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
             }
         }
 
-        // TODO move this to UndertowApplication
         public void stop() {
             synchronized (lock) {
                 if (!started.get()) {

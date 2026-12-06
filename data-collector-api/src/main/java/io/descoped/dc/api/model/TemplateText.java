@@ -59,7 +59,7 @@ final class TemplateText {
             Template.Part part = at('.') ? new Template.Call(call(name)) : new Template.Name(name);
             expect('}');
             return part;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw new IllegalArgumentException("The ${ at offset " + start + " of the text holds no name or call"
                     + " of a function and its }: ${name} or ${provider.function(...)}");
         }
@@ -133,7 +133,7 @@ final class TemplateText {
         }
         try {
             return Long.parseLong(text.substring(start, pos));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw new IllegalArgumentException("a number");
         }
     }

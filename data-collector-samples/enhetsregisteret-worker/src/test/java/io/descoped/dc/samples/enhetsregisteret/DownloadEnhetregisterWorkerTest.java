@@ -7,6 +7,8 @@ import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+
 class DownloadEnhetregisterWorkerTest {
 
     static final DynamicConfiguration configuration = DynamicConfiguration.builder()
@@ -31,10 +33,10 @@ class DownloadEnhetregisterWorkerTest {
     @Tag("live")
     @Test
     void downloadEnhetregister() {
-        Worker.newBuilder()
+        Worker worker = Worker.newBuilder()
                 .specification(specification)
                 .configuration(configuration.asMap())
-                .build()
-                .run();
+                .build();
+        assertDoesNotThrow(worker::run);
     }
 }

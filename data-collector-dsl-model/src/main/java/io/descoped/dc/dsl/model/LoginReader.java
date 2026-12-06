@@ -43,12 +43,10 @@ final class LoginReader {
         String id = auth.name().text();
         StepAddress at = StepAddress.login(id);
         reading.put(at, auth.span());
-        String block = Reading.block("login", auth.name());
         Map<String, Span> nextNames = new HashMap<>();
         List<LoginRequest> requests = new ArrayList<>(auth.requests().size());
         for (int i = 0; i < auth.requests().size(); i++) {
-            requests.add(request(auth.requests().get(i), at.part("requests").index(i),
-                    "the request " + (i + 1) + " of " + block, nextNames));
+            requests.add(request(auth.requests().get(i), at.part("requests").index(i), nextNames));
         }
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         for (HeaderLine header : auth.headers()) {
@@ -66,11 +64,11 @@ final class LoginReader {
         return new Login(id, requests, headers, origins);
     }
 
-    private LoginRequest request(AuthRequest request, StepAddress at, String block, Map<String, Span> nextNames) {
+    private LoginRequest request(AuthRequest request, StepAddress at, Map<String, Span> nextNames) {
         reading.put(at, request.span());
         reading.put(at.part("url"), request.url().span());
         Value url = ValueReader.value(reading, request.url());
-        RequestLineReader lines = new RequestLineReader(reading, at, block);
+        RequestLineReader lines = new RequestLineReader(reading, at);
         lines.read(request.lines());
         List<Next> next = new ArrayList<>();
         Map<String, Span> seen = new HashMap<>();
@@ -86,7 +84,7 @@ final class LoginReader {
                             field.part("query")), FunctionReader.add(reading, line, field)));
                 }
                 case Expires line -> {
-                    if (reading.once(seen, "expires", line.span(), block)) {
+                    if (reading.once(seen, "expires", line.span())) {
                         expires = QueryReader.query(reading, line.seconds(), at.part("expires"));
                     }
                 }

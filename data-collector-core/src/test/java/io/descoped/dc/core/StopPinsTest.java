@@ -355,10 +355,10 @@ class StopPinsTest {
     void thatAStopOfAStreamedItemIsCanceled() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure(THREADS, "5");
-            engineCase.source().script(request -> "/items".equals(request.path())
-                    ? Answer.json("""
-                    [{"id": "1"}, {"id": "2"}]""")
-                    : Answer.json(DOC));
+            engineCase.source().script(request -> Answer.json("/items".equals(request.path())
+                    ? """
+                    [{"id": "1"}, {"id": "2"}]"""
+                    : DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
             EngineCase.Run run = engineCase.start("""
                     specification STOP "json-items" {

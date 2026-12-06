@@ -1,5 +1,6 @@
 package io.descoped.dc.samples.engine;
 
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
@@ -62,7 +63,7 @@ class FunctionsTest {
         try (PinSource source = new PinSource()) {
             PlanException failure = assertThrows(PlanException.class, () -> worker(source, "sign.getClass()"));
             assertEquals(List.of("function.unknown"),
-                    failure.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList());
+                    failure.diagnostics().stream().map(Diagnostic::code).toList());
             assertEquals(List.of(), source.requests());
         }
     }
@@ -74,7 +75,7 @@ class FunctionsTest {
         try (PinSource source = new PinSource()) {
             PlanException failure = assertThrows(PlanException.class, () -> worker(source, "sign.hmac('x', 'y')"));
             assertEquals(List.of("function.arguments"),
-                    failure.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList());
+                    failure.diagnostics().stream().map(Diagnostic::code).toList());
             assertEquals("The call sign.hmac gives 2 arguments; the function takes 1",
                     failure.diagnostics().getFirst().message());
             assertEquals(List.of(), source.requests());

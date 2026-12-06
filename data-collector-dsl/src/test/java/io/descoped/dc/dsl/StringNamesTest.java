@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Store;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +69,7 @@ class StringNamesTest {
         assertName("file[]", "\"file[]\"", ((Part) request.lines().get(1)).name());
         assertName("\u00e6\u00f8\u00e5", "\"\u00e6\u00f8\u00e5\"", ((Part) request.lines().get(2)).name());
         List<Name> entries = ((Store) request.steps().getFirst()).state().entries().stream()
-                .map(entry -> entry.name()).toList();
+                .map(StateEntry::name).toList();
         assertName("get", "\"get\"", entries.get(0));
         assertName("a b", "\"a b\"", entries.get(1));
         assertName("c", "c", entries.get(2));

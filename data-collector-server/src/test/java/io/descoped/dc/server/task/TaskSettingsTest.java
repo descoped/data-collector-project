@@ -48,7 +48,8 @@ class TaskSettingsTest {
     }
 
     static String refusal(String... nameAndValue) {
-        return assertThrows(IllegalArgumentException.class, () -> TaskSettings.of(parameters(nameAndValue))).getMessage();
+        Map<String, Deque<String>> parameters = parameters(nameAndValue);
+        return assertThrows(IllegalArgumentException.class, () -> TaskSettings.of(parameters)).getMessage();
     }
 
     @Test

@@ -227,7 +227,7 @@ public final class MaskinportenSimulator implements SimulatedSource {
     static Map<String, Object> decode(String part) throws Refusal {
         try {
             return MAPPER.readValue(Base64.getUrlDecoder().decode(part), MAP);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException _) {
             throw new Refusal(INVALID_GRANT, "the assertion is not a JWT");
         }
     }

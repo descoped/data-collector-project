@@ -51,7 +51,7 @@ final class FunctionReader {
         List<String> parameters = parameters(request.parameters(), at);
         reading.put(at.part("url"), request.url().span());
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, request.url());
-        RequestLineReader lines = new RequestLineReader(reading, at, Reading.block("request", request.name()));
+        RequestLineReader lines = new RequestLineReader(reading, at);
         lines.read(request.lines());
         return new io.descoped.dc.api.model.Request(id, parameters, method(request.method()), url, lines.login(),
                 lines.signer(), lines.headers(), lines.body(), lines.retry(), lines.accept(),
@@ -60,12 +60,11 @@ final class FunctionReader {
 
     private io.descoped.dc.api.model.Feed feed(io.descoped.dc.dsl.syntax.Feed feed) {
         String id = feed.name().text();
-        String block = Reading.block("feed", feed.name());
         StepAddress at = start(id, feed.span(), feed.name().span());
         List<String> parameters = parameters(feed.parameters(), at);
         reading.put(at.part("url"), feed.url().span());
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, feed.url());
-        RequestLineReader lines = new RequestLineReader(reading, at, block);
+        RequestLineReader lines = new RequestLineReader(reading, at);
         lines.read(feed.lines());
         Map<String, Span> seen = new HashMap<>();
         Start start = null;
@@ -74,17 +73,17 @@ final class FunctionReader {
         for (FeedLine line : feed.paging()) {
             switch (line) {
                 case io.descoped.dc.dsl.syntax.Start written -> {
-                    if (reading.once(seen, START, written.span(), block)) {
+                    if (reading.once(seen, START, written.span())) {
                         start = start(written, at.part(START));
                     }
                 }
                 case io.descoped.dc.dsl.syntax.Next written -> {
-                    if (reading.once(seen, NEXT, written.span(), block)) {
+                    if (reading.once(seen, NEXT, written.span())) {
                         next = next(written, at.part(NEXT));
                     }
                 }
                 case io.descoped.dc.dsl.syntax.Stop written -> {
-                    if (reading.once(seen, STOP, written.span(), block)) {
+                    if (reading.once(seen, STOP, written.span())) {
                         stop = stop(written, at.part(STOP));
                     }
                 }

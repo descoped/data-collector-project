@@ -82,7 +82,7 @@ public class Server {
             // wait for termination signal
             try {
                 Thread.currentThread().join();
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 // the termination signal: the application is stopped first (finally), then the flag is restored
                 interrupted = true;
             }

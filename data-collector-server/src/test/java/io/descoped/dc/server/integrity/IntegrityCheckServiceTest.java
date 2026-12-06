@@ -113,7 +113,7 @@ class IntegrityCheckServiceTest {
             assertEquals("CLOSED", summary.status);
             assertEquals(3, summary.checkedPositions);
             assertEquals(1, summary.affectedPositions);
-            Path full = later.writeJobSummaryReport("checked-topic", summary.reportPath.resolve("checked-topic.json"), summary);
+            Path full = later.writeJobSummaryReport(summary.reportPath.resolve("checked-topic.json"), summary);
             assertTrue(Files.readString(full).contains("\"a\""), "the duplicates are read from the report beside the summary");
             later.stop();
         } finally {

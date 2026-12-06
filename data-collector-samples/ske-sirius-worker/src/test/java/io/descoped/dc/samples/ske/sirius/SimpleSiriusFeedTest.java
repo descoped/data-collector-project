@@ -172,7 +172,6 @@ class SimpleSiriusFeedTest {
                         final long past2 = Instant.now().toEpochMilli();
                         getSkattemelding(client, hendelse, identifikator, gjelderPeriode, registreringstidspunkt)
                                 .thenApply(requestAndResponse -> {
-                                    //assertEquals(200, skattemeldingResponse.statusCode());
                                     requestAndResponse.responseFuture.thenApply(response -> {
                                         StringBuilder comment2 = new StringBuilder();
                                         comment2.append("\n").append(String.format("   Sekvensnummer: %s%n", sekvensnummer));

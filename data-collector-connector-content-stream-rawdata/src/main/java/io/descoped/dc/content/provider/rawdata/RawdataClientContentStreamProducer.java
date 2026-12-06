@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * A producer to a rawdata-client topic: it buffers messages by position and publishes them when their position is
@@ -29,7 +29,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
 
     private final RawdataProducer producer;
     private final Consumer<String> closeAndRemoveProducer;
-    private final Function<byte[], byte[]> tryEncryptContent;
+    private final UnaryOperator<byte[]> tryEncryptContent;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
     private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
@@ -45,7 +45,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      * @param closeAndRemoveProducer called with the topic when the producer is closed
      * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent) {
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent) {
         this(producer, closeAndRemoveProducer, tryEncryptContent, RawdataLimits.DEFAULT);
     }
 
@@ -57,7 +57,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
      * @param limits                 the limits of the producer's client, as its provider is configured
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent,
                                               RawdataLimits limits) {
         this(producer, closeAndRemoveProducer, tryEncryptContent, limits, (topic, position) -> {
         });
@@ -72,7 +72,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      * @param limits                 the limits of the producer's client, as its provider is configured
      * @param lastPosition           called with the topic and the last position of each write, when the write returns
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, Function<byte[], byte[]> tryEncryptContent,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent,
                                               RawdataLimits limits, BiConsumer<String, String> lastPosition) {
         Objects.requireNonNull(limits, "limits");
         this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());

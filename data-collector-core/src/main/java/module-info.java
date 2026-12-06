@@ -60,7 +60,8 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.security;
     exports io.descoped.dc.core.util;
 
-    // TODO API requires access to Core test scope. Added CircumventIllegalModulePackage to allow package exports and opens.
+    // the tests' controllers and services are compiled into these packages (patch mode); a
+    // CircumventIllegalModulePackage in each keeps the package in the module, so that it can be exported
     exports io.descoped.dc.core.service;
     exports io.descoped.dc.core.controller;
 }

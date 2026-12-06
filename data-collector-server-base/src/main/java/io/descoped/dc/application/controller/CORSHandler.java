@@ -127,7 +127,7 @@ public class CORSHandler implements HttpHandler {
                 addExposeHeaders(exchange);
                 next.handleRequest(exchange);
             }
-        } catch (OutOfScopeException oose) {
+        } catch (OutOfScopeException _) {
             fail.handleRequest(exchange);
         }
     }

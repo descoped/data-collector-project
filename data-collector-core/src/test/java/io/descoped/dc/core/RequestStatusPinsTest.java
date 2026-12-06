@@ -136,7 +136,7 @@ class RequestStatusPinsTest {
     void thatARedirectIsFollowedWhenTheConfigurationSaysSo() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().configure("data.collector.http.followRedirects", "normal");
-            engineCase.source().script(request -> ITEMS_PATH.equals(request.path()) ? page(302, "A") : page(200, "A"));
+            engineCase.source().script(request -> page(ITEMS_PATH.equals(request.path()) ? 302 : 200, "A"));
             engineCase.source().answerHeaders(request -> ITEMS_PATH.equals(request.path())
                     ? Map.of("Location", "/simulated/scripted/elsewhere") : Map.of());
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
@@ -308,7 +308,7 @@ class RequestStatusPinsTest {
     @Timeout(60)
     void thatRetryWhileAsksAgainWithoutALimit() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(request -> request.repeat() < 10 ? page(404, "A") : page(200, "A"));
+            engineCase.source().script(request -> page(request.repeat() < 10 ? 404 : 200, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted("retry while 404 every 1ms"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);

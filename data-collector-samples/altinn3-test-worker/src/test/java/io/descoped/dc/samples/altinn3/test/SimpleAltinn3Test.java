@@ -41,7 +41,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -93,12 +92,10 @@ public class SimpleAltinn3Test {
         // Get Instances
         List<JsonNode> instanceList;
         {
-//            String url = String.format("https://platform.tt02.altinn.no/storage/api/v1/instances?org=ssb&appId=%s", configuration.find("ssb.altinn.app-id").orElse(null));
             String url = String.format("https://platform.altinn.no/storage/api/v1/instances?org=ssb&appId=%s", configuration.find("ssb.altinn.app-id").orElse(null));
             LOG.trace("GetInstanceData-URL: {}", url);
             Response response = doGetRequest(url, jwtReplacementToken);
             assertEquals(200, response.statusCode(), getHttpError(response));
-            //LOG.trace("GetInstanceData: {}", new String(response.body()));
 
             instanceList = elements(response.body(), "instances");
             LOG.trace("instance-list-size: {}", instanceList.size());
@@ -112,7 +109,6 @@ public class SimpleAltinn3Test {
              * 3. hent ned dokument
              */
             Detector detector = new DefaultDetector();
-            List<MediaType> textMediaTypes = List.of("plain/text", "application/json", "application/xml").stream().map(MediaType::parse).collect(Collectors.toList());
 
             for (JsonNode instance : instanceList) {
                 String ownerPartyId = text(instance, "instanceOwner", "partyId");
@@ -125,7 +121,6 @@ public class SimpleAltinn3Test {
                 for (JsonNode dataElement : dataElements) {
                     String dataId = text(dataElement, "id");
                     String instanceGuid = text(dataElement, "instanceGuid");
-//                    String url = String.format("https://platform.tt02.altinn.no/storage/api/v1/instances/%s/data/%s", instanceId, dataId);
                     String url = String.format("https://platform.altinn.no/storage/api/v1/instances/%s/data/%s", instanceId, dataId);
                     LOG.trace("Instance-Data-URL: {}", url);
                     Response response = doGetRequest(url, jwtReplacementToken, "application/xml");
@@ -137,14 +132,6 @@ public class SimpleAltinn3Test {
 
                     String content = new String(response.body(), StandardCharsets.UTF_8);
                     MediaType mediaType = detector.detect(TikaInputStream.get(content.getBytes()), new Metadata(), new ParseContext());
-                    /*
-                    boolean isTextContent = textMediaTypes.stream().anyMatch(mediaType::equals);
-                    if (!isTextContent) {
-                        content = new String(Base64.encode(content.getBytes()), StandardCharsets.UTF_8);
-                    }
-
-                    LOG.trace("Instance-Data: {} -- {} -> {}", instanceId, mediaType, content);
-                    */
 
                     writeContent(instanceGuid, dataId, response.body(), mediaType);
                 }
@@ -157,7 +144,6 @@ public class SimpleAltinn3Test {
         final Path scanDirectory = CommonUtils.currentPath().resolve("certs");
         LOG.trace("Certs dir: {}", scanDirectory);
         CertificateFactory certificateFactory = CertificateFactory.scanAndCreate(scanDirectory);
-//        CertificateContext certificateContext = certificateFactory.getCertificateContext("ssb-test-certs");
         CertificateContext certificateContext = certificateFactory.getCertificateContext("ssb-prod-certs");
         assertNotNull(certificateContext);
 
@@ -167,9 +153,6 @@ public class SimpleAltinn3Test {
         RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();
         Algorithm algorithm = Algorithm.RSA256(publicKey, privateKey);
 
-        // Print Issuer SHA1 Thumbprint
-        //String thumbprint = DatatypeConverter.printHexBinary(MessageDigest.getInstance("SHA-1").digest(cert.getEncoded())).toLowerCase();
-        //LOG.trace("thumbprint: {}", thumbprint);
 
         // Create JWT Header
         Map<String, Object> headerClaims = new HashMap<>();
@@ -213,7 +196,6 @@ public class SimpleAltinn3Test {
     }
 
     String getAltinnJwtGrant(String maskinportenJwtAccessToken) {
-//        Response response = doGetRequest("https://platform.tt02.altinn.no/authentication/api/v1/exchange/maskinporten", maskinportenJwtAccessToken, "plain/text");
         Response response = doGetRequest("https://platform.altinn.no/authentication/api/v1/exchange/maskinporten", maskinportenJwtAccessToken, "plain/text");
         assertEquals(200, response.statusCode(), getHttpError(response));
         String replacementAccessToken = new String(response.body(), StandardCharsets.UTF_8);

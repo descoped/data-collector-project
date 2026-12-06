@@ -190,6 +190,113 @@
                 <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
+                <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41</sonar.issue.ignore.multicriteria>
+                <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
+                <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
+                <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
+                <sonar.issue.ignore.multicriteria.e2.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e2.ruleKey>
+                <sonar.issue.ignore.multicriteria.e2.resourceKey>**/io/descoped/dc/core/engine/Page.java</sonar.issue.ignore.multicriteria.e2.resourceKey>
+                <sonar.issue.ignore.multicriteria.e3.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e3.ruleKey>
+                <sonar.issue.ignore.multicriteria.e3.resourceKey>**/io/descoped/dc/core/engine/Logins.java</sonar.issue.ignore.multicriteria.e3.resourceKey>
+                <sonar.issue.ignore.multicriteria.e4.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e4.ruleKey>
+                <sonar.issue.ignore.multicriteria.e4.resourceKey>**/io/descoped/dc/core/executor/CommittedPositions.java</sonar.issue.ignore.multicriteria.e4.resourceKey>
+                <sonar.issue.ignore.multicriteria.e5.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e5.ruleKey>
+                <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
+                <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
+                <sonar.issue.ignore.multicriteria.e6.ruleKey>java:S2095</sonar.issue.ignore.multicriteria.e6.ruleKey>
+                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
+                <!-- A literal here is a word of the language, the name of a field of the model, a key of a JSON document or a part of a message, and is read where it stands; a constant for each would hide the text it is -->
+                <sonar.issue.ignore.multicriteria.e7.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e7.ruleKey>
+                <sonar.issue.ignore.multicriteria.e7.resourceKey>**/io/descoped/dc/dsl/**/*.java</sonar.issue.ignore.multicriteria.e7.resourceKey>
+                <sonar.issue.ignore.multicriteria.e8.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e8.ruleKey>
+                <sonar.issue.ignore.multicriteria.e8.resourceKey>**/io/descoped/dc/core/compile/*.java</sonar.issue.ignore.multicriteria.e8.resourceKey>
+                <sonar.issue.ignore.multicriteria.e9.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e9.ruleKey>
+                <sonar.issue.ignore.multicriteria.e9.resourceKey>**/io/descoped/dc/api/plan/*.java</sonar.issue.ignore.multicriteria.e9.resourceKey>
+                <sonar.issue.ignore.multicriteria.e10.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e10.ruleKey>
+                <sonar.issue.ignore.multicriteria.e10.resourceKey>**/io/descoped/dc/core/engine/GrantSigner.java</sonar.issue.ignore.multicriteria.e10.resourceKey>
+                <sonar.issue.ignore.multicriteria.e11.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e11.ruleKey>
+                <sonar.issue.ignore.multicriteria.e11.resourceKey>**/io/descoped/dc/test/language/JsonSchemaCheck.java</sonar.issue.ignore.multicriteria.e11.resourceKey>
+                <!-- A constant is named for the field, method, key or setting it names (FEED for feed, NAP for nap), on purpose -->
+                <sonar.issue.ignore.multicriteria.e12.ruleKey>java:S1845</sonar.issue.ignore.multicriteria.e12.ruleKey>
+                <sonar.issue.ignore.multicriteria.e12.resourceKey>**/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.e12.resourceKey>
+                <!-- A class that wraps one collection names its field for what it holds (Headers.headers, Logins.logins) -->
+                <sonar.issue.ignore.multicriteria.e13.ruleKey>java:S1700</sonar.issue.ignore.multicriteria.e13.ruleKey>
+                <sonar.issue.ignore.multicriteria.e13.resourceKey>**/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.e13.resourceKey>
+                <!-- A test that sleeps polls a condition, waits out a time the test is about, or gives a server's background work time before it stops; the samples' sleeps are in disabled developer tools against closed sources -->
+                <sonar.issue.ignore.multicriteria.e14.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e14.ruleKey>
+                <sonar.issue.ignore.multicriteria.e14.resourceKey>**/src/test/java/**/*.java</sonar.issue.ignore.multicriteria.e14.resourceKey>
+                <!-- The request builder's methods are named as the HTTP methods and as java.net.http names them (GET, POST) -->
+                <sonar.issue.ignore.multicriteria.e15.ruleKey>java:S100</sonar.issue.ignore.multicriteria.e15.ruleKey>
+                <sonar.issue.ignore.multicriteria.e15.resourceKey>**/io/descoped/dc/api/http/Request.java</sonar.issue.ignore.multicriteria.e15.resourceKey>
+                <!-- The engine and the worker catch an Error only to end what they started, or close what they opened, and then rethrow it or hand it to the run's failure -->
+                <sonar.issue.ignore.multicriteria.e16.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e16.ruleKey>
+                <sonar.issue.ignore.multicriteria.e16.resourceKey>**/io/descoped/dc/core/engine/*.java</sonar.issue.ignore.multicriteria.e16.resourceKey>
+                <sonar.issue.ignore.multicriteria.e17.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e17.ruleKey>
+                <sonar.issue.ignore.multicriteria.e17.resourceKey>**/io/descoped/dc/core/executor/Worker.java</sonar.issue.ignore.multicriteria.e17.resourceKey>
+                <sonar.issue.ignore.multicriteria.e18.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e18.ruleKey>
+                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
+                <!-- The compare idiom, difference != 0 ? difference : next, reads in the order the keys are compared -->
+                <sonar.issue.ignore.multicriteria.e19.ruleKey>java:S9435</sonar.issue.ignore.multicriteria.e19.ruleKey>
+                <sonar.issue.ignore.multicriteria.e19.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.e19.resourceKey>
+                <!-- The application makes its controllers, components and services by their constructors, and the test server injects its fields: both need the accessibility they set -->
+                <sonar.issue.ignore.multicriteria.e20.ruleKey>java:S3011</sonar.issue.ignore.multicriteria.e20.ruleKey>
+                <sonar.issue.ignore.multicriteria.e20.resourceKey>**/io/descoped/dc/api/services/ObjectCreator.java</sonar.issue.ignore.multicriteria.e20.resourceKey>
+                <sonar.issue.ignore.multicriteria.e21.ruleKey>java:S3011</sonar.issue.ignore.multicriteria.e21.ruleKey>
+                <sonar.issue.ignore.multicriteria.e21.resourceKey>**/io/descoped/dc/test/server/TestServerExtension.java</sonar.issue.ignore.multicriteria.e21.resourceKey>
+                <!-- Observation and RequestObservation have no abstract method, only defaults, so a lambda cannot implement them -->
+                <sonar.issue.ignore.multicriteria.e22.ruleKey>java:S1604</sonar.issue.ignore.multicriteria.e22.ruleKey>
+                <sonar.issue.ignore.multicriteria.e22.resourceKey>**/io/descoped/dc/core/metrics/PrometheusEngineObserver.java</sonar.issue.ignore.multicriteria.e22.resourceKey>
+                <sonar.issue.ignore.multicriteria.e23.ruleKey>java:S9357</sonar.issue.ignore.multicriteria.e23.ruleKey>
+                <sonar.issue.ignore.multicriteria.e23.resourceKey>**/io/descoped/dc/core/metrics/PrometheusEngineObserver.java</sonar.issue.ignore.multicriteria.e23.resourceKey>
+                <sonar.issue.ignore.multicriteria.e24.ruleKey>java:S9357</sonar.issue.ignore.multicriteria.e24.ruleKey>
+                <sonar.issue.ignore.multicriteria.e24.resourceKey>**/io/descoped/dc/core/observer/EngineObserversTest.java</sonar.issue.ignore.multicriteria.e24.resourceKey>
+                <!-- A query language's exceptions extend dc's QueryException, which is a RuntimeException -->
+                <sonar.issue.ignore.multicriteria.e25.ruleKey>java:S110</sonar.issue.ignore.multicriteria.e25.ruleKey>
+                <sonar.issue.ignore.multicriteria.e25.resourceKey>**/io/descoped/dc/api/query/QuerySyntaxException.java</sonar.issue.ignore.multicriteria.e25.resourceKey>
+                <!-- A split gives items of the type its language reads (a JSON node, a DOM node, an element), and a supplier gives any kind of business certificate resource -->
+                <sonar.issue.ignore.multicriteria.e26.ruleKey>java:S1452</sonar.issue.ignore.multicriteria.e26.ruleKey>
+                <sonar.issue.ignore.multicriteria.e26.resourceKey>**/io/descoped/dc/api/query/CompiledQuery.java</sonar.issue.ignore.multicriteria.e26.resourceKey>
+                <sonar.issue.ignore.multicriteria.e27.ruleKey>java:S1452</sonar.issue.ignore.multicriteria.e27.ruleKey>
+                <sonar.issue.ignore.multicriteria.e27.resourceKey>**/io/descoped/dc/application/ssl/BusinessSSLResourceSupplier.java</sonar.issue.ignore.multicriteria.e27.resourceKey>
+                <!-- The condition records the line as seen (Reading.once) or keeps the first line, and a guard would hide that in a case label and need an empty case for the rest -->
+                <sonar.issue.ignore.multicriteria.e28.ruleKey>java:S6916</sonar.issue.ignore.multicriteria.e28.ruleKey>
+                <sonar.issue.ignore.multicriteria.e28.resourceKey>**/io/descoped/dc/dsl/model/*Reader.java</sonar.issue.ignore.multicriteria.e28.resourceKey>
+                <sonar.issue.ignore.multicriteria.e29.ruleKey>java:S6916</sonar.issue.ignore.multicriteria.e29.ruleKey>
+                <sonar.issue.ignore.multicriteria.e29.resourceKey>**/io/descoped/dc/dsl/Parser.java</sonar.issue.ignore.multicriteria.e29.resourceKey>
+                <!-- null is the answer for no such content, no such secret, and a request already answered with 400; callers read it so -->
+                <sonar.issue.ignore.multicriteria.e30.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e30.ruleKey>
+                <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/provider/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
+                <sonar.issue.ignore.multicriteria.e31.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e31.ruleKey>
+                <sonar.issue.ignore.multicriteria.e31.resourceKey>**/io/descoped/dc/application/ssl/SecretManagerSSLResource.java</sonar.issue.ignore.multicriteria.e31.resourceKey>
+                <sonar.issue.ignore.multicriteria.e32.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e32.ruleKey>
+                <sonar.issue.ignore.multicriteria.e32.resourceKey>**/io/descoped/dc/server/integrity/IntegrityCheckController.java</sonar.issue.ignore.multicriteria.e32.resourceKey>
+                <!-- A task setting that is not given is null, and the default applies -->
+                <sonar.issue.ignore.multicriteria.e33.ruleKey>java:S2447</sonar.issue.ignore.multicriteria.e33.ruleKey>
+                <sonar.issue.ignore.multicriteria.e33.resourceKey>**/io/descoped/dc/server/task/TaskSettings.java</sonar.issue.ignore.multicriteria.e33.resourceKey>
+                <!-- The assert states the HTTP client's contract, that each list it hands on has bytes; a check that throws would add a failure path to every run -->
+                <sonar.issue.ignore.multicriteria.e34.ruleKey>java:S4274</sonar.issue.ignore.multicriteria.e34.ruleKey>
+                <sonar.issue.ignore.multicriteria.e34.resourceKey>**/io/descoped/dc/core/document/FileBodyHandler.java</sonar.issue.ignore.multicriteria.e34.resourceKey>
+                <!-- The server's main takes no arguments: it is configured by its files and the environment -->
+                <sonar.issue.ignore.multicriteria.e35.ruleKey>java:S1172</sonar.issue.ignore.multicriteria.e35.ruleKey>
+                <sonar.issue.ignore.multicriteria.e35.resourceKey>**/io/descoped/dc/server/Server.java</sonar.issue.ignore.multicriteria.e35.resourceKey>
+                <!-- The address of a feature's first use is made only for the first use, and the field is kept with it -->
+                <sonar.issue.ignore.multicriteria.e36.ruleKey>java:S3824</sonar.issue.ignore.multicriteria.e36.ruleKey>
+                <sonar.issue.ignore.multicriteria.e36.resourceKey>**/io/descoped/dc/dsl/model/Printing.java</sonar.issue.ignore.multicriteria.e36.resourceKey>
+                <!-- The helpers sit at the language's level with the others (json, range); moving two of them into the nested Query would split them -->
+                <sonar.issue.ignore.multicriteria.e37.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e37.ruleKey>
+                <sonar.issue.ignore.multicriteria.e37.resourceKey>**/io/descoped/dc/core/query/JqLanguage.java</sonar.issue.ignore.multicriteria.e37.resourceKey>
+                <sonar.issue.ignore.multicriteria.e38.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e38.ruleKey>
+                <sonar.issue.ignore.multicriteria.e38.resourceKey>**/io/descoped/dc/core/query/XPathLanguage.java</sonar.issue.ignore.multicriteria.e38.resourceKey>
+                <!-- The lexer's loop over a raw literal ends at the line's end and at its closing quote, each where it is found -->
+                <sonar.issue.ignore.multicriteria.e39.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e39.ruleKey>
+                <sonar.issue.ignore.multicriteria.e39.resourceKey>**/io/descoped/dc/dsl/Lexer.java</sonar.issue.ignore.multicriteria.e39.resourceKey>
+                <!-- A simulator answers with the URLs of the closed source it stands in for -->
+                <sonar.issue.ignore.multicriteria.e40.ruleKey>java:S1075</sonar.issue.ignore.multicriteria.e40.ruleKey>
+                <sonar.issue.ignore.multicriteria.e40.resourceKey>**/io/descoped/dc/test/simulator/*.java</sonar.issue.ignore.multicriteria.e40.resourceKey>
+                <!-- The cast is what refuses a document whose top is not an object: jq reads an object (ErrorPinsTest) -->
+                <sonar.issue.ignore.multicriteria.e41.ruleKey>java:S1905</sonar.issue.ignore.multicriteria.e41.ruleKey>
+                <sonar.issue.ignore.multicriteria.e41.resourceKey>**/io/descoped/dc/core/query/JqLanguage.java</sonar.issue.ignore.multicriteria.e41.resourceKey>
             </properties>
             <build>
                 <plugins>

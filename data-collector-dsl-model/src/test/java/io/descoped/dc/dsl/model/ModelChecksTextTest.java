@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ModelChecksTextTest {
 
-    private static final String FILE = "faulty.dc";
     private static final String STEPS = "steps";
     private static final String LIST = "list";
     private static final String ITEMS = "items";

@@ -82,7 +82,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         JsonNode body;
         try {
             body = MAPPER.readTree(text == null ? "" : text);
-        } catch (JsonProcessingException e) {
+        } catch (JsonProcessingException _) {
             // the parser's message can quote the body
             throw new Unreadable("The body is not JSON");
         }
@@ -170,7 +170,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
             }
             try {
                 return Base64.getMimeDecoder().decode(base64.textValue());
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException _) {
                 throw new Unreadable("'response.bodyBase64' is not base64");
             }
         }

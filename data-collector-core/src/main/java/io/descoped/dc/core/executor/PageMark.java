@@ -125,7 +125,7 @@ public record PageMark(String feed, String values, Object page, Object next) {
             }
             return new PageMark(node.get(FEED).asText(), node.get(VALUES).asText(), value(node.get(PAGE)),
                     value(node.get(NEXT)));
-        } catch (JsonProcessingException e) {
+        } catch (JsonProcessingException _) {
             return null;
         }
     }

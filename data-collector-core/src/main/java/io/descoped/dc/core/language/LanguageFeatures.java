@@ -147,10 +147,9 @@ public final class LanguageFeatures {
      *
      * @param name the name, as the text uses it
      * @param kind the kind the text uses it as: a query language or a provider of functions
-     * @param uses the names of the features the uses line names
      * @return the reason, a sentence that starts with the name
      */
-    public String whyNot(String name, Feature.Kind kind, Set<String> uses) {
+    public String whyNot(String name, Feature.Kind kind) {
         Feature feature = byName.get(name);
         if (feature != null && feature.kind() != kind) {
             return name + " is " + described(feature.kind()) + ", not " + described(kind);

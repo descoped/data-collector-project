@@ -83,7 +83,7 @@ public class TestServerExecutionListener implements TestExecutionListener {
                     // class profile
                 } else if (isTestClassIdentifier(ancestors)) {
                     ifTestServerExtensionIsPresent(testIdentifier, (extendWith, classSource) -> {
-                        // TODO deal with class level test class profiles
+                        // a class has no profile of its own: a profile is given per method
                     });
 
                     // methods profile

@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -351,9 +352,8 @@ class EngineEventsPinTest {
 
     // L16: the run's status is decided before its topics close. When closing the topics then throws, the run throws,
     // but runEnded, the worker observers and the health heard COMPLETED, and every position is on the topic. When the
-    // topic and its page topic both fail to close, the topic's failure is lost: the close of the page topic runs in a
-    // finally block, and its exception replaces the first (Worker.run). A defect, I believe: the failure the comment
-    // there says is reported is not
+    // topic and its page topic both fail to close, the topic's failure is thrown and the page topic's is suppressed
+    // under it: no close hides the failure before it (Worker.run)
     @Test
     @Tag("odd")
     @Timeout(60)
@@ -377,12 +377,41 @@ class EngineEventsPinTest {
 
             assertEquals(Status.COMPLETED, ending.status(), "the case's observer heard");
             assertEquals(List.of(Status.COMPLETED), finished, "the caller's observer heard");
-            // both closes throw: the page topic's failure is thrown and the topic's is lost, not even suppressed
-            assertEquals(List.of("IllegalStateException: the store fails to close events-pages"), ending.causes());
-            assertEquals(0, ending.failure().getSuppressed().length);
+            // both closes throw: the topic's failure is thrown, and the page topic's is suppressed under it
+            assertEquals(List.of("IllegalStateException: the store fails to close events"), ending.causes());
+            assertEquals(List.of("the store fails to close events-pages"), Arrays.stream(ending.failure().getSuppressed())
+                    .map(Throwable::getMessage).toList());
             assertEquals("COMPLETED", WorkerHealthPinTest.rendered(engineCase.health(run)).get("status").asText());
             assertEquals(List.of("runEnded EVENTS COMPLETED", "workerFinished EVENTS COMPLETED"), recorder.lines().stream()
                     .filter(line -> line.startsWith("runEnded") || line.startsWith("workerFinished")).toList());
+            assertEquals(List.of("1001", "1002", "1003", "1004"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // L16: a discard at the end of a run that throws does not keep the topics open: both are still closed, so a store
+    // the worker made releases its writer lock, and the discard's failure is the run's (Worker.run)
+    @Test
+    @Tag("odd")
+    @Timeout(60)
+    void thatARunWhoseDiscardFailsStillClosesItsTopics() throws Exception {
+        List<String> closed = new CopyOnWriteArrayList<>();
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(EngineEventsPinTest::pages);
+            engineCase.settings().closeTopicsAtEnd();
+            ContentStore failingDiscard = RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {
+                if ("discard".equals(method.getName())) {
+                    throw new IllegalStateException("the store fails to discard " + args[0]);
+                }
+                if ("closeTopic".equals(method.getName())) {
+                    closed.add((String) args[0]);
+                }
+                return RunEndPinsTest.invoke(method, engineCase.store(), args);
+            });
+            Run run = engineCase.start(SPECIFICATION.formatted("/items"), failingDiscard);
+            Ending ending = run.awaitEnd();
+
+            assertEquals(List.of("IllegalStateException: the store fails to discard events"), ending.causes());
+            assertEquals(List.of("events", "events-pages"), closed);
             assertEquals(List.of("1001", "1002", "1003", "1004"), engineCase.positions(TOPIC));
         }
     }

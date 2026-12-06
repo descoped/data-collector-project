@@ -130,7 +130,7 @@ public class RecoveryController implements Controller {
         return HttpStatus.HTTP_OK;
     }
 
-    // GET /recovery/{topic}
+    // the summary of a topic's recovery, at GET /recovery/{topic}
     private HttpStatus getWorkerSummary(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
         if (!RawdataTopics.isValid(fromTopic)) {
@@ -147,7 +147,7 @@ public class RecoveryController implements Controller {
         return HttpStatus.HTTP_OK;
     }
 
-    // DELETE /recovery/{topic}
+    // cancels a topic's recovery, at DELETE /recovery/{topic}
     private HttpStatus cancelWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
         if (!RawdataTopics.isValid(fromTopic)) {

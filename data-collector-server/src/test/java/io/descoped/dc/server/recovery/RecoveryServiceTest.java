@@ -89,7 +89,7 @@ class RecoveryServiceTest {
         try {
             // the pool is let go before the services are stopped: a stop waits for a job, also for one that is
             // queued on the pool
-            try (BusyCommonPool _ = BusyCommonPool.hold()) {
+            try (var _ = BusyCommonPool.hold()) {
                 assertTrue(integrity.createJob("checked"));
                 await(() -> !integrity.isJobRunning("checked"), "the check has run and ended");
 

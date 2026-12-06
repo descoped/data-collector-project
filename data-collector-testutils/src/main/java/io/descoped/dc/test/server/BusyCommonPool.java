@@ -33,29 +33,34 @@ public final class BusyCommonPool implements AutoCloseable {
      */
     public static BusyCommonPool hold() throws InterruptedException {
         BusyCommonPool busy = new BusyCommonPool();
-        // more tasks than the pool has threads: the rest wait in its queue
-        int tasks = 2 * Math.max(1, ForkJoinPool.getCommonPoolParallelism()) + 2;
-        for (int i = 0; i < tasks; i++) {
-            busy.blockers.add(ForkJoinPool.commonPool().submit(busy::await));
-        }
-        CompletableFuture<Void> probe = CompletableFuture.runAsync(() -> {
-        });
+        // the pool is let go on every way out but the one that holds it, an interrupt among them
+        boolean held = false;
         try {
+            // more tasks than the pool has threads: the rest wait in its queue
+            int tasks = 2 * Math.max(1, ForkJoinPool.getCommonPoolParallelism()) + 2;
+            for (int i = 0; i < tasks; i++) {
+                busy.blockers.add(ForkJoinPool.commonPool().submit(busy::await));
+            }
+            CompletableFuture<Void> probe = CompletableFuture.runAsync(() -> {
+            });
             probe.get(500, TimeUnit.MILLISECONDS);
-            busy.close();
             throw new IllegalStateException("The common pool still runs a new task: it is not held");
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
+            held = true;
             return busy;
         } catch (ExecutionException e) {
-            busy.close();
             throw new IllegalStateException(e.getCause());
+        } finally {
+            if (!held) {
+                busy.close();
+            }
         }
     }
 
     private void await() {
         try {
             release.await();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }

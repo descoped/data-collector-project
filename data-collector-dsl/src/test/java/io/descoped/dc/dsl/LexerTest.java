@@ -215,8 +215,13 @@ class LexerTest {
         assertEquals(List.of(Kind.WORD), kinds(tokens("a-1")));
         assertEquals(List.of(Kind.WORD, Kind.NUMBER), kinds(tokens("a -1")));
         assertEquals(List.of(Kind.WORD, Kind.MINUS, Kind.NUMBER), kinds(tokens("a - 1")));
-        ParseResult result = SpecificationParser.parse("test.dc", "specification S \"s\" {\n  uses api 1\n"
-                + "  topic \"t\"\n  parameter a = - 1\n  get f \"u\" {}\n}");
+        ParseResult result = SpecificationParser.parse("test.dc", """
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  parameter a = - 1
+                  get f "u" {}
+                }""");
         assertEquals(SyntaxCodes.EXPECTED, result.diagnostics().getFirst().code());
         assertTrue(result.diagnostics().getFirst().message().endsWith(", found '-'"),
                 result.diagnostics().getFirst().message());
@@ -354,6 +359,6 @@ class LexerTest {
     }
 
     private static List<String> codes(ParseResult result) {
-        return result.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList();
+        return result.diagnostics().stream().map(SyntaxDiagnostic::code).toList();
     }
 }

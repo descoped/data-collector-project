@@ -36,7 +36,7 @@ public final class QueryCodes {
 
     private static final String TEMPLATE_START = "${";
     // a name both jq and XPath read after a $
-    private static final Pattern BINDING = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern BINDING = Pattern.compile("[A-Za-z_]\\w*");
 
     private QueryCodes() {
     }

@@ -16,13 +16,11 @@ class SiriusWorkerTest {
     @Disabled("Needs the test certificate bundle from the business certificate volume")
     @Test
     void thatWorkerCollectSiriusData() {
-//        Path scanDirectory = CommonUtils.currentPath().resolve("certs");
         Path scanDirectory = Paths.get("/Volumes/SSB BusinessSSL/certs");
 
         Worker.newBuilder()
                 .configuration(DynamicConfiguration.builder()
                         .value("content.stream.connector", "rawdata")
-//                        .value("content.stream.connector", "discarding")
                         .value("rawdata.client.provider", "memory")
                         .value("data.collector.worker.threads", "20")
                         .value("local-temp-folder", "target/_tmp_avro_")
