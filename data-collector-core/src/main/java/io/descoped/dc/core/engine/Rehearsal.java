@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
@@ -63,8 +64,12 @@ public final class Rehearsal implements Page.Listener {
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
     private final List<Called> calls = Collections.synchronizedList(new ArrayList<>());
     private final Map<Request, String> urls = Collections.synchronizedMap(new IdentityHashMap<>());
-    private volatile Map<String, HostRules> hostRules = Map.of();
-    private volatile String refused;
+    // the rules of the hosts and why they could not be had, set together, once
+    private final AtomicReference<HostLimitsGiven> limits = new AtomicReference<>(new HostLimitsGiven(Map.of(), null));
+
+    // what the text says of each host, filled in as a run fills it, and why it could not be (or null)
+    private record HostLimitsGiven(Map<String, HostRules> rules, String refused) {
+    }
 
     Rehearsal() {
         // filled as the steps run
@@ -85,8 +90,7 @@ public final class Rehearsal implements Page.Listener {
     // what the steps did, once they have ended
     // what the text says of each host, as the engine filled it in, or why it could not
     void hostRules(Map<String, HostRules> rules, String why) {
-        this.hostRules = Map.copyOf(rules);
-        this.refused = why;
+        limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
     }
 
     Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
@@ -98,9 +102,10 @@ public final class Rehearsal implements Page.Listener {
         }
         synchronized (positions) {
             synchronized (calls) {
+                HostLimitsGiven given = limits.get();
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
-                        failure == null ? ends : null, failure == null ? keptPage : null, failure, shown, hostRules,
-                        refused);
+                        failure == null ? ends : null, failure == null ? keptPage : null, failure, shown,
+                        given.rules(), given.refused());
             }
         }
     }
