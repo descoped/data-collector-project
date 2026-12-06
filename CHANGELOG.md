@@ -709,6 +709,8 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- **A manifest's request duration is in nanoseconds.** `request-duration-nano-time` was given the duration in
+  milliseconds.
 - **The server limits the body of a specification.** `PUT /tasks`, `POST /specifications/validate` and
   `POST /specifications/dry-run` read at most `http.max-body-bytes` (16 MiB when not set) and answer a larger body
   `413`, whether its length is given or it comes in chunks, with a message that shows nothing of it. Before, the

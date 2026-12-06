@@ -287,7 +287,7 @@ final class RequestSender {
                           FileBodyHandler file) {
         io.descoped.dc.api.model.Request function = prepared.function;
         Attempts attempts = null;
-        long started = System.currentTimeMillis();
+        long started = System.nanoTime();
         Response response;
         try {
             Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
@@ -297,8 +297,8 @@ final class RequestSender {
             Fetched.delete(attempts == null ? file : attempts.file);
             throw e;
         }
-        long duration = System.currentTimeMillis() - started;
-        events.requestDone(kind(function), function.id(), Duration.ofMillis(duration));
+        long duration = System.nanoTime() - started;
+        events.requestDone(kind(function), function.id(), Duration.ofNanos(duration));
         if (response == null) {
             Fetched.delete(attempts.file);
             // the failure of the last attempt is the cause, so the run's failure says why

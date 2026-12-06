@@ -119,6 +119,45 @@ class StorePinsTest {
         }
     }
 
+    // the manifest's request-duration-nano-time is the duration of the request in nanoseconds: a document whose source
+    // answers after 300 ms gives at least 300,000,000 (it was given milliseconds)
+    @Test
+    @Timeout(60)
+    void thatADocumentsDurationIsInNanoseconds() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> {
+                if (LIST.equals(request.path())) {
+                    return Answer.json("""
+                            {"items": [{"id": "1"}]}""");
+                }
+                return Answer.json("""
+                        {"document": 1}""").after(Duration.ofMillis(300));
+            });
+            Ending ending = engineCase.run("""
+                    specification STORE "duration" {
+                      uses api 1, jq 1
+                      topic "store"
+
+                      get list "https://source.test/list" {
+                        items jq '.items[]' key jq '.id' {
+                          call doc(id = jq '.id')
+                        }
+                      }
+
+                      get doc(id) "https://source.test/doc/${id}" {
+                        store document
+                      }
+                    }
+                    """);
+
+            assertEquals(Status.COMPLETED, ending.status());
+            long nanos = manifest(engineCase.messages(TOPIC).getFirst()).get(DOCUMENT).get(METADATA)
+                    .get("request-duration-nano-time").asLong();
+            assertTrue(nanos >= 300_000_000L, "at least 300 ms in nanoseconds: " + nanos);
+            assertTrue(nanos < 60_000_000_000L, "less than the test's timeout: " + nanos);
+        }
+    }
+
     static final String PAGE_BODY = """
             {
               "items": [
