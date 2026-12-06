@@ -18,10 +18,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,6 +38,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
  * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
  * and an interrupted attempt is not tried again.
+ * <p>
+ * A {@code 429} or a {@code 503} that neither {@code accept} nor {@code retry while} takes is a busy source: the next
+ * attempt waits as its {@code Retry-After} says (seconds or an HTTP date, {@link RetryAfter}), and a wait longer than
+ * {@code data.collector.http.retry-after.max} fails the request at once, saying so; without one, it backs off, from
+ * {@code data.collector.http.backoff.first}, doubled after each attempt, to {@code data.collector.http.backoff.max},
+ * each wait between half and all of that. Either wait is in place of the nap, and the attempt counts as every other.
+ * Every attempt to the host of the source passes the source's limits ({@link HostLimits}) before it is sent.
+ * <p>
+ * Every request sends a {@code User-Agent}: the configuration's ({@code data.collector.http.user-agent}, by default
+ * {@code data-collector/<version>}), unless the source's headers, the login's or the request's own set one.
  * <p>
  * A request with a login that is answered {@code 401}, which neither its {@code accept} nor its {@code retry while}
  * takes, renews the login and is sent again once with the new headers, which is not an attempt of its own; a second
@@ -54,6 +66,9 @@ final class RequestSender {
 
     private static final Logger LOG = LoggerFactory.getLogger(RequestSender.class);
     private static final int UNAUTHORIZED = 401;
+    private static final int TOO_MANY_REQUESTS = 429;
+    private static final int UNAVAILABLE = 503;
+    private static final String USER_AGENT = "User-Agent";
 
     private final Client client;
     private final Settings settings;
@@ -69,6 +84,7 @@ final class RequestSender {
     private final Logins logins;
     private final EngineEvents events;
     private final Shown shown;
+    private final HostLimits limits;
 
     /**
      * What a dry run is told of each request: the rehearsal, the source's URL as it is shown, and which names are
@@ -83,7 +99,8 @@ final class RequestSender {
 
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
-                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events, Shown shown) {
+                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events, Shown shown,
+                  HostLimits limits) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -96,6 +113,7 @@ final class RequestSender {
         this.logins = logins;
         this.events = events;
         this.shown = shown;
+        this.limits = limits;
     }
 
     /**
@@ -207,18 +225,30 @@ final class RequestSender {
     }
 
     // the source's headers, each a template the specification's parameters fill, or else the worker's, as given; then
-    // the login's, filled in already; then the request's own, which the request's names fill
+    // the login's, filled in already; then the request's own, which the request's names fill; then dc's User-Agent,
+    // when none of them sets one. A dry run tells the request without it: it shows what the text sends
     private void headers(Request.Builder builder, Map<String, Object> variables, Logins.Session session,
                          Map<String, List<Value>> own) {
+        boolean userAgent;
         if (!sourceHeaders.isEmpty()) {
             fill(builder, parameters, sourceHeaders, "the source's headers");
+            userAgent = setsUserAgent(sourceHeaders);
         } else {
             workerHeaders.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+            userAgent = setsUserAgent(workerHeaders);
         }
         if (session != null) {
             session.headers().forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+            userAgent |= setsUserAgent(session.headers());
         }
         fill(builder, variables, own, "headers");
+        if (!userAgent && !setsUserAgent(own) && shown == null) {
+            builder.header(USER_AGENT, settings.userAgent());
+        }
+    }
+
+    private static boolean setsUserAgent(Map<String, ?> headers) {
+        return headers.keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
     }
 
     private void fill(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> headers,
@@ -241,6 +271,11 @@ final class RequestSender {
         private boolean noMoreAttempts;
         private FileBodyHandler file;
         private Exception lastFailure;
+        // the attempt sent last, from 1, and whether another may follow it
+        private int attempt;
+        private boolean moreAttempts;
+        // the wait a busy source asks for before the next attempt, or null for the nap
+        private Duration busy;
 
         Attempts(io.descoped.dc.api.model.Request function, Request request, Logins.Session session,
                  Acceptance acceptance, Map<String, Object> variables, Retry retry, FileBodyHandler file) {
@@ -256,25 +291,76 @@ final class RequestSender {
         // null when every attempt failed; lastFailure then holds the last failure
         Response send() {
             int count = settings.retryCount();
-            for (int attempt = 0; attempt < count; attempt++) {
+            for (attempt = 1; attempt <= count; attempt++) {
+                moreAttempts = attempt < count;
+                busy = null;
                 try {
                     return retry == null ? attempt(true) : whileTheRuleMatches();
                 } catch (RuntimeException e) {
                     // an interrupted thread (the run is stopped or failed) does not try again, nor a request its
-                    // login could not make good
+                    // login could not make good, nor one a busy source asks to wait too long for
                     if (Thread.currentThread().isInterrupted() || noMoreAttempts) {
                         throw e;
                     }
                     lastFailure = e;
-                    failed(attempt + 1, count);
+                    failed(attempt, count);
                     if (LOG.isErrorEnabled()) {
-                        LOG.error("Request error occurred - retrying {} of {}: {}", attempt + 1, count,
+                        LOG.error("Request error occurred - retrying {} of {}: {}", attempt, count,
                                 Masking.url(request.url()));
                     }
-                    nap();
+                    // a busy source's wait is set only when another attempt follows; the nap follows every failure
+                    if (busy != null) {
+                        sleep(busy);
+                    } else {
+                        nap();
+                    }
                 }
             }
             return null;
+        }
+
+        // checks an answer; a 429 or a 503 the request does not take sets the wait before the next attempt first
+        private void check(Response response) {
+            int status = response.statusCode();
+            if (moreAttempts && (status == TOO_MANY_REQUESTS || status == UNAVAILABLE) && !acceptance.takes(status)
+                    && (retry == null || retry.status() != status)) {
+                busy = busyWait(response, status);
+            }
+            acceptance.check(request, response, variables);
+        }
+
+        // as Retry-After says, bounded; else the back-off of the attempt
+        private Duration busyWait(Response response, int status) {
+            Duration told = RetryAfter.of(response.headers().asMap(), Instant.now());
+            if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
+                noMoreAttempts = true;
+                RuntimeException refusal = null;
+                try {
+                    acceptance.check(request, response, variables);
+                } catch (RuntimeException e) {
+                    refusal = e;
+                }
+                throw new IllegalStateException("The source answered " + status + " and asks, with Retry-After,"
+                        + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
+                        + " not sent again: " + Masking.url(request.url()), refusal);
+            }
+            Duration wait = told != null ? told : backoff();
+            if (LOG.isInfoEnabled()) {
+                LOG.info("The source answered {}{}; attempt {} is sent in {} ms: {}", status,
+                        told != null ? " with Retry-After" : "", attempt + 1, wait.toMillis(),
+                        Masking.url(request.url()));
+            }
+            return wait;
+        }
+
+        // the first wait, doubled for each attempt before this one, at most the longest; then between half and all
+        private Duration backoff() {
+            Duration wait = settings.backoffFirst();
+            for (int doubled = 1; doubled < attempt && wait.compareTo(settings.backoffMax()) < 0; doubled++) {
+                wait = wait.multipliedBy(2);
+            }
+            long nanos = (wait.compareTo(settings.backoffMax()) > 0 ? settings.backoffMax() : wait).toNanos();
+            return Duration.ofNanos(nanos / 2 + ThreadLocalRandom.current().nextLong(nanos - nanos / 2 + 1));
         }
 
         // tells that an attempt failed, and that it is tried again when attempts are left
@@ -296,7 +382,7 @@ final class RequestSender {
                 sleep(retry.every());
                 response = attempt(false);
             }
-            acceptance.check(request, response, variables);
+            check(response);
             return response;
         }
 
@@ -306,7 +392,7 @@ final class RequestSender {
             if (isUnauthorized(response)) {
                 if (renewed) {
                     noMoreAttempts = true;
-                    acceptance.check(request, response, variables);
+                    check(response);
                 }
                 renewed = true;
                 if (LOG.isInfoEnabled()) {
@@ -323,7 +409,7 @@ final class RequestSender {
                 return attempt(check);
             }
             if (check) {
-                acceptance.check(request, response, variables);
+                check(response);
             }
             return response;
         }
@@ -337,6 +423,16 @@ final class RequestSender {
         // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
         // wait's
         private Response answer() {
+            try (HostLimits.Pass _ = limits.enter(request.url())) {
+                return answerInPlace();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            }
+        }
+
+        // the answer of an attempt that has its place among those the source allows at once
+        private Response answerInPlace() {
             AtomicReference<Throwable> failure = new AtomicReference<>();
             CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {

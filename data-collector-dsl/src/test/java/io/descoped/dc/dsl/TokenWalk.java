@@ -51,6 +51,7 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.Uses;
@@ -221,6 +222,13 @@ final class TokenWalk {
             case HeaderLine header -> headerLine(header);
             case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
                     .token(certificate.bundle().written()).end();
+            case SourceLimit limit -> {
+                Own own = new Own(limit.trivia()).token("at").token("most").token(limit.count().written());
+                for (String word : limit.kind().words().split(" ")) {
+                    own.token(word);
+                }
+                own.end();
+            }
         }
     }
 

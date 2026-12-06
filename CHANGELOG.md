@@ -265,6 +265,27 @@ may change. Every such change is listed here.
   `WHOLE_NUMBER`, `BOOLEAN` or `ANY`, and meaning), what it gives
   and its `ValueFunction`. A call with another number of arguments than its function takes is refused at its place
   (`function.arguments`).
+- **What a source allows is a fact of the source, and dc holds it.** The block of `source` takes `at most 4 at once`
+  and `at most 10 per second` (or `per minute`), each kind once (`model.duplicate-limit`), from 1
+  (`model.out-of-range`). dc holds them for the host of the source's URL, for every attempt of every request of the
+  run to that host, from any page, item or login, across the items it works on at once: at most so many in flight
+  (from when an attempt is sent until its answer is in), and at most so many sent in the time, spaced evenly. A
+  request waits its turn in the order the requests come, and a stop ends the wait at once. A request to another host,
+  and a source without limits, are not held. The model holds them as `Source.atOnce()` and `Source.rate()` (`Rate`,
+  data-collector-api), the printer writes them back, and `html-list-spec.dc` shows them. See
+  [The source](docs/language/api.md#the-source).
+- **A busy source is waited for.** An answer `429` or `503` that neither `accept` nor `retry while` takes is tried
+  again after the wait its `Retry-After` asks for, whole seconds or an HTTP date, in place of the nap; a wait longer
+  than `data.collector.http.retry-after.max` (`PT5M`) fails the request at once, with a message that names the key.
+  Without a `Retry-After`, the request backs off: `data.collector.http.backoff.first` (`PT1S`) after the first
+  attempt, doubled after each one after it, at most `data.collector.http.backoff.max` (`PT1M`), each wait between half
+  and all of that. Either wait counts against `data.collector.http.request.retryCount`, as every attempt does. A dry
+  run waits for nothing. See [Requests](docs/language/api.md#requests).
+- **Every request names dc.** A request sends `User-Agent: data-collector/<version>`, or the configuration's
+  `data.collector.http.user-agent`, unless the source's headers, its login's or its own set one; before, the JDK's
+  client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked
+  (`data-collector/*`); their contents and positions are unchanged. A dry run shows the headers of the text, without
+  it.
 
 ### Changed
 
@@ -572,6 +593,10 @@ may change. Every such change is listed here.
 - **A null names what is null.** A value that cannot be written into a text fails the step with
   `The name x in url is null`, `The setting 'x' in url is not set` or `The call p.f in url gives nothing`, then
   `: a null cannot be written into a text`; before, the message showed the expression.
+- **Any status code is a whole number.** `accept` takes every code of its ranges from 100 to 599
+  (`accept 200, 429`, `accept 200..299`), not only those dc had a name for; before, `accept 429` took nothing.
+  `HttpStatus` (data-collector-api) names every code of RFC 9110 and the IANA registry, 429 among them, and only gives a
+  code its reason phrase in a message (302 is `Found`, 413 `Content Too Large`, 414 `URI Too Long`).
 
 ### Removed
 
@@ -644,6 +669,10 @@ may change. Every such change is listed here.
   (`JwtGrantPinTest`, `SigningPinsTest`). And a multipart body sent its parts as written: a part's value and file name
   are filled in now, and checked as every value is (`RequestPinsTest`, `EngineNodeKindPinsTest`,
   `ModelVariablesTest`).
+- **`lower.unknown-status`, and the lists of known codes.** A range of `accept` holds any status code, so the check
+  that a range held a code dc knew is gone, with `LimitCodes.UNKNOWN_STATUS` and `HttpStatus.okCodes()`,
+  `redirectionCodes()`, `clientErrorList()`, `clientErrorCodes()`, `serverErrorCodes()`, `isOk`, `isRedirection`,
+  `isClientError`, `isServerError` and `range`.
 
 ### Fixed
 

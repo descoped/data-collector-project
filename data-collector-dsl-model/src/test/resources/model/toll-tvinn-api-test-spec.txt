@@ -19,6 +19,8 @@ Specification
         "Content-Type"
           Template "application/xml"
       certificate "toll-test-certs"
+      atOnce null
+      rate null
   identities []
   logins []
   functions

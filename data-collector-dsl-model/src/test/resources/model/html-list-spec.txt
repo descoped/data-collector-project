@@ -19,6 +19,11 @@ Specification
         "accept"
           Template "text/html"
       certificate null
+      atOnce 2
+      rate
+        Rate
+          requests 10
+          per SECONDS
   identities []
   logins []
   functions

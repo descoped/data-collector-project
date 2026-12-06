@@ -283,7 +283,7 @@ class ModelChecksTest {
                 null, List.of(), List.of());
         assertError(ModelCheckCodes.NO_SOURCE, StepAddress.of(PAGE), "url",
                 only(specification(Map.of(), null, relative)));
-        Source source = new Source(new Template("https://example.org"), Map.of(), null);
+        Source source = Source.unlimited(new Template("https://example.org"), Map.of(), null);
         assertEquals(List.of(), ModelChecks.check(specification(Map.of(), source, relative)));
         Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, Map.of(), null,
                 null, List.of(), List.of());

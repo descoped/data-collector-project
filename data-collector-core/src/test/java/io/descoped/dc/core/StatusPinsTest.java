@@ -80,15 +80,16 @@ class StatusPinsTest {
         }
     }
 
-    // a range accepts the codes in it that dc knows: 206 is accepted, 207, which it does not know, is not, and 500 is
+    // a range accepts every code in it, any whole number: 206, 207 and 299, which has no name, are accepted, and 500 is
     // refused with its status in the message
     @Test
     @Timeout(120)
-    void thatARangeAcceptsTheKnownCodesInIt() throws Exception {
+    void thatARangeAcceptsEveryCodeInIt() throws Exception {
         try (EngineCase engineCase = statusCase(testServer)) {
             assertEquals(Status.COMPLETED, status(engineCase, RANGE, 200, NONE));
             assertEquals(Status.COMPLETED, status(engineCase, RANGE, 206, NONE));
-            assertEquals(Status.FAILED, status(engineCase, RANGE, 207, NONE));
+            assertEquals(Status.COMPLETED, status(engineCase, RANGE, 207, NONE));
+            assertEquals(Status.COMPLETED, status(engineCase, RANGE, 299, NONE));
             Ending serverError = ending(engineCase, RANGE, 500, NONE);
             assertEquals(Status.FAILED, serverError.status());
             assertTrue(serverError.causes().stream().anyMatch(cause -> cause.startsWith(HTTP_ERROR) && cause.contains("[500]")),

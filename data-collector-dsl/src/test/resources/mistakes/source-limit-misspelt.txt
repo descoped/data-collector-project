@@ -1,0 +1,3 @@
+6:19 [119-123] syntax.expected: expected 'second' or 'minute' after 'per', found 'hour'
+7:15 [138-140] syntax.expected: expected 'at once' or 'per' after the most requests, found 'in'
+8:8 [157-162] syntax.expected: expected 'most' after 'at', found 'least'

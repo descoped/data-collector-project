@@ -1,0 +1,14 @@
+specification S "s" {
+  uses api 1
+  topic "t"
+
+  source "https://example.org" {
+    at most 2 at once
+    at most 10 per second
+    at most 3 at once
+    at most 600 per minute
+  }
+
+  get page "/page" {
+  }
+}

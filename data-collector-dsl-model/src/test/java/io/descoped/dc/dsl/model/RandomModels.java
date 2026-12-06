@@ -30,6 +30,7 @@ import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -45,6 +46,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.Tokens;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -117,7 +119,9 @@ final class RandomModels {
             logins.add(login(id));
         }
         Source source = random.nextInt(3) == 0 ? null
-                : new Source(value(), headers(), optional(() -> plain(true)));
+                : new Source(value(), headers(), optional(() -> plain(true)), optional(() -> 1 + random.nextInt(8)),
+                optional(() -> new Rate(1 + random.nextInt(100), random.nextBoolean() ? ChronoUnit.SECONDS
+                        : ChronoUnit.MINUTES)));
         Template topic = template();
         if (topic.text().isBlank()) {
             topic = new Template("t" + topic.text());

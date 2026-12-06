@@ -19,6 +19,8 @@ Specification
         "accept"
           Template "application/xml"
       certificate "ske-test-certs"
+      atOnce null
+      rate null
   identities []
   logins []
   functions

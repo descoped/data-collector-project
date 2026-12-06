@@ -84,6 +84,11 @@ public final class ApiFeature {
      */
     public static final List<String> METHODS = List.of("get", "post", "put", "delete");
 
+    /**
+     * The word of a limit of the source: <code>at most 4 at once</code>, <code>at most 10 per second</code>.
+     */
+    public static final String LIMIT = "at";
+
     private static final String HEADER = "header";
     private static final String REQUEST_LINE = "request line";
     private static final String STEP = "step";
@@ -107,7 +112,8 @@ public final class ApiFeature {
         words.add(word(SOURCE, CoreFeature.SPECIFICATION, HEADER, 1).once()
                 .follows(slot(VALUE, "the URL of the source, which the parameters fill in"), option(opens(SOURCE)))
                 .means("Where the requests go: a request's URL that starts with / is the source's URL followed by"
-                        + " it; its headers go with every request.")
+                        + " it; its headers go with every request, and what it allows holds for every request to its"
+                        + " host.")
                 .codes("check.no-source").build());
         words.add(word(IDENTITY, CoreFeature.SPECIFICATION, HEADER, 1)
                 .follows(slot(NAME_SLOT, "the name of the identity"), keyword("jwt"), opens(IDENTITY))
@@ -140,6 +146,14 @@ public final class ApiFeature {
         words.add(word("certificate", SOURCE, "source line", 1).once()
                 .follows(slot(STRING, "the name of a certificate bundle; plain text"))
                 .means("The certificate bundle the HTTP client uses for TLS.").build());
+        words.add(word(LIMIT, SOURCE, "source line", 2)
+                .follows(keyword("most"), slot("number", "the most requests, a whole number from 1"), choice(
+                        List.of(keyword("at"), keyword("once")),
+                        List.of(keyword("per"), choice(List.of(keyword("second")), List.of(keyword("minute"))))))
+                .means("What the source allows: at most so many requests to the host of its URL in flight at once,"
+                        + " or sent in a second or a minute, each kind once; dc holds it for every request of the run"
+                        + " to that host, those of the logins too.")
+                .codes("model.out-of-range", "model.duplicate-limit").build());
         // an identity
         words.add(word("bundle", IDENTITY, "identity line", 0).required().once()
                 .follows(slot(STRING, "the name of a certificate bundle; plain text"))
@@ -268,8 +282,8 @@ public final class ApiFeature {
                 .means("A part of a multipart body; the parts of a request make one body.")
                 .codes("lower.unknown-charset", "lower.body-not-sent").build());
         lines.add(word("retry", in, REQUEST_LINE, 0).once()
-                .follows(keyword("while"), slot("number", "a status code"), keyword("every"), slot("duration",
-                        "the wait before the request is sent again"))
+                .follows(keyword("while"), slot("number", "a status code from 100 to 599"), keyword("every"),
+                        slot("duration", "the wait before the request is sent again"))
                 .means("Sends a get again after the wait while its answer has the status, with no limit.")
                 .codes("lower.retry-not-taken", "lower.out-of-range", "model.out-of-range").build());
         lines.add(word("accept", in, REQUEST_LINE, 0).byDefault("200")
@@ -278,7 +292,7 @@ public final class ApiFeature {
                                 + " may give; plain text"))))
                 .means("The answers that pass: the status codes, whatever the body, or, with when, those whose"
                         + " body gives one of the values.")
-                .codes("lower.unknown-status", "model.out-of-range", "model.reversed-range").build());
+                .codes("model.out-of-range", "model.reversed-range").build());
         return lines;
     }
 
@@ -316,8 +330,9 @@ public final class ApiFeature {
 
     private static List<Block> blocks() {
         return List.of(
-                new Block(SOURCE, "the source", "The headers every request sends and the certificate bundle of"
-                        + " its TLS.", List.of("the headers", "the certificate"), null, List.of()),
+                new Block(SOURCE, "the source", "The headers every request sends, the certificate bundle of its"
+                        + " TLS, and what the source allows: how many requests at once and how many in a time.",
+                        List.of("the headers", "the certificate", "the limits"), null, List.of()),
                 new Block(IDENTITY, "the identity", "The lines of a JWT grant: bundle, issuer, audience, scope and"
                         + " ttl, each once, and claims.", List.of("the lines"), null, List.of()),
                 new Block(AUTH, "the login", "The requests of a login, at least one, then the headers it gives.",
@@ -347,7 +362,8 @@ public final class ApiFeature {
                 new SlotKind("binding", "A value of the run a query reads as $name: name, or name = variable."),
                 new SlotKind("argument", "An argument of a call: name = query, or a name alone, which passes the"
                         + " value of that name."),
-                new SlotKind("code", "A status code, or a range of them: 200, 200..206."),
+                new SlotKind("code", "A status code from 100 to 599, or a range of them: 200, 429, 200..299; every"
+                        + " code of a range counts."),
                 new SlotKind("comparison", "=, !=, <, <=, > or >=; a text that reads as a number compares as"
                         + " one."));
     }
@@ -366,11 +382,13 @@ public final class ApiFeature {
                 new DiagnosticCode("model.duplicate-item-variable", "Two var lines of an items block with the"
                         + " same name."),
                 new DiagnosticCode("model.duplicate-next", "Two next lines of one login with the same name."),
-                new DiagnosticCode("model.out-of-range", "A status code that is not from 100 to 599, or a"
-                        + " duration of zero, below zero or too long."),
+                new DiagnosticCode("model.out-of-range", "A status code that is not from 100 to 599, a duration of"
+                        + " zero, below zero or too long, or a limit of the source below 1 or too large."),
                 new DiagnosticCode("model.reversed-range", "A range of status codes whose first is above its"
                         + " last."),
                 new DiagnosticCode("model.misplaced-term", "A term that takes no input after a |."),
+                new DiagnosticCode("model.duplicate-limit", "Two limits of the source of the same kind: two at once,"
+                        + " or two in a time."),
                 new DiagnosticCode("check.no-start-function", "The start of the specification is not one of its"
                         + " functions."),
                 new DiagnosticCode("check.unknown-function", "A call names a function the specification does not"
@@ -408,8 +426,6 @@ public final class ApiFeature {
                 new DiagnosticCode("check.too-large", "A model larger than the checks follow."),
                 new DiagnosticCode("lower.body-not-sent", "A get or a delete with a body."),
                 new DiagnosticCode("lower.retry-not-taken", "A retry on a request that is not a get."),
-                new DiagnosticCode("lower.unknown-status", "A range of status codes of an accept with no code dc"
-                        + " knows."),
                 new DiagnosticCode("lower.unknown-charset", "A part that names a charset the JDK does not have."),
                 new DiagnosticCode("lower.out-of-range", "A wait of a retry that does not fit a whole number of"
                         + " one unit."),

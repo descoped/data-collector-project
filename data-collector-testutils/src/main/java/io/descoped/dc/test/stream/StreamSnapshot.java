@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * What a run published to a topic, as text that can be compared with a golden file: one block per message, in stream
  * order, with the position, each content key with the SHA-256 and length of its content, and the manifest entries
  * (from the store's manifest, or from a {@code manifest.json} content that is not encrypted).
- * Values that differ between runs are masked: correlation ids, request durations, and the {@code date} response
- * header. Message ids are not printed.
+ * Values that differ between runs are masked: correlation ids, request durations, the {@code date} response header,
+ * and the version in dc's own {@code User-Agent} ({@code data-collector/*}). Message ids are not printed.
  */
 public final class StreamSnapshot {
 
@@ -45,6 +45,8 @@ public final class StreamSnapshot {
     private static final String MANIFEST_KEY = "manifest.json";
     private static final Set<String> MASKED_METADATA = Set.of("correlation-id", "request-duration-nano-time");
     private static final Set<String> MASKED_HEADERS = Set.of("date");
+    private static final String USER_AGENT = "user-agent";
+    private static final String DC_AGENT = "data-collector/";
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
 
     private StreamSnapshot() {
@@ -136,6 +138,10 @@ public final class StreamSnapshot {
         headerNode.fieldNames().forEachRemaining(names::add);
         names.stream().filter(name -> MASKED_HEADERS.contains(name.toLowerCase(Locale.ROOT)))
                 .forEach(name -> headerNode.put(name, "*"));
+        // dc's own User-Agent names its version, which every release changes
+        names.stream().filter(USER_AGENT::equalsIgnoreCase)
+                .filter(name -> headerNode.get(name).asText().startsWith(DC_AGENT))
+                .forEach(name -> headerNode.put(name, DC_AGENT + "*"));
     }
 
     // the masked entries of a manifest.json, or none when the content is not a JSON array of objects (encrypted)

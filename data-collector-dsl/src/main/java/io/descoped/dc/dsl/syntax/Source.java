@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * <code>source url { line... }</code>, the block optional: where the source is and how to reach it. A URL of a
  * request that starts with <code>/</code> is relative to the source's URL; the lines of its block are the headers of
- * every request and the client certificate.
+ * every request, the client certificate and the limits of what the source allows.
  *
  * @param span   where it is in the text
  * @param trivia the comments and blank lines around it

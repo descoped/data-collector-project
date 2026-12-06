@@ -123,11 +123,12 @@ final class CaseShrinker {
     private static List<CaseShape> settings(CaseShape shape) {
         List<CaseShape> plainer = new ArrayList<>();
         Requests requests = shape.requests();
-        plainer.add(CaseFaults.withRequests(shape, new Requests(false, false, false, requests.retry(), requests.accept())));
+        plainer.add(CaseFaults.withRequests(shape, new Requests(false, false, false, requests.retry(), requests.accept(),
+                requests.atOnce(), requests.perSecond())));
         plainer.add(CaseFaults.withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
-                requests.baseVariable(), Retry.NONE, requests.accept())));
-        plainer.add(CaseFaults.withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
-                requests.baseVariable(), requests.retry(), Accept.NONE)));
+                requests.baseVariable(), requests.retry(), requests.accept(), 0, 0)));
+        plainer.add(CaseFaults.withRequests(shape, requests.withRules(Retry.NONE, requests.accept())));
+        plainer.add(CaseFaults.withRequests(shape, requests.withRules(requests.retry(), Accept.NONE)));
         plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
                 shape.bare(), shape.item(), shape.requests(), false, shape.threads()));
         plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),

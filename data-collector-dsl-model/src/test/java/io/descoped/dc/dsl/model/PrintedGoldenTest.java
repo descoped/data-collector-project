@@ -93,7 +93,7 @@ class PrintedGoldenTest {
             functions.put(function.id(), function);
         }
         return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", USES, new Template("every-kind-${host}"),
-                parameters, new Source(new Template("https://${host}/api"), headers(), "client-certs"),
+                parameters, Source.unlimited(new Template("https://${host}/api"), headers(), "client-certs"),
                 List.of(new JwtIdentity(GRANT, "jwt-certs", new Setting("grant.clientId"),
                 new Template("https://example.org/"), new Template("read write"), new Literal(30L),
                 Map.of("resource", new Template("https://example.org/resource")))), List.of(), functions, GRANT);

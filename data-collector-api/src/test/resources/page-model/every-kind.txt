@@ -30,6 +30,11 @@ Specification
         "X-Trace"
           FunctionCall "trace.id(host, 2, true, 'x', setting 'trace.key')"
       certificate "client-certs"
+      atOnce 4
+      rate
+        Rate
+          requests 10
+          per SECONDS
   identities
     JwtIdentity
       id "signer"

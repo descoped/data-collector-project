@@ -36,6 +36,7 @@ import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
 import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
+import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LiteralTerm;
 import io.descoped.dc.dsl.syntax.Method;
@@ -54,6 +55,7 @@ import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Sign;
 import io.descoped.dc.dsl.syntax.Source;
+import io.descoped.dc.dsl.syntax.SourceLimit;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.State;
@@ -112,7 +114,11 @@ final class ApiGrammar {
                 case FEED -> feed();
                 default -> request();
             };
-            case ApiFeature.SOURCE -> HEADER.equals(word.word()) ? headerLine() : certificate();
+            case ApiFeature.SOURCE -> switch (word.word()) {
+                case HEADER -> headerLine();
+                case ApiFeature.LIMIT -> limit();
+                default -> certificate();
+            };
             case ApiFeature.IDENTITY -> jwtLine();
             case ApiFeature.AUTH -> HEADER.equals(word.word()) ? headerLine() : authRequest();
             case ApiFeature.AUTH_REQUEST -> switch (word.word()) {
@@ -175,6 +181,33 @@ final class ApiGrammar {
         return p.statement((sink, first) -> {
             StringLiteral bundle = p.string("the name of a certificate bundle (a string) after 'certificate'");
             return new Certificate(p.span(first), sink.trivia(), bundle);
+        });
+    }
+
+    // at most n at once, at most n per second, at most n per minute
+    private SourceLimit limit() {
+        return p.statement((sink, first) -> {
+            p.expectWord("most", "after 'at'");
+            IntegerLiteral count = p.number("the most requests (a whole number) after 'most'");
+            LimitKind kind;
+            if (p.isWord("at")) {
+                p.advance();
+                p.expectWord("once", "after 'at'");
+                kind = LimitKind.AT_ONCE;
+            } else if (p.isWord("per")) {
+                p.advance();
+                if (p.isWord("second")) {
+                    kind = LimitKind.PER_SECOND;
+                } else if (p.isWord("minute")) {
+                    kind = LimitKind.PER_MINUTE;
+                } else {
+                    throw p.fail("'second' or 'minute' after 'per'");
+                }
+                p.advance();
+            } else {
+                throw p.fail("'at once' or 'per' after the most requests");
+            }
+            return new SourceLimit(p.span(first), sink.trivia(), count, kind);
         });
     }
 

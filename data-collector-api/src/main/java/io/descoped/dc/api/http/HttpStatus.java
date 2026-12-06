@@ -1,18 +1,34 @@
 package io.descoped.dc.api.http;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
-// TODO https://en.wikipedia.org/wiki/List_of_HTTP_status_codes
 /**
- * The HTTP status codes the data collector knows, with their reason phrases.
+ * The HTTP status codes that have a name, with their reason phrases (RFC 9110 and the IANA registry). A response may
+ * have any status code from 100 to 599, and dc takes each as its number wherever a specification names one
+ * ({@code accept 429}, {@code retry while 429 every 30s}); this list only gives a code its reason phrase in a message.
  */
 public enum HttpStatus {
 
-    /* 2XX: generally "OK" */
+    /* 1XX: informational */
+
+    /**
+     * 100 Continue.
+     */
+    HTTP_CONTINUE(100, "Continue"),
+    /**
+     * 101 Switching Protocols.
+     */
+    HTTP_SWITCHING_PROTOCOLS(101, "Switching Protocols"),
+    /**
+     * 102 Processing.
+     */
+    HTTP_PROCESSING(102, "Processing"),
+    /**
+     * 103 Early Hints.
+     */
+    HTTP_EARLY_HINTS(103, "Early Hints"),
+
+    /* 2XX: success */
 
     /**
      * 200 OK.
@@ -42,8 +58,20 @@ public enum HttpStatus {
      * 206 Partial Content.
      */
     HTTP_PARTIAL(206, "Partial Content"),
+    /**
+     * 207 Multi-Status.
+     */
+    HTTP_MULTI_STATUS(207, "Multi-Status"),
+    /**
+     * 208 Already Reported.
+     */
+    HTTP_ALREADY_REPORTED(208, "Already Reported"),
+    /**
+     * 226 IM Used.
+     */
+    HTTP_IM_USED(226, "IM Used"),
 
-    /* 3XX: relocation/redirect */
+    /* 3XX: redirection */
 
     /**
      * 300 Multiple Choices.
@@ -54,9 +82,9 @@ public enum HttpStatus {
      */
     HTTP_MOVED_PERM(301, "Moved Permanently"),
     /**
-     * 302 Temporary Redirect.
+     * 302 Found.
      */
-    HTTP_MOVED_TEMP(302, "Temporary Redirect"),
+    HTTP_MOVED_TEMP(302, "Found"),
     /**
      * 303 See Other.
      */
@@ -69,6 +97,14 @@ public enum HttpStatus {
      * 305 Use Proxy.
      */
     HTTP_USE_PROXY(305, "Use Proxy"),
+    /**
+     * 307 Temporary Redirect.
+     */
+    HTTP_TEMPORARY_REDIRECT(307, "Temporary Redirect"),
+    /**
+     * 308 Permanent Redirect.
+     */
+    HTTP_PERMANENT_REDIRECT(308, "Permanent Redirect"),
 
     /* 4XX: client error */
 
@@ -125,17 +161,65 @@ public enum HttpStatus {
      */
     HTTP_PRECON_FAILED(412, "Precondition Failed"),
     /**
-     * 413 Request Entity Too Large.
+     * 413 Content Too Large.
      */
-    HTTP_ENTITY_TOO_LARGE(413, "Request Entity Too Large"),
+    HTTP_ENTITY_TOO_LARGE(413, "Content Too Large"),
     /**
-     * 414 Request-URI Too Large.
+     * 414 URI Too Long.
      */
-    HTTP_REQ_TOO_LONG(414, "Request-URI Too Large"),
+    HTTP_REQ_TOO_LONG(414, "URI Too Long"),
     /**
      * 415 Unsupported Media Type.
      */
     HTTP_UNSUPPORTED_TYPE(415, "Unsupported Media Type"),
+    /**
+     * 416 Range Not Satisfiable.
+     */
+    HTTP_RANGE_NOT_SATISFIABLE(416, "Range Not Satisfiable"),
+    /**
+     * 417 Expectation Failed.
+     */
+    HTTP_EXPECTATION_FAILED(417, "Expectation Failed"),
+    /**
+     * 421 Misdirected Request.
+     */
+    HTTP_MISDIRECTED(421, "Misdirected Request"),
+    /**
+     * 422 Unprocessable Content.
+     */
+    HTTP_UNPROCESSABLE(422, "Unprocessable Content"),
+    /**
+     * 423 Locked.
+     */
+    HTTP_LOCKED(423, "Locked"),
+    /**
+     * 424 Failed Dependency.
+     */
+    HTTP_FAILED_DEPENDENCY(424, "Failed Dependency"),
+    /**
+     * 425 Too Early.
+     */
+    HTTP_TOO_EARLY(425, "Too Early"),
+    /**
+     * 426 Upgrade Required.
+     */
+    HTTP_UPGRADE_REQUIRED(426, "Upgrade Required"),
+    /**
+     * 428 Precondition Required.
+     */
+    HTTP_PRECONDITION_REQUIRED(428, "Precondition Required"),
+    /**
+     * 429 Too Many Requests.
+     */
+    HTTP_TOO_MANY_REQUESTS(429, "Too Many Requests"),
+    /**
+     * 431 Request Header Fields Too Large.
+     */
+    HTTP_HEADER_FIELDS_TOO_LARGE(431, "Request Header Fields Too Large"),
+    /**
+     * 451 Unavailable For Legal Reasons.
+     */
+    HTTP_UNAVAILABLE_FOR_LEGAL_REASONS(451, "Unavailable For Legal Reasons"),
 
     /* 5XX: server error */
 
@@ -162,12 +246,27 @@ public enum HttpStatus {
     /**
      * 505 HTTP Version Not Supported.
      */
-    HTTP_VERSION(505, "HTTP Version Not Supported");
-
-    private static final Map<Integer, HttpStatus> okMap = new LinkedHashMap<>();
-    private static final Map<Integer, HttpStatus> redirectionMap = new LinkedHashMap<>();
-    private static final Map<Integer, HttpStatus> clientErrorMap = new LinkedHashMap<>();
-    private static final Map<Integer, HttpStatus> serverErrorMap = new LinkedHashMap<>();
+    HTTP_VERSION(505, "HTTP Version Not Supported"),
+    /**
+     * 506 Variant Also Negotiates.
+     */
+    HTTP_VARIANT_NEGOTIATES(506, "Variant Also Negotiates"),
+    /**
+     * 507 Insufficient Storage.
+     */
+    HTTP_INSUFFICIENT_STORAGE(507, "Insufficient Storage"),
+    /**
+     * 508 Loop Detected.
+     */
+    HTTP_LOOP_DETECTED(508, "Loop Detected"),
+    /**
+     * 510 Not Extended.
+     */
+    HTTP_NOT_EXTENDED(510, "Not Extended"),
+    /**
+     * 511 Network Authentication Required.
+     */
+    HTTP_NETWORK_AUTHENTICATION_REQUIRED(511, "Network Authentication Required");
 
     private final int statusCode;
     private final String reason;
@@ -177,150 +276,12 @@ public enum HttpStatus {
         this.reason = reason;
     }
 
-    static Map<Integer, HttpStatus> rangeMap(int fromStatusCodeInclusive, int toStatusCodeInclusive) {
-        Map<Integer, HttpStatus> rangeMap = new LinkedHashMap<>();
-        for (HttpStatus value : values()) {
-            if (value.statusCode >= fromStatusCodeInclusive && value.statusCode <= toStatusCodeInclusive) {
-                rangeMap.put(value.statusCode, value);
-            }
-        }
-        return rangeMap;
-    }
-
-    static void buildOkMap() {
-        if (okMap.isEmpty()) {
-            okMap.putAll(rangeMap(200, 299));
-        }
-    }
-
-    static void buildRedirectionMap() {
-        if (redirectionMap.isEmpty()) {
-            redirectionMap.putAll(rangeMap(300, 399));
-        }
-    }
-
-    static void buildClientErrorMap() {
-        if (clientErrorMap.isEmpty()) {
-            clientErrorMap.putAll(rangeMap(400, 499));
-        }
-    }
-
-    static void buildServerErrorMap() {
-        if (serverErrorMap.isEmpty()) {
-            serverErrorMap.putAll(rangeMap(500, 599));
-        }
-    }
-
     /**
-     * The known 2xx status codes.
-     *
-     * @return the status codes
-     */
-    public static List<HttpStatus> okCodes() {
-        buildOkMap();
-        return List.copyOf(okMap.values());
-    }
-
-    /**
-     * Whether a status code is a known 2xx code.
-     *
-     * @param statusCode the status code
-     * @return {@code true} if it is
-     */
-    public static boolean isOk(int statusCode) {
-        buildOkMap();
-        return okMap.containsKey(statusCode);
-    }
-
-    /**
-     * The known 3xx status codes.
-     *
-     * @return the status codes
-     */
-    public static List<HttpStatus> redirectionCodes() {
-        buildRedirectionMap();
-        return List.copyOf(redirectionMap.values());
-    }
-
-    /**
-     * Whether a status code is a known 3xx code.
-     *
-     * @param statusCode the status code
-     * @return {@code true} if it is
-     */
-    public static boolean isRedirection(int statusCode) {
-        buildRedirectionMap();
-        return redirectionMap.containsKey(statusCode);
-    }
-
-    /**
-     * The known 4xx status codes.
-     *
-     * @return the status codes
-     */
-    public static List<HttpStatus> clientErrorList() {
-        buildClientErrorMap();
-        return List.copyOf(clientErrorMap.values());
-    }
-
-    /**
-     * The known 4xx status codes, as numbers.
-     *
-     * @return the status codes
-     */
-    public static Integer[] clientErrorCodes() {
-        return clientErrorList().stream().map(code -> code.statusCode).toArray(Integer[]::new);
-    }
-
-    /**
-     * Whether a status code is a known 4xx code.
-     *
-     * @param statusCode the status code
-     * @return {@code true} if it is
-     */
-    public static boolean isClientError(int statusCode) {
-        buildClientErrorMap();
-        return clientErrorMap.containsKey(statusCode);
-    }
-
-    /**
-     * The known 5xx status codes.
-     *
-     * @return the status codes
-     */
-    public static List<HttpStatus> serverErrorCodes() {
-        buildServerErrorMap();
-        return List.copyOf(serverErrorMap.values());
-    }
-
-    /**
-     * Whether a status code is a known 5xx code.
-     *
-     * @param statusCode the status code
-     * @return {@code true} if it is
-     */
-    public static boolean isServerError(int statusCode) {
-        buildServerErrorMap();
-        return serverErrorMap.containsKey(statusCode);
-    }
-
-    /**
-     * The known status codes in a range.
-     *
-     * @param fromStatusCodeInclusive the lowest code
-     * @param toStatusCodeInclusive   the highest code
-     * @return the status codes
-     */
-    public static List<HttpStatus> range(int fromStatusCodeInclusive, int toStatusCodeInclusive) {
-        return new ArrayList<>(rangeMap(fromStatusCodeInclusive, toStatusCodeInclusive).values());
-    }
-
-    /**
-     * The status of a code, if the code is one of the known ones. A server may answer with any code, so what reports
-     * a response uses this, not {@link #valueOf(int)}.
+     * The status of a code, if the code has a name. A server may answer with any code, so what reports a response
+     * uses this, not {@link #valueOf(int)}.
      *
      * @param statusCode the code
-     * @return the status, or empty for a code that is not known
+     * @return the status, or empty for a code that has no name
      */
     public static Optional<HttpStatus> find(int statusCode) {
         for (HttpStatus value : values()) {
@@ -336,7 +297,7 @@ public enum HttpStatus {
      *
      * @param statusCode the code
      * @return the status
-     * @throws IllegalStateException if the code is not known
+     * @throws IllegalStateException if the code has no name
      */
     public static HttpStatus valueOf(int statusCode) {
         return find(statusCode).orElseThrow(() -> new IllegalStateException("HttpStatusCode is not supported: " + statusCode));
@@ -359,6 +320,4 @@ public enum HttpStatus {
     public String reason() {
         return reason;
     }
-
-
 }

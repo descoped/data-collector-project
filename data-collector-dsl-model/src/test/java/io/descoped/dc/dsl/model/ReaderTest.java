@@ -289,7 +289,7 @@ class ReaderTest {
         assertEquals(List.of(), values.steps());
         assertNull(values.stop());
         assertEquals("certs", specification.certificate());
-        assertEquals(new Source(new Template("https://example.org"), Map.of(), "certs"), specification.source());
+        assertEquals(Source.unlimited(new Template("https://example.org"), Map.of(), "certs"), specification.source());
     }
 
     @Test

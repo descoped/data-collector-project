@@ -115,6 +115,24 @@ public final class SourceMap {
     }
 
     /**
+     * The <code>at most n at once</code> line of the source.
+     *
+     * @return the place, or empty when the text has none
+     */
+    public Optional<SourcePlace> atOnce() {
+        return get(Key.of(Key.AT_ONCE));
+    }
+
+    /**
+     * The <code>at most n per second</code> or <code>per minute</code> line of the source.
+     *
+     * @return the place, or empty when the text has none
+     */
+    public Optional<SourcePlace> rate() {
+        return get(Key.of(Key.RATE));
+    }
+
+    /**
      * A <code>header</code> line of the source.
      *
      * @param name  the header's name, as written
@@ -277,6 +295,8 @@ public final class SourceMap {
         static final String SOURCE = "source";
         static final String SOURCE_URL = "source-url";
         static final String CERTIFICATE = "certificate";
+        static final String AT_ONCE = "at-once";
+        static final String RATE = "rate";
         static final String HEADER = "header";
         static final String PARAMETER = "parameter";
         static final String USES = "uses";

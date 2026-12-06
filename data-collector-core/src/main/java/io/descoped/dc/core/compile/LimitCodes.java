@@ -33,11 +33,6 @@ public final class LimitCodes {
     public static final String RETRY_NOT_TAKEN = "lower.retry-not-taken";
 
     /**
-     * A range of status codes an accept holds has no code dc knows.
-     */
-    public static final String UNKNOWN_STATUS = "lower.unknown-status";
-
-    /**
      * A part of a multipart body names a charset the JDK does not have.
      */
     public static final String UNKNOWN_CHARSET = "lower.unknown-charset";

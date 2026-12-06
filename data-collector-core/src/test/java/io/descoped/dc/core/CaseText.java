@@ -5,6 +5,7 @@ import io.descoped.dc.core.CaseShape.Format;
 import io.descoped.dc.core.CaseShape.Item;
 import io.descoped.dc.core.CaseShape.Key;
 import io.descoped.dc.core.CaseShape.Paging;
+import io.descoped.dc.core.CaseShape.Requests;
 import io.descoped.dc.core.CaseShape.Retry;
 import io.descoped.dc.core.CaseShape.Split;
 
@@ -79,9 +80,18 @@ final class CaseText {
             line(1, "parameter base = \"" + EngineCase.ORIGIN + "\"");
         }
         String source = shape.requests().baseVariable() ? "${base}" : EngineCase.ORIGIN;
-        if (shape.requests().specificationHeader()) {
+        Requests requests = shape.requests();
+        if (requests.specificationHeader() || requests.atOnce() > 0 || requests.perSecond() > 0) {
             line(1, "source \"" + source + "\" {");
-            line(2, "header " + CASE_HEADER + " = \"case\"");
+            if (requests.specificationHeader()) {
+                line(2, "header " + CASE_HEADER + " = \"case\"");
+            }
+            if (requests.atOnce() > 0) {
+                line(2, "at most " + requests.atOnce() + " at once");
+            }
+            if (requests.perSecond() > 0) {
+                line(2, "at most " + requests.perSecond() + " per second");
+            }
             line(1, BLOCK_END.trim());
         } else if (shape.requests().baseVariable()) {
             line(1, "source \"" + source + "\"");

@@ -52,6 +52,8 @@ class SourceMapTest {
                 header Accept = "application/json"
                 header Accept = "text/xml"
                 certificate "certs"
+                at most 4 at once
+                at most 600 per minute
               }
 
               identity grant jwt {
@@ -140,6 +142,8 @@ class SourceMapTest {
         assertEquals("jq 1", text(map.use("jq")));
         assertTrue(map.use("xpath").isEmpty());
         assertEquals("certificate \"certs\"", text(map.certificate()));
+        assertEquals("at most 4 at once", text(map.atOnce()));
+        assertEquals("at most 600 per minute", text(map.rate()));
         assertEquals("header Accept = \"text/xml\"", text(map.header("Accept", 1)));
         assertTrue(map.header("Accept", 2).isEmpty());
         assertEquals("parameter nextPage = 1", text(map.parameter("nextPage")));

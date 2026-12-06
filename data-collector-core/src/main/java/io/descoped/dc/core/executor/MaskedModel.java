@@ -56,7 +56,7 @@ final class MaskedModel {
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
         Source source = model.source() == null ? null
                 : new Source(url(model.source().url()), headers(model.source().headers()),
-                model.source().certificate());
+                model.source().certificate(), model.source().atOnce(), model.source().rate());
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), values(model.parameters()),
                 source,
                 model.identities().stream().map(this::identity).toList(),

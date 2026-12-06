@@ -12,6 +12,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.ArrayDeque;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
@@ -43,7 +44,8 @@ class RandomModelsTest {
 
     // the fields a model may leave out: null, empty, false or 0
     private static final Set<String> OPTIONAL = Set.of("Specification.parameters", "Specification.source",
-            "Source.headers", "Source.certificate", "Request.parameters", "Feed.parameters",
+            "Source.headers", "Source.certificate", "Source.atOnce", "Source.rate", "Request.parameters",
+            "Feed.parameters",
             "Specification.identities", "Specification.logins", "FeatureVersion.minor",
             "JwtIdentity.claims", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
             "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
@@ -100,6 +102,8 @@ class RandomModelsTest {
         Set<Object> constants = new HashSet<>(Arrays.asList(Method.values()));
         constants.addAll(Arrays.asList(StreamFormat.values()));
         constants.addAll(Arrays.asList(Comparison.values()));
+        // the time of a rate: a second or a minute
+        constants.addAll(List.of(ChronoUnit.SECONDS, ChronoUnit.MINUTES));
         assertEquals(constants, coverage.constants);
     }
 

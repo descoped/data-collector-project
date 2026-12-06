@@ -46,12 +46,12 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), null, Map.of(), null, List.of(), List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), null, null, List.of(), List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), mapOfNull(), null, List.of(), List.of(), functions, ID));
-        assertThrows(NullPointerException.class, () -> new Source(null, Map.of(), null));
-        assertThrows(NullPointerException.class, () -> new Source(TEMPLATE, null, null));
+        assertThrows(NullPointerException.class, () -> Source.unlimited(null, Map.of(), null));
+        assertThrows(NullPointerException.class, () -> Source.unlimited(TEMPLATE, null, null));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), null, null, List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), null, List.of(), List.of(), null, ID));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), null, List.of(), List.of(), functions, null));
-        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), new Source(new Template("https://example.org"), ordered(entry("h", listOfNull())), null), List.of(), List.of(), functions, ID));
+        assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), Source.unlimited(new Template("https://example.org"), ordered(entry("h", listOfNull())), null), List.of(), List.of(), functions, ID));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(null, "b", TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, null, TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
         assertThrows(NullPointerException.class, () -> new JwtIdentity(ID, "b", null, TEMPLATE, TEMPLATE, TEMPLATE, Map.of()));
@@ -147,7 +147,7 @@ class ModelRecordsTest {
     void aNameOrAnIdIsNotBlank() {
         assertThrows(IllegalArgumentException.class, () -> new Specification(" ", NAME, Map.of(), new Template("t"), Map.of(), null, List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template(""), Map.of(), null, List.of(), List.of(), Map.of(), ID));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), new Source(new Template("https://example.org"), Map.of(), " "), List.of(), List.of(), Map.of(), ID));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), Source.unlimited(new Template("https://example.org"), Map.of(), " "), List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), ordered(entry(" ", TEMPLATE)), null, List.of(), List.of(), Map.of(), ID));
         assertThrows(IllegalArgumentException.class, () -> new Request("", List.of(), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, ordered(entry("", List.of(TEMPLATE))), null, null, List.of(), List.of()));
@@ -217,7 +217,7 @@ class ModelRecordsTest {
     void aHeaderHasAValue() {
         Map<String, List<Value>> empty = ordered(entry("accept", List.of()));
         assertThrows(IllegalArgumentException.class, () -> new Request(ID, List.of(), Method.GET, TEMPLATE, null, empty, null, null, List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), new Source(new Template("https://example.org"), empty, null), List.of(), List.of(), Map.of(), "f"));
+        assertThrows(IllegalArgumentException.class, () -> new Specification(ID, NAME, Map.of(), new Template("t"), Map.of(), Source.unlimited(new Template("https://example.org"), empty, null), List.of(), List.of(), Map.of(), "f"));
     }
 
     @Test
@@ -232,7 +232,7 @@ class ModelRecordsTest {
         Map<String, Value> parameters = valuesByKey(SETTING);
         List<JwtIdentity> identities = new ArrayList<>(List.of(identity("b"), identity("a")));
         Map<String, Function> functions = Models.functions(feed("zeta"), feed("alpha"));
-        Specification specification = new Specification(ID, NAME, Map.of(), new Template("t"), parameters, new Source(new Template("https://example.org"), headers, null), identities, List.of(), functions, "zeta");
+        Specification specification = new Specification(ID, NAME, Map.of(), new Template("t"), parameters, Source.unlimited(new Template("https://example.org"), headers, null), identities, List.of(), functions, "zeta");
 
         assertEquals(List.of("zeta", "alpha"), List.copyOf(specification.sourceHeaders().keySet()));
         assertMapCopied(headers, specification::sourceHeaders, List.of());
