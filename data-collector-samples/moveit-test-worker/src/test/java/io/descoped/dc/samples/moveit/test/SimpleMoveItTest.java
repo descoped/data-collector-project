@@ -145,13 +145,10 @@ public class SimpleMoveItTest {
             JsonNode itemNode = arrayNodeFileItems.get(i);
             String fileId = field(itemNode, "id");
             String fileNamePath = field(itemNode, "path");
-            //LOG.trace("id: {}", fileId);
 
             Response responseFileInfo = GET("/api/v1/files/" + fileId, accessToken);
             JsonNode fileNode = fromJson(responseFileInfo.body());
-            //LOG.trace("{}", toPrettyJSON(fileNode));
             folderId = field(fileNode, "folderID");
-            //LOG.trace("folderID: {}", folderId);
 
             Response download = GET(String.format("/api/v1/folders/%s/files/%s/download", folderId, fileId), accessToken);
             LOG.trace("download: {} -> {}", fileNamePath, new String(download.body()));

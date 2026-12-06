@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+
 //https://data.brreg.no/enhetsregisteret/api/docs/index.html
 class EnhetsregisteretWorkerTest {
 
@@ -38,13 +40,13 @@ class EnhetsregisteretWorkerTest {
     @Tag("live")
     @Test
     void thatWorkerCollectEnhetsregisteret() {
-        Worker.newBuilder()
+        Worker worker = Worker.newBuilder()
                 .configuration(configuration.asMap())
                 .stopAtNumberOfIterations(5)
                 .printConfiguration()
                 .specification(specification)
-                .build()
-                .run();
+                .build();
+        assertDoesNotThrow(worker::run);
     }
 
     @Disabled("Reads the local store that thatWorkerCollectEnhetsregisteret writes; run it by hand after that test")

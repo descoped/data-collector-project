@@ -41,8 +41,6 @@ public class SimpleFregKomplettUttrekkTest {
     @Disabled("Needs SKE's production certificate bundle (ske-prod-certs) and Google Secret Manager or the business certificate volume, and Maskinporten")
     @Test
     void getUttrekkKomplett() throws InterruptedException {
-//        String jobId = createJobIdForUttrekkKomplett();
-//        String jobId = "c5d3af2f-4ac7-4506-af67-61e71c5f0b8f";
         String jobId = "599a8baf-b7ff-469a-9eca-538a15bf6e97";
 
         int batchNr = 0;

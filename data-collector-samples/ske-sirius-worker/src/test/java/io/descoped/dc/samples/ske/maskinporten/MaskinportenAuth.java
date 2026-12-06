@@ -76,9 +76,6 @@ public class MaskinportenAuth {
         RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();
         Algorithm algorithm = Algorithm.RSA256(publicKey, privateKey);
 
-        // Print Issuer SHA1 Thumbprint
-        //String thumbprint = DatatypeConverter.printHexBinary(MessageDigest.getInstance("SHA-1").digest(cert.getEncoded())).toLowerCase();
-        //LOG.trace("thumbprint: {}", thumbprint);
 
         // Create JWT Header
         Map<String, Object> headerClaims = new HashMap<>();

@@ -21,7 +21,6 @@ public class SimpleTvinnFeedTest {
     static final String TEST_BASE_URL = "https://api-test.toll.no";
 
     static SSLContext getBusinessSSLContext() {
-//        CertificateFactory factory = CertificateFactory.scanAndCreate(CommonUtils.currentPath().getParent());
         CertificateFactory factory = CertificateFactory.scanAndCreate(Paths.get("/Volumes/SSB BusinessSSL/certs"));
         CertificateContext context = factory.getCertificateContext("ssb-test-certs");
         return context.sslContext();
@@ -55,10 +54,8 @@ curl -proxy "https://proxy.ssb.no:3128" -H "Authorization: Bearer ACCESS_TOKEN" 
     @Test
     void testFeed() {
         Client client = Client.newClientBuilder().sslContext(getBusinessSSLContext()).build();
-//        Response response = getPage("last", 1);
         Response response = getPage(client, "last", 5);
         LOG.info("body: {}", new String(response.body()));
         assertEquals(200, response.statusCode());
-//        LOG.trace("{}", new String(response.body()));
     }
 }

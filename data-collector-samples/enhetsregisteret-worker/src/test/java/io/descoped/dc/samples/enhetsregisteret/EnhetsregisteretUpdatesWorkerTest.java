@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+
 /*
  * /https://data.brreg.no/enhetsregisteret/api/docs/index.html
  * https://www.brreg.no/produkter-og-tjenester/apne-data/beskrivelse-av-tjenesten-data-fra-enhetsregisteret/
@@ -44,13 +46,13 @@ class EnhetsregisteretUpdatesWorkerTest {
     @Tag("live")
     @Test
     void thatWorkerCollectEnhetsregisteret() {
-        Worker.newBuilder()
+        Worker worker = Worker.newBuilder()
                 .configuration(configuration.asMap())
                 .stopAtNumberOfIterations(500)
                 .printConfiguration()
                 .specification(specification)
-                .build()
-                .run();
+                .build();
+        assertDoesNotThrow(worker::run);
     }
 
     @Disabled("Reads the local store that thatWorkerCollectEnhetsregisteret writes; run it by hand after that test")

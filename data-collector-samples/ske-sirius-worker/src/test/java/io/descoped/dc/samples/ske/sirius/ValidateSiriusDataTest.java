@@ -70,7 +70,6 @@ public class ValidateSiriusDataTest {
 
     static final Logger LOG = LoggerFactory.getLogger(ValidateSiriusDataTest.class);
 
-    // static final String TARGET = "utkast";
     static final String TARGET = "fastsatt";
     static final String TOPIC = "sirius-person-" + TARGET;
     static final String JDBC_URL = "jdbc:h2:file:/tmp/siriusDb";
@@ -200,7 +199,6 @@ public class ValidateSiriusDataTest {
 
                 // Track Identitetsendring
                 IdentityHistory identityHistory = repository.getIdentity(hendelse.identifikator, Integer.parseInt(hendelse.gjelderPeriode));
-                //LOG.trace("[{}] Current last identity: {}", hendelse.sekvensnummer, ofNullable(identityHistory).map(ih -> ih.identity).orElse(null));
 
                 switch (EventType.parse(hendelse.hendelsetype)) {
                     case NEW:
@@ -258,7 +256,7 @@ public class ValidateSiriusDataTest {
     }
 
     private void readTaxReturnStream() {
-        // TODO
+        // the tax return stream is not validated: only the stream of events is
     }
 
     private void logRawdataMessageEvent(String position, Hendelse hendelse, Manifest manifest, Skattemelding skattemelding) {
@@ -776,7 +774,6 @@ public class ValidateSiriusDataTest {
 
     static class TaxReturnRepository implements AutoCloseable {
 
-        // TODO add guard so only one tx can occurr (lock)
         private final Connection conn;
 
         public TaxReturnRepository() {
@@ -957,7 +954,7 @@ public class ValidateSiriusDataTest {
                                 line = line.substring(i + 1, line.length() - " */".length());
                             }
 
-                            if (line.trim().length() > 0) {
+                            if (!line.isBlank()) {
                                 st.execute(line);
                             }
                         }
