@@ -16,6 +16,7 @@ import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Step;
@@ -75,7 +76,8 @@ class ModelLimitsTest {
 
     static Request request(String id, Method method, RequestBody body, Retry retry, List<Accept> accept,
                            Step... steps) {
-        return new Request(id, List.of(), method, new Template("https://example.test/" + SECRET), null, Map.of(), body, retry, accept,
+        return new Request(id, List.of(), method, new Template("https://example.test/" + SECRET), null, null, Map.of(),
+                body, retry, accept,
                 List.of(steps));
     }
 
@@ -232,11 +234,15 @@ class ModelLimitsTest {
         Template url = new Template("https://source.test/token");
         LanguageQuery withInput = new LanguageQuery("jq", ".token", jq(".data"), Map.of());
         Login login = new Login("api", List.of(new LoginRequest(Method.GET, url, Map.of(),
-                new Text(new Template(SECRET), null), null, List.of(), List.of(new Next("token", withInput)), null)),
-                Map.of("Authorization", List.of(new Template("Bearer ${token}"))));
-        Request page = new Request(PAGE, List.of(), Method.GET, url, "api", Map.of(), null, null, List.of(), List.of());
+                null, new Text(new Template(SECRET), null), null, List.of(), List.of(new Next("token", withInput)),
+                        null)),
+                Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
+        Request page = new Request(PAGE, List.of(), Method.GET, url, "api", null, Map.of(), null, null, List.of(),
+                List.of());
         Specification model = specification(page);
-        Specification withLogin = new Specification(model.id(), model.name(), model.uses(), model.topic(), Map.of(), null, List.of(), List.of(login), model.functions(), PAGE);
+        Specification withLogin = new Specification(model.id(), model.name(), model.uses(), model.topic(), Map.of(),
+                Source.unlimited(new Template("https://source.test"), Map.of(), null), List.of(), List.of(login),
+                model.functions(), PAGE);
 
         List<Diagnostic> diagnostics = SpecificationCheck.of(withLogin).diagnostics();
 

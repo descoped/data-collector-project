@@ -192,9 +192,10 @@ final class Logins {
         Instant expires = null;
         for (LoginRequest request : login.requests()) {
             Request function = new Request(login.id(), List.of(), request.method(), request.url(), null,
-                    request.headers(), request.body(), request.retry(), request.accept(), List.of());
-            Fetched fetched = sender.send(function, variables, request.method() == Method.GET ? request.retry() : null,
-                    false);
+                    request.signer(), request.headers(), request.body(), request.retry(), request.accept(),
+                    List.of());
+            Fetched fetched = sender.sendForLogin(function, variables,
+                    request.method() == Method.GET ? request.retry() : null);
             byte[] body = fetched.body();
             Doc document = Doc.of(body);
             for (Next next : request.next()) {

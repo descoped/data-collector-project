@@ -223,12 +223,7 @@ public final class Values {
         }
         List<Object> arguments = new ArrayList<>(call.arguments().size());
         for (FunctionArgument argument : call.arguments()) {
-            arguments.add(switch (argument) {
-                case Reference reference -> name(names, reference.name(), field);
-                case Literal literal -> literal.value();
-                case Setting setting -> settings.get(setting.name());
-                case Template text -> text.text();
-            });
+            arguments.add(argument(argument, names, field));
         }
         try {
             return function.apply(Collections.unmodifiableList(arguments));
@@ -237,6 +232,25 @@ public final class Values {
             throw new EvaluationException("The call " + called(call) + " in " + field + " failed with "
                     + e.getClass().getName());
         }
+    }
+
+    /**
+     * The value of an argument of a call or of a signer, with its type: a name the value it holds, a whole number a
+     * {@code Long}, a boolean a {@code Boolean}, plain text a {@code String}, and a setting its text or {@code null}.
+     *
+     * @param argument the argument
+     * @param names    the names the argument sees
+     * @param field    what holds the argument, named in a failure
+     * @return the value, or {@code null}
+     * @throws EvaluationException when a name the argument reads is not set
+     */
+    public Object argument(FunctionArgument argument, Map<String, ?> names, String field) {
+        return switch (argument) {
+            case Reference reference -> name(names, reference.name(), field);
+            case Literal literal -> literal.value();
+            case Setting setting -> settings.get(setting.name());
+            case Template text -> text.text();
+        };
     }
 
     private static String called(FunctionCall call) {

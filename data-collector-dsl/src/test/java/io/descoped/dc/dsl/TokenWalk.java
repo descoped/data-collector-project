@@ -14,6 +14,8 @@ import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
+import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
@@ -212,6 +214,11 @@ final class TokenWalk {
                 Own own = new Own(auth.trivia()).token("auth").name(auth.name()).token("{");
                 auth.requests().forEach(this::authRequest);
                 auth.headers().forEach(this::headerLine);
+                for (LoginOrigin origin : auth.origins()) {
+                    Own line = new Own(origin.trivia()).token("for");
+                    value(line, origin.origin());
+                    line.end();
+                }
                 close(own, auth.close());
             }
         }
@@ -220,6 +227,7 @@ final class TokenWalk {
     private void sourceLine(SourceLine line) {
         switch (line) {
             case HeaderLine header -> headerLine(header);
+            case SignedBy signed -> signedBy(signed);
             case Certificate certificate -> new Own(certificate.trivia()).token("certificate")
                     .token(certificate.bundle().written()).end();
             case SourceLimit limit -> {
@@ -322,6 +330,7 @@ final class TokenWalk {
         switch (line) {
             case HeaderLine header -> headerLine(header);
             case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
+            case SignedBy signed -> signedBy(signed);
             case Body body -> {
                 Own own = new Own(body.trivia()).token("body").token(body.encoding().name().toLowerCase(Locale.ROOT));
                 if (body.sign() != null) {
@@ -345,6 +354,22 @@ final class TokenWalk {
                     .token("every").token(retry.every().written()).end();
             case Accept accept -> accept(accept);
         }
+    }
+
+    private void signedBy(SignedBy signed) {
+        Own own = new Own(signed.trivia()).token("signed").token("by").name(signed.provider()).token(".")
+                .name(signed.signer()).token("(");
+        for (int i = 0; i < signed.arguments().size(); i++) {
+            if (i > 0) {
+                own.token(",");
+            }
+            own.name(signed.arguments().get(i).name());
+            if (signed.arguments().get(i).value() != null) {
+                own.token("=");
+                argument(own, signed.arguments().get(i).value());
+            }
+        }
+        own.token(")").end();
     }
 
     private void accept(Accept accept) {

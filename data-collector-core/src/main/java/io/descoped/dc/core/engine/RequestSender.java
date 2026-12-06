@@ -9,16 +9,23 @@ import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
+import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +45,18 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
  * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
  * and an interrupted attempt is not tried again.
+ * <p>
+ * The credentials of the source go only to the origins they are for ({@link Origins}): the source's headers (or the
+ * worker's in their place) and its signer only to the origin of the source's URL; a login's headers to that origin and
+ * to those the login lists. A request that names a login and goes to another origin fails before it is sent, and so
+ * does one signed by a signer of its own that does not go to the source's origin; any other request to another origin
+ * is sent with its own headers alone. A specification without a source sends the worker's headers with every request.
+ * A request of a login goes where it says and carries its own lines alone: its headers, its body and its own signer,
+ * never the source's headers, the worker's or the source's signer.
+ * <p>
+ * A signer ({@code signed by}, the request's own or else the source's) is called before each attempt, after the
+ * attempt has its place among those the source allows, with the request as it will be sent; the headers it gives are
+ * added after every other header. A signer that fails fails the request at once, with no more attempts.
  * <p>
  * A {@code 429} or a {@code 503} that neither {@code accept} nor {@code retry while} takes is a busy source: the next
  * attempt waits as its {@code Retry-After} says (seconds or an HTTP date, {@link RetryAfter}), and a wait longer than
@@ -60,7 +79,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * that fails tells that too.
  * <p>
  * In a dry run each request made is told to the {@link Rehearsal} with its URL as the dry run shows it: each name that
- * is secret, each setting and each call of a function written as the mask, in the source's URL too.
+ * is secret, each setting and each call of a function written as the mask, in the source's URL too. No signer is
+ * called in a dry run: each header the signer adds is told as the mask.
  */
 final class RequestSender {
 
@@ -69,12 +89,14 @@ final class RequestSender {
     private static final int TOO_MANY_REQUESTS = 429;
     private static final int UNAVAILABLE = 503;
     private static final String USER_AGENT = "User-Agent";
+    private static final String CONTENT_TYPE = "Content-Type";
 
     private final Client client;
     private final Settings settings;
     // the URL of the source, filled in, or null when the specification has none
     private final String source;
     private final Map<String, List<Value>> sourceHeaders;
+    private final Signer sourceSigner;
     // the specification's parameters, which the source's headers read
     private final Map<String, Object> parameters;
     private final Map<String, List<String>> workerHeaders;
@@ -82,6 +104,7 @@ final class RequestSender {
     private final RequestBodies bodies;
     private final QueryRunner queries;
     private final Logins logins;
+    private final Credentials credentials;
     private final EngineEvents events;
     private final Shown shown;
     private final HostLimits limits;
@@ -97,20 +120,32 @@ final class RequestSender {
     record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
     }
 
+    /**
+     * Where the credentials of a run go, and what signs a request.
+     *
+     * @param origins      the origins the credentials are for
+     * @param sourceSigner the signer of every request to the source's origin, or {@code null}
+     * @param signing      what calls a signer
+     */
+    record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing) {
+    }
+
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
-                  RequestBodies bodies, QueryRunner queries, Logins logins, EngineEvents events, Shown shown,
-                  HostLimits limits) {
+                  RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
+                  EngineEvents events, Shown shown, HostLimits limits) {
         this.client = client;
         this.settings = settings;
         this.source = source;
         this.sourceHeaders = sourceHeaders;
+        this.sourceSigner = credentials.sourceSigner();
         this.parameters = parameters;
         this.workerHeaders = workerHeaders;
         this.values = values;
         this.bodies = bodies;
         this.queries = queries;
         this.logins = logins;
+        this.credentials = credentials;
         this.events = events;
         this.shown = shown;
         this.limits = limits;
@@ -127,15 +162,33 @@ final class RequestSender {
      */
     Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
-        Request request = null;
+        return send(function, variables, retry, toFile, false);
+    }
+
+    /**
+     * Sends a request of a login, with its own lines alone.
+     *
+     * @param function  the request, as a function with no login
+     * @param variables its variables
+     * @param retry     the {@code retry while} rule it follows, or {@code null}
+     * @return the answer, accepted
+     */
+    Fetched sendForLogin(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry) {
+        return send(function, variables, retry, false, true);
+    }
+
+    private Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
+                         boolean toFile, boolean ofALogin) {
+        Prepared prepared = null;
         try {
+            prepared = prepare(function, variables, ofALogin);
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
-            request = request(function, variables, session);
-            return fetch(function, request, session, variables, retry,
+            Request request = first(prepared, session);
+            return fetch(prepared, request, session, retry,
                     toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
-                events.getFailed(request == null ? "" : Masking.url(request.url()), e);
+                events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
             }
             throw e;
         }
@@ -154,34 +207,67 @@ final class RequestSender {
 
     /**
      * The request of a function, as it is sent: its method and body, its headers, its URL filled in. A dry run tells
-     * it, unsent, with the headers of its login masked.
+     * it, unsent, with the headers of its login and of its signer masked.
      *
      * @param function  the function
      * @param variables its variables
      * @return the request
      */
     Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
-        return request(function, variables, function.login() == null ? null : logins.session(function.login(), this));
+        Prepared prepared = prepare(function, variables, false);
+        return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }
 
-    // the request with the headers of a session of its login, or without
-    private Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
-                            Logins.Session session) {
-        Request.Builder builder = Request.newRequestBuilder();
-        switch (function.method()) {
-            case GET -> builder.GET();
-            case POST -> builder.POST(bodies.body(function.body(), variables, builder));
-            case PUT -> builder.PUT(bodies.body(function.body(), variables, builder));
-            case DELETE -> builder.DELETE();
+    // the request as it is first made, told to a dry run with the signer's headers masked
+    private Request first(Prepared prepared, Logins.Session session) {
+        if (shown == null) {
+            return prepared.build(session, Map.of());
         }
-        headers(builder, variables, session, function.headers());
-        builder.url(url(values.fill(function.url(), variables, "url")));
-        Request request = builder.build();
-        if (shown != null) {
-            String url = Values.masked(function.url(), variables, shown.secrets().in(function.id())::isSecret, "url");
-            shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url);
-        }
+        Request request = prepared.build(session, prepared.signer == null ? Map.of()
+                : credentials.signing().masked(prepared.signer));
+        String url = Values.masked(prepared.function.url(), prepared.variables,
+                shown.secrets().in(prepared.function.id())::isSecret, "url");
+        shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url);
         return request;
+    }
+
+    // the body, the headers and the URL filled in, in that order, and where the credentials may go: a request with a
+    // login to an origin the login is not for, or with a signer of its own to another origin than the source's, fails;
+    // a request of a login has its own lines alone
+    private Prepared prepare(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
+                             boolean ofALogin) {
+        RequestBodies.Body body = switch (function.method()) {
+            case POST, PUT -> bodies.body(function.body(), variables);
+            case GET, DELETE -> null;
+        };
+        List<Map.Entry<String, String>> own = new ArrayList<>();
+        fill(own, variables, function.headers(), "headers");
+        String url = url(values.fill(function.url(), variables, "url"));
+        if (ofALogin) {
+            return new Prepared(function, variables, body, List.of(), own, url, function.signer());
+        }
+        boolean toSource = credentials.origins().toSource(url);
+        // the source's headers go to its origin only; without a source, the worker's go with every request
+        List<Map.Entry<String, String>> shared = new ArrayList<>();
+        if (toSource || source == null) {
+            if (!sourceHeaders.isEmpty()) {
+                fill(shared, parameters, sourceHeaders, "the source's headers");
+            } else {
+                workerHeaders.forEach((name, written) -> written.forEach(value -> shared.add(header(name, value))));
+            }
+        }
+        if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
+            throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
+        }
+        Signer signer = function.signer();
+        if (signer != null && !toSource) {
+            throw new ExecutionException("The signer " + signer.provider() + "." + signer.name() + " of this request"
+                    + " is for the origin of the source's URL, and this request goes to another");
+        }
+        if (signer == null && toSource) {
+            signer = sourceSigner;
+        }
+        return new Prepared(function, variables, body, shared, own, url, signer);
     }
 
     // a URL that starts with '/' is relative to the source: the source's URL followed by it
@@ -197,14 +283,15 @@ final class RequestSender {
     }
 
     // the attempts of the request; the file of an item stream is deleted when the request fails
-    private Fetched fetch(io.descoped.dc.api.model.Request function, Request request, Logins.Session session,
-                          Map<String, Object> variables, Retry retry, FileBodyHandler file) {
+    private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
+                          FileBodyHandler file) {
+        io.descoped.dc.api.model.Request function = prepared.function;
         Attempts attempts = null;
         long started = System.currentTimeMillis();
         Response response;
         try {
             Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-            attempts = new Attempts(function, request, session, acceptance, variables, retry, file);
+            attempts = new Attempts(prepared, request, session, acceptance, retry, file);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
             Fetched.delete(attempts == null ? file : attempts.file);
@@ -224,41 +311,100 @@ final class RequestSender {
                 masking.headers(sent.headers()), masking.headers(response.headers()), duration), attempts.file);
     }
 
-    // the source's headers, each a template the specification's parameters fill, or else the worker's, as given; then
-    // the login's, filled in already; then the request's own, which the request's names fill; then dc's User-Agent,
-    // when none of them sets one. A dry run tells the request without it: it shows what the text sends
-    private void headers(Request.Builder builder, Map<String, Object> variables, Logins.Session session,
-                         Map<String, List<Value>> own) {
-        boolean userAgent;
-        if (!sourceHeaders.isEmpty()) {
-            fill(builder, parameters, sourceHeaders, "the source's headers");
-            userAgent = setsUserAgent(sourceHeaders);
-        } else {
-            workerHeaders.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
-            userAgent = setsUserAgent(workerHeaders);
-        }
-        if (session != null) {
-            session.headers().forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
-            userAgent |= setsUserAgent(session.headers());
-        }
-        fill(builder, variables, own, "headers");
-        if (!userAgent && !setsUserAgent(own) && shown == null) {
-            builder.header(USER_AGENT, settings.userAgent());
-        }
+    private static boolean setsUserAgent(List<Map.Entry<String, String>> headers) {
+        return headers.stream().anyMatch(header -> USER_AGENT.equalsIgnoreCase(header.getKey()));
     }
 
-    private static boolean setsUserAgent(Map<String, ?> headers) {
-        return headers.keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
-    }
-
-    private void fill(Request.Builder builder, Map<String, Object> variables, Map<String, List<Value>> headers,
-                      String field) {
+    private void fill(List<Map.Entry<String, String>> filled, Map<String, Object> variables,
+                      Map<String, List<Value>> headers, String field) {
         headers.forEach((name, written) -> written.forEach(value ->
-                builder.header(name, values.fill(value, variables, field + "[" + name + "]"))));
+                filled.add(header(name, values.fill(value, variables, field + "[" + name + "]")))));
+    }
+
+    private static Map.Entry<String, String> header(String name, String value) {
+        return new AbstractMap.SimpleImmutableEntry<>(name, value);
+    }
+
+    /**
+     * A request of a function made ready: its body, the headers the source gives it (none when it goes to another
+     * origin), its own headers, its URL and its signer. A login's headers and a signature are added as it is built.
+     */
+    private final class Prepared {
+        private final io.descoped.dc.api.model.Request function;
+        private final Map<String, Object> variables;
+        private final RequestBodies.Body body;
+        private final List<Map.Entry<String, String>> shared;
+        private final List<Map.Entry<String, String>> own;
+        private final String url;
+        private final Signer signer;
+        // the bytes of the body as a signer reads them, read once for every attempt of the request
+        private byte[] signedBody;
+
+        Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
+                 List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
+                 Signer signer) {
+            this.function = function;
+            this.variables = variables;
+            this.body = body;
+            this.shared = shared;
+            this.own = own;
+            this.url = url;
+            this.signer = signer;
+        }
+
+        // the headers in the order they are sent, without a signature: the body's Content-Type, the source's, the
+        // login's, the request's own, then dc's User-Agent when none of them sets one (not in a dry run, which shows
+        // the headers the text gives)
+        List<Map.Entry<String, String>> headers(Logins.Session session) {
+            List<Map.Entry<String, String>> headers = new ArrayList<>();
+            if (body != null && body.contentType() != null) {
+                headers.add(header(CONTENT_TYPE, body.contentType()));
+            }
+            headers.addAll(shared);
+            boolean userAgent = setsUserAgent(shared) || setsUserAgent(own);
+            if (session != null) {
+                session.headers().forEach((name, written) -> written.forEach(value -> headers.add(header(name,
+                        value))));
+                userAgent |= session.headers().keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
+            }
+            headers.addAll(own);
+            if (!userAgent && shown == null) {
+                headers.add(header(USER_AGENT, settings.userAgent()));
+            }
+            return headers;
+        }
+
+        // the request with the headers of a session of its login, or without, and the signature last
+        Request build(Logins.Session session, Map<String, String> signature) {
+            Request.Builder builder = Request.newRequestBuilder();
+            switch (function.method()) {
+                case GET -> builder.GET();
+                case POST -> builder.POST(body.publisher());
+                case PUT -> builder.PUT(body.publisher());
+                case DELETE -> builder.DELETE();
+            }
+            headers(session).forEach(header -> builder.header(header.getKey(), header.getValue()));
+            signature.forEach(builder::header);
+            builder.url(url);
+            return builder.build();
+        }
+
+        // the headers that sign the request as it will be sent with the session
+        Map<String, String> sign(Logins.Session session, Request request) {
+            Map<String, List<String>> headers = new LinkedHashMap<>();
+            headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
+                    .add(header.getValue()));
+            if (signedBody == null) {
+                signedBody = body == null ? new byte[0] : body.read(settings.requestTimeout());
+            }
+            return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
+                    URI.create(request.url()), headers, signedBody));
+        }
     }
 
     // the attempts of one request
     private final class Attempts {
+        private final Prepared prepared;
         private final io.descoped.dc.api.model.Request function;
         private final Acceptance acceptance;
         private final Map<String, Object> variables;
@@ -277,13 +423,14 @@ final class RequestSender {
         // the wait a busy source asks for before the next attempt, or null for the nap
         private Duration busy;
 
-        Attempts(io.descoped.dc.api.model.Request function, Request request, Logins.Session session,
-                 Acceptance acceptance, Map<String, Object> variables, Retry retry, FileBodyHandler file) {
-            this.function = function;
+        Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
+                 FileBodyHandler file) {
+            this.prepared = prepared;
+            this.function = prepared.function;
             this.request = request;
             this.session = session;
             this.acceptance = acceptance;
-            this.variables = variables;
+            this.variables = prepared.variables;
             this.retry = retry;
             this.file = file;
         }
@@ -405,7 +552,7 @@ final class RequestSender {
                     noMoreAttempts = true;
                     throw e;
                 }
-                request = request(function, variables, session);
+                request = prepared.build(session, Map.of());
                 return attempt(check);
             }
             if (check) {
@@ -421,13 +568,26 @@ final class RequestSender {
         }
 
         // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
-        // wait's
+        // wait's. A signer signs each attempt once it has its place, so that a signature made with the time is fresh
         private Response answer() {
             try (HostLimits.Pass _ = limits.enter(request.url())) {
+                if (prepared.signer != null && shown == null) {
+                    signed();
+                }
                 return answerInPlace();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new ExecutionException(e);
+            }
+        }
+
+        // the request signed for this attempt; a signer that fails is the request's failure, with no more attempts
+        private void signed() {
+            try {
+                request = prepared.build(session, prepared.sign(session, request));
+            } catch (RuntimeException e) {
+                noMoreAttempts = true;
+                throw e;
             }
         }
 

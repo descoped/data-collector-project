@@ -66,18 +66,21 @@ final class CheckModels {
     }
 
     static Request get(String id, List<String> parameters, Step... steps) {
-        return new Request(id, parameters, Method.GET, new Template("https://example.test/" + id), null, Map.of(), null,
+        return new Request(id, parameters, Method.GET, new Template("https://example.test/" + id), null, null,
+                Map.of(), null,
                 null, List.of(), List.of(steps));
     }
 
     static Request request(String id, Map<String, List<Value>> headers, RequestBody body, Step... steps) {
-        return new Request(id, List.of(), Method.GET, new Template("https://example.test/" + id), null, headers, body, null, List.of(),
+        return new Request(id, List.of(), Method.GET, new Template("https://example.test/" + id), null, null, headers,
+                body, null, List.of(),
                 List.of(steps));
     }
 
     // a feed whose paging value is from
     static Feed feed(String id, Step... steps) {
-        return new Feed(id, List.of(), new Template("https://example.test/" + id + "?from=${from}"), null, Map.of(), null, List.of(),
+        return new Feed(id, List.of(), new Template("https://example.test/" + id + "?from=${from}"), null, null,
+                Map.of(), null, List.of(),
                 Start.of(FROM, new Literal(0L)), List.of(steps), new Next(FROM, jq(".next")), null);
     }
 

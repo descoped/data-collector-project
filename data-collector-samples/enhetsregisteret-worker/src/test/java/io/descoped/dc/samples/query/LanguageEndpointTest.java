@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * version reads the one asked for, as conformance reads a {@code uses} line: the sample query language
  * {@link LinesLanguage}, registered in this module's test resources as a deployment registers its own, is at
  * {@code 1.2}, so {@code /language/lines/1}, {@code 1.0}, {@code 1.1} and {@code 1.2} give its {@code 1.2} document, and
- * {@code 1.3} and {@code 2} are not found, with the list. The test is here, on the class path, because the server's own
- * tests are patched into its named module, where the service loader does not read {@code META-INF/services}.
+ * {@code 1.3} and {@code 2} are not found, with the list; the sample provider of signers has its document too. The
+ * test is here, on the class path, because the server's own tests are patched into its named module, where the service
+ * loader does not read {@code META-INF/services}.
  */
 @ExtendWith(TestServerExtension.class)
 class LanguageEndpointTest {
@@ -60,6 +61,15 @@ class LanguageEndpointTest {
                     + feature.get("version").asText() + " " + feature.get("document").asText()));
             assertTrue(listed.contains("lines 1.2 /language/lines/1.2"), listed::toString);
             assertTrue(listed.contains("sign 1 /language/sign/1"), listed::toString);
+            assertTrue(listed.contains("hmac 1 /language/hmac/1"), listed::toString);
         }
+    }
+
+    // a provider of signers has its document at its version, as every feature has
+    @Test
+    void thatAProviderOfSignersHasItsDocument() {
+        String document = FeatureDocument.json(LanguageFeatures.installed().find("hmac").orElseThrow());
+        assertEquals(document, client.get("/language/hmac/1").expect200Ok().body());
+        assertEquals("signers", json(document).get("kind").asText());
     }
 }

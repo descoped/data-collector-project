@@ -15,7 +15,9 @@ import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
@@ -114,13 +116,71 @@ class ModelChecksTest {
 
     @Test
     void aRequestThatNamesALoginTheSpecificationDoesNotHave() {
-        Request page = new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), "nobody", Map.of(),
+        Request page = new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), "nobody",
+                null, Map.of(),
                 null, null, List.of(), List.of(items(store())));
         assertError(ModelCheckCodes.UNKNOWN_AUTH, StepAddress.of(PAGE), "login", only(specification(page)));
         Specification withLogin = withLogins(List.of(login(GRANT, Map.of(), null, jq(".token"))),
-                new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), GRANT, Map.of(), null, null,
-                        List.of(), List.of(items(store()))));
+                new Request(PAGE, List.of(), Method.GET, new Template("https://example.test/page"), GRANT, null,
+                        Map.of(), null, null, List.of(), List.of(items(store()))), SOURCE);
         assertEquals(List.of(), ModelChecks.check(withLogin));
+    }
+
+    // a login's headers go to the origin of the source's URL and to those it lists: a request whose URL, as its text
+    // says, goes to another origin is an error at its URL; one whose origin its text does not say is the run's to hold
+    @Test
+    void aRequestWithALoginGoesToAnOriginTheLoginIsFor() {
+        Login grant = login(GRANT, Map.of(), null, jq(".token"));
+        for (String url : List.of("https://example.test/page", "/page", "https://EXAMPLE.test:443/page?a=${b}",
+                "${next}", "https://${host}/page", "https://example.test")) {
+            assertEquals(List.of(), ModelChecks.check(withLogins(List.of(grant), page(url, GRANT, null), SOURCE)),
+                    url);
+        }
+        for (String url : List.of("https://other.test/page", "http://example.test/page",
+                "https://example.test:8443/page", "https://other.test/page/${id}", "https://other.test?q=${q}")) {
+            assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url",
+                    only(withLogins(List.of(grant), page(url, GRANT, null), SOURCE)));
+        }
+        Login listing = new Login(GRANT, grant.requests(), grant.headers(), List.of(
+                new Template("https://other.test"), new Template("https://${files}")));
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(listing),
+                page("https://other.test/page", GRANT, null), SOURCE)), "an origin it lists");
+        Login listed = new Login(GRANT, grant.requests(), grant.headers(), List.of(
+                new Template("https://other.test/")));
+        assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url", only(withLogins(List.of(listed),
+                page("https://third.test/page", GRANT, null), SOURCE)));
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(listed), page("https://other.test/page", GRANT,
+                null), null)), "without a source, the origins it lists");
+        assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url", only(withLogins(List.of(grant),
+                page("https://example.test/page", GRANT, null), null)));
+    }
+
+    // an origin a login lists, written in full, is an origin and nothing more
+    @Test
+    void anOriginALoginListsIsAnOrigin() {
+        Login grant = login(GRANT, Map.of(), null, jq(".token"));
+        for (String origin : List.of("https://other.test/files", "other.test", "ftp://other.test",
+                "https://other.test?a=1", "https://user@other.test")) {
+            Login listing = new Login(GRANT, grant.requests(), grant.headers(), List.of(new Template(origin)));
+            assertError(ModelCheckCodes.NOT_AN_ORIGIN, StepAddress.login(GRANT).part("origins").index(0), null,
+                    only(withLogins(List.of(listing), page("/page", GRANT, null), SOURCE)));
+        }
+    }
+
+    // a request's own signer signs for the origin of the source's URL, which the specification must have
+    @Test
+    void aRequestSignedByItsOwnSignerGoesToTheSource() {
+        Signer signer = new Signer("hmac", "sha256", Map.of("key", new Setting("k")));
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(), page("/page", null, signer), SOURCE)));
+        assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url",
+                only(withLogins(List.of(), page("https://other.test/page", null, signer), SOURCE)));
+        assertError(ModelCheckCodes.NO_SOURCE, StepAddress.of(PAGE), "signer",
+                only(withLogins(List.of(), page("https://example.test/page", null, signer), null)));
+    }
+
+    private static Request page(String url, String login, Signer signer) {
+        return new Request(PAGE, List.of(), Method.GET, new Template(url), login, signer, Map.of(), null, null,
+                List.of(), List.of(items(store())));
     }
 
     @Test
@@ -141,12 +201,18 @@ class ModelChecksTest {
 
     private static Login login(String id, Map<String, List<Value>> headers, Form body, io.descoped.dc.api.model.Query next) {
         return new Login(id, List.of(new LoginRequest(Method.POST, new Template("https://example.test/token"), headers,
-                body, null, List.of(), List.of(new Next("token", next)), null)),
-                Map.of("Authorization", List.of(new Template("Bearer ${token}"))));
+                null, body, null, List.of(), List.of(new Next("token", next)), null)),
+                Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
     }
 
+    private static final Source SOURCE = Source.unlimited(new Template("https://example.test/api"), Map.of(), null);
+
     private static Specification withLogins(List<Login> logins, Request start) {
-        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), null, List.of(), logins,
+        return withLogins(logins, start, null);
+    }
+
+    private static Specification withLogins(List<Login> logins, Request start, Source source) {
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), source, List.of(), logins,
                 Map.of(start.id(), start), start.id());
     }
 
@@ -177,7 +243,8 @@ class ModelChecksTest {
     @Test
     void aNextOfAnotherNameThanTheStart() {
         Feed feed = feed(LOOP, items(store()));
-        Feed other = new Feed(LOOP, List.of(), feed.url(), null, Map.of(), null, List.of(), feed.start(), feed.steps(),
+        Feed other = new Feed(LOOP, List.of(), feed.url(), null, null, Map.of(), null, List.of(), feed.start(),
+                feed.steps(),
                 new Next(CheckModels.NEXT, jq(".next")), null);
         Diagnostic finding = only(specification(other));
         assertError(ModelCheckCodes.NEXT_NAME, StepAddress.of(LOOP).part("next"), "name", finding);
@@ -216,7 +283,8 @@ class ModelChecksTest {
                 only(specification(get(PAGE, new Each(json, List.of())))));
         Feed feed = feed(PAGE, items(store()));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
-                only(specification(new Feed(PAGE, List.of(), feed.url(), null, Map.of(), null, List.of(), feed.start(),
+                only(specification(new Feed(PAGE, List.of(), feed.url(), null, null, Map.of(), null, List.of(),
+                        feed.start(),
                         feed.steps(), new Next(CheckModels.FROM, json), null))));
         Call call = new Call(PAGE, Map.of("argument", xml));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
@@ -267,7 +335,7 @@ class ModelChecksTest {
                 only(specification(parameters, null, get(LIST, new Call(PAGE, Map.of(A, jq(".a")))),
                         get(PAGE, List.of(A)))));
         Feed feed = feed(LOOP, items(store()));
-        Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, Map.of(), null,
+        Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, null, Map.of(), null,
                 List.of(), feed.start(), feed.steps(), feed.next(), null);
         assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(LOOP).part("start"), "name",
                 only(specification(get(LIST, new Call(LOOP, Map.of(CheckModels.FROM, jq(".f")))),
@@ -279,13 +347,13 @@ class ModelChecksTest {
 
     @Test
     void aUrlThatStartsWithASlashNeedsASource() {
-        Request relative = new Request(PAGE, List.of(), Method.GET, new Template("/items"), null, Map.of(), null,
+        Request relative = new Request(PAGE, List.of(), Method.GET, new Template("/items"), null, null, Map.of(), null,
                 null, List.of(), List.of());
         assertError(ModelCheckCodes.NO_SOURCE, StepAddress.of(PAGE), "url",
                 only(specification(Map.of(), null, relative)));
         Source source = Source.unlimited(new Template("https://example.org"), Map.of(), null);
         assertEquals(List.of(), ModelChecks.check(specification(Map.of(), source, relative)));
-        Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, Map.of(), null,
+        Request filled = new Request(PAGE, List.of(), Method.GET, new Template("${url}"), null, null, Map.of(), null,
                 null, List.of(), List.of());
         assertEquals(List.of(), ModelChecks.check(specification(Map.of("url", new Template("u")), null, filled)));
     }

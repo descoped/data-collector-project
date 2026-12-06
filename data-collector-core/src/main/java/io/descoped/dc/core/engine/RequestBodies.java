@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
-import io.descoped.dc.api.http.Request;
+import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Multipart;
@@ -12,11 +12,16 @@ import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.core.value.Values;
 
+import java.io.ByteArrayOutputStream;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The body of a request, made once before its first attempt: a text is the template
@@ -29,9 +34,9 @@ import java.util.concurrent.Flow;
  */
 final class RequestBodies {
 
-    private static final String CONTENT_TYPE = "Content-Type";
     private static final String FORM = "application/x-www-form-urlencoded";
     private static final String MULTIPART = "multipart/form-data;boundary=";
+    private static final byte[] NONE = new byte[0];
 
     private final Map<String, JwtIdentity> identities = new LinkedHashMap<>();
     private final Values values;
@@ -44,28 +49,83 @@ final class RequestBodies {
     }
 
     /**
-     * The body of a request; the {@code Content-Type} of a form or a multipart body is set on the builder.
+     * A body as it is sent: what publishes it, its {@code Content-Type}, and its bytes when they are at hand.
+     *
+     * @param publisher   what publishes the body, which can be read more than once
+     * @param contentType the {@code Content-Type} the body sets, or {@code null} for none
+     * @param bytes       the bytes, or {@code null} for a multipart body, whose bytes its publisher gives
+     */
+    record Body(Flow.Publisher<ByteBuffer> publisher, String contentType, byte[] bytes) {
+
+        /**
+         * The bytes of the body, as they are sent: read from its publisher when they are not at hand.
+         *
+         * @param timeout how long reading them may take
+         * @return the bytes
+         * @throws ExecutionException when the publisher fails or does not end in time
+         */
+        byte[] read(Duration timeout) {
+            if (bytes != null) {
+                return bytes.clone();
+            }
+            CompletableFuture<byte[]> done = new CompletableFuture<>();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            publisher.subscribe(new Flow.Subscriber<>() {
+                @Override
+                public void onSubscribe(Flow.Subscription subscription) {
+                    subscription.request(Long.MAX_VALUE);
+                }
+
+                @Override
+                public void onNext(ByteBuffer buffer) {
+                    byte[] part = new byte[buffer.remaining()];
+                    buffer.get(part);
+                    synchronized (out) {
+                        out.writeBytes(part);
+                    }
+                }
+
+                @Override
+                public void onError(Throwable throwable) {
+                    done.completeExceptionally(throwable);
+                }
+
+                @Override
+                public void onComplete() {
+                    synchronized (out) {
+                        done.complete(out.toByteArray());
+                    }
+                }
+            });
+            try {
+                return done.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            } catch (java.util.concurrent.ExecutionException | TimeoutException e) {
+                throw new ExecutionException("The body of the request could not be read to sign it", e);
+            }
+        }
+    }
+
+    /**
+     * The body of a request.
      *
      * @param body      the body, or {@code null}
      * @param variables the variables
-     * @param builder   the request's builder
      * @return the body
      */
-    Flow.Publisher<ByteBuffer> body(RequestBody body, Map<String, Object> variables, Request.Builder builder) {
+    Body body(RequestBody body, Map<String, Object> variables) {
         return switch (body) {
-            case null -> HttpRequest.BodyPublishers.noBody();
-            case Text text -> bytes(text.value(), text.sign(), variables);
-            case Form form -> {
-                builder.header(CONTENT_TYPE, FORM);
-                yield bytes(form.value(), form.sign(), variables);
-            }
-            case Multipart multipart -> multipart(multipart, builder, variables);
+            case null -> new Body(HttpRequest.BodyPublishers.noBody(), null, NONE);
+            case Text text -> bytes(text.value(), text.sign(), variables, null);
+            case Form form -> bytes(form.value(), form.sign(), variables, FORM);
+            case Multipart multipart -> multipart(multipart, variables);
         };
     }
 
     // the parts, each value and file name filled in
-    private Flow.Publisher<ByteBuffer> multipart(Multipart multipart, Request.Builder builder,
-                                                 Map<String, Object> variables) {
+    private Body multipart(Multipart multipart, Map<String, Object> variables) {
         MultipartBodyPublisher.Builder parts = MultipartBodyPublisher.newBuilder();
         for (Part part : multipart.parts()) {
             String value = values.fill(part.value(), variables, "parts[" + part.name() + "]");
@@ -77,11 +137,10 @@ final class RequestBodies {
             }
         }
         MultipartBodyPublisher body = parts.build();
-        builder.header(CONTENT_TYPE, MULTIPART + body.boundary());
-        return body;
+        return new Body(body, MULTIPART + body.boundary(), null);
     }
 
-    private Flow.Publisher<ByteBuffer> bytes(Value value, Sign sign, Map<String, Object> variables) {
+    private Body bytes(Value value, Sign sign, Map<String, Object> variables, String contentType) {
         String text;
         if (sign == null) {
             text = values.fill(value, variables, "text");
@@ -90,6 +149,7 @@ final class RequestBodies {
             signed.put(sign.bind(), signer.sign(identities.get(sign.identity()), variables));
             text = values.fill(value, signed, "token");
         }
-        return HttpRequest.BodyPublishers.ofByteArray(text.getBytes());
+        byte[] bytes = text.getBytes();
+        return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), contentType, bytes);
     }
 }

@@ -8,8 +8,8 @@
     {
       "name": "source",
       "noun": "the source",
-      "meaning": "The headers every request sends, the certificate bundle of its TLS, and what the source allows: how many requests at once and how many in a time.",
-      "sections": ["the headers", "the certificate", "the limits"],
+      "meaning": "The headers every request to the origin of its URL sends, the signer of those requests, the certificate bundle of its TLS, and what the source allows: how many requests at once and how many in a time.",
+      "sections": ["the headers", "the signer", "the certificate", "the limits"],
       "atLeastOne": null,
       "entry": []
     },
@@ -24,8 +24,8 @@
     {
       "name": "auth",
       "noun": "the login",
-      "meaning": "The requests of a login, at least one, then the headers it gives.",
-      "sections": ["the requests", "the headers"],
+      "meaning": "The requests of a login, at least one, then the headers it gives, then the origins beside the source's that those headers may go to.",
+      "sections": ["the requests", "the headers", "the origins"],
       "atLeastOne": "request",
       "entry": []
     },
@@ -86,6 +86,8 @@
     {"kind": "query", "meaning": "Terms joined by |, each giving its value to the next: a query language's word and its text, body, json-items, xml-items, or a name alone; or a whole number, true or false alone, which gives itself."},
     {"kind": "binding", "meaning": "A value of the run a query reads as $name: name, or name = variable."},
     {"kind": "argument", "meaning": "An argument of a call: name = query, or a name alone, which passes the value of that name."},
+    {"kind": "signer", "meaning": "The name of a signer of a provider of signers."},
+    {"kind": "signer-argument", "meaning": "An argument of a signer: name = a name, '...', a whole number, true, false or setting '...'; or a name alone, which passes the value of that name. Its value is secret."},
     {"kind": "code", "meaning": "A status code from 100 to 599, or a range of them: 200, 429, 200..299; every code of a range counts."},
     {"kind": "comparison", "meaning": "=, !=, <, <=, > or >=; a text that reads as a number compares as one."}
   ],
@@ -107,7 +109,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers go with every request, and what it allows holds for every request to its host.",
+      "meaning": "Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers and its signer go with every request to the origin of its URL, and what it allows holds for every request to its host.",
       "codes": ["check.no-source"]
     },
     {
@@ -140,7 +142,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A login: the requests that get a token, and the headers the token gives to the requests that name the login.",
+      "meaning": "A login: the requests that get a token, and the headers the token gives to the requests that name the login, which go only to the origin of the source's URL and to those the login lists.",
       "codes": ["model.duplicate-auth"]
     },
     {
@@ -302,14 +304,44 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A header sent with every request, the requests of a login too.",
+      "meaning": "A header sent with every request of a function to the origin of the source's URL; a request of a login, or one to another origin, does not send it.",
       "codes": ["check.header-name", "check.header-case"]
+    },
+    {
+      "word": "signed",
+      "in": "source",
+      "group": "source line",
+      "order": 1,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of every request of a function to the origin of the source's URL: called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["model.duplicate-argument"]
     },
     {
       "word": "certificate",
       "in": "source",
       "group": "source line",
-      "order": 1,
+      "order": 2,
       "follows": [
         {"slot": "string", "role": "the name of a certificate bundle; plain text"}
       ],
@@ -324,7 +356,7 @@
       "word": "at",
       "in": "source",
       "group": "source line",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"keyword": "most"},
         {"slot": "number", "role": "the most requests, a whole number from 1"},
@@ -531,6 +563,21 @@
       "codes": ["check.header-name", "check.header-case"]
     },
     {
+      "word": "for",
+      "in": "auth",
+      "group": "login origin",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "An origin beside the source's that the login's headers may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "codes": ["check.not-an-origin"]
+    },
+    {
       "word": "header",
       "in": "auth-request",
       "group": "request line",
@@ -546,6 +593,36 @@
       "default": null,
       "meaning": "A header of the request.",
       "codes": ["check.header-name", "check.header-case"]
+    },
+    {
+      "word": "signed",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["model.duplicate-argument"]
     },
     {
       "word": "body",
@@ -723,8 +800,38 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose headers the request sends.",
-      "codes": ["check.unknown-auth"]
+      "meaning": "The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "signed",
+      "in": "request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["check.no-source", "check.not-for-host", "model.duplicate-argument"]
     },
     {
       "word": "body",
@@ -985,8 +1092,38 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose headers the request sends.",
-      "codes": ["check.unknown-auth"]
+      "meaning": "The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "signed",
+      "in": "feed",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["check.no-source", "check.not-for-host", "model.duplicate-argument"]
     },
     {
       "word": "retry",
@@ -1532,7 +1669,7 @@
     {"code": "model.duplicate-identity", "meaning": "Two identities with the same id."},
     {"code": "model.duplicate-auth", "meaning": "Two logins with the same name."},
     {"code": "model.duplicate-claim", "meaning": "Two claims of an identity with the same name."},
-    {"code": "model.duplicate-argument", "meaning": "Two arguments of a call with the same name."},
+    {"code": "model.duplicate-argument", "meaning": "Two arguments of a call, or of a signer, with the same name."},
     {"code": "model.duplicate-state", "meaning": "Two entries of the with block of a store with the same name."},
     {"code": "model.duplicate-item-variable", "meaning": "Two var lines of an items block with the same name."},
     {"code": "model.duplicate-next", "meaning": "Two next lines of one login with the same name."},
@@ -1556,7 +1693,9 @@
     {"code": "check.start-parameters", "meaning": "The start function takes parameters."},
     {"code": "check.reserved-name", "meaning": "key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification."},
     {"code": "check.name-taken", "meaning": "A name of a value that the function already sees."},
-    {"code": "check.no-source", "meaning": "A URL written with / first in a specification without a source."},
+    {"code": "check.no-source", "meaning": "A URL written with / first, or a request signed by a signer of its own, in a specification without a source."},
+    {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its login or its own signer is not for."},
+    {"code": "check.not-an-origin", "meaning": "An origin a login lists with for that is not one."},
     {"code": "check.unreachable-function", "meaning": "A function no call path from the start function reaches; a warning."},
     {"code": "check.header-case", "meaning": "Two headers whose names differ only in case; a warning."},
     {"code": "check.too-large", "meaning": "A model larger than the checks follow."},

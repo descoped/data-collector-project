@@ -33,6 +33,9 @@ class ModelSecretsTest {
     private static final String FEED = "feed";
     private static final String BOUND = "bound";
     private static final Sign SIGN = new Sign("signer", "GRANT");
+    // a signer's arguments may each be a secret
+    private static final Signer SIGNER = new Signer("hmac", "sha256", ordered(entry("secret", TEMPLATE),
+            entry("key", SETTING)));
 
     @Test
     void noRecordShowsASecretInItsText() {
@@ -68,7 +71,7 @@ class ModelSecretsTest {
                 multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
                 specification.source().rate(), new Reference("argument"),
-                specification.uses().get("api")));
+                specification.uses().get("api"), SIGNER));
         records.addAll(request.steps());
         return records;
     }
@@ -81,10 +84,10 @@ class ModelSecretsTest {
         JwtIdentity identity = new JwtIdentity("signer", MARKER, SETTING, TEMPLATE, TEMPLATE, TEMPLATE,
                 ordered(entry("claim", TEMPLATE)));
         Login login = new Login("login", List.of(new LoginRequest(Method.POST, TEMPLATE,
-                ordered(entry("Authorization", List.of(TEMPLATE))), new Text(TEMPLATE, SIGN), null, List.of(),
-                List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))));
+                ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE, SIGN), null, List.of(),
+                List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))), List.of());
         Request request = new Request(REQUEST, List.of(), Method.POST, TEMPLATE, "login",
-                ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
+                null, ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
@@ -94,7 +97,8 @@ class ModelSecretsTest {
                         new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
                         new Store(CALL, Map.of())));
-        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", ordered(entry("Authorization", List.of(TEMPLATE, CALL))),
+        Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", null, ordered(entry("Authorization", List.of(TEMPLATE,
+                CALL))),
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
                 List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
@@ -102,7 +106,7 @@ class ModelSecretsTest {
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates", 2,
-                        new Rate(1, ChronoUnit.MINUTES)), List.of(identity),
+                        new Rate(1, ChronoUnit.MINUTES), SIGNER), List.of(identity),
                 List.of(login),
                 Models.functions(request, feed), REQUEST);
     }

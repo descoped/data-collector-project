@@ -21,6 +21,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities []
   logins []
   functions
@@ -30,6 +31,7 @@ Specification
       url
         Template "/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20"
       login null
+      signer null
       headers {}
       retry null
       accept []
@@ -92,6 +94,7 @@ Specification
       url
         Template "${url}"
       login null
+      signer null
       headers {}
       body null
       retry null

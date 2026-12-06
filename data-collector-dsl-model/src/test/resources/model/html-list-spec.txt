@@ -24,6 +24,7 @@ Specification
         Rate
           requests 10
           per SECONDS
+      signer null
   identities []
   logins []
   functions
@@ -33,6 +34,7 @@ Specification
       url
         Template "${page}"
       login null
+      signer null
       headers {}
       retry null
       accept []

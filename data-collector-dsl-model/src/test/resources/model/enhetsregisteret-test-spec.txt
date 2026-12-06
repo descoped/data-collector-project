@@ -19,6 +19,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities []
   logins []
   functions
@@ -28,6 +29,7 @@ Specification
       url
         Template "/enheter/?page=${page}&size=20"
       login null
+      signer null
       headers {}
       retry null
       accept []

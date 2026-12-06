@@ -1,0 +1,1 @@
+5:15 [124-128] spec.not-in-uses: the signer hmac.sha256 is a signer of the feature hmac, which the uses line does not name: a text names every feature it uses there, such as uses hmac 1

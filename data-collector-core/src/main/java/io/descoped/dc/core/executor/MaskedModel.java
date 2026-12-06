@@ -3,11 +3,15 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.Setting;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.SpecificationDump;
@@ -27,8 +31,8 @@ import java.util.stream.Collectors;
 /**
  * The text of a model of a specification for a log: its canonical text ({@link SpecificationDump}), with the value
  * masked of every header, parameter, claim and state entry whose name is secret, of every query parameter of a URL
- * whose name is secret, and of every header a login gives, whatever its name. A secret written into another text (a
- * URL's path, a body) is printed as written.
+ * whose name is secret, of every header a login gives, whatever its name, and of every argument of a signer that is
+ * written as a literal. A secret written into another text (a URL's path, a body) is printed as written.
  */
 final class MaskedModel {
 
@@ -56,7 +60,8 @@ final class MaskedModel {
         model.functions().forEach((id, function) -> functions.put(id, function(function)));
         Source source = model.source() == null ? null
                 : new Source(url(model.source().url()), headers(model.source().headers()),
-                model.source().certificate(), model.source().atOnce(), model.source().rate());
+                model.source().certificate(), model.source().atOnce(), model.source().rate(),
+                signer(model.source().signer()));
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), values(model.parameters()),
                 source,
                 model.identities().stream().map(this::identity).toList(),
@@ -66,10 +71,11 @@ final class MaskedModel {
     private Function function(Function function) {
         return switch (function) {
             case Request request -> new Request(request.id(), request.parameters(), request.method(),
-                    url(request.url()), request.login(), headers(request.headers()), request.body(), request.retry(),
+                    url(request.url()), request.login(), signer(request.signer()), headers(request.headers()),
+                    request.body(), request.retry(),
                     request.accept(), steps(request.steps()));
             case Feed feed -> new Feed(feed.id(), feed.parameters(), url(feed.url()), feed.login(),
-                    headers(feed.headers()),
+                    signer(feed.signer()), headers(feed.headers()),
                     feed.retry(), feed.accept(), start(feed.start()), steps(feed.steps()), feed.next(), feed.stop());
         };
     }
@@ -82,12 +88,26 @@ final class MaskedModel {
     private Login login(Login login) {
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         login.headers().forEach((name, values) -> headers.put(name, values.stream().<Value>map(_ -> MASK).toList()));
-        return new Login(login.id(), login.requests().stream().map(this::loginRequest).toList(), headers);
+        return new Login(login.id(), login.requests().stream().map(this::loginRequest).toList(), headers,
+                login.origins());
     }
 
     private LoginRequest loginRequest(LoginRequest request) {
-        return new LoginRequest(request.method(), url(request.url()), headers(request.headers()), request.body(),
+        return new LoginRequest(request.method(), url(request.url()), headers(request.headers()),
+                signer(request.signer()), request.body(),
                 request.retry(), request.accept(), request.next(), request.expires());
+    }
+
+    // a signer's arguments are secret: each that is not a name or a setting masked, since the name or the setting is
+    // the text's and the value is not shown
+    private static Signer signer(Signer signer) {
+        if (signer == null) {
+            return null;
+        }
+        Map<String, FunctionArgument> arguments = new LinkedHashMap<>();
+        signer.arguments().forEach((name, argument) -> arguments.put(name,
+                argument instanceof Reference || argument instanceof Setting ? argument : MASK));
+        return new Signer(signer.provider(), signer.name(), arguments);
     }
 
     private JwtIdentity identity(JwtIdentity identity) {

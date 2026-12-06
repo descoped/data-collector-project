@@ -11,6 +11,7 @@ import java.util.Objects;
  * @param url     the request's URL
  * @param headers the request's own headers, the values by header name, in the order written: a name written twice
  *                has two values
+ * @param signer  the signer of the request, in place of the source's, or {@code null} for none of its own
  * @param body    the request's body, or {@code null} for none
  * @param retry   when the request is sent again, or {@code null} for never
  * @param accept  the answers the request accepts, in the order written; none means the status 200 alone
@@ -19,8 +20,8 @@ import java.util.Objects;
  * @param expires the query that reads from the answer in how many seconds the values of the login expire, counted
  *                from the start of the login, or {@code null} when this request does not say
  */
-public record LoginRequest(Method method, Value url, Map<String, List<Value>> headers, RequestBody body, Retry retry,
-                           List<Accept> accept, List<Next> next, Query expires) {
+public record LoginRequest(Method method, Value url, Map<String, List<Value>> headers, Signer signer,
+                           RequestBody body, Retry retry, List<Accept> accept, List<Next> next, Query expires) {
 
     /**
      * Creates the request, with unmodifiable copies of its maps and lists, in the order given.
@@ -28,6 +29,7 @@ public record LoginRequest(Method method, Value url, Map<String, List<Value>> he
      * @param method  the method
      * @param url     the URL
      * @param headers the request's own headers
+     * @param signer  the signer of the request, or {@code null}
      * @param body    the body, or {@code null}
      * @param retry   when the request is sent again, or {@code null}
      * @param accept  the answers the request accepts
@@ -45,14 +47,15 @@ public record LoginRequest(Method method, Value url, Map<String, List<Value>> he
     }
 
     /**
-     * The method and the names of the headers and of the values, without the URL, a header's value or the body: each
-     * may hold a secret.
+     * The method, the signer and the names of the headers and of the values, without the URL, a header's value, an
+     * argument of the signer or the body: each may hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return "LoginRequest[method=" + method + ", headers=" + headers.keySet() + ", next="
+        return "LoginRequest[method=" + method + (signer == null ? "" : ", signer=" + signer) + ", headers="
+                + headers.keySet() + ", next="
                 + next.stream().map(Next::name).toList() + "]";
     }
 }

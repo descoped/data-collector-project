@@ -8,6 +8,8 @@ import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.signing.RequestSigning;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateFactory;
@@ -308,8 +310,14 @@ public final class ModelEngine {
                         secrets.masking()::isSecret, "source.url"), secrets);
         // what the source allows holds for the run's requests; a dry run sends nothing, and waits for nothing
         HostLimits limits = rehearsal == null ? HostLimits.of(setup.model().source(), source) : HostLimits.NONE;
+        // the credentials go only to the origins they are for, and a signer signs the requests to the source's
+        RequestSender.Credentials credentials = new RequestSender.Credentials(
+                new Origins(source, setup.model().logins(), values, setup.parameters()),
+                setup.model().source() == null ? null : setup.model().source().signer(),
+                new RequestSigning(SignerProviders.installed(), values));
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
-                setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, events, shown, limits);
+                setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
+                limits);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());

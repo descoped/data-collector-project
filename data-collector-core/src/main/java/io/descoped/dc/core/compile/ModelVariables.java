@@ -19,6 +19,7 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
@@ -75,6 +76,7 @@ final class ModelVariables {
 
     private static final String STEPS = "steps";
     private static final String KEY = "key";
+    private static final String SIGNER = "signer";
     private static final String IN_A_FUNCTION = ": a function sees the parameters of the specification and its own,"
             + " its paging value in a feed, and the key and the variables of an item; nothing of its caller";
     private static final String IN_THE_SPECIFICATION = ": the topic, the source and its headers see the parameters"
@@ -214,6 +216,7 @@ final class ModelVariables {
         template(model.topic(), null, "topic", parameters, "the topic");
         if (model.source() != null) {
             template(model.source().url(), null, "source.url", parameters, "the URL of the source");
+            signer(model.source().signer(), null, "source.signer", parameters, "the signer of the source");
         }
         model.sourceHeaders().forEach((name, values) -> {
             String field = "source.headers[" + name + "]";
@@ -245,6 +248,7 @@ final class ModelVariables {
         }
         sending(request.url(), request.headers(), request.body(), request.accept(), at, scope,
                 "the request " + request.id());
+        signer(request.signer(), at, SIGNER, scope, "the signer of the request " + request.id());
         steps(request.steps(), at, scope);
     }
 
@@ -291,6 +295,7 @@ final class ModelVariables {
             StepAddress requestAt = at.part("requests").index(i);
             sending(request.url(), request.headers(), request.body(), request.accept(), requestAt, scope,
                     "the request " + (i + 1) + of);
+            signer(request.signer(), requestAt, SIGNER, scope, "the signer of the request " + (i + 1) + of);
             for (int j = 0; j < request.next().size(); j++) {
                 Next next = request.next().get(j);
                 query(next.query(), requestAt.part("next").index(j).part("query"), scope, "the next " + next.name()
@@ -308,6 +313,17 @@ final class ModelVariables {
                         + of);
             }
         });
+        for (int i = 0; i < login.origins().size(); i++) {
+            template(login.origins().get(i), at.part("origins").index(i), null, parameters, "an origin" + of);
+        }
+    }
+
+    // the names the arguments of a signer read, with the names of the request it signs
+    private void signer(Signer signer, StepAddress at, String field, Scope scope, String where) {
+        if (signer != null) {
+            reads(signer.arguments().values().stream().filter(Reference.class::isInstance)
+                    .map(argument -> ((Reference) argument).name()).toList(), at, field, scope, where);
+        }
     }
 
     // a signed body: the identity's values over the request's names, then the value with the grant under its name
@@ -342,12 +358,14 @@ final class ModelVariables {
         String of = " of the feed " + feed.id();
         if (start.isRequest()) {
             sending(start.url(), feed.headers(), null, feed.accept(), startAt, scope, "the start" + of);
+            signer(feed.signer(), at, SIGNER, scope, "the signer of the start" + of);
             query(start.query(), startAt.part("query"), scope, "the start" + of);
         } else {
             template(start.value(), startAt, "value", scope, "the start" + of);
         }
         Scope page = scope.with(List.of(start.name()));
         sending(feed.url(), feed.headers(), null, feed.accept(), at, page, "the feed " + feed.id());
+        signer(feed.signer(), at, SIGNER, page, "the signer of the feed " + feed.id());
         Scope after = steps(feed.steps(), at, page);
         query(feed.next().query(), at.part("next").part("query"), after, "the next" + of);
         if (feed.stop() != null) {

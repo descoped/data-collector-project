@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
@@ -20,6 +21,7 @@ import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 
@@ -31,7 +33,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The lines of one request: <code>auth</code> once, the login the request uses; the header lines of the same name
+ * The lines of one request: <code>auth</code> once, the login the request uses; <code>signed by</code> once, its own
+ * signer; the header lines of the same name
  * collect into that name's list, in order; all
  * <code>part</code> lines make one multipart body; one <code>accept</code> line is one accept, and a single code is a
  * range of one.
@@ -48,6 +51,7 @@ final class RequestLineReader {
     private static final long SECONDS_PER_HOUR = 3600;
     private static final String BODY = "body";
     private static final String VALUE = "value";
+    private static final String SIGNER = "signer";
 
     private final Reading reading;
     private final StepAddress at;
@@ -62,6 +66,7 @@ final class RequestLineReader {
     private Span lastPart;
     private io.descoped.dc.api.model.Retry retry;
     private String login;
+    private Signer signer;
 
     // at: the address of the request; block: the request, for a message ("the request 'page'")
     RequestLineReader(Reading reading, StepAddress at, String block) {
@@ -75,6 +80,12 @@ final class RequestLineReader {
             switch (line) {
                 case HeaderLine header -> header(header);
                 case RequestAuth auth -> auth(auth);
+                case SignedBy signed -> {
+                    if (reading.once(seen, "signed", signed.span(), block)) {
+                        signer = SignerReader.read(reading, signed, at.part(SIGNER),
+                                name -> at.part(SIGNER).part("arguments").key(name));
+                    }
+                }
                 case Body body -> body(body);
                 case Part part -> part(part);
                 case Retry retry -> retry(retry);
@@ -89,6 +100,10 @@ final class RequestLineReader {
 
     String login() {
         return login;
+    }
+
+    Signer signer() {
+        return signer;
     }
 
     Map<String, List<Value>> headers() {

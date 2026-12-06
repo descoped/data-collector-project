@@ -119,7 +119,7 @@ public final class CoreFeature {
                     word("false", VALUE, VALUE, 0).means("The boolean false.").build()),
             List.of("fetch", "delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"),
             List.of(),
-            List.of(
+            List.of(), List.of(
                     new DiagnosticCode("syntax.unexpected-character", "A character that starts no token, such as"
                             + " #, or a $ outside a string."),
                     new DiagnosticCode("syntax.unclosed-string", "A string whose closing \" is missing before the"
@@ -160,8 +160,8 @@ public final class CoreFeature {
                     new DiagnosticCode(SpecCodes.DUPLICATE_FEATURE, "A feature named twice on the uses line."),
                     new DiagnosticCode(SpecCodes.CORE_NAMED, "The core named on the uses line; every text is the"
                             + " core."),
-                    new DiagnosticCode(SpecCodes.NOT_IN_USES, "A word, a query language or a provider of"
-                            + " functions of a feature the uses line does not name."),
+                    new DiagnosticCode(SpecCodes.NOT_IN_USES, "A word, a query language, a provider of"
+                            + " functions or a provider of signers of a feature the uses line does not name."),
                     new DiagnosticCode(SpecCodes.UNKNOWN_FEATURE, "A feature the server does not have; the"
                             + " message names those it has."),
                     new DiagnosticCode(SpecCodes.UNKNOWN_VERSION, "A version of a feature the server does not"

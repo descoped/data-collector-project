@@ -103,9 +103,24 @@ public final class ModelCheckCodes {
     public static final String NAME_TAKEN = "check.name-taken";
 
     /**
-     * A URL that starts with {@code /} in a specification without a {@code source}, which it would be relative to.
+     * A URL that starts with {@code /} in a specification without a {@code source}, which it would be relative to; or
+     * a request signed by a signer of its own in a specification without a source, whose origin alone a signer signs
+     * for.
      */
     public static final String NO_SOURCE = "check.no-source";
+
+    /**
+     * A request whose URL goes, as far as its text says, to an origin its credentials are not for: one that names a
+     * login and goes to neither the origin of the source's URL nor an origin the login lists ({@code for}), or one
+     * signed by a signer of its own that does not go to the origin of the source's URL.
+     */
+    public static final String NOT_FOR_HOST = "check.not-for-host";
+
+    /**
+     * An origin a login lists ({@code for}) that is not an origin: an {@code http} or {@code https} URL with a host
+     * and an optional port, and no path, query or fragment.
+     */
+    public static final String NOT_AN_ORIGIN = "check.not-an-origin";
 
     /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},

@@ -43,6 +43,7 @@ public final class SpecificationDump {
     private static final String VARIABLES = "variables";
     private static final String PARAMETERS = "parameters";
     private static final String SIGN = "sign";
+    private static final String SIGNER = "signer";
     private static final String METHOD = "method";
     private static final String URL = "url";
     private static final String BODY = "body";
@@ -94,6 +95,23 @@ public final class SpecificationDump {
         property(field, "certificate", source.certificate());
         property(field, "atOnce", source.atOnce());
         node(field, "rate", source.rate(), this::rate);
+        node(field, SIGNER, source.signer(), this::signer);
+    }
+
+    private void signer(Signer signer, int depth) {
+        line(depth, "Signer");
+        int field = depth + 1;
+        property(field, "provider", signer.provider());
+        property(field, NAME, signer.name());
+        map(field, "arguments", signer.arguments(), this::argument);
+    }
+
+    // an argument of a signer is one line: its kind and its text
+    private void argument(FunctionArgument argument, int depth) {
+        switch (argument) {
+            case Reference(String name) -> line(depth, "Reference " + quote(name));
+            case Value value -> value(value, depth);
+        }
     }
 
     private void rate(Rate rate, int depth) {
@@ -120,6 +138,7 @@ public final class SpecificationDump {
         property(field, ID, login.id());
         list(field, "requests", login.requests(), this::loginRequest);
         valueLists(field, HEADERS, login.headers());
+        list(field, "origins", login.origins(), this::value);
     }
 
     private void loginRequest(LoginRequest request, int depth) {
@@ -128,6 +147,7 @@ public final class SpecificationDump {
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
         valueLists(field, HEADERS, request.headers());
+        node(field, SIGNER, request.signer(), this::signer);
         node(field, BODY, request.body(), this::body);
         node(field, RETRY, request.retry(), this::retry);
         list(field, ACCEPT, request.accept(), this::accept);
@@ -150,6 +170,7 @@ public final class SpecificationDump {
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
         property(field, "login", request.login());
+        node(field, SIGNER, request.signer(), this::signer);
         valueLists(field, HEADERS, request.headers());
         node(field, BODY, request.body(), this::body);
         node(field, RETRY, request.retry(), this::retry);
@@ -164,6 +185,7 @@ public final class SpecificationDump {
         property(field, PARAMETERS, feed.parameters());
         node(field, URL, feed.url(), this::value);
         property(field, "login", feed.login());
+        node(field, SIGNER, feed.signer(), this::signer);
         valueLists(field, HEADERS, feed.headers());
         node(field, RETRY, feed.retry(), this::retry);
         list(field, ACCEPT, feed.accept(), this::accept);

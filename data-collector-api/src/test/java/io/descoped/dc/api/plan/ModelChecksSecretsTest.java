@@ -78,7 +78,8 @@ class ModelChecksSecretsTest {
         LanguageQuery nested = new LanguageQuery("regex", MARKER, QUERY, Map.of());
         Call call = new Call(DOCUMENT, Map.of(ARGUMENT, nested));
         Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
-        Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, null, headers, body, null, List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
+        Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, null, null, headers, body, null,
+                List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
                         new Store(TEMPLATE, Map.of("state", CALL)),
                         new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", nested), List.of(
@@ -87,12 +88,15 @@ class ModelChecksSecretsTest {
                         new Items(QUERY, QUERY, Map.of(), List.of()),
                         new Each(QUERY, List.of(new Call("unknown", Map.of(ARGUMENT, QUERY)))),
                         new Call(LOOP, Map.of())));
-        Request document = new Request(DOCUMENT, List.of("needed"), Method.GET, CALL, null, Map.of(), null, null, List.of(),
+        Request document = new Request(DOCUMENT, List.of("needed"), Method.GET, CALL, null, null, Map.of(), null, null,
+                List.of(),
                 List.of(new Items(QUERY, QUERY, Map.of(), List.of(new Call(DOCUMENT, Map.of())))));
-        Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, Map.of(), null, List.of(), Start.get("from", TEMPLATE, nested),
+        Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, null, Map.of(), null, List.of(), Start.get("from",
+                TEMPLATE, nested),
                 List.of(new Call(LIST, Map.of(ARGUMENT, QUERY))), new Next("next", nested),
                 new Stop(QUERY, Comparison.EQUAL, nested));
-        Request unused = new Request("unused", List.of("key"), Method.GET, TEMPLATE, null, Map.of(), null, null, List.of(), List.of());
+        Request unused = new Request("unused", List.of("key"), Method.GET, TEMPLATE, null, null, Map.of(), null, null,
+                List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();
         for (Function function : List.of(list, document, loop, unused)) {
             functions.put(function.id(), function);

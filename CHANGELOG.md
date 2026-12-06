@@ -286,9 +286,42 @@ may change. Every such change is listed here.
   client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked
   (`data-collector/*`); their contents and positions are unchanged. A dry run shows the headers of the text, without
   it.
+- **A request signer is a plug-in and a feature.** A deployment gives signers as a provider of
+  `io.descoped.dc.api.signing.SignerProvider` (data-collector-api, new package `io.descoped.dc.api.signing`): a name,
+  a version, a meaning and its signers, each with its arguments, the headers it adds and a `RequestSigner` that gets
+  the request as it will be sent (`SignedRequest`: method, URL, headers, body bytes) and gives those headers. A text
+  names the provider on its `uses` line and a signer with `signed by provider.signer(name = argument, ...)`: in the
+  source, for every request of a function to the origin of the source's URL; on a request or a feed, in place of the
+  source's; on a request of a login, for that request. Its arguments follow the rules of a call's. dc loads the
+  providers once with the `ServiceLoader`, calls a signer by name only, before each attempt and after every other
+  header, never in a dry run, which shows its headers as `****`; its arguments, the names they read and its headers
+  are secret. A signer the provider does not give is `signer.unknown`, a missing or unknown argument
+  `signer.arguments`. The provider's JSON document is `<name>-<version>.json` (kind `signers`, member `signers` in
+  `docs/language/feature.schema.json`), and `GET /language` lists it. The samples' `TestSigners` (`hmac 1`) signs with
+  HMAC-SHA256. See [Signers](docs/language/api.md#signers) and [the developer guide](docs/developer-guide.md#signers).
+- **A login can list further origins.** `for "https://files.example.no"`, a line of an `auth` block after its
+  headers, repeatable, names an origin besides the source's that the login's headers may go to
+  (`check.not-an-origin` for one written whole that is not an origin).
 
 ### Changed
 
+- **Credentials go only to the hosts they are for.** The source's headers, and the worker's in their place, go only
+  to requests of functions to the origin of the source's URL (scheme, host and port), and a login's headers only to
+  that origin and to those the login lists with `for`; before, both went with every request, a next link to another
+  host too. A request that names a login and goes to another origin fails before it is sent, "The login moveit is not
+  for the host of this request"; where the text says the URL's origin, the check refuses it before the run
+  (`check.not-for-host`). A request without a login to another origin carries its own headers and the `User-Agent`
+  only. A login's own requests go where they say and carry their own lines alone: before, they carried the source's
+  headers. Without a source, the worker's headers still go with every request of a function, never with a login's
+  own requests. A specification without a source whose requests use `auth` must list with `for` each origin those
+  requests go to, or each such request is refused: with no source, a login's headers go only to the origins it
+  lists. With `data.collector.http.followRedirects` `ALWAYS` or `NORMAL`, under which the HTTP client follows a
+  redirect where no origin is checked, a run whose specification sends credentials (the source's or the worker's
+  headers, a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, a message that
+  names the key); a run without credentials follows redirects as before. The client certificate of a bundle is
+  still offered to any server that asks; it is not a secret. The golden runs are unchanged: every example sends its
+  credentials to its source's origin or in a login's own requests. See
+  [Where credentials go](docs/language/api.md#where-credentials-go).
 - **Values have types.** A value of a specification (a `var`, a header, a line of an identity, a body, a state value)
   can be a whole number (`var pageSize = 20`, `-1`) or `true` or `false`, besides a string and an expression; the
   model holds it as a `Literal` (`io.descoped.dc.api.model`), and the printer writes it back as written. A query

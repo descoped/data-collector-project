@@ -19,6 +19,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities
     JwtIdentity
       id "maskinporten"
@@ -41,6 +42,7 @@ Specification
           url
             Template "https://maskinporten.no/token/v1/token"
           headers {}
+          signer null
           body
             Form
               value
@@ -70,6 +72,7 @@ Specification
       headers
         "Authorization"
           Template "Bearer ${accessToken}"
+      origins []
   functions
     Request
       id "create-job"
@@ -78,6 +81,7 @@ Specification
       url
         Template "/uttrekk/komplett?feedsekvensnr=${fromFeedSequence}"
       login "maskinporten"
+      signer null
       headers {}
       body null
       retry null
@@ -98,6 +102,7 @@ Specification
       url
         Template "/uttrekk/${jobId}/batch/${batch}"
       login "maskinporten"
+      signer null
       headers {}
       retry
         Retry
@@ -150,6 +155,7 @@ Specification
       url
         Template "/personer/arkiv/${id}?part=historikk"
       login "maskinporten"
+      signer null
       headers
         "Accept"
           Template "application/xml"

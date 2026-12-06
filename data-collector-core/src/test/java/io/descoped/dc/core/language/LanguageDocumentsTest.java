@@ -170,7 +170,7 @@ class LanguageDocumentsTest {
         List<Word> words = word.word().equals("good") ? List.of(word)
                 : List.of(word("good", "test", "line", 0, List.of(), List.of(), List.of()), word);
         return new Feature("test", Version.of(1), Feature.Kind.DOMAIN, "Test", "A test.", null, List.of(block),
-                List.of(), words, List.of(), List.of(), List.of());
+                List.of(), words, List.of(), List.of(), List.of(), List.of());
     }
 
     /**
@@ -206,7 +206,8 @@ class LanguageDocumentsTest {
             for (Word word : feature.words()) {
                 String the = "the word " + word.word() + of;
                 Block in = blocks.get(word.in());
-                if (in == null && !word.in().equals(CoreFeature.VALUE) && !word.in().equals(ApiFeature.QUERY)) {
+                if (in == null && !word.in().equals(CoreFeature.VALUE) && !word.in().equals(ApiFeature.QUERY)
+                        && !word.in().equals(ApiFeature.SIGNER)) {
                     found.add(the + " stands in " + word.in() + ", which is no block");
                 }
                 if (in != null && word.order() >= in.sections().size()) {

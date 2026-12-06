@@ -22,6 +22,7 @@ module io.descoped.dc.api {
     exports io.descoped.dc.api.observer;
     exports io.descoped.dc.api.plan;
     exports io.descoped.dc.api.function;
+    exports io.descoped.dc.api.signing;
     exports io.descoped.dc.api.query;
     exports io.descoped.dc.api.content;
     exports io.descoped.dc.api.handler;

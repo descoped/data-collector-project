@@ -36,6 +36,7 @@ module io.descoped.dc.core {
     requires io.prometheus.metrics.core;
 
     uses io.descoped.dc.api.function.FunctionProvider;
+    uses io.descoped.dc.api.signing.SignerProvider;
     uses io.descoped.dc.api.observer.EngineObserver;
     uses io.descoped.dc.api.query.QueryLanguage;
 

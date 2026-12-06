@@ -105,6 +105,7 @@ SpecificationFile 0-1484 1:1
                 Placeholder 892-906 23:36 written="${accessToken}"
                   name Name 894-905 23:38 text="accessToken" written="accessToken"
                   call null
+        origins []
     functions
       Feed 915-1347 26:3
         trivia blankLines=1

@@ -21,6 +21,7 @@ Specification
       certificate null
       atOnce null
       rate null
+      signer null
   identities
     JwtIdentity
       id "maskinporten"
@@ -45,6 +46,7 @@ Specification
           url
             Template "https://ver2.maskinporten.no/token/api/v1/token"
           headers {}
+          signer null
           body
             Form
               value
@@ -80,6 +82,7 @@ Specification
               Template "plain/text"
             "Authorization"
               Template "Bearer ${maskinportenToken}"
+          signer null
           body null
           retry null
           accept []
@@ -93,6 +96,7 @@ Specification
       headers
         "Authorization"
           Template "Bearer ${altinnToken}"
+      origins []
   functions
     Request
       id "page"
@@ -101,6 +105,7 @@ Specification
       url
         Template "/storage/api/v1/instances?org=ssb&appId=${appId}"
       login "altinn"
+      signer null
       headers {}
       body null
       retry null
@@ -174,6 +179,7 @@ Specification
       url
         Template "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
       login "altinn"
+      signer null
       headers
         "Accept"
           Template "application/xml"

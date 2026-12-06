@@ -52,7 +52,9 @@ class RandomModelsTest {
             "Form.sign", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
             "Feed.accept", "Feed.steps", "Feed.stop", "Start.value", "Start.url", "Start.query",
             "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
-            "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments");
+            "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
+            "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "Login.origins",
+            "Signer.arguments");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {

@@ -119,14 +119,14 @@ class WorkerServiceTest {
                 specification S8 "names a bundle" {
                   uses api 1, jq 1, xpath 1, regex 1
                   topic "s8"
-                  source "http://localhost" {
+                  source "%s" {
                     certificate "a-bundle"
                   }
 
                   get list "%s" {
                   }
                 }
-                """.formatted(testServer.testURL("/api/events?position=1&pageSize=1")));
+                """.formatted(testServer.testURL(""), testServer.testURL("/api/events?position=1&pageSize=1")));
 
         RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS));
 

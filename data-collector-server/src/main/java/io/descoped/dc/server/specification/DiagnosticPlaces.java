@@ -59,7 +59,7 @@ final class DiagnosticPlaces {
         return sourceMap.find(address);
     }
 
-    // a part of the specification itself, by its field: topic, source.url, source.headers[name] or
+    // a part of the specification itself, by its field: topic, source.url, source.signer, source.headers[name] or
     // source.headers[name][i], uses (what the line lacks), uses[feature], parameters[name]
     private static Optional<SourcePlace> specification(String field, SourceMap sourceMap) {
         if (field == null) {
@@ -70,6 +70,9 @@ final class DiagnosticPlaces {
         }
         if (field.equals("source.url")) {
             return sourceMap.sourceUrl();
+        }
+        if (field.equals("source.signer")) {
+            return sourceMap.signer();
         }
         if (field.equals("uses")) {
             return sourceMap.uses();

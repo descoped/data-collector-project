@@ -153,6 +153,53 @@ class SourceMapTest {
         assertEquals("\"https://example.org\"", text(map.sourceUrl()));
     }
 
+    // a signer, in the source, on a request and on a request of a login, and the origins a login lists, each at its
+    // line
+    @Test
+    void theSignersAndTheOriginsOfALogin() {
+        String text = """
+                specification S "s" {
+                  uses api 1, jq 1, hmac 1
+                  topic "t"
+                  source "https://example.org" {
+                    signed by hmac.sha256(keyId = 'k', secret = setting 's')
+                  }
+
+                  auth api {
+                    post "/token" {
+                      signed by hmac.sha256(keyId = 'login', secret = setting 's')
+                      next token = jq '.t'
+                    }
+                    header Authorization = "Bearer ${token}"
+                    for "https://files.example.org"
+                    for "https://other.example.org:8443"
+                  }
+
+                  get page "/items" {
+                    auth api
+                    signed by hmac.sha256(keyId = 'page', secret = setting 's')
+                    store page
+                  }
+                }
+                """;
+        ReadResult result = SpecificationReader.read(FILE, text);
+        assertEquals(List.of(), result.diagnostics());
+        SourceMap map = result.sourceMap();
+        java.util.function.Function<Optional<SourcePlace>, String> at = found -> {
+            SourcePlace place = found.orElseThrow();
+            return text.substring(place.start(), place.end());
+        };
+        assertEquals("signed by hmac.sha256(keyId = 'k', secret = setting 's')", at.apply(map.signer()));
+        assertEquals("secret = setting 's'", at.apply(map.signerArgument("secret")));
+        assertEquals("signed by hmac.sha256(keyId = 'page', secret = setting 's')",
+                at.apply(map.find(PAGE.part("signer"))));
+        assertEquals("keyId = 'page'", at.apply(map.find(PAGE.part("signer").part(ARGUMENTS).key("keyId"))));
+        StepAddress login = StepAddress.login("api");
+        assertEquals("signed by hmac.sha256(keyId = 'login', secret = setting 's')",
+                at.apply(map.find(login.part("requests").index(0).part("signer"))));
+        assertEquals("for \"https://other.example.org:8443\"", at.apply(map.find(login.part("origins").index(1))));
+    }
+
     @Test
     void anIdentityAndItsLines() {
         assertTrue(text(MAP.identity(GRANT)).startsWith("identity grant jwt {"));

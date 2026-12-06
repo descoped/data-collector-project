@@ -1,0 +1,55 @@
+{
+  "feature": "hmac",
+  "version": "1",
+  "kind": "signers",
+  "title": "The signers of hmac",
+  "meaning": "Signs a request with HMAC-SHA256, as a sample of a deployment's own signers.",
+  "blocks": [],
+  "slots": [],
+  "words": [
+    {
+      "word": "hmac",
+      "in": "signer",
+      "group": "signers",
+      "order": 0,
+      "follows": [
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of hmac"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument by its name"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Signs a request with HMAC-SHA256, as a sample of a deployment's own signers.",
+      "codes": ["signer.unknown", "signer.arguments"]
+    }
+  ],
+  "reserved": [],
+  "signers": [
+    {
+      "name": "sha256",
+      "meaning": "Signs the method, the path with its query, a number used once and the body with HMAC-SHA256.",
+      "arguments": [
+        {"name": "keyId", "type": "text", "meaning": "the name of the key"},
+        {"name": "secret", "type": "text", "meaning": "the key"}
+      ],
+      "headers": ["X-Key-Id", "X-Nonce", "X-Signature"]
+    }
+  ],
+  "codes": [
+    {"code": "signer.unknown", "meaning": "A signed by that names a signer the provider does not give."},
+    {"code": "signer.arguments", "meaning": "A signed by that misses an argument of the signer, or gives one it does not take."}
+  ]
+}

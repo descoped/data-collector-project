@@ -21,6 +21,7 @@ Specification
       certificate "ske-test-certs"
       atOnce null
       rate null
+      signer null
   identities []
   logins []
   functions
@@ -30,6 +31,7 @@ Specification
       url
         Template "/hendelser/feed/?seq=${sequence}"
       login null
+      signer null
       headers {}
       retry null
       accept []
@@ -101,6 +103,7 @@ Specification
       url
         Template "/hendelser/${id}"
       login null
+      signer null
       headers {}
       body null
       retry null
@@ -117,6 +120,7 @@ Specification
       url
         Template "/personer/${id}"
       login null
+      signer null
       headers {}
       body null
       retry null

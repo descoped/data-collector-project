@@ -39,7 +39,7 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
+| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), the service interface of request signers (`SignerProvider`, `io.descoped.dc.api.signing`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed; the tables of the language, the words of the core and of `api` as data (`io.descoped.dc.dsl.language`), which the parser reads and which write the JSON document of each feature (`FeatureDocument`) and the tables of its Markdown document (`FeatureTables`). It depends on nothing but the JDK. See [Specification language](language/README.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [The language in Java](developer-guide.md#reading-a-text-into-the-model) and [Printing a model](developer-guide.md#printing-a-model). |
 | `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the values of a specification and the functions deployments give (`io.descoped.dc.core.value`, not exported), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
@@ -168,7 +168,8 @@ find; the warnings of an earlier step come first:
    feature the model's `uses` names is one dc has (`spec.unknown-feature`, whose message names the features dc has),
    in a version dc reads (`spec.unknown-version`), the core is not named (`spec.core-named`), and `api` is named
    (`spec.not-in-uses`). The features dc has are `LanguageFeatures` (`io.descoped.dc.core.language`): the core and
-   `api` of the tables of data-collector-dsl, each query language and each provider of functions. The field is
+   `api` of the tables of data-collector-dsl, each query language, each provider of functions and each provider of
+   signers. The field is
    `uses[feature]`, or `uses`, which the server places at the `uses` line. See
    [Specification language](language/README.md).
 2. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
@@ -177,9 +178,11 @@ find; the warnings of an earlier step come first:
    identity of the specification, a request's `auth` names a login of it, at most one `items` in a function and none inside `items` or `each`, a `next`
    directly in its function, a `store` inside `items` on every call path, `json-items` and `xml-items` only as the
    split of `items` directly in a request, each call gives the parameters of its function and nothing else, the start
-   function takes none, no name is two values, `key` and the settings of a task are no parameter's name, and a URL
-   written with `/` first has a source). A function nothing reaches and header names that differ only in case are
-   warnings. See [Specification language](language/api.md#checks-on-the-model).
+   function takes none, no name is two values, `key` and the settings of a task are no parameter's name, a URL
+   written with `/` first, or a request with a signer of its own, has a source, a request whose URL its text says goes
+   to an origin its login or its own signer is for (`check.not-for-host`, `HostBinding`), and a login's `for` written
+   whole is an origin (`check.not-an-origin`)). A function nothing reaches and header names that differ only in case
+   are warnings. See [Specification language](language/api.md#checks-on-the-model).
 3. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
    although the records fit together. A query of a language the `uses` does not name (`spec.not-in-uses`, the one code of
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
@@ -192,12 +195,14 @@ find; the warnings of an earlier step come first:
    fields (`lower.reserved-name`). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
-4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `query.*` and `spec.not-in-uses`):
-   each call of a function in a value is looked up among the functions the deployment gives (`FunctionProviders`), of a
-   provider the `uses` names, with as many arguments as the function takes, and each query
+4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `signer.*`, `query.*` and
+   `spec.not-in-uses`): each call of a function in a value is looked up among the functions the deployment gives
+   (`FunctionProviders`), of a provider the `uses` names, with as many arguments as the function takes; each
+   `signed by` among the signers the deployment gives (`SignerProviders`), of a provider the `uses` names, with the
+   arguments the signer takes, each once and none else; and each query
    is compiled into the table a run reads, `CompiledQueries` (`io.descoped.dc.core.query`), by its language
    ([Query languages](#query-languages)). The functions looked at are those the start function reaches, each once,
-   then the logins they use, then the topic, the source's URL and headers, and the parameters' defaults. A value is
+   then the logins they use, then the topic, the source's URL, headers and signer, and the parameters' defaults. A value is
    not compiled: it is a text with names and calls in it, a whole number, a boolean, a setting or a call.
 
 5. **The names a run reads** (`ModelVariables`, codes of `VariableCodes`): the values a task gives, each a parameter
@@ -209,13 +214,16 @@ find; the warnings of an earlier step come first:
    and `var` lines, nothing of its caller) (`variable.unset`); a feed's URL must read its paging value
    (`variable.paging-unread`). A setting is never a finding, and nothing after a `process` step in its function is.
    Each login a reached request uses is checked once, in its own scope: the specification's parameters and the
-   `next` values of its requests before. See [Specification language](language/api.md#a-variable-that-is-not-set).
+   `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
+   read are checked as the request it signs sees them, the source's signer against the parameters. See [Specification language](language/api.md#a-variable-that-is-not-set).
 
 | Code | When |
 |---|---|
 | `spec.not-in-uses` | a value a run fills in, or the topic, the source or a parameter's default, calls a provider the `uses` does not name, or one of another kind (`jq is a query language, not a provider of functions`); or a query names a language the `uses` does not name, or a provider of functions (found with the limits of dc, step 3, the field `language`); the message names the version dc has to write on the line |
 | `function.unknown` | a value a run fills in, or the topic, the source or a parameter's default, calls a function its provider does not give; the message names the call and the functions the provider has |
 | `function.arguments` | a call gives another number of arguments than its function takes, as its provider says |
+| `signer.unknown` | a `signed by` names a signer its provider does not give; the message names the signers the provider has |
+| `signer.arguments` | a `signed by` lacks an argument its signer takes, or gives one it does not take, as its provider says |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
 | `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; a name alone; a whole number or a boolean); the address is the step's, the field `split` |
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |

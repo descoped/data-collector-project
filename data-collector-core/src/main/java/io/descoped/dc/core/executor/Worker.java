@@ -11,6 +11,7 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.api.services.ObjectCreator;
@@ -41,6 +42,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -68,6 +70,13 @@ public class Worker {
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
+    private static final String HTTP_FOLLOW_REDIRECTS = "data.collector.http.followRedirects";
+
+    /**
+     * The code of the refusal of a run whose specification sends credentials while the HTTP client follows redirects
+     * ({@code data.collector.http.followRedirects} {@code ALWAYS} or {@code NORMAL}).
+     */
+    public static final String REDIRECTS_WITH_CREDENTIALS = "security.redirects-with-credentials";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -758,6 +767,7 @@ public class Worker {
 
             timeouts();
 
+            refuseRedirectsWithCredentials();
             configureClient();
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
@@ -882,6 +892,39 @@ public class Worker {
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
             return madeContentStore;
+        }
+
+        // the JDK's client follows a redirect inside one attempt, and dc never sees the next hop's origin: a run whose
+        // specification sends credentials (the source's or the worker's headers, a login, a signer) does not run with
+        // redirects followed, so that no credential reaches a host it is not for. A run without credentials follows
+        // them as configured
+        private void refuseRedirectsWithCredentials() {
+            if (!configurationMap.contains(HTTP_FOLLOW_REDIRECTS)) {
+                return;
+            }
+            String policy = configurationMap.get(HTTP_FOLLOW_REDIRECTS).toUpperCase(Locale.ROOT);
+            if (Client.Redirect.NEVER.name().equals(policy) || !sendsCredentials(model, !headers.asMap().isEmpty())) {
+                return;
+            }
+            throw new PlanException(List.of(Diagnostic.error(REDIRECTS_WITH_CREDENTIALS, null, null, "The"
+                    + " specification sends credentials (the source's or the worker's headers, a login or a signer),"
+                    + " and " + HTTP_FOLLOW_REDIRECTS + " follows redirects: the HTTP client would follow a redirect"
+                    + " to another host with them. Set " + HTTP_FOLLOW_REDIRECTS + " to NEVER, or leave it out")));
+        }
+
+        // whether a specification sends credentials: headers of the source or of the worker, a login, or a signer
+        private static boolean sendsCredentials(Specification model, boolean workerHeaders) {
+            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()) {
+                return true;
+            }
+            if (model.source() != null && model.source().signer() != null) {
+                return true;
+            }
+            boolean functions = model.functions().values().stream().anyMatch(function -> switch (function) {
+                case io.descoped.dc.api.model.Request request -> request.signer() != null;
+                case io.descoped.dc.api.model.Feed feed -> feed.signer() != null;
+            });
+            return functions;
         }
 
         private void configureClient() {

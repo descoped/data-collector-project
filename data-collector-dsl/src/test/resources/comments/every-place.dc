@@ -3,12 +3,16 @@
 
 // After a blank line, before the specification.
 specification COMMENTS "Comments" { // after the opening brace of the specification
-  uses api 1, jq 1
+  uses api 1, jq 1, hmac 1
   // before the topic
   topic "comments" // at the end of the topic
   source "https://example.org/api" { // after the opening brace of the source
     header accept = // after the equals sign
       "application/json"
+    signed by hmac.sha256( // after the opening parenthesis of a signer
+      keyId = 'k', // after an argument of a signer
+      secret = setting 'hmac.secret'
+    ) // after a signer
     certificate // after a word on a line of its own
       "bundle"
     // before the closing brace of the source
@@ -43,6 +47,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
       // before the closing brace of a request of a login
     } // after the closing brace of a request of a login
     header Authorization = "Bearer ${token}" // after a header of a login
+    for "https://files.example.org" // after an origin of a login
     // before the closing brace of a login
   }
 
@@ -62,6 +67,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
 
   feed page(accessToken, other, url) "/page?from=${fromPage}" { // after the opening brace of a feed
     auth login // after the auth of a feed
+    signed by hmac.sha256(keyId, secret = setting 'hmac.secret') // after the signer of a feed
     header Authorization = "Bearer ${accessToken}" // after a header of a feed
     // before the start
     start fromPage = get "/first" // after the URL of a start

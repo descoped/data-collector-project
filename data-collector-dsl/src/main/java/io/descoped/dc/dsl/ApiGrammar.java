@@ -50,6 +50,10 @@ import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.SignedBy;
+import io.descoped.dc.dsl.syntax.SignerArgument;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
+import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -117,10 +121,15 @@ final class ApiGrammar {
             case ApiFeature.SOURCE -> switch (word.word()) {
                 case HEADER -> headerLine();
                 case ApiFeature.LIMIT -> limit();
+                case ApiFeature.SIGNED -> signedBy();
                 default -> certificate();
             };
             case ApiFeature.IDENTITY -> jwtLine();
-            case ApiFeature.AUTH -> HEADER.equals(word.word()) ? headerLine() : authRequest();
+            case ApiFeature.AUTH -> switch (word.word()) {
+                case HEADER -> headerLine();
+                case ApiFeature.FOR -> loginOrigin();
+                default -> authRequest();
+            };
             case ApiFeature.AUTH_REQUEST -> switch (word.word()) {
                 case NEXT -> next();
                 case "expires" -> expires();
@@ -289,12 +298,14 @@ final class ApiGrammar {
             }
             List<AuthRequest> requests = new ArrayList<>();
             List<HeaderLine> headers = new ArrayList<>();
+            List<LoginOrigin> origins = new ArrayList<>();
             logins++;
             try {
                 p.wordLines(open, first, ApiFeature.AUTH, Parser.named("login", name), line -> {
                     switch (line) {
                         case AuthRequest request -> requests.add(request);
                         case HeaderLine header -> headers.add(header);
+                        case LoginOrigin origin -> origins.add(origin);
                         default -> throw new IllegalStateException("not a line of a login: " + line);
                     }
                 });
@@ -302,7 +313,15 @@ final class ApiGrammar {
                 logins--;
             }
             Leading close = p.closeBlock(sink);
-            return new Auth(p.span(first), sink.trivia(), name, requests, headers, close);
+            return new Auth(p.span(first), sink.trivia(), name, requests, headers, origins, close);
+        });
+    }
+
+    // for "https://other.example": an origin beside the source's that the login's headers may go to
+    private LoginOrigin loginOrigin() {
+        return p.statement((sink, first) -> {
+            Value origin = p.value("an origin (a string, setting '...' or a call) after 'for'");
+            return new LoginOrigin(p.span(first), sink.trivia(), origin);
         });
     }
 
@@ -398,11 +417,48 @@ final class ApiGrammar {
                 Name name = p.name("the name of a login after 'auth'");
                 return new RequestAuth(p.span(first), sink.trivia(), name);
             });
+            case ApiFeature.SIGNED -> signedBy();
             case "body" -> body();
             case "part" -> part();
             case "retry" -> retry();
             default -> accept();
         };
+    }
+
+    // signed by provider.signer(name = argument, ...): the provider is a feature of its own, named on the uses line
+    private SignedBy signedBy() {
+        return p.statement((sink, first) -> {
+            p.expectWord("by", "after 'signed'");
+            Name provider = p.name("the name of a provider of signers after 'by'");
+            p.conform(provider.text(), provider.span(), "the signer " + Reporter.shown(provider.text()) + "."
+                    + Reporter.shown(p.peekSecond().text()) + " is a signer");
+            p.expect(Kind.DOT, "'.' after the name of the provider of signers");
+            Name signer = p.name("the name of the signer after '" + provider.text() + ".'");
+            p.expect(Kind.OPEN_PAREN, "'(' after the name of the signer");
+            List<SignerArgument> arguments = new ArrayList<>();
+            if (!p.is(Kind.CLOSE_PAREN)) {
+                arguments.add(signerArgument());
+                while (p.is(Kind.COMMA)) {
+                    p.advance();
+                    arguments.add(signerArgument());
+                }
+            }
+            p.expect(Kind.CLOSE_PAREN, "',' or ')' after an argument of the signer");
+            return new SignedBy(p.span(first), sink.trivia(), provider, signer, arguments);
+        });
+    }
+
+    // name = argument, or a name alone
+    private SignerArgument signerArgument() {
+        Token first = p.peek();
+        Name name = p.name("the name of an argument of the signer");
+        CallArgument value = null;
+        if (p.is(Kind.EQUALS)) {
+            p.advance();
+            value = p.callArgument("an argument of the signer (a name, '...', a whole number, true, false or"
+                    + " setting '...')");
+        }
+        return new SignerArgument(p.span(first), name, value);
     }
 
     private Body body() {

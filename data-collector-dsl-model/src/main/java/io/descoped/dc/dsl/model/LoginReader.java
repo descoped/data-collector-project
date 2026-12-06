@@ -11,6 +11,7 @@ import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -22,9 +23,10 @@ import java.util.Map;
 /**
  * One login (<code>auth</code>): its requests, each read as the lines of a request are ({@link RequestLineReader}),
  * with its <code>next</code> lines, whose names are the login's own and unique in it, and at most one
- * <code>expires</code>; then its <code>header</code> lines, collected by name as a request's are. A login is at
+ * <code>expires</code>; then its <code>header</code> lines, collected by name as a request's are; then its
+ * <code>for</code> lines, the origins of its headers beside the source's. A login is at
  * {@code StepAddress.login(id)} in the source map, from its first word; its requests at
- * {@code .part("requests").index(i)}.
+ * {@code .part("requests").index(i)}, its origins at {@code .part("origins").index(i)}.
  */
 final class LoginReader {
 
@@ -55,8 +57,13 @@ final class LoginReader {
             reading.put(at.part("headers").key(name).index(values.size()), header.value().span());
             values.add(ValueReader.value(reading, header.value()));
         }
+        List<Value> origins = new ArrayList<>(auth.origins().size());
+        for (LoginOrigin origin : auth.origins()) {
+            reading.put(at.part("origins").index(origins.size()), origin.span());
+            origins.add(ValueReader.value(reading, origin.origin()));
+        }
         // the parser refuses a login without a header
-        return new Login(id, requests, headers);
+        return new Login(id, requests, headers, origins);
     }
 
     private LoginRequest request(AuthRequest request, StepAddress at, String block, Map<String, Span> nextNames) {
@@ -85,7 +92,8 @@ final class LoginReader {
                 }
             }
         }
-        return new LoginRequest(FunctionReader.method(request.method()), url, lines.headers(), lines.body(),
+        return new LoginRequest(FunctionReader.method(request.method()), url, lines.headers(), lines.signer(),
+                lines.body(),
                 lines.retry(), lines.accept(), next, expires);
     }
 }
