@@ -341,7 +341,8 @@ one for the run, for the host of the source's URL: every attempt of every reques
 or login, takes a place among those at once (a fair semaphore) before it is sent and gives it back when its answer is
 in or it is given up, and takes the next free time to send (one each `1 s / n`, in the order the attempts come). The
 places of items and the places of a source are apart: an item holds its place while its request waits for one of the
-source's, and a request that waits holds nothing of the source's. Every wait is on the thread of the request and ends
+source's, and a request that waits for its place holds nothing of the source's; once it has its place, it waits for its time to
+send within it (so with `at most 2 at once` and a slow rate, a waiting attempt keeps its place until its time). Every wait is on the thread of the request and ends
 on its interrupt, so a stop ends them at once. A dry run has no limits.
 
 The parts of the engine, each in a class of its own:

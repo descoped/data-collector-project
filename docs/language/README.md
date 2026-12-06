@@ -26,6 +26,10 @@ spec has a document for people, below, and a JSON document for tools, written fr
   the one before it had, and what it removes is gone, never kept as an alias. A server has one version of each
   feature, and reads a text written for the same major and the same or an earlier minor; it refuses any other
   ([conformance](core.md#the-uses-line-and-conformance)).
+- **Before the first release.** Until dc 4.0.0 is released, nothing is published that a text could be written
+  against, so the built-in features stay at their first version (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`,
+  `css 1`) and change in place, each change with its documents in the same pull request. From the release on, the
+  rules above hold without exception.
 - **A change to a spec is a change of its version.** What a spec says changes only with a new version of it: a new
   minor when it only adds, a new major when it changes or removes.
 - **No proliferation.** A new feature, or a new major of one, needs the owner's decision.

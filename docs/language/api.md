@@ -181,7 +181,8 @@ makes relative fails its request. The source's URL is a template the parameters 
   }
   ```
 
-  `at most n at once` is the most requests to the host of the source's URL in flight at one time: from when a request
+  `at most n at once` is the most requests to the host of the source's URL (the host name alone: its scheme and port
+  do not make another host) in flight at one time: from when a request
   is sent until its answer is in, or it is given up. `at most n per second` (or `per minute`) is the most sent in that
   time, spaced evenly: one each second divided by `n`. `n` is a whole number from 1 (`model.out-of-range`). Both hold
   for every request of the run to that host, whatever function, page or item sends it, the requests of a login and of
@@ -220,8 +221,9 @@ that fails ends the function there, and the steps after it do not run.
   the first attempt is `data.collector.http.backoff.first` (1 second), doubled after each attempt after it, at most
   `data.collector.http.backoff.max` (1 minute), and each wait is between half and all of that, at random, so requests
   that were refused together do not come back together. Either wait counts against the request's attempts: a source
-  that is still busy at the last attempt fails the request as any refused answer does. Every other status is an
-  attempt that fails, as above.
+  that is still busy at the last attempt fails the request as any refused answer does. A `429` or `503` the text names
+  itself, in `accept` (with or without `when`) or in `retry while`, is not a busy source: the text's rule decides, and
+  a `Retry-After` is not read. Every other status is an attempt that fails, as above.
 - **`User-Agent`.** Every request names dc: `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, the headers of its login or its own set one. A dry
   run shows the headers the text gives, without it.

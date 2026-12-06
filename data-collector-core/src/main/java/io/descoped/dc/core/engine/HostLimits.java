@@ -85,6 +85,8 @@ final class HostLimits {
                 synchronized (lock) {
                     long now = System.nanoTime();
                     long slot = next - now > 0 ? next : now;
+                    // the slot is taken before the wait: an attempt interrupted while it waits (only while the run
+                    // stops) leaves its slot unused, which is harmless
                     next = slot + interval;
                     wait = slot - now;
                 }

@@ -69,13 +69,14 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   difference and says why. Dropping a capability needs the owner's decision first.
 - **Core and features** (owner's decision, 2026-12-05; design D7 and D8 in the owner's notes): the language is a core
   (`core 1`) and versioned features (`api 1`, one per query language, one per function provider; a crawl later, as a
-  feature of its own). Every specification starts with its `uses` line; conformance is strict (a feature, a version or
-  a word the text does not name is refused); a minor version only adds, a major may remove; no feature takes a word of
-  the core or of another feature; one thing has one way to be said. A new feature, or a new major of one, needs the
-  owner's decision. Each feature version has a JSON document for tools, written from the tables and never by hand
-  (`docs/language/<name>-<version>.json`, its form `docs/language/feature.schema.json`), and the documents of
-  `docs/language` take their tables from the same tables; a change to a feature's words changes its documents and its
-  version in the same pull request.
+  feature of its own). Every specification starts with its `uses` line; conformance is strict (a feature, a version or a
+  word the text does not name is refused); a minor version only adds, a major may remove; no feature takes a word of the
+  core or of another feature; one thing has one way to be said. A new feature, or a new major of one, needs the owner's
+  decision. Until dc 4.0.0 is released the built-in features stay at their first version and change in place, each
+  change with its documents in the same pull request (owner's notes, 2026-12-06). Each feature version has a JSON
+  document for tools, written from the tables and never by hand (`docs/language/<name>-<version>.json`, its form
+  `docs/language/feature.schema.json`), and the documents of `docs/language` take their tables from the same tables; a
+  change to a feature's words changes its documents and its version in the same pull request.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides, for 2.x, for 3.0.0 or for an earlier state of 4.0.0. What a change replaces is removed in the same pull
   request.
